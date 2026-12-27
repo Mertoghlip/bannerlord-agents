@@ -88,7 +88,7 @@ namespace BannerlordAgents.Common
         internal int[] Cell, First, Link;                // each storey's cell; each cell's first storey; its neighbours in eight directions, -1 where there is none
         internal float[] Z, Clear, Bare;                 // height; metres to the nearest edge; the bare ground's height below it
         internal byte[] Digit;                           // the last digit of its group: 1 is inside
-        internal Dictionary<int, List<int>> Bridge;      // ways over a breach's rubble
+        internal Dictionary<int, List<int>> Bridge;      // ways over a breach's rubble, and from a stair's foot to the ground that goes on under it
         internal readonly List<double[]> Gates = new List<double[]>();   // x, y, z, and which way it faces: out to the field
         internal readonly List<double[]> Gear = new List<double[]>();    // where the attackers' ladders, towers and ram stand
         internal readonly List<int[]> Inside = new List<int[]>();        // for the faces of the inside ground a cell in the middle, and the number of what hangs together by the faces' own sides
@@ -247,11 +247,14 @@ namespace BannerlordAgents.Common
             ReadFaces(ground, scene.InForce(_levels, true), places ? new List<double[]>() : _marks);
             Time();
             Cells();
+            // only for the shooting stations: the search for narrow places has always gone without
+            List<int[]> under = places ? new List<int[]>() : Feet();
             Time();
             Edges();
             Links();
             Clear();
             Join();
+            foreach (int[] g in under) if (Array.IndexOf(_link, g[1], 8 * g[0], 8) < 0) { Bridge(g[0], g[1]); Bridge(g[1], g[0]); }
             Time();
             Heights(heights, scene);
             Time();
@@ -506,6 +509,8 @@ namespace BannerlordAgents.Common
         private float _x0, _y0;
         private int[] _first, _cell, _group;     // each cell's first storey; each storey's cell and group
         private float[] _z, _clear;              // height, and metres to the nearest edge
+        private float[] _top;                    // the height of the highest ground less than a metre over it that counts as the same storey, and that ground's group
+        private int[] _topGroup;
         private Dictionary<int, List<int>> _faceAt;
 
         private float X(int i) => _x0 + (_cell[i] % _nx + 0.5f) * Cell;
@@ -554,7 +559,7 @@ namespace BannerlordAgents.Common
             var order = new int[all];
             for (int i = 0; i < all; i++) { int c = cell[i]; order[start[c] + at[c]++] = i; }
             _first = new int[cells + 1];
-            _cell = new int[all]; _group = new int[all]; _z = new float[all];
+            _cell = new int[all]; _group = new int[all]; _z = new float[all]; _top = new float[all]; _topGroup = new int[all];
             for (int c = 0; c < cells; c++)
             {
                 _first[c] = _n;
@@ -562,12 +567,59 @@ namespace BannerlordAgents.Common
                 for (int i = a + 1; i < b; i++) for (int k = i; k > a && z[order[k]] < z[order[k - 1]]; k--) { int t = order[k]; order[k] = order[k - 1]; order[k - 1] = t; }
                 for (int i = a; i < b; i++)
                 {
-                    if (i > a && z[order[i]] - z[order[i - 1]] < 1f) continue;
-                    _cell[_n] = c; _z[_n] = z[order[i]]; _group[_n++] = group[order[i]];
+                    if (i > a && z[order[i]] - z[order[i - 1]] < 1f) { _top[_n - 1] = z[order[i]]; _topGroup[_n - 1] = group[order[i]]; continue; }
+                    _cell[_n] = c; _z[_n] = _top[_n] = z[order[i]]; _group[_n] = _topGroup[_n] = group[order[i]];
+                    _n++;
                 }
             }
             _first[cells] = _n;
             if (_n == 0) throw new InvalidDataException("no walking ground near the gates and walls");
+        }
+
+        /// <summary>
+        /// Where the ground goes on under a stair, the stair's first metre and that ground are one storey, at the ground's height, and the next step lies a metre up: nothing would join them, and nobody
+        /// would get up or down there. So from such a step down to the foot the stair's own height counts. The ground under it stays joined to the foot, as on the map: pairs of cells, the foot first.
+        /// </summary>
+        private List<int[]> Feet()
+        {
+            var under = new List<int[]>();
+            var now = new Queue<int>();
+            var raised = new HashSet<int>();
+            for (int i = 0; i < _n; i++)
+            {
+                if (_top[i] - _z[i] < 0.1f) continue;
+                for (int k = 0; k < 8; k++)
+                {
+                    int first = Storeys(i, k, out int end);
+                    float most = Steepest(k);
+                    for (int j = first; j < end; j++)
+                    {
+                        if (_z[j] - _z[i] < most || Math.Abs(_z[j] - _top[i]) >= most) continue;
+                        now.Enqueue(i);
+                        if (j > first && Math.Abs(_z[j - 1] - _z[i]) < most) under.Add(new[] { i, j - 1 });
+                    }
+                }
+            }
+            while (now.Count > 0)
+            {
+                int i = now.Dequeue();
+                if (!raised.Add(i)) continue;
+                _z[i] = _top[i];
+                _group[i] = _topGroup[i];
+                for (int k = 0; k < 8; k++)
+                    for (int j = Storeys(i, k, out int end); j < end; j++)
+                        if (_top[j] - _z[j] >= 0.1f && Math.Abs(_top[j] - _z[i]) < Steepest(k) && !raised.Contains(j)) now.Enqueue(j);
+            }
+            return under;
+        }
+
+        /// <summary>The storeys of the cell next to this one: from the first to before end.</summary>
+        private int Storeys(int i, int k, out int end)
+        {
+            int x = _cell[i] % _nx + StepX[k], y = _cell[i] / _nx + StepY[k], c = y * _nx + x;
+            bool none = x < 0 || y < 0 || x >= _nx || y >= _ny;
+            end = none ? 0 : _first[c + 1];
+            return none ? 0 : _first[c];
         }
 
         private void Fill(int a, int b, int c, int group, List<int> cell, List<float> z, List<int> groups, int from)
@@ -649,6 +701,9 @@ namespace BannerlordAgents.Common
         private int[] _link;                     // for each cell its neighbour in eight directions, -1 where there is none
         private readonly Dictionary<int, List<int>> _bridge = new Dictionary<int, List<int>>();
 
+        /// <summary>So much higher or lower the next cell may lie, straight on and aslant: steeper than stairs is a wall.</summary>
+        private static float Steepest(int k) => StepX[k] == 0 || StepY[k] == 0 ? 0.55f : 0.75f;
+
         private void Links()
         {
             _link = new int[8 * _n];
@@ -661,7 +716,7 @@ namespace BannerlordAgents.Common
                     int x = ix + StepX[k], y = iy + StepY[k];
                     if (x < 0 || y < 0 || x >= _nx || y >= _ny) continue;
                     int c = y * _nx + x, best = -1;
-                    float most = k < 2 ? 0.55f : 0.75f;     // steeper than stairs is a wall
+                    float most = Steepest(k);
                     for (int j = _first[c]; j < _first[c + 1]; j++) { float h = Math.Abs(_z[j] - _z[i]); if (h < most) { most = h; best = j; } }
                     if (best < 0) continue;
                     _link[8 * i + k] = best;

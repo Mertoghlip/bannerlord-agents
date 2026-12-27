@@ -303,14 +303,14 @@
   note: Settled in the command center's chat on Dec 27, 2026, after the blind checks.
 - id: battle-shaped.stair-opening
   kind: rule
-  says: "An opening in a floor for a stair is no edge of it: nobody on a tower's top looks across it as if the field or the yard began there. A yard between two walls is an edge, however narrow."
+  says: "An opening in a floor for a stair is no edge of it: nobody looks across it as if the field or the yard began there, and no archer gets a place beside it, in a line or scattered. A court or a yard between two walls is an edge, however narrow."
   uses: [battle-shaped.nearer-edge]
   note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks.
 - id: battle-shaped.nearer-edge
   kind: rule
   says: On a wall, a line drawn nearer to the side that faces the castle is filled there first, with men who look inward. Only the extras go to the side that looks out from the castle.
   uses: [battle-shaped.drawn]
-  note: "My words, Dec 26, 2026, in the command center's chat: \"if the line is drawn closer to the side of the wall that faces the castle, first place men on that part of the wall looking inward, and only place the extras on the side that is looking outwards from the castle.\""
+  note: "My words, Dec 26, 2026, in the command center's chat: \"if the line is drawn closer to the side of the wall that faces the castle, first place men on that part of the wall looking inward, and only place the extras on the side that is looking outwards from the castle.\" What counts is where the line was drawn, not that the walk gets wider beside it (walk-widens, Dec 27)."
 - id: battle-shaped.ring
   kind: rule
   says: "An arc drawn round a breach surrounds whoever comes through: everybody in it faces the breach, its ends close up to the wall, and further ranks stand behind on the outside."
@@ -331,9 +331,19 @@
   says: From which end a line was drawn never says where its men look. When it runs straight along my look, they look to the right of it.
   uses: [battle-shaped.look-mean]
   note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
+- id: battle-shaped.at-the-edge
+  kind: rule
+  says: Along a line on a wall archers shoot from the edge they look over. From the far side of the walk one can see out as well, but nobody is placed there.
+  uses: [battle-shaped.nearer-edge]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks. A parapet with a bank close outside, hardly lower than the walk, is an edge too.
+- id: battle-shaped.walk-widens
+  kind: rule
+  says: Where a line along one edge of a wall runs into a tower or onto a wider walk, its men keep that edge as long as the line itself goes on beside it. Only where the line is drawn nearer to the other edge does that one count.
+  uses: [battle-shaped.nearer-edge]
+  note: "Settled by the command center's chat and the battle agent's chat on Dec 27, 2026: what counts is where I drew the line, not that the walk got wider beside it. The other way, each piece of three metres going by its nearer edge alone, turned the men in a tower to look into the castle."
 - id: battle-shaped.one-side
   kind: rule
-  says: "On a wall with the same kind of ground on both sides each longer piece of a line looks over one edge: the nearer one in the mean, and where both are as near, the one my look leans to."
+  says: "On a wall with the same kind of ground on both sides each longer piece of a line looks over one edge, archers and infantry alike: the nearer one in the mean, and where both are as near the one my look leans to."
   uses: [battle-shaped.nearer-edge]
   note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
 - id: battle-shaped.pieces
@@ -498,7 +508,7 @@
   note: "Settled by the battle agent's chat on Dec 27, 2026: two of five maps looked at had lost a wall with marked places."
 - id: battle-shaped.way-in-steps
   kind: rule
-  says: The way along the walls between two named places is looked for a little in each picture. Until it is found the order waits, and the battle goes on without a stop.
+  says: What a line needs to know of the castle, the way from wall to wall or the edge of one named alone, is looked for a little in each picture, also for an order that follows another. Until then the formation goes on with what it does.
   uses: [battle-shaped.frame-time]
   note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
 - id: battle-shaped.castle-later
@@ -531,6 +541,15 @@
   says: Nobody waits on the walk while the yard has room for him. Where no single block takes all who wait, in a lane for instance, one block stands behind the other.
   uses: [battle-shaped.too-many]
   note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
+- id: battle-shaped.wait-reach
+  kind: setting
+  says: "How far on foot from the nearest point of a line on a wall the yard may lie for those who wait: the nearest piece with room first, then the next. Who finds none within that stays on the walk."
+  uses: [battle-shaped.walk-free]
+  value: 75
+  min: 20
+  max: 150
+  unit: m
+  note: Settled by the command center's chat on Dec 27, 2026, on two castles where a yard 28 to 45 m away stayed empty.
 - id: battle-shaped.wait-in-ranks
   kind: rule
   says: Those who wait stand together in ranks near the foot of the stair, off the way up.
@@ -731,6 +750,15 @@
   says: Behind a bend the ranks don't spread farther than about twice the usual gap from man to man, as long as all of them find room that way.
   uses: [battle-shaped.ring, battle-shaped.no-room]
   note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.solid-most
+  kind: setting
+  says: How often one line asks at most whether something solid stands between two of its men. Farther back its files go by the walking ground alone.
+  uses: [battle-shaped.first-obstacle, battle-shaped.frame-time]
+  value: 600
+  min: 0
+  max: 5000
+  unit: times
+  note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
 - id: battle-shaped.looks-most
   kind: setting
   says: How often one line may ask the ground at most. Whoever has no place by then counts as finding no room.
@@ -739,7 +767,7 @@
   min: 3000
   max: 30000
   unit: times
-  note: A thousand men on foot need up to 7,700 on a tight bend.
+  note: Only questions about the ground count. A thousand men on foot need about 6,800 on a tight bend.
 - id: battle-shaped.at-gate
   kind: setting
   says: From how near to a gate an order to scatter means the gate.
@@ -800,9 +828,14 @@
   note: Until Dec 27, 2026, all of them got the middle of the line.
 - id: battle-shaped.taken-line
   kind: rule
-  says: Where other men hold places on a line already, mine get the stretches that are left, each with room for at least two side by side. They never go in between the others. Only free shooting places between another formation's archers may be taken.
+  says: Where a formation of mine holds a line, all of it from first man to last is its own, however few they are; others get what is left beside it. If nothing is left, they wait behind by my own hand; an agent's order is refused, saying who stands there.
   uses: [battle-shaped.same-line]
   note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.between-archers
+  kind: rule
+  says: "Free shooting places on a wall between another formation's archers may be taken all the same: a wall gives each archer a place of his own, and one that stands empty helps nobody."
+  uses: [battle-shaped.taken-line]
+  note: Settled by the battle agent's chat on Dec 27, 2026; it stood in battle-shaped.taken-line before.
 - id: battle-shaped.first-obstacle
   kind: rule
   says: Behind the front each file ends at the first thing a man can't cross, also at a thin fence or at something solid that the walking ground doesn't know of. So nobody stands behind a ditch, a pond, a wall or a rock.
@@ -838,6 +871,11 @@
   max: 4
   unit: m
   note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks.
+- id: battle-shaped.under-a-stair
+  kind: rule
+  says: Where the ground goes on under a stair, the stair counts from its foot up, so that it joins the yard and the wall has its way down. Nobody stands in the low space under it.
+  uses: [battle-shaped.what-is-stair, battle-shaped.garrison-reaches]
+  note: "Found on Dec 27, 2026, on a castle made up for a check: two floors less than a metre apart had been read as one, the lower. On none of the 70 castle maps was a stair cut off by it, as far as their files tell; eleven have ground that close under a stair."
 - id: battle-shaped.no-slope-is-stair
   kind: rule
   says: "On open ground no slope counts as a stair: where a man can stand, a line goes on. Only stairs a castle's own map knows are left out."
@@ -845,7 +883,7 @@
   note: "A steep hill would tear holes into a line otherwise. Settled by the battle agent's chat on Dec 27, 2026."
 - id: battle-shaped.roof
   kind: rule
-  says: Where I point at a roof nobody can get onto, the walk or floor under it is meant, for a line and for scatter.
+  says: "Where I point at a roof nobody can get onto, the walk under it is meant, for a line and for scatter. On a floor nobody gets to on foot nobody has a place: that part of a line is left out, and when nothing is left the result says so."
   uses: [battle-shaped.floor, battle-shaped.scatter]
   note: Found on Dec 27, 2026, on the covered walk at Ashúrz.
 - id: battle-shaped.face-enemy

@@ -11,7 +11,7 @@ namespace ShapedBench
     /// </summary>
     internal static class InnerEdgeChecks
     {
-        internal static void All() { Square(); Map(); }
+        internal static void All() { Square(); Others(); Map(); }
 
         private static ShapedAsk Ask(List<double[]> line, int men, int shooters, double across) => new ShapedAsk { Line = line, Men = men, Shooters = shooters, Across = across, Deep = 1.56, Look = new double[] { 1, 0.2 } };
 
@@ -40,6 +40,25 @@ namespace ShapedBench
                     }
                 Check.That((shooters > 0 ? "archers" : "infantry") + " along either edge of four walls: beside the inner one they stand there and look into the yard, beside the outer one out", wrong.Count == 0 && (shooters == 0 || stations == 8 * Men), stations + " shooting places over the yard" + (wrong.Count > 0 ? "; " + string.Join("; ", wrong.Take(4)) : ""));
             }
+        }
+
+        /// <summary>
+        /// While my line takes several pictures somebody else plans one: what is wanted beside his line keeps its turn and isn't answered by my drawing's memory, which says no to everything once the
+        /// picture's time is up. Each place is looked at only once in a battle.
+        /// </summary>
+        private static void Others()
+        {
+            List<double[]> Line(int q) { var l = new List<double[]>(); for (double y = 6.4; y < 14.5; y += 0.5) { double[] p = MadeCastle.Turned(16.4, y, q); l.Add(new[] { p[0], p[1], 6 }); } return l; }
+            int There(MadeCastle c, int q) { double[] o = MadeCastle.Turned(1, 0, q); return c.Castle.Stations.Count(s => s.Inside && s.X * o[0] + s.Y * o[1] > 16); }
+            MadeCastle alone = MadeCastle.Square(6), both = MadeCastle.Square(6);
+            alone.Castle.Want(Line(0));
+            alone.Castle.Work(alone, () => true);
+            both.Castle.Want(Line(0));
+            var mine = new ShapedMemory(both);
+            mine.Turn(() => false);
+            try { ShapedLine.Plan(Ask(Line(1), 5, 5, 1), mine, both.Castle); } catch (Exception) { }          // broken off when its time is up: what matters is what it leaves behind
+            both.Castle.Work(both, () => true);
+            Check.That("another line's places over the yard keep their turn while I draw mine: none of them is lost", There(alone, 0) > 5 && There(both, 0) == There(alone, 0), There(both, 0) + " of " + There(alone, 0));
         }
 
         /// <summary>

@@ -79,7 +79,7 @@ namespace BannerlordAgents.Battle
 
 Questions the agent asks while it writes (looks, spots) are answered by the tools straight from the files. The talk has nothing to do with them.
 
-**While the game hides the enemy.** While I place my men as the attacker, the game hides the defenders from me. Until the fight begins `Moment(...).Theirs` is empty then, no question can name a formation of theirs, nothing of them is marked, and the keys for spots say why they do nothing. The talk says nothing about them either; only that they stand somewhere ahead, which the frame gives away, is no secret.
+**While the game hides the enemy.** While I place my men as the attacker, the game hides the defenders from me. "While I place my men" means: the mission has a `DeploymentMissionController`, and `IsDeploymentFinished` is false; where nobody is placed at all the game never says that it is over. Until the fight begins `Moment(...).Theirs` is empty then, no question can name a formation of theirs, nothing of them is marked, and the keys for spots say why they do nothing. The talk says nothing about them either; only that they stand somewhere ahead, which the frame gives away, is no secret.
 
 ## 3. What the tools call (the talk builds it)
 
@@ -255,7 +255,8 @@ internal sealed class MyPart                                   // what may be ca
 - The new line has the kind `broken` and names the formation (`MyTold.Formation`).
 - An error while a formation is only looked at counts as inside its order when it is under one, else as outside.
 - Calling men back from a machine as my own hand takes their formation is one of its orders: when that fails, only that ends, and the others are called back all the same.
-- A move of men from one formation to another is one of its orders too, though it names two formations: when it fails, only the move ends, and both formations keep what they had, their orders and whose they are.
+- A move of men from one formation to another is one of its orders too, though it names two formations: when it fails, only the move ends, and both formations keep what they had, their orders and whose they are. Men who have gone over by then stay there, the line says how many, and the game is told that both formations have changed.
+- A formation that couldn't be looked at for a moment is neither there nor gone: `gone(...)` isn't known then, and what I asked to be told of waits.
 - The three (`battle-lieutenant.our-errors-most`) is fixed in the code, not in `battle.txt`.
 - After the third, whatever I ask for is answered with a refusal that says so: no more orders in this battle.
 

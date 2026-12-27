@@ -248,12 +248,12 @@ namespace BannerlordAgents.BattleRoom
         {
             double there = Js.Had(r["there"]), men = Js.Had(r["men"]), room = Js.Had(r["room"]);
             if (double.IsNaN(there)) return null;
-            double places = Js.Had(r["places"]), waits = Js.Had(r["waiting"]);
+            double places = Js.Had(r["places"]), waits = Js.Had(r["waiting"]), none = Js.Had(r["no_room"]);
             if (!double.IsNaN(places))
             {
                 string Some(string field, string says) => Js.Had(r[field]) is double n && !double.IsNaN(n) ? ", " + Js.N(n) + says : "";
-                return Js.N(there) + " of " + Js.N(Math.Min(places, men - (waits > 0 ? waits : 0))) + " places taken" + Some("can_shoot", " can shoot from there") + Some("free_shots", " have a free shot now")
-                       + (waits > 0 ? ", " + Js.N(waits) + " wait" + (Js.Str(r["wait_at"]) is string at ? at == "behind" ? " behind it" : " at " + at : "") : "") + (Js.Had(r["held_by"]) >= 1 ? ", the enemy holds " + Js.N(Js.Had(r["held_by"])) + " m of it" : "");
+                return Js.N(there) + " of " + Js.N(Math.Min(places, men - (waits > 0 ? waits : 0) - (none > 0 ? none : 0))) + " places taken" + Some("can_shoot", " can shoot from there") + Some("free_shots", " have a free shot now")
+                       + (waits > 0 ? ", " + Js.N(waits) + " wait" + (Js.Str(r["wait_at"]) is string at ? at == "behind" ? " behind it" : " at " + at : "") : "") + (none > 0 ? ", " + Js.N(none) + " find no ground" : "") + (Js.Had(r["held_by"]) >= 1 ? ", the enemy holds " + Js.N(Js.Had(r["held_by"])) + " m of it" : "");
             }
             return Js.N(there) + " of " + Js.N(men) + (room < men ? ", ground for " + Js.N(room) : "");
         }

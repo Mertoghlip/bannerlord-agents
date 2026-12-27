@@ -64,7 +64,9 @@ namespace BannerlordAgents.Battle
         /// <summary>
         /// While I place my men as the attacker, the game hides the defenders from me (DeploymentMissionController). Until the fight begins nothing of them is told or drawn on my side.
         /// </summary>
-        internal bool Hidden => Mine && Own != null && Own.Side == BattleSideEnum.Attacker && !_mission.IsDeploymentFinished && _mission.GetMissionBehavior<DeploymentMissionController>() != null;
+        internal bool Hidden => Mine && Own != null && Own.Side == BattleSideEnum.Attacker && Placed(_mission);
+        /// <summary>Men are still being placed. Where nobody is placed at all the game never says that it is over.</summary>
+        internal static bool Placed(Mission mission) => !mission.IsDeploymentFinished && mission.GetMissionBehavior<DeploymentMissionController>() != null;
         private bool Several(Formation f) => f.CountOfUnits > 1 || (f.CountOfUnits == 1 && !f.HasUnitsWithCondition(a => a == _mission.MainAgent));
 
         /// <summary>My bodyguards, whichever place another mod gives them: they are led by the behaviour that protects somebody. On my own side also by their place, which holds before that behaviour begins.</summary>

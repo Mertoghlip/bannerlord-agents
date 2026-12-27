@@ -144,7 +144,7 @@ namespace BannerlordAgents.Battle
             if (_errors + 1 >= ErrorsMost) return false;
             _errors++;
             Quietly("noting an error", () => Diag.Error(Who + ": the order \"" + said + "\"", e));
-            Quietly("giving its formation back", () => _men.Failed(name, said, what, Mission.CurrentTime));
+            Quietly("giving its formation back", () => _men.Failed(name, said, what, Mission.CurrentTime, what == Broken.Move ? _hands.Went : 0));
             return true;
         }
 

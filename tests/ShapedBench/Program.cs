@@ -45,8 +45,12 @@ namespace ShapedBench
             Group("an error of ours", OneOrderChecks.All);
             Group("which way they look", LookChecks.All);
             Group("which floor and which edge of a wall", WallEdgeChecks.All);
+            Group("one edge for the archers", OneEdgeChecks.All);
+            Group("no places round an opening for a stair", HoleChecks.All);
+            Group("an order that follows, in steps", StepsChecks.All);
             Group("the readers' findings", MendChecks.All);
             Group("held lines", HeldChecks.All);
+            Group("a line others stand on", TakenChecks.All);
             Group("who sees the enemy", SeenChecks.All);
             Group("drawing a line", DrawChecks.All);
             Group("lines and places", LineChecks.All);
@@ -56,6 +60,8 @@ namespace ShapedBench
             Group("the walk stays free", WalkFreeChecks.All);
             Group("few archers on a wall, and stairs", StairChecks.All);
             Group("walls far from the gate", FarWallChecks.All);
+            Group("the way down from a wall", WayDownChecks.All);
+            Group("lines over a stair, by corners and by chance", CornerChecks.All);
             Console.WriteLine(Check.Passed + " passed, " + Check.Failed + " failed");
             Console.Out.Flush();
             // some of the game's objects made here have nothing behind them: their clean-up at the end must not run

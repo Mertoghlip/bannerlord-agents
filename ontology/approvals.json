@@ -1599,6 +1599,11 @@
   "on": "2026-12-25",
   "text": "8a40be7eeca38a9c"
  },
+ "battle-orders.waits-for-ground": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "9a89a6347c698f65"
+ },
  "battle-orders.when-it-ends": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -2179,6 +2184,11 @@
   "on": "2026-12-27",
   "text": "53dc4d21d21a73c0"
  },
+ "battle-shaped.at-the-edge": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "eabd52934b30286f"
+ },
  "battle-shaped.barrels": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2263,6 +2273,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "03f0db324a8e4d65"
+ },
+ "battle-shaped.between-archers": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "a615fdb1eb8a459e"
  },
  "battle-shaped.by-hand": {
   "by": "battle-agent",
@@ -2632,7 +2647,7 @@
  "battle-shaped.one-side": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "a845d7c1a91339f6"
+  "text": "e40017fe6ce717d6"
  },
  "battle-shaped.other-floor-double": {
   "by": "battle-agent",
@@ -2702,7 +2717,7 @@
  "battle-shaped.roof": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "28b768037bacfbe5"
+  "text": "77ab1a8d614bec9a"
  },
  "battle-shaped.same-answer": {
   "by": "battle-agent",
@@ -2764,6 +2779,11 @@
   "on": "2026-12-27",
   "text": "9e966cc364c82fdd"
  },
+ "battle-shaped.solid-most": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "d563e4f9b73dcab9"
+ },
  "battle-shaped.solid-things": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2787,7 +2807,7 @@
  "battle-shaped.stair-opening": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "6c88b89d55060eff"
+  "text": "28923af73659ff5b"
  },
  "battle-shaped.stair-steep": {
   "by": "battle-agent",
@@ -2852,7 +2872,7 @@
  "battle-shaped.taken-line": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "a7539fb54c1eb0d4"
+  "text": "a43714587a3a99c2"
  },
  "battle-shaped.thin-from": {
   "by": "battle-agent",
@@ -2874,6 +2894,11 @@
   "on": "2026-12-26",
   "text": "ba7874ac52282eb1"
  },
+ "battle-shaped.under-a-stair": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "94bbe41ce7e87069"
+ },
  "battle-shaped.useful-ranks": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -2889,10 +2914,20 @@
   "on": "2026-12-27",
   "text": "46e33bbf320b72b5"
  },
+ "battle-shaped.wait-reach": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "3ccf6fc7269bfc05"
+ },
  "battle-shaped.walk-free": {
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "8e047ec7181c9abc"
+ },
+ "battle-shaped.walk-widens": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "ac2f9e7aff91227a"
  },
  "battle-shaped.way-counts": {
   "by": "battle-agent",
@@ -2902,7 +2937,7 @@
  "battle-shaped.way-in-steps": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "159a23cc6c23ea72"
+  "text": "91be6ae9f6550270"
  },
  "battle-shaped.what-is-stair": {
   "by": "battle-agent",
