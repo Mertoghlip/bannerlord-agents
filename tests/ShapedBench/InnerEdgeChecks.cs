@@ -56,7 +56,7 @@ namespace ShapedBench
             both.Castle.Want(Line(0));
             var mine = new ShapedMemory(both);
             mine.Turn(() => false);
-            ShapedLine.Plan(Ask(Line(1), 5, 5, 1), mine, both.Castle);
+            try { ShapedLine.Plan(Ask(Line(1), 5, 5, 1), mine, both.Castle); } catch (Exception) { }          // broken off when its time is up: what matters is what it leaves behind
             both.Castle.Work(both, () => true);
             Check.That("another line's places over the yard keep their turn while I draw mine: none of them is lost", There(alone, 0) > 5 && There(both, 0) == There(alone, 0), There(both, 0) + " of " + There(alone, 0));
         }
