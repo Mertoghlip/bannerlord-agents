@@ -209,6 +209,11 @@ namespace SmokeTest
                     (what: "field", keep: k, x: 50.3, y: -50.3, z: 0.0, inside: false), (what: "gateway", keep: k, x: 163.1, y: 2.1, z: 0.0, inside: false), (what: "court between two walls", keep: Courts, x: 80.3, y: 60.3, z: 0.0, inside: true), (what: "lane", keep: Lane(3, false, false), x: 50.3, y: 8.6, z: 0.0, inside: true) }
                     .Select(g => (g.what, g.inside, number: g.keep.NumberInFile(g.x, g.y, g.z))).ToList();
                 Check(ground.All(g => g.number != null && (g.number % 10 == 1) == g.inside), "contract 1, my own castles: in their files the number of all ground inside ends in 1 and of none outside, as on every map of the game (" + string.Join(", ", ground.Select(g => g.what + " " + (g.number?.ToString() ?? "missing"))) + ")");
+                // the module reads a castle's ground only near its gates, breachable walls and marks (battle-shaped.ground-read)
+                var spans = new[] { (what: "my castle", keep: k), (what: "with a bastion", keep: Bastion), (what: "with two courts", keep: Courts), (what: "a lane", keep: Lane(3, false, false)), (what: "lanes round a corner", keep: Lane(3, false, true)), (what: "a wall with a strip outside its cells", keep: Strip(0.6)),
+                    (what: "four walls", keep: _square ?? (_square = new Keep(square: true).Read(New(), named: false))), (what: "a large ring", keep: _ring9 ?? (_ring9 = new Keep(ring: 12.5).Read(New(), named: false))) };
+                List<string> how = spans.Select(p => { var most = p.keep.Farthest(); return p.what + " " + N(most.far) + " m (" + most.what + "), its stairs " + N(p.keep.Farthest(f => f.Stair).far); }).ToList();
+                Check(spans.All(p => p.keep.Farthest().far < 115), "contract 3, my own castles: no walk, stair or yard lies farther than about 100 m from a gate or a breachable piece of wall, as on the game's maps; the ground is read up to 130 m from these (the farthest: " + string.Join("; ", how) + ")");
                 Check(k.NumberInFile(21, 6.1, 0) == null || k.NumberInFile(21, 6.1, 0.4) == 1 && m.StandAt(21.2 + Keep.OX, 6.1 + Keep.OY).Count == 1, "contract 1, my own castle: no ground begins at the stair's foot below it (heights 1.2 m behind it: " + Heights_(21.2, 6.1) + ")");
                 List<ShapedPlace> wait = Waits(Lay(k, Ask(OnWalk(36, 56, 1.2), 90, 90, Out)));
                 Check(wait.Count > 20 && wait.All(p => p.Z < 0.5 && Y(p) > 5.5 && k.Stand(p.X, p.Y, p.Z, out _)), "battle-shaped.too-many, the plain case: of 90 archers those without a place stand in my castle's yard (" + wait.Count + " wait, elsewhere: " + Some(wait.Where(p => p.Z >= 0.5 || Y(p) <= 5.5)) + ")");
@@ -1188,7 +1193,7 @@ namespace SmokeTest
             private void WhichYard()
             {
                 // behind the castle lies a larger court of its own, with no way to it, no gate and no mark
-                Keep k = _farCourt ?? (_farCourt = new Keep(more: (c, f) => c.Lay("far court", 0, 75, 200, 180, 0)).Read(New())); if (k.Castle == null) { Check(false, "battle-shaped.which-yard: a castle beside a larger court nobody gets to is read (" + k.Fault + ")"); return; }
+                Keep k = _farCourt ?? (_farCourt = new Keep(more: (c, f) => { c.Lay("far court", 0, 75, 200, 180, 0); c.Breaches.Add(new[] { 100.0, 181, 0 }); }).Read(New())); if (k.Castle == null) { Check(false, "battle-shaped.which-yard: a castle beside a larger court nobody gets to is read (" + k.Fault + ")"); return; }
                 ShapedResult r = Lay(k, Ask(OnWalk(36, 56, 1.2), 90, 90, Out)); List<ShapedPlace> w = Waits(r), wrong = w.Where(p => p.Z > 1 || Y(p) > 70.5).ToList();
                 Check(Front(r).Count(p => Shoots(p) && LooksOut(p)) >= 15, "battle-shaped.which-yard: beside a larger court nobody gets to, the castle's own walls keep their stations (" + Told(r) + ")");
                 Check(w.Count > 0 && wrong.Count == 0, "battle-shaped.which-yard: the yard is the court with the gate, not the largest: there those wait who find no place (" + w.Count + " wait, elsewhere: " + Some(wrong) + ")");
@@ -1197,7 +1202,7 @@ namespace SmokeTest
             private void MarkedPlaces()
             {
                 // the scene names one gate at x = 163 and no piece of the wall, and marks two places for archers at the wall's far end, 140 m from it
-                Keep k = _marked ?? (_marked = new Keep { Marks = new[] { 8.0, 14 }, GateAlone = true }.Read(New())); if (k.Castle == null) { Check(false, "battle-shaped.ground-read: a castle that names only its gate and two marks is read (" + k.Fault + ")"); return; }
+                Keep k = _marked ?? (_marked = new Keep { Marks = new[] { 8.0, 14 }, GateAlone = true, Breaches = new List<double[]>() }.Read(New())); if (k.Castle == null) { Check(false, "battle-shaped.ground-read: a castle that names only its gate and two marks is read (" + k.Fault + ")"); return; }
                 foreach (var t in new[] { (x: 4.0, where: "round the marks, 140 m from the gate"), (x: 130.0, where: "near the gate") })
                 {
                     ShapedResult r = Lay(k, Ask(OnWalk(t.x, t.x + 16, 1.2), 8, 8, Out));
@@ -1449,7 +1454,7 @@ namespace SmokeTest
                         {
                             ShapedAsk ask = Ask(OnWalk(t.x, t.x + 20, 1.2), men, shooters, Out); ShapedResult r = Lay(k, ask); if (r.Places == null) { lost.Add(men + " men: no places, " + r.Why); continue; }
                             List<ShapedPlace> w = Waits(r), high = w.Where(p => p.Z > 2).ToList(); waited += w.Count; string who = men + (shooters > 0 ? " archers" : " foot soldiers");
-                            if (high.Count > 0) { List<double[]> free = FreeBelow(k, r, 0.76, t.corner ? 130 : 330, t.corner ? 140 : 60, high.Count); if (free.Count > 0) up.Add(who + ": " + high.Count + " of " + w.Count + " wait up there, for " + free.Count + (free.Count == high.Count ? " and more" : "") + " there is room below, first at " + N(free[0][0]) + " " + N(free[0][1])); }
+                            if (high.Count > 0) { List<double[]> free = FreeBelow(k, r, 0.76, t.corner ? 130 : 280, t.corner ? 140 : 60, high.Count); if (free.Count > 0) up.Add(who + ": " + high.Count + " of " + w.Count + " wait up there, for " + free.Count + (free.Count == high.Count ? " and more" : "") + " there is room below, first at " + N(free[0][0]) + " " + N(free[0][1])); }
                             Dictionary<string, string> wrong = Wrong(ask, r, k); foreach (string rule in new[] { Waiting, Apart }) if (wrong.TryGetValue(rule, out string bad)) close.Add(who + ": " + bad);
                             if ((r.Places.Count < men || (NoRoom(r) ?? 0) > 0)) lost.Add(who + ": " + r.Places.Count + " places, NoRoom " + (NoRoom(r)?.ToString() ?? "not there"));
                         }
@@ -1645,6 +1650,7 @@ namespace SmokeTest
 
             private void RealCastles()
             {
+                if (Environment.GetEnvironmentVariable("TESTER_NO_MAPS") == "1") { Console.WriteLine("  the game's own maps are left out this time"); return; }
                 string modules = Path.Combine(Game(), "Modules"); double from = _clock.Elapsed.TotalSeconds;
                 List<string> folders = (Directory.Exists(modules) ? Directory.GetDirectories(modules) : new string[0]).Select(m => Path.Combine(m, "SceneObj")).Where(m => Directory.Exists(m) && !m.Contains("Multiplayer") && !m.Contains("\\Native\\")).SelectMany(m => Directory.GetDirectories(m))
                     .Where(f => File.Exists(Path.Combine(f, "navmesh.bin")) && File.Exists(Path.Combine(f, "scene.xscene")) && File.Exists(Path.Combine(f, "terrain.bin"))).ToList();
@@ -1836,6 +1842,7 @@ namespace SmokeTest
                 {
                     // the pieces of ground in the file are equally small on all four sides
                     _small = new[] { cx - half - 5, cx + half + 5, cy - half - 5, cy + half + 5 }; _home = new[] { cx, cy };
+                    Breaches = Enumerable.Range(0, 4).Select(q => { double[] at = OnSide(q, 0, 2.5, half, cx, cy); return new[] { at[0], at[1], Pi + q * Pi / 2 }; }).ToList(); _breachesAlone = true;
                     double court = half - thick - 0.5, inner = thick - 0.3, foot = thick + 5 - half, near = thick + 0.5, far = thick + 2.5;
                     Floor field = Lay("field", cx - reach, cy - reach, cx + reach, cy + reach, 0), yard = Lay("yard", cx - court, cy - court, cx + court, cy + court, 0);
                     field.Holes.Add(new[] { cx - half - 1.5, cy - half - 1.5, cx + half + 1.5, cy + half + 1.5 });
@@ -1869,6 +1876,19 @@ namespace SmokeTest
                 /// <summary>From where I reckon the ways on foot: the middle of the court.</summary>
                 private double[] _home = { 100, 30 };
                 private double _gate = 163;
+                /// <summary>
+                /// Pieces of wall the scene marks as breachable: x, y and how they are turned. As on the game's maps no walk, stair or yard lies farther than about 100 m from one of them or from the gate, for the
+                /// module reads the ground up to 130 m from these (battle-shaped.ground-read). The usual one stands where none of my lines runs. Alone: the castle names no gate, only these.
+                /// </summary>
+                public List<double[]> Breaches = new List<double[]> { new[] { 12, 2.5, Pi } }; private bool _breachesAlone;
+                /// <summary>How far a corner of some ground inside lies from the nearest gate or breachable piece of wall, the farthest of all, and which ground that is.</summary>
+                public (double far, string what) Farthest(Func<Floor, bool> which = null)
+                {
+                    List<double[]> marks = Breaches.Concat(_breachesAlone ? new double[0][] : new[] { new[] { _gate, 1.2 } }).ToList(); double far = 0; string what = "nothing";
+                    foreach (Floor f in Floors.Where(v => v.Inside && !v.Shut && (which == null || which(v)))) foreach (double x in new[] { f.X0, f.X1 }) foreach (double y in new[] { f.Y0, f.Y1 })
+                            { double d = marks.Select(m => Math.Sqrt((m[0] - x) * (m[0] - x) + (m[1] - y) * (m[1] - y))).DefaultIfEmpty(9999).Min(); if (d > far) { far = d; what = f.Name + " at " + N(x) + " " + N(y); } }
+                    return (far, what);
+                }
                 /// <summary>Where the scene marks a place for an archer, x along the walk. Bare: beside these it names the gate alone, no piece of the wall.</summary>
                 public double[] Marks = new double[0]; public bool GateAlone;
                 /// <summary>In every castle of the game the number of all ground inside ends in 1, and that of no ground outside does (counted over 70 maps, Dec 27). Off: mine has none, as no map of the game.</summary>
@@ -1880,7 +1900,8 @@ namespace SmokeTest
                     double end = 7.5 + wide, reach = corner ? 70 : 200;
                     Floor yard = Lay("yard", 0, 7.5, reach, end, 0); Lay("yard", 18, 5.5, 20, 7.5, 0);
                     if (corner) { Lay("yard", reach - wide, end, reach, 80, 0); Lay("yard", 0, 80, 130, 140, 0); _home = new[] { 65.0, 110 }; }
-                    else { Lay("yard", 200, 5.5, 330, 60, 0); _home = new[] { 265.0, 30 }; }
+                    else { Lay("yard", 200, 5.5, 280, 60, 0); _home = new[] { 240.0, 30 }; }
+                    Breaches = new List<double[]> { new[] { 100, 2.5, Pi }, new[] { 195, 2.5, Pi } }; if (corner) Breaches.Add(new[] { 65.0, 141, 0 });
                     Lay("field", -60, -130, 260, -1.5, 0); Lay("gateway", 8, -1.5, 14, 7.5, 0, 7); _gate = 11;
                     foreach (double[] p in Without(-60, 340, new[] { 8.0, 14 })) Stone(p[0], 0, 0, p[1], 5, Walk);
                     Stone(8, 0, 5, 14, 5, Walk); Stone(8, 1, 0, 14, 1.5, 5);
@@ -1892,6 +1913,7 @@ namespace SmokeTest
                 private void Fort()
                 {
                     Bare = (x, y) => y >= 0 ? Walk : y <= -1 ? 0 : Walk * (y + 1);
+                    Breaches = new List<double[]> { new[] { 50, 0.25, Pi }, new[] { 150, 0.25, Pi } }; _breachesAlone = true;
                     // the hill's top is less than a quarter of the field: where a map names no gate, larger ground would count as field too (battle-shaped.field-unknown)
                     Lay("field", -60, -130, 260, -1.5, 0); Lay("yard", 0, Outer, 200, 45, Walk);
                     Stone(-60, 0, 0, 260, 46, Walk - 0.1); Teeth(0, 200, 0, 0.5, Walk, true);
@@ -2088,16 +2110,25 @@ namespace SmokeTest
                 }
 
                 /// <summary>The gate, the wall's pieces and where both sides come from, as the game's scenes name them. They look towards the field.</summary>
+                private string Breached() => GateAlone ? "" : string.Concat(Breaches.Select((b, i) =>
+                {
+                    string side = i % 3 == 0 ? "left" : i % 3 == 1 ? "right" : "middle"; string F(double v) => v.ToString("0.000", CultureInfo.InvariantCulture);
+                    // the numbers of the ground under and over its rubble are the game's own; my file has none of these
+                    string[] v = { "_properGroundOutsideNavmeshID", "228", "_properGroundInsideNavmeshID", "291", "_underDebrisOutsideNavmeshID", "242", "_underDebrisInsideNavmeshID", "231", "_overDebrisOutsideNavmeshID", "272", "_overDebrisInsideNavmeshID", "282", "_underDebrisGenericNavmeshID", "241", "_overDebrisGenericNavmeshID", "262", "_onSolidWallGenericNavmeshID", "251", "SideTag", side, "NavMeshPrefabName", "" };
+                    return "<game_entity name=\"empire_castle_wall_a_l1_broken\" old_prefab_name=\"empire_castle_wall_a_l1_broken\"><tags><tag name=\"" + side + "_wall_l1\"/></tags><transform position=\"" + F(b[0] + OX) + ", " + F(b[1] + OY) + ", 0.000\" rotation_euler=\"0.000, 0.000, " + F(b[2])
+                        + "\"/><scripts><script name=\"WallSegment\"><variables>" + string.Concat(Enumerable.Range(0, v.Length / 2).Select(q => "<variable name=\"" + v[2 * q] + "\" value=\"" + v[2 * q + 1] + "\"/>")) + "</variables></script></scripts><levels><level name=\"level_1\"/><level name=\"siege\"/></levels></game_entity>";
+                }));
+
                 private string Things()
                 {
                     string F(double v) => v.ToString("0.000", CultureInfo.InvariantCulture);
                     string One(string prefab, string tag, string script, double x, double y, double z, double turned) => "<game_entity prefab=\"" + prefab + "\">" + (tag == "" ? "" : "<tags><tag name=\"" + tag + "\"/></tags>") + "<transform position=\"" + F(x + OX) + ", " + F(y + OY) + ", " + F(z) + "\" rotation_euler=\"0.000, 0.000, " + F(turned) + "\"/>" + script + "<levels><level name=\"level_1\"/><level name=\"siege\"/></levels></game_entity>";
                     string Script(string name, params string[] v) => "<scripts><script name=\"" + name + "\"><variables>" + string.Concat(Enumerable.Range(0, v.Length / 2).Select(i => "<variable name=\"" + v[2 * i] + "\" value=\"" + v[2 * i + 1] + "\"/>")) + "</variables></script></scripts>";
                     var all = new StringBuilder(One("empire_castle_gate_outer_l1", "outer_gate", Script("CastleGate", "NavigationMeshId", "7", "NavigationMeshIdToDisableOnOpen", "-1", "SideTag", "middle"), _gate, 1.2, 0, Pi));
-                    if (!GateAlone) for (int i = 0; i < 20; i++) if (Math.Abs(5 + 10 * i - _gate) > 5) all.Append(One("empire_castle_wall_a_l1", "", Script("WallSegment", "_properGroundOutsideNavmeshID", "-1", "_properGroundInsideNavmeshID", "-1", "_onSolidWallGenericNavmeshID", "-1", "SideTag", ""), 5 + 10 * i, 2.5, 0, Pi));
+                    if (!GateAlone) for (int i = 0; i < 20; i++) if (Math.Abs(5 + 10 * i - _gate) > 5 && !Breaches.Any(b => b[1] < 5 && Math.Abs(5 + 10 * i - b[0]) < 8)) all.Append(One("empire_castle_wall_a_l1", "", Script("WallSegment", "_properGroundOutsideNavmeshID", "-1", "_properGroundInsideNavmeshID", "-1", "_onSolidWallGenericNavmeshID", "-1", "SideTag", ""), 5 + 10 * i, 2.5, 0, Pi));
                     foreach (double x in Marks) all.Append(One("strategic_archer_point", "", Script("StrategicArea", "_distanceToCheck", "50.000"), x, 1.4, Walk, Pi));
                     foreach (var s in new[] { ("left", 40.0), ("middle", 100.0), ("right", 160.0) }) all.Append(One("defender_origin", s.Item1 + "_defender_origin", "", s.Item2, 40, 0, Pi)).Append(One("attacker_origin", s.Item1 + "_attacker_origin", "", s.Item2, -80, 0, 0));
-                    return all.ToString();
+                    return all + Breached();
                 }
 
                 private int Number(Floor f) => f.Group != 0 ? f.Group : InsideMarked && f.Inside ? 1 : 0;
@@ -2169,7 +2200,7 @@ namespace SmokeTest
                         }));
                     }
                     File.WriteAllText(Path.Combine(folder, "scene.xscene"), "<?xml version=\"1.0\"?>\n<scene name=\"keep\"><levels>" + string.Concat(new[] { "base", "level_1", "level_2", "level_3", "civilian", "siege" }.Select((n, i) => "<level name=\"" + n + "\" mask=\"" + (1 << i) + "\"/>"))
-                        + "</levels><entities>" + (named ? Things() : "") + "</entities><terrain node_dimension_x=\"1\" node_dimension_y=\"1\" node_size=\"600\" min_height=\"0\" max_height=\"65.535\"><layers/></terrain></scene>");
+                        + "</levels><entities>" + (named ? Things() : _breachesAlone ? Breached() : "") + "</entities><terrain node_dimension_x=\"1\" node_dimension_y=\"1\" node_size=\"600\" min_height=\"0\" max_height=\"65.535\"><layers/></terrain></scene>");
                     // 600 by 600 m of bare ground as a grey picture, a thousandth of a metre for each step of grey: level ground is black all over, a hill has a point for each metre
                     int dots = Bare == null ? 61 : 601;
                     var png = new MemoryStream();
