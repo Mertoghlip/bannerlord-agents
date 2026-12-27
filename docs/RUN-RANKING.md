@@ -15,6 +15,7 @@ A run has no single score. These stand side by side and are never added up (`mea
 | Fronts | Castles and towns facing an enemy and safe ones, enemies at the border, sieges, places lost, and the answers of a reader | the reports, the events, the reader |
 
 - A single day can mislead: doctrine run 8 ended in the middle of a great battle. It is 13th of 16 on day 200 and 5th over its last ten days.
+- A day's line lost at a restart doesn't count against a run (`series.counts`). Averages rest on the days that have one, and `measures.py` names those days. If day 200's own line is lost, day 199 stands in for it (doctrine run 10). If more is missing at the end, the run isn't measured.
 - On one day in ten, a kingdom's strength lies 3,700 or more from the average of its last ten days. That is why less than 4,000 is level.
 - The record's day lines hold the kingdom, Dol Guldur and the Orcs. The other enemies' true strength stands in the reports the bridge wrote for the agent, and only reports from inside the run are taken.
 - The far realms also fight Gondor and Rohan. Their strength says how the world around the kingdom looks, not what the agent achieved.

@@ -34,7 +34,7 @@ def holder(realm):
 def table(head, rows): return '\n'.join(['| ' + ' | '.join(head) + ' |', '|' + '---|' * len(head)] + ['| ' + ' | '.join(str(c) for c in r) + ' |' for r in rows])
 
 
-def near(rec, m): return min(rec['days'], key=lambda d: (abs(d - m), d))
+near = R.near
 
 
 def marks(rec):
@@ -205,7 +205,10 @@ def main():
     key = codes(R.load(kf) if os.path.exists(kf) else {}, a.runs); made, maps = [], []
     for run in a.runs:
         rec = R.read(run, a.root); lack = [m for m in R.MARKS if m not in rec['borders']]
-        if 200 not in rec['days'] or lack: sys.exit(f'{run} is not finished, or its record has no report near day {lack or 200}.')
+        if lack: sys.exit(f'{run} is not finished, or its record has no report near day {lack}.')
+        try: end = R.last(rec)
+        except ValueError as e: sys.exit(str(e))
+        if end < 200: print(f"{run}: day 200 has no line of its own, day {end}'s stands in for it")
         own = R.owners(rec, start); folder = os.path.join(out, key[run]); text = page(rec, places, key[run]); bad = leaks(text)
         if bad: sys.exit(f'{run}: nothing written, these words would give too much away: {", ".join(bad)}')
         for m in R.MARKS:
