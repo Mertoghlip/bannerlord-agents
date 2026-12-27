@@ -44,7 +44,7 @@ namespace SmokeTest
 
             public void Run()
             {
-                foreach (Action part in new Action[] { AsIMeanIt, Castles, NearerEdge, EdgeSaid, Middle, InnerExtras, Pieces, ShortPieceFirst, Heights, Roofs, LeftOut, BestView, Views, FourWalls, LargeRings, StairOpening, WhichYard, MarkedPlaces, FloorNumbers, KindsInOrder, TowerFloors, Slit, SlitsAnywhere, Before, BeforeLimits, BehindTheShooters, WhereTheyWait, NoGround, Infantry, HeldByOthers, RingAndRiders, Hillside, HillFort, WithoutStations, WideWalk, DrawnFromEitherEnd, EitherEndByChance, BetweenTwoCourts, RoomBelow, ByChance, TheyBite, RealCastles })
+                foreach (Action part in new Action[] { AsIMeanIt, Castles, NearerEdge, EdgeSaid, Middle, InnerExtras, Pieces, ShortPieceFirst, LengthFromAbove, Heights, Roofs, LeftOut, BestView, Views, FourWalls, LargeRings, StairOpening, WhichYard, MarkedPlaces, FloorNumbers, KindsInOrder, TowerFloors, Slit, SlitsAnywhere, Before, BeforeLimits, BehindTheShooters, WhereTheyWait, NoGround, Infantry, HeldByOthers, RingAndRiders, Hillside, HillFort, WithoutStations, WideWalk, DrawnFromEitherEnd, EitherEndByChance, BetweenTwoCourts, RoomBelow, ByChance, TheyBite, RealCastles })
                 {
                     // a part that throws doesn't stop the checks of the others
                     _said = _groups[part.Method.Name] = new Dictionary<string, bool>();
@@ -87,10 +87,15 @@ namespace SmokeTest
             private const string Everybody = "contract 10.6: every man has a place, or is counted in NoRoom", Stands = "contract 10.1: every place can be stood on", OnFoot = "contract 10.1: every place is reached on foot from the yard",
                 Apart = "contract 10.2: no two men of the front and the ranks closer than 0.9 of Across or Deep on one floor", Waiting = "battle-shaped.no-room: nobody who waits shares a place or stands closer than that to another",
                 HeldFree = "contract 10.3: nobody stands where the enemy holds the ground", Stair = "battle-shaped.what-is-stair: nobody gets a place on a stair, its first and last steps with it, neither in a line nor behind it nor to wait", StairShoots = "battle-shaped.what-is-stair: nor is a man sent to a shooting station on a stair", Unit = "contract 1: a look is a unit vector", Once = "contract 4: no shooting station is given to two men",
-                Rows = "contract 1: the places come row by row, and no row has more than row 0", LeftToRight = "contract 1: in a row from left to right as the men see it", Counted = "contract 1: Waiting and CanShoot are what the places say", Metres = "contract 1: Length is what I drew, and Stands, LeftOut and Held make it up",
+                Rows = "contract 1: the places come row by row, and no row has more than row 0", LeftToRight = "contract 1: in a row from left to right as the men see it", Counted = "contract 1: Waiting and CanShoot are what the places say", Metres = "contract 1: Length is what I drew, seen from above, and Stands, LeftOut and Held make it up",
                 Whole = "contract 1: there are places, or a Why";
 
             private static readonly string[] AllRules = { Whole, Everybody, Stands, OnFoot, Apart, Waiting, HeldFree, Stair, StairShoots, Unit, Once, Rows, LeftToRight, Counted, Metres };
+
+            /// <summary>How long a drawn line is, seen from above.</summary>
+            private static double Above(List<double[]> line) => Enumerable.Range(1, Math.Max(0, line.Count - 1)).Sum(i => Math.Sqrt(Math.Pow(line[i][0] - line[i - 1][0], 2) + Math.Pow(line[i][1] - line[i - 1][1], 2)));
+            /// <summary>How far the cursor went up and down along it.</summary>
+            private static double Climbed(List<double[]> line) => Enumerable.Range(1, Math.Max(0, line.Count - 1)).Sum(i => Math.Abs(line[i][2] - line[i - 1][2]));
 
             /// <summary>Which of these rules a plan breaks, each with the first place that does.</summary>
             private static Dictionary<string, string> Wrong(ShapedAsk ask, ShapedResult r, IKnown g)
@@ -127,9 +132,9 @@ namespace SmokeTest
                 int wait = all.Count(p => p.Waits), at = all.Count(Shoots);
                 if (all.Count == ask.Men && r.Waiting != wait || r.Waiting > wait) No(Counted, "Waiting " + r.Waiting + ", places to wait at " + wait);
                 if (r.CanShoot > ask.Shooters || r.CanShoot < Math.Min(ask.Shooters, at)) No(Counted, "CanShoot " + r.CanShoot + " of " + ask.Shooters + " shooters, " + at + " stations");
-                double drawn = 0; for (int i = 1; i < ask.Line.Count; i++) drawn += Math.Sqrt(Math.Pow(ask.Line[i][0] - ask.Line[i - 1][0], 2) + Math.Pow(ask.Line[i][1] - ask.Line[i - 1][1], 2));
-                // each end may go on up to 1.5 m to ground nobody can stand on (section 2, a ring round a breach)
-                if (r.Length < drawn - 1 - 0.03 * drawn || r.Length > drawn + 4 + 0.03 * drawn || Math.Abs(r.Stands + r.LeftOut + r.Held - r.Length) > 1.5 + 0.03 * drawn) No(Metres, N(drawn) + " m drawn, seen from above, and " + N(Enumerable.Range(1, ask.Line.Count - 1).Sum(i => Math.Abs(ask.Line[i][2] - ask.Line[i - 1][2]))) + " m up and down under the cursor; Length " + N(r.Length) + ", Stands " + N(r.Stands) + ", LeftOut " + N(r.LeftOut) + ", Held " + N(r.Held));
+                // seen from above: what the cursor climbs and falls at a tower doesn't count. Each end may go on up to 1.5 m to ground nobody can stand on (section 2, a ring round a breach)
+                double drawn = Above(ask.Line), sum = r.Stands + r.LeftOut + r.Held;
+                if (r.Length < drawn - 1 - 0.01 * drawn || r.Length > drawn + 3.8 + 0.01 * drawn || Math.Abs(sum - r.Length) > 1 + 0.01 * drawn) No(Metres, N(drawn) + " m drawn, seen from above, and " + N(Climbed(ask.Line)) + " m up and down under the cursor; Length " + N(r.Length) + ", Stands " + N(r.Stands) + " + LeftOut " + N(r.LeftOut) + " + Held " + N(r.Held) + " = " + N(sum));
                 return l;
             }
 
@@ -355,6 +360,23 @@ namespace SmokeTest
                     List<ShapedPlace> p = Front(Lay(Plain, Ask(Line(36, 1.2, 8, 46, 1.2, 8, 46, 4.3, 8, 46 + t.l, 4.3, 8), 40, 0, Out))).Where(q => q.Row == 0 && Y(q) > 4.1).ToList();
                     Check(p.Count > 0 && p.All(q => t.own ? LooksIn(q) : !LooksIn(q)), "contract 2, pieces: " + (t.own ? "a piece of 6 m at the inner edge goes by its own edge" : "a piece of less than 3 m at the inner edge goes with its longer neighbour, which looks out") + " (" + Some(p) + ")");
                 }
+            }
+
+            private void LengthFromAbove()
+            {
+                foreach (var t in new[]
+                {
+                    (what: "along the walk through the tower, the cursor on its top", line: Line(52, 1.2, 8, 63.9, 1.2, 8, 64.1, 1.2, 12, 75.9, 1.2, 12, 76.1, 1.2, 8, 88, 1.2, 8)),
+                    (what: "along the walk, the cursor on a tooth and in a gap by turns", line: Line(Enumerable.Range(0, 21).SelectMany(i => new[] { 36.0 + i, 1.2, i % 2 == 0 ? 8 : 9.9 }).ToArray())),
+                    (what: "from the yard up the stair onto the walk", line: Line(8, 6.5, 0, 20, 6.5, 0, 28, 6.5, 8, 29, 6.5, 8, 29, 1.2, 8, 46, 1.2, 8)),
+                    (what: "along the level walk", line: OnWalk(36, 56, 1.2))
+                })
+                    foreach (int shooters in new[] { 0, 30 })
+                    {
+                        ShapedResult r = Lay(Plain, Ask(t.line, 30, shooters, Out)); double drawn = Above(t.line), sum = r.Stands + r.LeftOut + r.Held; string who = shooters > 0 ? ", archers" : ", infantry";
+                        Check(Math.Abs(r.Length - drawn) < 1, "contract 1, Length: the metres I drew, seen from above, " + t.what + who + " (" + N(drawn) + " m from above, " + N(Climbed(t.line)) + " m up and down; Length " + N(r.Length) + ")");
+                        Check(Math.Abs(sum - r.Length) < 1 && Math.Abs(sum - drawn) < 1.4, "contract 1, Length: what one can stand on, what is left out and what the enemy holds make it up, " + t.what + who + " (" + N(r.Stands) + " + " + N(r.LeftOut) + " + " + N(r.Held) + " = " + N(sum) + ", Length " + N(r.Length) + ")");
+                    }
             }
 
             /// <summary>A piece shorter than 3 m goes with its longer neighbour, also when that comes after it.</summary>
@@ -1371,6 +1393,7 @@ namespace SmokeTest
                     ("an opening for a stair counts as an edge", StairOpening, (a, k) => Each(Real_(a, k), p => { p.Fx = -p.Fx; p.Fy = -p.Fy; })),
                     ("the largest court counts as the yard", WhichYard, (a, k) => Each(Real_(a, k), p => { if (p.Waits) { p.Y += 80; p.Z = 0; } })),
                     ("the best view counts and nobody has a piece of the line", BestView, (a, k) => { int i = 0; return Each(Real_(a, k), p => p.X = 39.5 + Keep.OX + 3.1 * (i++ % 3)); }),
+                    ("Length counts the cursor's ups and downs", LengthFromAbove, (a, k) => { ShapedResult said = Real_(a, k); said.Length = Above(a.Line) + Climbed(a.Line); said.Stands = said.Length - said.LeftOut - said.Held; return said; }),
                     ("the line stays on the roof", Roofs, (a, k) => Each(Real_(a, k), p => p.Z = a.Line[0][2])),
                     ("a roof is looked under however deep", Roofs, (a, k) => { ShapedAsk b = Again(a); b.Line = a.Line.Select(v => new[] { v[0], v[1], Keep.Walk }).ToList(); return Real_(b, k); }),
                     ("the gap and the held stretch are filled", LeftOut, (a, k) => With(Real_(a, k), l => { l.Add(Put(47, 1.2, 8)); return l; })),
