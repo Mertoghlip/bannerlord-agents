@@ -13,6 +13,8 @@ namespace BannerlordAgents.Battle
         private const double Close = 3;
         /// <summary>A man who adds less than this share of the field brings nothing there.</summary>
         internal const double Least = 0.015;
+        /// <summary>Of several places at one slit the one right behind it is meant: each metre farther back counts against a place as much as this share of the field. Else he could stand in the next slit's way.</summary>
+        private const double AtSlit = 0.1;
 
         internal sealed class Man
         {
@@ -128,12 +130,15 @@ namespace BannerlordAgents.Battle
                 }
         }
 
+        /// <summary>So far he stands from the slit he looks through (metres); 0 where there is none.</summary>
+        private static double Off(ShapedCastle.Station s) { return !s.Slit || s.Slot == null ? 0 : Math.Sqrt((s.X - s.Slot[0]) * (s.X - s.Slot[0]) + (s.Y - s.Slot[1]) * (s.Y - s.Slot[1])); }
+
         /// <summary>One man to a slit: two of them look through the same one when it is at one place for both. Where that isn't known: so near to each other, and looking the same way.</summary>
         private static bool Same(Man m, ShapedCastle.Station s)
         {
             if (Math.Abs(m.Z - s.Z) >= 1.8) return false;
             double[] a = m.At.Slot, b = s.Slot;
-            if (a != null && b != null) return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) < 0.8 * 0.8;
+            if (a != null && b != null) return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) < 0.6 * 0.6;
             return m.At.Fx * s.Fx + m.At.Fy * s.Fy > 0.7 && (m.X - s.X) * (m.X - s.X) + (m.Y - s.Y) * (m.Y - s.Y) < 4;
         }
 
@@ -169,7 +174,7 @@ namespace BannerlordAgents.Battle
             var held = piece == null ? null : new Dictionary<int, int>();
             for (int i = 0; i < offered.Count; i++)
             {
-                extra[i] = worth == null ? 0 : worth(offered[i]);
+                extra[i] = (worth == null ? 0 : worth(offered[i])) - AtSlit * Off(offered[i]);
                 heap.Push(i, offered[i].Sees.Count / (double)offered[i].Field + extra[i] + AtGate(offered[i], false));
             }
             int taken = 0;

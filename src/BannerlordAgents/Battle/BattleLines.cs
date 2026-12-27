@@ -79,8 +79,10 @@ namespace BannerlordAgents.Battle
         internal static int Wanted(BattleFormation f) => f.Men < 0 ? f.Places ?? 0 : Math.Min(f.Places ?? 0, f.Men - Math.Max(0, f.Waiting ?? 0) - Math.Max(0, f.NoRoom ?? 0));
 
         /// <summary>", 26 wait at the yard"; "" when nobody waits.</summary>
-        internal static string Waits(int? waiting, string at)
-            => !(waiting > 0) ? "" : ", " + waiting + (waiting == 1 ? " waits" : " wait") + (at == null ? "" : BattleText.Same(at, "behind") ? " behind it" : at.StartsWith("behind ", StringComparison.OrdinalIgnoreCase) ? " " + at : " at " + BattleArrivals.The(at));
+        /// <remarks>none: for how many there is no ground at all; ", 6 find no ground there" after it.</remarks>
+        internal static string Waits(int? waiting, string at, int? none = null)
+            => (!(waiting > 0) ? "" : ", " + waiting + (waiting == 1 ? " waits" : " wait") + (at == null ? "" : BattleText.Same(at, "behind") ? " behind it" : at.StartsWith("behind ", StringComparison.OrdinalIgnoreCase) ? " " + at : " at " + BattleArrivals.The(at)))
+               + (!(none > 0) ? "" : ", " + none + (none == 1 ? " finds no ground there" : " find no ground there"));
 
         /// <summary>"along the left wall, the gate and spot 3"; when a point is in it, only how long it is.</summary>
         internal static string Along(IEnumerable<BattleSpot> along, double? length)
@@ -104,7 +106,7 @@ namespace BannerlordAgents.Battle
                 else if (t.CanShoot == 0 && t.Arrows > 0) s += ", none of them can shoot from there";
                 if (t.OtherFloors > 0) s += ", " + t.OtherFloors + " of them on other floors";
             }
-            s += Waits(waiting, t.WaitAt) + (none == 0 ? "" : ", " + none + (none == 1 ? " finds no ground there" : " find no ground there")) + ".";
+            s += Waits(waiting, t.WaitAt, none) + ".";
             if (t.HeldBy >= 1) s += " The enemy holds " + BattleText.N(t.HeldBy.Value) + (t.Length > 0 ? " of its " + BattleText.N(t.Length.Value) : "") + " m.";
             if (t.Thin == true && have > 0) s += " They stand far apart.";
             return s;

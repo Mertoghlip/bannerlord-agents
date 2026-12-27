@@ -163,6 +163,21 @@ namespace ShapedBench
             Check.That("his point is his from then on", later != null && to.All(a => later.TryGetValue(a.Key, out Vec2 v) && v.Distance(a.Value) < 0.01f));
             BattleShaped.There(h, out int of);
             Check.That("and he doesn't count as one who has a place", of == h.Plan.Places.Count(p => !p.Waits), of + " of " + h.Plan.Places.Count);
+
+            // they stand on the dam itself, some of them in others' places, and there is no ground behind it; then there is
+            b = new MadeBattle();
+            f = Men(b, 0, 30, false);
+            men = Units(f);
+            for (int i = 0; i < men.Count; i++) Stand(men[i], i * 0.68, 60);
+            Give(b, Work(b, f, Line(20)));
+            Frame(b, 1);
+            to = Sent(f);
+            Dictionary<Agent, Vec2> way = to?.Where(a => Off(f, a.Value) < 0.6).ToDictionary(a => a.Key, a => a.Value);
+            _ground = (x, y) => Math.Abs(y - 60) < 0.7 && x > -1 && x < 21 || y < 59.4 && y > 40;
+            for (int i = 0; i < 12; i++) Frame(b, 1);
+            later = Sent(f);
+            Check.That("one who stands in another's place without ground behind him goes back as soon as there is some", way != null && way.Count > 0 && later != null && way.Keys.All(a => later.TryGetValue(a, out Vec2 v) && Off(f, v) > 0.6 && v.y < 59.5),
+                way == null || later == null ? _differ : way.Count + " stood in the way; now " + string.Join(" ", way.Keys.Take(4).Select(a => later.TryGetValue(a, out Vec2 v) ? v.x.ToString("0.0") + "," + v.y.ToString("0.0") : "has a place")));
         }
 
         private static void Joined()

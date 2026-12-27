@@ -159,11 +159,12 @@ namespace ShapedBench
             int laid = 0;
             for (int i = 0; i < 60; i++)
             {
+                bool blind = on?.Blind == true;           // asked before: the mark is taken off as the line is laid once more
                 b.Frame(0.1f);
                 ShapedHeld now = BattleShaped.On(f);
                 if (ReferenceEquals(now, on)) continue;
                 laid++;
-                wrong |= on?.Blind != true;
+                wrong |= !blind;
                 on = now;
             }
             _whose = null;

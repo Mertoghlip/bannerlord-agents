@@ -121,6 +121,35 @@ namespace BannerlordAgents.Battle
             return Cut(line, from, from + width) ?? line;
         }
 
+        /// <summary>So many metres along the line lies the point of it that is nearest to this place. off: how far from the line it is.</summary>
+        internal static double Metres(List<double[]> line, double x, double y, out double off)
+        {
+            double at = 0, best = 0;
+            off = double.MaxValue;
+            for (int i = 0; i + 1 < line.Count; i++)
+            {
+                double dx = line[i + 1][0] - line[i][0], dy = line[i + 1][1] - line[i][1], l = Math.Sqrt(dx * dx + dy * dy);
+                if (l < 1e-9) continue;
+                double t = Math.Max(0, Math.Min(1, ((x - line[i][0]) * dx + (y - line[i][1]) * dy) / (l * l))), px = line[i][0] + dx * t - x, py = line[i][1] + dy * t - y, d = Math.Sqrt(px * px + py * py);
+                if (d < off) { off = d; best = at + l * t; }
+                at += l;
+            }
+            return best;
+        }
+
+        /// <summary>The point so many metres along it; before its beginning and beyond its end these.</summary>
+        internal static double[] Point(List<double[]> line, double metres)
+        {
+            for (int i = 0; i + 1 < line.Count; i++)
+            {
+                double l = Way(line[i], line[i + 1]);
+                if (l < 1e-9) continue;
+                if (metres <= l) return On(line[i], line[i + 1], Math.Max(0, metres / l));
+                metres -= l;
+            }
+            return line[line.Count - 1];
+        }
+
         private static double Way(double[] a, double[] b) { return Math.Sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])); }
 
         private static List<double[]> Cut(List<double[]> line, double from, double to)

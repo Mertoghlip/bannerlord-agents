@@ -399,7 +399,7 @@
   says: As soon as the places of a line it gave are worked out, code tells me in one line how many men have a place there, how many of them can shoot from it, how many wait and where, and what the enemy holds of it.
   example: "group 6 (archers 3) along the left wall: 82 of 108 men have a place, 64 of them can shoot from there, 26 wait in the yard"
   uses: [battle-lieutenant.gives-lines, battle-lieutenant.can-shoot, battle-lieutenant.says-numbers, battle-shaped.told-numbers]
-  note: "For 0.41.0. My word, Dec 26, 2026, in the command center's chat: the shaped formation is approved, and the lieutenant gives it too, by a list of points or a named wall, tower or gate, and says how many men have a place and how many can shoot."
+  note: "For 0.41.0. My word, Dec 26, 2026, in the command center's chat: the shaped formation is approved, and the lieutenant gives it too, by a list of points or a named wall, tower or gate, and says how many men have a place and how many can shoot. Since Dec 27 it also says for how many there is no ground at all, not even to wait."
 - id: battle-lieutenant.line-told-again
   kind: rule
   says: I am told of a line's places again only when their number has changed much.
@@ -417,7 +417,7 @@
   kind: rule
   says: A line is reached when enough of its places are taken, by the same share as at any other place. Men for whom it has no place, and who wait, don't count as missing.
   uses: [battle-lieutenant.gives-lines, battle-talk.arrived-share, battle-my-sieges.told-of-orders]
-  note: For 0.41.0. Settled by the lieutenant's chat and the battle agent's on Dec 26. As with other marches I am told of it in sieges only.
+  note: For 0.41.0. Settled by the lieutenant's chat and the battle agent's on Dec 26. As with other marches I am told of it in sieges only. Since Dec 27 the line also says for how many there is no ground at all.
 - id: battle-lieutenant.line-asked
   kind: rule
   says: When I only ask how many would fit along a wall, my lieutenant answers with the same numbers and can show me the places on the field. Nobody moves.
