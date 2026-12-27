@@ -98,7 +98,7 @@ namespace BannerlordAgents.Battle
             List<Point> ok = way.FindAll(p => p.Ok);
             if (ok.Count == 0) { r.Why = r.Held > r.LeftOut ? "the enemy holds all of it" : "nobody can stand along it"; return r; }
             Sides(ask, castle, way);
-            var fill = new ShapedFill(0.9 * Math.Min(ask.Across, ask.Deep), ask.Taken, castle);
+            var fill = new ShapedFill(0.9 * Math.Min(ask.Across, ask.Deep), ask.Taken, castle) { Stands = s => ground.Stand(s.X, s.Y, s.Z, out double _) };
             if (!Mixed(ask, ground, castle, way, ok, fill, r)) Ranks(ask, ask.Men, ask.Men - ask.Shooters, ground, castle, way, ok, fill, r);
             r.CanShoot = Math.Min(ask.Shooters, r.CanShoot);
             Wait(ask, ground, castle, way, ok, fill, r);

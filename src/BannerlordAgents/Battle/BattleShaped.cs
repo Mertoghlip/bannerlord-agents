@@ -778,14 +778,35 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>Whoever falls is followed by one man, and whoever has no arrows left makes room (ShapedSeats): nobody else goes elsewhere.</summary>
-        private static void Keep(ShapedHeld h)
+        private void Keep(ShapedHeld h)
         {
             List<Agent> men = Men(h);
             if (h.Scatter) men.RemoveAll(a => !h.Shoots(a) && h.At(a) < 0);
-            int[] had = men.Select(h.At).ToArray(), now = ShapedSeats.Keep(h.Plan.Places, Where(men), men.Select(h.Shoots).ToList(), had);
+            List<double[]> where = Where(men);
+            List<bool> shoots = men.Select(h.Shoots).ToList();
+            int[] had = men.Select(h.At).ToArray(), now = ShapedSeats.KeepOn(h.Gone, h.Plan.Places, where, shoots, had);
             bool changed = had.Length != h.Seated.Count;   // also when nobody is left of those who had one
-            for (int m = 0; m < now.Length; m++) changed |= now[m] != had[m];
+            var given = new List<int>();
+            for (int m = 0; m < now.Length; m++) if (now[m] != had[m]) { changed = true; if (now[m] >= 0) given.Add(now[m]); }
+            // before somebody is sent there: the wall under a place can have been shot down since. Where one is gone, others can be: then all are asked, once
+            if (given.Count > 0)
+            {
+                _scene.For(h.F.Team);
+                if (Sunk(h, given))
+                {
+                    Sunk(h, Enumerable.Range(0, h.Plan.Places.Count));
+                    now = ShapedSeats.KeepOn(h.Gone, h.Plan.Places, where, shoots, had);
+                }
+            }
             if (changed) Sit(h, men, now);
+        }
+
+        /// <summary>At one of these places at least nobody can stand any more. It is noted.</summary>
+        private bool Sunk(ShapedHeld h, IEnumerable<int> places)
+        {
+            int before = h.Gone.Count;
+            foreach (int i in places) { ShapedPlace p = h.Plan.Places[i]; if (!h.Gone.Contains(i) && !_scene.Stand(p.X, p.Y, p.Z, out double _)) h.Gone.Add(i); }
+            return h.Gone.Count > before;
         }
 
         /// <summary>
@@ -919,7 +940,7 @@ namespace BannerlordAgents.Battle
         {
             var l = new List<double[]>();
             foreach (Team t in Mission.Teams)
-                if (t != null && t.IsEnemyOf(own)) foreach (Agent a in t.ActiveAgents) if (a.IsHuman && !a.IsRunningAway) { Vec3 p = a.Position; l.Add(new double[] { p.x, p.y }); }
+                if (t != null && t.IsEnemyOf(own)) foreach (Agent a in t.ActiveAgents) if (a.IsHuman && !a.IsRunningAway) { Vec3 p = a.Position; l.Add(new double[] { p.x, p.y, p.z }); }
             return l;
         }
 
@@ -1026,10 +1047,15 @@ namespace BannerlordAgents.Battle
             if (castle == null || f.CountOfUnits == 0 || f.ArrangementOrder.OrderEnum != Shape.Scatter || !f.OrderPositionIsValid || f.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.Move) return;
             ShapedAsk a = Of(f, Shape.Scatter);
             if (a.Shooters == 0 || a.Mounted) return;
+            // who sees the enemy is told by a line to each of them, as many in each frame as there is time for: until all are asked everybody stays where he is
+            _toward.TryGetValue(f, out Facing faces);
+            bool Time() => _clock.Elapsed.TotalMilliseconds < FrameMost;
+            if (faces != null && !faces.What.Look(_scene, Time)) { lock (_asked) _asked.Add(f); return; }
             _scene.For(f.Team);
             Vec3 at = f.CreateNewOrderWorldPosition(TaleWorlds.Engine.WorldPosition.WorldPositionEnforcedCache.NavMeshVec3).GetNavMeshVec3();
             if (!at.IsValid || float.IsNaN(at.z)) return;
-            ShapedResult r = ShapedScatter.Plan(at.x, at.y, at.z, a.Men, a.Shooters, _opt.ScatterReach, _scene, castle, Taken(new[] { f }), _toward.TryGetValue(f, out Facing faces) ? faces.What : null);
+            ShapedResult r = ShapedScatter.Plan(at.x, at.y, at.z, a.Men, a.Shooters, _opt.ScatterReach, _scene, castle, Taken(new[] { f }), faces?.What, Time);
+            if (r.Why == ShapedScatter.Later) { lock (_asked) _asked.Add(f); return; }
             if (r.Why != null || r.Places.Count == 0) return;
             // the men the game has sent to its own marked spots come back into the ranks: those spots are among our places
             for (int i = f.Detachments.Count - 1; i >= 0; i--) if (f.Detachments[i] is StrategicArea s) f.LeaveDetachment(s);

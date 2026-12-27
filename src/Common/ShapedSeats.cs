@@ -133,6 +133,27 @@ namespace BannerlordAgents.Battle
             }
         }
 
+        /// <summary>The same while the ground of some places is gone: nobody is sent to them, and whoever has one gets another. gone: their numbers.</summary>
+        internal static int[] KeepOn(ICollection<int> gone, IList<ShapedPlace> places, IList<double[]> men, IList<bool> shoots, IList<int> has)
+        {
+            if (gone.Count == 0) return Keep(places, men, shoots, has);
+            var left = new List<ShapedPlace>();
+            var number = new List<int>();              // of each place that is left its own number
+            int[] to = new int[places.Count], had = new int[has.Count];
+            for (int p = 0; p < to.Length; p++)
+            {
+                to[p] = -1;
+                if (gone.Contains(p)) continue;
+                to[p] = left.Count;
+                left.Add(places[p]);
+                number.Add(p);
+            }
+            for (int m = 0; m < had.Length; m++) had[m] = has[m] < 0 || has[m] >= to.Length ? -1 : to[has[m]];
+            int[] now = Keep(left, men, shoots, had);
+            for (int m = 0; m < now.Length; m++) if (now[m] >= 0) now[m] = number[now[m]];
+            return now;
+        }
+
         /// <summary>The same line laid anew: whoever stood at a shooting place that is one again, or where a place still is, keeps it. had: the numbers in the old places, -1 for none.</summary>
         internal static int[] Carry(IList<ShapedPlace> old, IList<ShapedPlace> places, IList<int> had)
         {

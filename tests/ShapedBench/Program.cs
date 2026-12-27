@@ -46,6 +46,7 @@ namespace ShapedBench
             Group("which way they look", LookChecks.All);
             Group("the readers' findings", MendChecks.All);
             Group("held lines", HeldChecks.All);
+            Group("who sees the enemy", SeenChecks.All);
             Group("drawing a line", DrawChecks.All);
             Group("lines and places", LineChecks.All);
             Group("stones and barrels", SupplyChecks.All);
