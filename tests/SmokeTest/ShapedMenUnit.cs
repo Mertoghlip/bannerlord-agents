@@ -569,7 +569,7 @@ namespace SmokeTest
                     // the way in is the walk's beginning; who passes whom, and how far they were behind each other
                     List<(int First, int Later)> pass = Passes(places, who, far, 0);
                     if (pass.Count == 0) continue;
-                    (int first, int later) = pass.OrderByDescending(x => far[x.Later] - far[x.First]).First();
+                    (int first, int later) = pass.OrderByDescending(two => far[two.Later] - far[two.First]).First();
                     widest = Math.Max(widest, far[later] - far[first]);
                     if (far[later] - far[first] < Apart) { close++; continue; }
                     ways[up]++;
