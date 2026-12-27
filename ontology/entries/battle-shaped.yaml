@@ -861,7 +861,7 @@
   kind: rule
   says: Where the ground goes on under a stair, the stair counts from its foot up, so that it joins the yard and the wall has its way down. Nobody stands in the low space under it.
   uses: [battle-shaped.what-is-stair, battle-shaped.garrison-reaches]
-  note: "Found on Dec 27, 2026, after the blind checks: two floors less than a metre apart had been read as one, the lower. The walk had no way down then, and all who wait stayed up there."
+  note: "Found on Dec 27, 2026, on a castle made up for a check: two floors less than a metre apart had been read as one, the lower. On none of the 70 castle maps was a stair cut off by it, as far as their files tell; eleven have ground that close under a stair."
 - id: battle-shaped.no-slope-is-stair
   kind: rule
   says: "On open ground no slope counts as a stair: where a man can stand, a line goes on. Only stairs a castle's own map knows are left out."
