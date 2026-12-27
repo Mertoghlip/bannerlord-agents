@@ -61,6 +61,7 @@ namespace ShapedBench
             Group("few archers on a wall, and stairs", StairChecks.All);
             Group("walls far from the gate", FarWallChecks.All);
             Group("the way down from a wall", WayDownChecks.All);
+            Group("lines over a stair, by corners and by chance", CornerChecks.All);
             Console.WriteLine(Check.Passed + " passed, " + Check.Failed + " failed");
             Console.Out.Flush();
             // some of the game's objects made here have nothing behind them: their clean-up at the end must not run

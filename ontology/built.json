@@ -61,7 +61,7 @@
   "outputs": {
    "src/BannerlordAgents/Battle/BattleDesk.cs": "0fe439a503d56ef4",
    "src/BannerlordAgents/Battle/BattleForming.cs": "a87e35e39b735fa0",
-   "src/BannerlordAgents/Battle/BattleHands.cs": "8fb72cf908df6a45"
+   "src/BannerlordAgents/Battle/BattleHands.cs": "67a6a78b4a1fea44"
   }
  },
  "battle-loading": {

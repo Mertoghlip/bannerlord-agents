@@ -79,6 +79,11 @@
   kind: rule
   says: An order can carry a next one. When the order ends and its formation still has men, the next one starts. If there is none, the formation is without an order. The agent is told.
   uses: [battle-orders.without-order, battle-words.told]
+- id: battle-orders.waits-for-ground
+  kind: rule
+  says: "What follows an ended order starts at once, unless its ground must be worked out first: a line's, or that of metres inside a castle. Then it waits for that, and one formation's wait holds up no other's order."
+  uses: [battle-orders.when-it-ends]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks.
 - id: battle-orders.swapped
   kind: rule
   says: A game order that can't go on ends, instead of being swapped by the game. Within a written order the formation holds its ground until the order's rules go on.

@@ -12,6 +12,7 @@ namespace BannerlordAgents.Battle
     {
         private const double Step = 0.4;               // the line is followed in steps of this length (metres)
         private const double Jump = 2;                 // a leap of the cursor to another floor
+        private const double WaitReach = 75;           // so far on foot from the line's nearest point those who wait go for room in the yard
         private const double Beside = 1.5;             // how far beside the line a station may lie
         private const double Across1 = 8;              // from an inner edge to the outer edge of the same wall
         private const double InTower = 12;             // so far from the line's way through a tower its other floors reach
@@ -22,6 +23,7 @@ namespace BannerlordAgents.Battle
         private const double Piece = 3;                // a shorter piece goes with its longer neighbour
         private const int Gap = 8;                     // so many steps beside a place where nobody can stand it still belongs to what lies next to it
         private const double Perch = 6;                // on another height, with no stair to it, a shorter piece isn't meant: a wall walk is no wider
+        private const double RightAt = 1;              // so near to an edge a line is drawn along that one, whatever the walk does beside it
         private const double Even = 0.5;               // edges as near as this to each other: my look decides
         private const double Closed = 0.2;             // below this share of the length the squares of a line lean nowhere: a ring that is nearly closed
         private const double End = 1.5;                // an end this near to where nobody can stand goes on up to it
@@ -582,7 +584,42 @@ namespace BannerlordAgents.Battle
             List<Run> runs = Runs(ok, i => true, i => (int)ok[i].Kind, i => false);
             Gather(ok, runs, Mean);
             Rest(runs, Mean);
+            if (ask.Edge == null) Widened(ok, runs);
             foreach (Run r in runs) for (int i = r.From; i <= r.To; i++) ok[i].Kind = (Kind)r.What;
+        }
+
+        /// <summary>
+        /// Where a line along one edge runs into a tower or onto a wider walk, that edge moves away and the other one seems the nearer: but the line wasn't drawn nearer to it. The piece keeps the edge of the
+        /// one beside it (battle-shaped.walk-widens). Where that holds for both, on a narrow walk, the longer one says which.
+        /// </summary>
+        private static void Widened(List<Point> ok, List<Run> runs)
+        {
+            // how far that edge lies off at most of its points, where there is one within reach; 99: nowhere. At a tower's corner the line can end right at it: the mean would go by that
+            double Off(Run r, Kind edge)
+            {
+                var l = new List<double>();
+                int at = edge == Kind.Inner ? 3 : 0;
+                for (int i = r.From; i <= r.To; i++) if (ok[i].Edges != null && ok[i].Edges[at] < 99) l.Add(ok[i].Edges[at]);
+                l.Sort();
+                return l.Count == 0 ? 99 : l[l.Count / 2];
+            }
+            bool Keeps(Run of, Run beside)             // the line lies as far from the edge it would turn to as beside it, and not right at it
+            {
+                double before = Off(beside, (Kind)of.What);
+                return before < 99 && Off(of, (Kind)of.What) >= Math.Max(RightAt, before - Even);
+            }
+            var now = new int[runs.Count];
+            for (int n = 0; n < runs.Count; n++) now[n] = runs[n].What;
+            for (int n = 0; n + 1 < runs.Count; n++)
+            {
+                Run a = runs[n], b = runs[n + 1];
+                if (a.What == b.What || a.What == (int)Kind.Open || b.What == (int)Kind.Open || ok[b.From].S - ok[a.To].S > 2) continue;       // a gap wider than a doorway: two walks
+                bool first = Keeps(a, b), second = Keeps(b, a);
+                if (first && second) { first = a.Metres < b.Metres - 0.1; second = b.Metres < a.Metres - 0.1; }
+                if (first) now[n] = b.What;
+                if (second) now[n + 1] = a.What;
+            }
+            for (int n = 0; n < runs.Count; n++) runs[n].What = now[n];
         }
 
         /// <summary>The nearer edge of a wall, or the one that was said. Where both are as near, my look decides. An edge that isn't there is 99 m off.</summary>
@@ -1378,14 +1415,15 @@ namespace BannerlordAgents.Battle
                 Point p = walls[i];
                 close.Clear();
                 castle.Around(p.X, p.Y, p.Z, Beside, 1.0, p.Kind == Kind.Inner, close);
-                // with the same kind of ground on both sides only those over the edge his piece looks over (battle-shaped.one-side); round a corner some look aside
-                close.RemoveAll(s => s.Gate <= 0 && castle.Outward(s, p.Nx, p.Ny) < -0.5);
+                // with the same kind of ground on both sides only those over the edge his piece looks over (battle-shaped.one-side); round a corner some look aside. An opening above a gate has no side, but who
+                // sees the court behind the gate from the wall beside it looks over an edge like any other
+                close.RemoveAll(s => Gate(s) <= 0 && castle.Outward(s, p.Nx, p.Ny) < -0.5);
                 if (p.Kind == Kind.Inner)
                 {
                     // round the opening above a gate both sides are the castle's own
                     int yard = close.Count;
                     castle.Around(p.X, p.Y, p.Z, Beside, 1.0, false, close);
-                    for (int k = close.Count - 1; k >= yard; k--) if (close[k].Gate <= 0) close.RemoveAt(k);
+                    for (int k = close.Count - 1; k >= yard; k--) if (Gate(close[k]) <= 0) close.RemoveAt(k);
                 }
                 foreach (ShapedCastle.Station s in close) Nearer(s, p, away, along);
             }
@@ -1497,8 +1535,21 @@ namespace BannerlordAgents.Battle
             Point mid = ok[ok.Count / 2];
             var room = new List<double[]>();
             if (castle != null && !ask.Mounted && castle.Floor(mid.X, mid.Y, mid.Z) != 0)
-                foreach (double[] q in castle.Room(castle.Below(mid.X, mid.Y, mid.Z), left, ask.Across, p => Room(fill, ground, p[0], p[1], p[2], out double _)))
-                    if (Room(fill, ground, q[0], q[1], q[2], out double z)) { fill.Stand(q[0], q[1], z); room.Add(new[] { q[0], q[1], z }); }
+            {
+                void At(double[] foot)
+                {
+                    foreach (double[] q in castle.Room(foot, left - room.Count, ask.Across, p => Room(fill, ground, p[0], p[1], p[2], out double _)))
+                        if (Room(fill, ground, q[0], q[1], q[2], out double z)) { fill.Stand(q[0], q[1], z); room.Add(new[] { q[0], q[1], z }); }
+                }
+                At(castle.Below(mid.X, mid.Y, mid.Z));
+                // where one comes down first there can be hardly more than a landing: then the next piece of yard, as long as it isn't too far to be back up in time
+                if (room.Count < left)
+                {
+                    var from = new List<int>();
+                    for (int i = 0; i < ok.Count; i += 4) from.Add(castle.Near(ok[i].X, ok[i].Y, ok[i].Z, 1.2));
+                    foreach (double[] foot in castle.Yards(from, WaitReach)) if (room.Count < left) At(foot);
+                }
+            }
             if (room.Count < left)
             {
                 double reach = 0;

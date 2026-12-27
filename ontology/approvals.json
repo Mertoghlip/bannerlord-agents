@@ -1599,6 +1599,11 @@
   "on": "2026-12-25",
   "text": "8a40be7eeca38a9c"
  },
+ "battle-orders.waits-for-ground": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "9a89a6347c698f65"
+ },
  "battle-orders.when-it-ends": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -2909,10 +2914,20 @@
   "on": "2026-12-27",
   "text": "46e33bbf320b72b5"
  },
+ "battle-shaped.wait-reach": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "3ccf6fc7269bfc05"
+ },
  "battle-shaped.walk-free": {
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "8e047ec7181c9abc"
+ },
+ "battle-shaped.walk-widens": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "ac2f9e7aff91227a"
  },
  "battle-shaped.way-counts": {
   "by": "battle-agent",

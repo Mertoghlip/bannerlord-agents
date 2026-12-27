@@ -18,6 +18,9 @@ namespace ShapedBench
         {
             Roof();
             Nearer();
+            Bank();
+            Towers();
+            Court();
             Opening();
             Said();
             MadeBattle.Ready();
@@ -97,6 +100,79 @@ namespace ShapedBench
                     string no = Wrong(ShapedLine.Plan(Ask(12, Line(8, 1.6 + off, -10, 1.6 + off, 10), new double[] { look, 0 }), c, c.Castle), p => p.Fx * want > 0.7);
                     Check.That("the edge over the " + (off > 0 ? "field " : "yard ") + (2 * Math.Abs(off)).ToString("0.0") + " m nearer, I look to the " + (look > 0 ? "field" : "yard") + ": " + (Math.Abs(off) > 0.25 ? "the edge decides" : "my look decides"), no == null, no);
                 }
+        }
+
+        /// <summary>
+        /// Close outside the parapet lies a bank, hardly lower than the walk, and behind it the ground falls to the field. Over a bank so near the floor seems to go on, but nobody steps across: the parapet is the
+        /// edge, and as many archers stand along it as along the same wall without a bank (battle-shaped.at-the-edge).
+        /// </summary>
+        private static void Bank()
+        {
+            int Shoot(double wide, double down)
+            {
+                MadeCastle c = Marked(48, (x, y) => Math.Abs(y) < 30 && x > 0 && x < 3.2 ? 8 : Math.Abs(y) < 30 && x > 3.2 && x < 3.2 + wide ? 8 - down : x < -0.4 || x > 3.6 || Math.Abs(y) > 30.4 ? 0 : double.NaN, (x, y) => x < 3.2, 1.4, -25, 8);
+                ShapedResult r = ShapedLine.Plan(Ask(12, Line(8, 2.8, -10, 2.8, 10), new double[] { 1, 0 }, 12), c, c.Castle);
+                return r.Places.Count(p => p.Station >= 0 && p.X > 1.5 && p.Fx > 0.7);
+            }
+            int plain = Shoot(0, 0);
+            Check.That("a parapet without a bank: the archers have their shooting places along it", plain >= 10, plain + " of 12");
+            foreach (double wide in new[] { 1.0, 2 })
+                foreach (double down in new[] { 1.3, 1.6, 1.9 })
+                {
+                    int now = Shoot(wide, down);
+                    Check.That("a bank " + wide + " m wide and " + down.ToString("0.0") + " m lower right outside the parapet: as many archers have a shooting place there", now >= plain - 1, now + " instead of " + plain);
+                }
+        }
+
+        /// <summary>
+        /// A straight line along the outer edge of a narrow walk runs through a tower 8 m wide that stands out to the field: inside it the inner edge is the nearer one, but the line wasn't drawn nearer to it, and
+        /// its men go on looking out. The same towards the yard. A line that is itself drawn over to the other edge turns its men there, in a tower too (battle-shaped.walk-widens).
+        /// </summary>
+        private static void Towers()
+        {
+            foreach (int side in new[] { 1, -1 })      // the tower stands out to the field, or to the yard
+            {
+                double X(double x) => side > 0 ? x : 2.4 - x;
+                MadeCastle c = Marked(48, (x, y) => X(x) > 0 && X(x) < (Math.Abs(y) < 4 ? 10 : 2.4) && Math.Abs(y) < 30 ? 8 : x < (side > 0 ? -0.4 : -8) || x > (side > 0 ? 10.4 : 2.8) || Math.Abs(y) > 30.4 || Math.Abs(y) > 4.4 && (x < -0.4 || x > 2.8) ? 0 : double.NaN, (x, y) => x < 1.2 || x < 2.4 && Math.Abs(y) < 30 || side > 0 && x < 10 && Math.Abs(y) < 4, 1.2, -25, 8);
+                foreach (int shooters in new[] { 12, 0 })
+                    foreach (int look in new[] { 1, -1 })
+                        foreach (bool back in new[] { false, true })
+                        {
+                            List<double[]> line = Line(8, X(1.9), -12, X(1.9), 12);
+                            if (back) line.Reverse();
+                            string no = Wrong(ShapedLine.Plan(Ask(12, line, new double[] { look, 0 }, shooters), c, c.Castle), p => p.Row > 0 || p.Fx * side > -0.3);
+                            Check.That("a line along the edge over the " + (side > 0 ? "field" : "yard") + " through a tower on that side, " + (shooters > 0 ? "archers" : "foot soldiers") + ", I look to the " + (look > 0 ? "field" : "yard") + (back ? ", drawn from the other end" : "") + ": nobody turns to the other side", no == null, no);
+                        }
+                List<double[]> over = Line(8, X(1.9), -24, X(1.9), -14, X(0.5), -11, X(0.5), 10);
+                string turned = Wrong(ShapedLine.Plan(Ask(14, over, new double[] { side, 0 }, 14), c, c.Castle), p => p.Row > 0 || (p.Y < -15 ? p.Fx * side > 0.3 : p.Y < -9 || p.Fx * side < 0.3));
+                Check.That("a line drawn from the edge over the " + (side > 0 ? "field" : "yard") + " to the other one and on through the tower: from there on it is that one", turned == null, turned);
+            }
+        }
+
+        /// <summary>
+        /// Behind the wall lies the court of a gate: open field like the ground before it, and from the wall one sees the gate's own ground there. Archers go by the same side as foot soldiers: the nearer edge in
+        /// the mean, and along the middle the one my look leans to (battle-shaped.one-side).
+        /// </summary>
+        private static void Court()
+        {
+            foreach (double wide in new[] { 2.8, 4.4 })
+            {
+                // from west to east: the yard, a wall with the inner gate that looks to the east, its court 26 m wide, the wall, the field
+                double[] Floors(double x, double y)
+                {
+                    if (Math.Abs(y) < 30 && x > 0 && x < wide || Math.Abs(y) < 30 && x > -30 && x < -26) return new double[] { 8 };
+                    return x < -30.4 || x > -25.6 && x < -0.4 || x > wide + 0.4 || Math.Abs(y) > 30.4 || Math.Abs(y) < 2 && x < 0 ? new double[] { 0 } : new double[0];
+                }
+                var c = new MadeCastle(60, Floors, (x, y) => x < -28 || x > 0 && x < wide && Math.Abs(y) < 30, new double[0][], new[] { new double[] { -28, 0, 0, 1, 0 } }, new[] { new[] { wide / 2, -25, 8, 1, 0 } });
+                foreach (int shooters in new[] { 12, 0 })
+                    foreach (double off in new[] { 0.0, 0.8, -0.8 })
+                        foreach (int look in new[] { 1, -1 })
+                        {
+                            int want = off != 0 ? Math.Sign(off) : look;
+                            string no = Wrong(ShapedLine.Plan(Ask(12, Line(8, wide / 2 + off, -10, wide / 2 + off, 10), new double[] { look, 0 }, shooters), c, c.Castle), p => p.Row > 0 || p.Fx * want > 0.3);
+                            Check.That("a wall " + wide.ToString("0.0") + " m wide with a gate's court behind it, " + (shooters > 0 ? "archers " : "foot soldiers ") + (off == 0 ? "along the middle" : "nearer to the " + (off > 0 ? "field" : "court")) + ", I look to the " + (look > 0 ? "field" : "court") + ": all look to the " + (want > 0 ? "field" : "court"), no == null, no);
+                        }
+            }
         }
 
         // ---------------------------------------------------------------- an opening in the floor
