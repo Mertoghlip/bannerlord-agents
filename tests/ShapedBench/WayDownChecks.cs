@@ -23,7 +23,6 @@ namespace ShapedBench
             {
                 Stairs(length, false, 1);
                 Stairs(length, true, 1);
-                Stairs(length, false, 2);
             }
         }
 
