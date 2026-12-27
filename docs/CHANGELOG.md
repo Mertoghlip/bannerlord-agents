@@ -4389,4 +4389,4 @@ avmesh.bin`):
 **The whole**
 - **How:** last evening's first build, then a night of rules, builds and checks apart, four chats side by side; three fresh readers over the whole change, and again over what was mended. Two versions of the last mend were stopped by the pass over all castle maps before they came in.
 - **Checks on the joined version:** whole smoke test 16,532 passes, none failed; the battle room's 1,888 checks and its self-test (362); the war room's self-test (all pass); `onto.py check` passes with 1,429 entries. **Nobody has seen any of it in a running game.**
-- **At the install:** no settings change; `battle.txt` gets its new lines by itself, all on. `agent/` and `scripts\` are as in 0.40.0.
+- **At the install:** no settings change. The four new switches (`battle_shaped`, `battle_scatter`, `battle_supplies`, all on, and `scatter_reach`, 80) hold without a line; a `battle.txt` that is there already doesn't get them by itself, so whoever wants to change one writes the line. `agent/` and `scripts\` are as in 0.40.0.
