@@ -372,7 +372,7 @@ namespace ShapedBench
             var b = new MadeBattle();
             var castle = (ShapedCastle)FormatterServices.GetUninitializedObject(typeof(ShapedCastle));
             var beside = new Dictionary<long, List<int[]>>();
-            foreach (string name in new[] { "_wanted", "_asked" }) { FieldInfo x = typeof(ShapedCastle).GetField(name, Any); x.SetValue(castle, Activator.CreateInstance(x.FieldType)); }
+            foreach (string name in new[] { "_wanted", "_asked", "_looked" }) { FieldInfo x = typeof(ShapedCastle).GetField(name, Any); x.SetValue(castle, Activator.CreateInstance(x.FieldType)); }
             Set(castle, "_inside", beside);
             Set(castle, "_offered", Enumerable.Range(0, 100000).Select(i => new[] { i }).ToList());   // the rest of the castle is never through, so that nothing asks this one for more
             MethodInfo square = typeof(ShapedCastle).GetMethod("Key", Any, null, new[] { typeof(double), typeof(double) }, null);
