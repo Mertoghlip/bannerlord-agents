@@ -44,7 +44,7 @@ namespace SmokeTest
 
             public void Run()
             {
-                foreach (Action part in new Action[] { AsIMeanIt, Castles, NearerEdge, EdgeSaid, Middle, InnerExtras, Pieces, ShortPieceFirst, LengthFromAbove, Heights, Roofs, LeftOut, BestView, Views, FourWalls, LargeRings, StairOpening, WhichYard, MarkedPlaces, FloorNumbers, KindsInOrder, TowerFloors, Slit, SlitsAnywhere, Before, BeforeLimits, BehindTheShooters, WhereTheyWait, NoGround, Infantry, HeldByOthers, RingAndRiders, Hillside, HillFort, WithoutStations, WideWalk, DrawnFromEitherEnd, EitherEndByChance, BetweenTwoCourts, RoomBelow, ByChance, TheyBite, RealCastles })
+                foreach (Action part in new Action[] { AsIMeanIt, WithoutTheMark, Castles, NearerEdge, EdgeSaid, Middle, InnerExtras, Pieces, ShortPieceFirst, LengthFromAbove, LengthWithAnEdge, Heights, UnderAStair, Roofs, LeftOut, BestView, Views, FourWalls, LargeRings, StairOpening, WhichYard, MarkedPlaces, FloorNumbers, KindsInOrder, TowerFloors, Slit, SlitsAnywhere, Before, BeforeLimits, BehindTheShooters, WhereTheyWait, NoGround, Infantry, HeldByOthers, RingAndRiders, Hillside, HillFort, WithoutStations, WideWalk, DrawnFromEitherEnd, EitherEndByChance, BetweenTwoCourts, RoomBelow, ByChance, TheyBite, RealCastles })
                 {
                     // a part that throws doesn't stop the checks of the others
                     _said = _groups[part.Method.Name] = new Dictionary<string, bool>();
@@ -63,6 +63,8 @@ namespace SmokeTest
             {
                 /// <summary>This place lies on a stair: built ground that rises by more than 0.7 m within 1.6 m, with its first and last steps. Steep bare ground is none (battle-shaped.what-is-stair, no-slope-is-stair).</summary>
                 bool OnStair(double x, double y, double z);
+                /// <summary>This place lies on ground less than 2 m under a stair.</summary>
+                bool UnderStair(double x, double y, double z);
                 /// <summary>Men get there on foot from the yard.</summary>
                 bool Reached(double x, double y, double z);
                 /// <summary>For a message: on what kind of ground a place lies that isn't reached, or on which stair; empty when there is nothing to say.</summary>
@@ -86,11 +88,11 @@ namespace SmokeTest
 
             private const string Everybody = "contract 10.6: every man has a place, or is counted in NoRoom", Stands = "contract 10.1: every place can be stood on", OnFoot = "contract 10.1: every place is reached on foot from the yard",
                 Apart = "contract 10.2: no two men of the front and the ranks closer than 0.9 of Across or Deep on one floor", Waiting = "battle-shaped.no-room: nobody who waits shares a place or stands closer than that to another",
-                HeldFree = "contract 10.3: nobody stands where the enemy holds the ground", Stair = "battle-shaped.what-is-stair: nobody gets a place on a stair, its first and last steps with it, neither in a line nor behind it nor to wait", StairShoots = "battle-shaped.what-is-stair: nor is a man sent to a shooting station on a stair", Unit = "contract 1: a look is a unit vector", Once = "contract 4: no shooting station is given to two men",
+                HeldFree = "contract 10.3: nobody stands where the enemy holds the ground", Stair = "battle-shaped.what-is-stair: nobody gets a place on a stair, its first and last steps with it, neither in a line nor behind it nor to wait", StairShoots = "battle-shaped.what-is-stair: nor is a man sent to a shooting station on a stair", Low = "battle-shaped.under-a-stair: nobody stands on ground less than 2 m under a stair", Unit = "contract 1: a look is a unit vector", Once = "contract 4: no shooting station is given to two men",
                 Rows = "contract 1: the places come row by row, and no row has more than row 0", LeftToRight = "contract 1: in a row from left to right as the men see it", Counted = "contract 1: Waiting and CanShoot are what the places say", Metres = "contract 1: Length is what I drew, seen from above, and Stands, LeftOut and Held make it up",
                 Whole = "contract 1: there are places, or a Why";
 
-            private static readonly string[] AllRules = { Whole, Everybody, Stands, OnFoot, Apart, Waiting, HeldFree, Stair, StairShoots, Unit, Once, Rows, LeftToRight, Counted, Metres };
+            private static readonly string[] AllRules = { Whole, Everybody, Stands, OnFoot, Apart, Waiting, HeldFree, Stair, StairShoots, Low, Unit, Once, Rows, LeftToRight, Counted, Metres };
 
             /// <summary>How long a drawn line is, seen from above.</summary>
             private static double Above(List<double[]> line) => Enumerable.Range(1, Math.Max(0, line.Count - 1)).Sum(i => Math.Sqrt(Math.Pow(line[i][0] - line[i - 1][0], 2) + Math.Pow(line[i][1] - line[i - 1][1], 2)));
@@ -114,6 +116,7 @@ namespace SmokeTest
                     else if (!g.Reached(p.X, p.Y, p.Z)) No(OnFoot, Say(p) + g.Where(p.X, p.Y, p.Z));
                     if (g.Held(p.X, p.Y, p.Z)) No(HeldFree, Say(p));
                     if (g.OnStair(p.X, p.Y, p.Z)) No(Shoots(p) ? StairShoots : Stair, Say(p) + g.Where(p.X, p.Y, p.Z));
+                    if (g.UnderStair(p.X, p.Y, p.Z)) No(Low, Say(p));
                     if (Math.Abs(p.Fx * p.Fx + p.Fy * p.Fy - 1) > 1e-3) No(Unit, Say(p));
                     int i = (int)Math.Floor(p.X / 2), j = (int)Math.Floor(p.Y / 2);
                     for (int a = -1; a <= 1; a++) for (int b = -1; b <= 1; b++) if (cells.TryGetValue((i + a, j + b), out List<ShapedPlace> c)) foreach (ShapedPlace q in c)
@@ -133,8 +136,10 @@ namespace SmokeTest
                 if (all.Count == ask.Men && r.Waiting != wait || r.Waiting > wait) No(Counted, "Waiting " + r.Waiting + ", places to wait at " + wait);
                 if (r.CanShoot > ask.Shooters || r.CanShoot < Math.Min(ask.Shooters, at)) No(Counted, "CanShoot " + r.CanShoot + " of " + ask.Shooters + " shooters, " + at + " stations");
                 // seen from above: what the cursor climbs and falls at a tower doesn't count. Each end may go on up to 1.5 m to ground nobody can stand on (section 2, a ring round a breach)
-                double drawn = Above(ask.Line), sum = r.Stands + r.LeftOut + r.Held;
-                if (r.Length < drawn - 1 - 0.01 * drawn || r.Length > drawn + 3.8 + 0.01 * drawn || Math.Abs(sum - r.Length) > 1 + 0.01 * drawn) No(Metres, N(drawn) + " m drawn, seen from above, and " + N(Climbed(ask.Line)) + " m up and down under the cursor; Length " + N(r.Length) + ", Stands " + N(r.Stands) + " + LeftOut " + N(r.LeftOut) + " + Held " + N(r.Held) + " = " + N(sum));
+                // with an edge named it is the line as it was laid along that edge, where the men stand: round a tower's back it is longer than what I drew (contract 1 and 7.3)
+                ShapedCastle its = g is Keep mine ? mine.Castle : g is Real game ? game.Castle : null;
+                double drawn = Above(ask.Edge == null || its == null ? ask.Line : ShapedLine.Laid(ask.Line, ask.Edge, its) ?? ask.Line), sum = r.Stands + r.LeftOut + r.Held;
+                if (r.Length < drawn - 1 - 0.01 * drawn || r.Length > drawn + 3.8 + 0.01 * drawn || Math.Abs(sum - r.Length) > 1 + 0.01 * drawn) No(Metres, N(drawn) + (ask.Edge == null ? " m drawn" : " m as laid along the " + ask.Edge + " edge, " + N(Above(ask.Line)) + " drawn") + ", seen from above, and " + N(Climbed(ask.Line)) + " m up and down under the cursor; Length " + N(r.Length) + ", Stands " + N(r.Stands) + " + LeftOut " + N(r.LeftOut) + " + Held " + N(r.Held) + " = " + N(sum));
                 return l;
             }
 
@@ -176,6 +181,15 @@ namespace SmokeTest
                 string Heights_(double x, double y) => string.Join("/", m.StandAt(x + Keep.OX, y + Keep.OY).Select(N));
                 string told = "yard " + Heights_(50, 30) + ", walk " + Heights_(50, 2) + ", field " + Heights_(50, -50) + ", stair " + Heights_(24.1, 6.4) + ", tower " + Heights_(70.3, 0.3) + ", gateway " + Heights_(163.2, 2.1);
                 Check(told == "yard 0, walk 8, field 0, stair 0/4.1, tower 4/8/12, gateway 8", "contract 1, my own castle: the module's reader finds each floor where I laid it, and of the shut gateway only the walk above it (" + told + "; " + (m.Fault ?? "no fault") + ")");
+                // the mark every castle of the game has: the number of all ground inside ends in 1, of none outside
+                var ground = new[] { (what: "yard", keep: k, x: 50.3, y: 30.3, z: 0.0, inside: true), (what: "walk", keep: k, x: 50.3, y: 2.1, z: 8.0, inside: true), (what: "stair", keep: k, x: 24.1, y: 6.1, z: 4.1, inside: true), (what: "landing", keep: k, x: 29.1, y: 6.1, z: 8.0, inside: true), (what: "below the stair", keep: k, x: 26.1, y: 6.1, z: 0.0, inside: true),
+                    (what: "tower's closed floor", keep: k, x: 70.3, y: 0.3, z: 4.0, inside: true), (what: "its top", keep: k, x: 70.3, y: 0.3, z: 12.0, inside: true), (what: "bastion", keep: Bastion, x: 95.3, y: -7.3, z: 6.0, inside: true), (what: "bastion's foot", keep: Bastion, x: 95.3, y: -7.3, z: 0.0, inside: false),
+                    (what: "field", keep: k, x: 50.3, y: -50.3, z: 0.0, inside: false), (what: "gateway", keep: k, x: 163.1, y: 2.1, z: 0.0, inside: false), (what: "court between two walls", keep: Courts, x: 80.3, y: 60.3, z: 0.0, inside: true), (what: "lane", keep: Lane(3, false, false), x: 50.3, y: 8.6, z: 0.0, inside: true) }
+                    .Select(g => (g.what, g.inside, number: g.keep.NumberInFile(g.x, g.y, g.z))).ToList();
+                Check(ground.All(g => g.number != null && (g.number % 10 == 1) == g.inside), "contract 1, my own castles: in their files the number of all ground inside ends in 1 and of none outside, as on every map of the game (" + string.Join(", ", ground.Select(g => g.what + " " + (g.number?.ToString() ?? "missing"))) + ")");
+                Check(k.NumberInFile(21, 6.1, 0) == null || k.NumberInFile(21, 6.1, 0.4) == 1 && m.StandAt(21.2 + Keep.OX, 6.1 + Keep.OY).Count == 1, "contract 1, my own castle: no ground begins at the stair's foot below it (heights 1.2 m behind it: " + Heights_(21.2, 6.1) + ")");
+                List<ShapedPlace> wait = Waits(Lay(k, Ask(OnWalk(36, 56, 1.2), 90, 90, Out)));
+                Check(wait.Count > 20 && wait.All(p => p.Z < 0.5 && Y(p) > 5.5 && k.Stand(p.X, p.Y, p.Z, out _)), "battle-shaped.too-many, the plain case: of 90 archers those without a place stand in my castle's yard (" + wait.Count + " wait, elsewhere: " + Some(wait.Where(p => p.Z >= 0.5 || Y(p) <= 5.5)) + ")");
                 foreach (var p in new[] { (what: "the yard", x: 50.0, y: 30.0, z: 0.0), (what: "the walk", x: 50.0, y: 2.0, z: 8.0), (what: "the tower's closed floor before its slit", x: 70.0, y: -2.6, z: 4.0), (what: "its top", x: 70.0, y: 0.0, z: 12.0) })
                     Check(k.Stand(p.x + Keep.OX, p.y + Keep.OY, p.z, out _) && k.Reached(p.x + Keep.OX, p.y + Keep.OY, p.z), "contract 10.1, my own castle: " + p.what + " carries a man and is reached on foot from the yard's middle");
                 // the plainest line there is, once at each edge: eight archers on 20 m of straight wall between an open field and an open yard
@@ -192,6 +206,20 @@ namespace SmokeTest
                     }
                     Check(all, "battle-shaped.nearer-edge, the plain case: eight archers on 20 m of straight wall, 0.3 to 0.4 m from the " + (inner ? "inner edge, stand over the open yard and look into it" : "outer edge, look out on the field") + " (" + string.Join("; ", said) + ")");
                 }
+            }
+
+            /// <summary>A castle whose file marks nothing as inside, as no map of the game: no yard is known, no way down, and whoever waits stays on the walk (contract 3).</summary>
+            private void WithoutTheMark()
+            {
+                Keep k = new Keep { InsideMarked = false }.Read(New()); var broke = new List<string>(); int tried = 0; var below = new List<ShapedPlace>(); int waiting = 0;
+                foreach (double y in new[] { 1.2, 2.8, 4.3 }) foreach (int shooters in new[] { 90, 45, 0 })
+                    {
+                        tried++;
+                        try { ShapedResult r = Lay(k, Ask(OnWalk(20, 80, y), 90, shooters, Out)); waiting += Waits(r).Count; below.AddRange(Waits(r).Where(p => p.Z < 1)); if (r == null || r.Places == null && r.Why == null) broke.Add("y " + N(y) + ", " + shooters + " archers: neither places nor a Why"); }
+                        catch (Exception e) { broke.Add("y " + N(y) + ", " + shooters + " archers: " + e.GetType().Name); }
+                    }
+                Check(broke.Count == 0, "contract 9: a castle whose file marks no ground as inside breaks nothing (" + tried + " lines; " + (broke.FirstOrDefault() ?? "none") + ")");
+                Check(below.Count == 0, "contract 3, inside: without the mark no yard is known and whoever waits stays on the walk (" + waiting + " wait, below: " + Some(below) + ")");
             }
 
             // ---------------------------------------------------------------- the castle and its stations
@@ -251,6 +279,12 @@ namespace SmokeTest
                         }
                         Check(wrong.Count == 0, "battle-shaped.nearer-edge: infantry on a line " + N(Math.Abs(5.6 - 2 * y)) + " m nearer to the " + (inner ? "inner" : "outer") + " edge look " + (inner ? "into the castle" : "out") + " too, square to the line, " + s.what + " (" + men + " places in 4 lines, wrong: " + (wrong.FirstOrDefault() ?? "none") + ")");
                     }
+                // from the back of the walk one sees out over the parapet as well: nobody is placed there
+                foreach (var t in new[] { (y: 1.2, men: 12), (y: 1.2, men: 120), (y: 2.35, men: 12), (y: 2.35, men: 120), (y: 2.8, men: 60) })
+                {
+                    List<ShapedPlace> p = Front(Lay(Plain, Ask(OnWalk(36, 56, t.y), t.men, t.men, Out))).Where(Shoots).ToList(), back = p.Where(q => Y(q) - Keep.Outer > 1.5).ToList();
+                    Check(p.Count >= 10 && back.Count == 0, "battle-shaped.at-the-edge: along a line archers shoot from the edge they look over, " + t.men + " on a line at y = " + N(t.y) + " (" + p.Count + " at stations; farther than 1.5 m from the parapet's edge: " + Some(back) + ")");
+                }
                 ShapedResult many = Lay(Plain, Ask(OnWalk(36, 56, 1.2), 120, 120, In)); List<ShapedPlace> st = Front(many).Where(Shoots).ToList();
                 Check(st.Count > 0 && st.All(p => AtOuter(p) && LooksOut(p)), "battle-shaped.nearer-edge: of a line nearer to the outer edge the stations over the yard aren't used, however many men it has (120 men: " + Told(many) + "; over the yard " + Some(st.Where(p => !AtOuter(p) || !LooksOut(p))) + ")");
             }
@@ -379,6 +413,21 @@ namespace SmokeTest
                     }
             }
 
+            /// <summary>With an edge named the metres are those of the line as it was laid along that edge.</summary>
+            private void LengthWithAnEdge()
+            {
+                foreach (string edge in new[] { "inner", "outer" }) foreach (int shooters in new[] { 0, 20 })
+                    {
+                        string who = ", \"" + edge + "\", " + (shooters > 0 ? "archers" : "infantry");
+                        // slanting over a straight walk: 20.3 m drawn, 20 m along either edge
+                        ShapedAsk ask = Ask(Line(36, 1.2, 8, 56, 4.4, 8), 20, shooters, Out, edge); ShapedResult r = Lay(Plain, ask); double sum = r.Stands + r.LeftOut + r.Held;
+                        Check(Math.Abs(r.Length - 20) < 1.2 && Math.Abs(sum - r.Length) < 1, "contract 1, Length with an Edge: that of the line as laid along the edge, and Stands, LeftOut and Held make it up" + who + " (Length " + N(r.Length) + "; " + N(r.Stands) + " + " + N(r.LeftOut) + " + " + N(r.Held) + " = " + N(sum) + ")");
+                        // through the tower: along the outer edge it goes round the tower's front, along the inner one round its back
+                        ask = Ask(OnWalk(56, 84, 2.8), 40, shooters, Out, edge); r = Lay(Plain, ask); sum = r.Stands + r.LeftOut + r.Held;
+                        Check(r.Length > 27 && Math.Abs(sum - r.Length) < 1.4, "contract 1, Length with an Edge: through the tower too the three parts add up to it, and it is no shorter than the 28 m drawn" + who + " (Length " + N(r.Length) + "; " + N(r.Stands) + " + " + N(r.LeftOut) + " + " + N(r.Held) + " = " + N(sum) + ")");
+                    }
+            }
+
             /// <summary>A piece shorter than 3 m goes with its longer neighbour, also when that comes after it.</summary>
             private void ShortPieceFirst()
             {
@@ -389,7 +438,23 @@ namespace SmokeTest
                     }
             }
 
-            private Keep _solid, _gentle, _gentler, _ramp;
+            private Keep _solid, _gentle, _gentler, _ramp, _lowGround, _cutOff;
+            /// <summary>The castle on which it was found: the ground below its stairs begins at their foot, and men could stand there wherever the stair hangs.</summary>
+            private Keep LowGround => _lowGround ?? (_lowGround = new Keep(lowGround: true).Read(New()));
+
+            private void UnderAStair()
+            {
+                Keep k = LowGround; if (k.Castle == null) { Check(false, "battle-shaped.under-a-stair: a castle whose ground goes on below its stairs is read (" + k.Fault + ")"); return; }
+                foreach (var t in new[] { (men: 90, shooters: 90), (men: 300, shooters: 0) })
+                {
+                    ShapedResult r = Lay(k, Ask(OnWalk(36, 56, 1.2), t.men, t.shooters, Out)); List<ShapedPlace> w = Waits(r), up = w.Where(p => p.Z > 0.5).ToList(), low = r.Places.Where(p => k.UnderStair(p.X, p.Y, p.Z)).ToList(); string who = ", " + t.men + (t.shooters > 0 ? " archers" : " foot soldiers");
+                    Check(w.Count > 20 && up.Count == 0, "battle-shaped.under-a-stair: where the ground goes on under a stair the wall keeps its way down: those without a place wait below" + who + " (" + w.Count + " wait, up there " + Some(up) + ")");
+                    Check(w.Count > 0 && low.Count == 0, "battle-shaped.under-a-stair: nobody stands in the low space, less than 2 m under the stair" + who + " (" + Some(low) + ")");
+                }
+                // a line in the yard that runs right under it
+                ShapedResult line = Lay(k, Ask(Line(12, 6.5, 0, 19.9, 6.5, 0, 20.1, 6.5, 0, 30, 6.5, 0), 24, 0, In)); List<ShapedPlace> there = (line.Places ?? new List<ShapedPlace>()).Where(p => k.UnderStair(p.X, p.Y, p.Z) || k.OnStair(p.X, p.Y, p.Z)).ToList();
+                Check(there.Count == 0, "battle-shaped.under-a-stair: nor along a line drawn on the ground through it (" + Told(line) + "; there " + Some(there) + ")");
+            }
             private void Heights()
             {
                 // drawn along the wall walk, the cursor climbs the tower's top
@@ -400,11 +465,11 @@ namespace SmokeTest
                     Check(p.Count >= 20 && p.All(q => Math.Abs(q.Z - 8) < 0.1) && inTower.Count > 0 && r.LeftOut < 1.5, "battle-shaped.floor: a line along the wall walk goes on inside the tower instead of climbing its roof, " + (shooters > 0 ? "archers" : "infantry") + " (" + inTower.Count + " in the tower, not on the walk's floor: " + Some(p.Where(q => Math.Abs(q.Z - 8) >= 0.1)) + ", left out " + N(r.LeftOut) + " m)");
                 }
                 // up the stair: from the yard, over the stair, on the walk; stairs of several kinds, and a ramp too gentle to be one
-                foreach (var t in new[] { (what: "45 degrees, open steps", run: 8.0, keep: Plain), (what: "45 degrees, no walking ground below it in the file", run: 8.0, keep: NoneBelow), (what: "45 degrees, solid steps", run: 8.0, keep: _solid ?? (_solid = new Keep(openStair: false).Read(New()))), (what: "34 degrees", run: 12.0, keep: _gentle ?? (_gentle = new Keep(run: 12).Read(New()))), (what: "27 degrees", run: 16.0, keep: _gentler ?? (_gentler = new Keep(run: 16).Read(New()))), (what: "20 degrees", run: 22.0, keep: _ramp ?? (_ramp = new Keep(run: 22).Read(New()))) })
+                foreach (var t in new[] { (what: "45 degrees, open steps", run: 8.0, keep: Plain), (what: "45 degrees, no walking ground below it in the file", run: 8.0, keep: NoneBelow), (what: "45 degrees, solid steps", run: 8.0, keep: _solid ?? (_solid = new Keep(openStair: false).Read(New()))), (what: "34 degrees", run: 12.0, keep: _gentle ?? (_gentle = new Keep(run: 12).Read(New()))), (what: "27 degrees", run: 16.0, keep: _gentler ?? (_gentler = new Keep(run: 16).Read(New()))), (what: "45 degrees, the ground going on below it from its foot", run: 8.0, keep: LowGround), (what: "20 degrees", run: 22.0, keep: _ramp ?? (_ramp = new Keep(run: 22).Read(New()))) })
                 {
                     double top = 20 + t.run; bool isStair = 8 / t.run > 0.7 / 1.6; var points = new[] { 8, 6.5, 0, 20, 6.5, 0, 20 + t.run / 2, 6.5, 4, top, 6.5, 8, top + 1, 6.5, 8, top + 1, 1.2, 8, top + 18, 1.2, 8 };
                     ShapedResult up = Lay(t.keep, Ask(Line(points), 34, 0, In)); List<ShapedPlace> u = Front(up), on = u.Where(p => X(p) > 20.3 && X(p) < top - 0.3 && Y(p) > 5.4 && Y(p) < 7.6 && p.Z > 0.1).ToList();
-                    string lies = " (it goes from [20 5.5 0] and [20 7.5 0] up to [" + N(top) + " 5.5 8] and [" + N(top) + " 7.5 8], in the file " + (t.run == 8 ? "one long cell" : "cells of 2 m") + ", its foot sharing an edge with the yard, its head one with the landing at the walk; below it " + (t.keep == _noneBelow ? "nothing" : "walking ground at 0") + (t.what.Contains("solid") ? " on which nobody can stand" : "")
+                    string lies = " (it goes from [20 5.5 0] and [20 7.5 0] up to [" + N(top) + " 5.5 8] and [" + N(top) + " 7.5 8], in the file " + (t.run == 8 ? "one long cell" : "cells of 2 m") + ", its foot sharing an edge with the yard, its head one with the landing at the walk; below it " + (t.keep == _noneBelow ? "nothing" : t.keep == _lowGround ? "walking ground at 0 from its foot on" : "walking ground at 0 from where it is 2.5 m high") + (t.what.Contains("solid") ? " on which nobody can stand" : "")
                         + "; the line's points: " + string.Join(", ", Enumerable.Range(0, points.Length / 3).Select(i => N(points[3 * i]) + " " + N(points[3 * i + 1]) + " " + N(points[3 * i + 2]))) + "; ";
                     Check(u.Any(p => p.Z < 0.3 && X(p) < 20) && u.Any(p => Math.Abs(p.Z - 8) < 0.1 && X(p) > top + 2), "battle-shaped.floor: a stair or ramp drawn over takes the line to the other floor, " + t.what + " (below " + u.Count(p => p.Z < 0.3) + ", above " + u.Count(p => p.Z > 7.9) + ")");
                     if (isStair)
@@ -425,6 +490,24 @@ namespace SmokeTest
             private Keep _roofed;
             private void Roofs()
             {
+                // the wall beyond its broken part, from x = 57 on, has no stair of its own here: nobody gets to its walk, nor onto the roof 4 m above it, from x = 57 to 77
+                Keep cut = _cutOff ?? (_cutOff = new Keep(gap: new[] { 45.0, 57 }, secondStair: false, tower: false, more: (c, f) => { c.Lay("roof", 57, Keep.Outer, 77, Keep.Inner, 12); c.Stone(57, 0, 11.6, 77, 5, 11.95); }).Read(New()));
+                foreach (int shooters in new[] { 0, 1 })
+                {
+                    string kind = shooters > 0 ? ", archers" : ", infantry";
+                    // that walk is meant, but nobody gets a place where he can't go: a line that lies there with its whole length has none, and says why
+                    ShapedResult r = Lay(cut, Ask(Line(59, 1.2, 12, 75, 1.2, 12), 10, 10 * shooters, Out)); List<ShapedPlace> p = r.Places ?? new List<ShapedPlace>();
+                    Check(p.Count == 0, "battle-shaped.roof: over a walk nobody can reach on foot that walk is meant, and nobody gets a place there, on the roof or anywhere else" + kind + " (" + Some(p) + ")");
+                    Check(!string.IsNullOrEmpty(r.Why), "battle-shaped.roof: and the result says why the whole line has no places" + kind + " (" + (string.IsNullOrEmpty(r.Why) ? "nothing said" : r.Why) + ")");
+                    // a line of which only its second half lies there: 14.8 m on the walk with a stair, the gap, 18 m under the roof
+                    foreach (int men in new[] { 12, 90 })
+                    {
+                        r = Lay(cut, Ask(Line(30, 1.2, 8, 44.8, 1.2, 8, 57.2, 1.2, 12, 75, 1.2, 12), men, men * shooters, Out)); p = r.Places ?? new List<ShapedPlace>(); List<ShapedPlace> wrong = p.Where(q => X(q) > 45.1 && q.Z > 1 || !cut.Reached(q.X, q.Y, q.Z)).ToList(); int none = NoRoom(r) ?? 0;
+                        string told = " (" + Told(r) + ", NoRoom " + (NoRoom(r)?.ToString() ?? "not there") + ", left out " + N(r.LeftOut) + " of " + N(r.Length) + " m; ";
+                        Check(p.Count(q => !q.Waits && X(q) < 45.1 && Math.Abs(q.Z - 8) < 0.1) >= Math.Min(men, 8) && wrong.Count == 0, "battle-shaped.roof: of a line with one piece over such a walk only the other piece gets places, " + men + kind + told + "where nobody can go: " + Some(wrong) + ")");
+                        Check(p.Count + none >= men && r.LeftOut > 28, "battle-shaped.roof: nobody is lost without a word: every man has a place he can reach or is counted in NoRoom, and LeftOut tells the piece and the gap, " + men + kind + told + p.Count + " places for " + men + " men)");
+                    }
+                }
                 // a roof over the walk from x = 100 to 120, on which one could stand but which no way leads to; elsewhere the roof is only what the cursor says
                 Keep k = _roofed ?? (_roofed = new Keep(more: (c, f) => { c.Lay("roof", 100, Keep.Outer, 120, Keep.Inner, 12); c.Stone(100, 0, 11.6, 120, 5, 11.95); }).Read(New()));
                 foreach (int shooters in new[] { 0, 10 })
@@ -576,7 +659,9 @@ namespace SmokeTest
                 ShapedResult r = Lay(Plain, Ask(Through, 150, 150, Out)); List<ShapedPlace> f = Front(r).Where(Shoots).ToList();
                 Check(f.Any(p => InTower(p) && Math.Abs(p.Z - 12) < 0.2), "battle-shaped.other-floors: a line through the tower with too many archers mans its open top as well (" + f.Count(p => InTower(p) && Math.Abs(p.Z - 12) < 0.2) + " there of 150)");
                 Check(f.Any(p => InTower(p) && Math.Abs(p.Z - 4) < 0.2), "battle-shaped.other-floors: and the closed floor below the walk, where there is a slit (" + f.Count(p => InTower(p) && Math.Abs(p.Z - 4) < 0.2) + " there)");
-                List<ShapedPlace> free = Free(Plain, r, 0.9 * 0.76, p => InTower(p) || Beside(p, Through, 1.5));
+                bool AcrossOpening(ShapedPlace p) => p.Z > 11.5 && Y(p) > 5.5 && X(p) > 66 && X(p) < 75 && p.Fy > 0.5;
+                Check(f.Any(p => p.Z > 11.5) && !f.Any(AcrossOpening), "battle-shaped.stair-opening: on the tower's top nobody looks across the opening for its stairs as if the yard began there (" + Some(f.Where(AcrossOpening)) + ")");
+                List<ShapedPlace> free = Free(Plain, r, 0.9 * 0.76, p => InTower(p) && !AcrossOpening(p) || Beside(p, Through, 1.5));
                 Check(Waits(r).Count > 0 && free.Count == 0, "battle-shaped.other-floors: before anybody waits below, every place with a shot out on the tower's floors and beside the line is taken (" + Waits(r).Count + " wait; free: " + Some(free) + (free.Count > 0 ? ", a man there would bring " + Brings(Plain, free[0], Front(r)) + " of my 60 points" : "") + ")");
                 Check(r.OtherFloors == f.Count(p => Math.Abs(p.Z - 8) > 1.5) && r.OtherFloors > 0, "contract 1, OtherFloors: the shooters on other floors of the tower (" + r.OtherFloors + " said, " + f.Count(p => Math.Abs(p.Z - 8) > 1.5) + " stand there)");
                 Check(r.CanShoot == f.Count, "contract 1, CanShoot: the shooters at a place with a free line out (" + r.CanShoot + " said, " + f.Count + " at stations)");
@@ -602,6 +687,7 @@ namespace SmokeTest
                 }
                 // two slits in one front, 6 m apart: a man for each
                 Keep two = _twoSlits ?? (_twoSlits = new Keep(slits: new[] { 67.0, 73 }).Read(New())); ShapedResult t = Lay(two, Ask(Through, 150, 150, Out)); List<ShapedPlace> s = Front(t).Where(q => Math.Abs(q.Z - 4) < 0.2).ToList();
+                Check(!s.Any(q => Y(q) > -1.2), "battle-shaped.slit: a man farther back in the room who sees out only through a slit gets no place for it (farther back than 1.8 m: " + Some(s.Where(q => Y(q) > -1.2)) + ")");
                 Check(s.Count == 2 && s.Count(q => Math.Abs(X(q) - 67) < 0.6) == 1 && s.Count(q => Math.Abs(X(q) - 73) < 0.6) == 1, "battle-shaped.slit: two slits get two men, one each (" + Some(s) + ")");
             }
 
@@ -804,13 +890,18 @@ namespace SmokeTest
                 Check(rest.Count == 8 && rest.All(p => X(p) > 46.4) && X(rest.Last()) > 54.5, "battle-shaped.taken-line: they get the stretch that is left (from " + (rest.Count == 0 ? "nowhere" : N(X(rest.First())) + " to " + N(X(rest.Last()))) + ", " + Told(r) + ")");
                 double[] d = rest.Zip(rest.Skip(1), Flat).ToArray();
                 Check(d.Length > 0 && d.Min() >= 0.9 * 0.76 && d.Max() < 2 * 0.76 + 0.6, "contract 2, places others hold: and stand there in their own spacing (" + (d.Length > 0 ? N(d.Min()) + " to " + N(d.Max()) : "none") + " m apart)");
-                // what is left between two parts of the first: room for two men and more, and for one only
+                // a gap in the first one's line, of three places and of one: all of it from its first man to its last is its own
                 foreach (int left in new[] { 3, 1 })
                 {
                     ShapedAsk ask = Ask(OnWalk(36, 56, 1.2), 6, 0, Out); ask.Taken = Others(Enumerable.Range(0, 27).Where(i => i < 12 || i >= 12 + left).Select(i => 36 + 0.76 * i));
                     double lo = 36 + 0.76 * 11, hi = 36 + 0.76 * (12 + left); List<ShapedPlace> into = Front(Lay(Plain, ask)).Where(p => X(p) > lo && X(p) < hi && Math.Abs(Y(p) - 1.2) < 0.4).ToList();
-                    Check(left > 1 ? into.Count >= 2 : into.Count == 0, "battle-shaped.taken-line: a stretch with room for " + left + (left > 1 ? " gets at least two of mine" : " gets nobody") + " (" + N(hi - lo) + " m between two men who stand already; " + into.Count + ")");
+                    Check(into.Count == 0, "battle-shaped.taken-line: from its first man to its last the line is the other formation's own: a gap of " + left + (left > 1 ? " places" : " place") + " in it gets nobody of mine (" + N(hi - lo) + " m between two of its men; " + Some(into) + ")");
                 }
+                // archers of the first at every other shooting place or so: what is free between them may be taken all the same
+                ShapedResult few = Lay(Plain, Ask(OnWalk(36, 56, 1.2), 6, 6, Out)); List<ShapedPlace> theirs = Front(few).Where(Shoots).ToList(); ShapedAsk second = Ask(OnWalk(36, 56, 1.2), 10, 10, Out); second.Taken = few.Places; ShapedResult mine = Lay(Plain, second);
+                List<ShapedPlace> at = Front(mine).Where(Shoots).ToList(), amid = theirs.Count == 0 ? new List<ShapedPlace>() : at.Where(p => p.X > theirs.Min(q => q.X) && p.X < theirs.Max(q => q.X)).ToList();
+                Check(theirs.Count == 6 && at.Count == 10 && amid.Count >= 4, "battle-shaped.between-archers: free shooting places between six archers of another formation on 20 m of wall are taken all the same (" + Told(mine) + ", between its first and last man " + amid.Count + ")");
+                Check(at.Count > 0 && !at.Any(p => theirs.Any(q => q.Station == p.Station || Flat(p, q) < 0.9 * 0.76 - 1e-3)), "battle-shaped.between-archers: and none at which one of them stands already, or closer than 0.9 of the gap (" + Some(at.Where(p => theirs.Any(q => q.Station == p.Station || Flat(p, q) < 0.9 * 0.76 - 1e-3))) + ")");
             }
 
             private void RingAndRiders()
@@ -953,7 +1044,7 @@ namespace SmokeTest
                 foreach (int men in new[] { 80, 180 })
                 {
                     ShapedResult y = Lay(k, Ask(Line(112, 26, 0, 112, 5.6, 0, 112, 4.6, 8, 112, 1.2, 8, 132, 1.2, 8), men, men, new[] { 1.0, 0 })); List<ShapedPlace> h = Front(y), wall = h.Where(p => p.Z > 7).ToList(), yard = h.Where(p => p.Z < 1).ToList();
-                    Check(wall.Count >= 25 && yard.Count >= 20 && y.Places.Count(Shoots) <= 1 && (men > 100 || Waits(y).Count == 0), "contract 2, a stretch of wall without a station: also in a line that runs from open ground onto the wall both pieces get ranks, " + men + " archers (" + yard.Count + " in the yard, " + wall.Count + " on the wall, " + Told(y) + "; at a station: " + Some(y.Places.Where(Shoots)) + ")");
+                    Check(wall.Count >= 25 && yard.Count >= 20 && !y.Places.Any(Shoots) && (men > 100 || Waits(y).Count == 0), "contract 2, a stretch of wall without a station: also in a line that runs from open ground onto the wall both pieces get ranks, " + men + " archers (" + yard.Count + " in the yard, " + wall.Count + " on the wall, " + Told(y) + "; at a station: " + Some(y.Places.Where(Shoots)) + ")");
                     Check(wall.Count > 0 && wall.All(p => p.Row <= 1) && (men < 100 || yard.Any(p => p.Row > 1)), "battle-shaped.too-many: there the ranks go on in the yard and end after two on the wall, " + men + " archers (on the wall " + (wall.Select(p => p.Row).DefaultIfEmpty(-1).Max() + 1) + " deep, in the yard " + (yard.Select(p => p.Row).DefaultIfEmpty(-1).Max() + 1) + ")");
                     // contract 5: a place in a rank on open ground is known by its floor
                     Check(yard.Count > 0 && yard.All(p => p.Floor == 0) && wall.All(p => p.Floor != 0), "contract 5, Keep: a place in a rank on open ground has Floor 0, one in a rank on a wall has not, " + men + " archers (yard: " + string.Join(", ", yard.Select(p => p.Floor).Distinct()) + "; wall: " + string.Join(", ", wall.Select(p => p.Floor).Distinct()) + ")");
@@ -1049,6 +1140,12 @@ namespace SmokeTest
                             List<ShapedPlace> row = Front(Lay(k, Ask(OnWalk(113, 131, t.y), 12, shooters, look))).Where(p => p.Row == 0).ToList(), wrong = row.Where(p => t.inner ? !LooksIn(p) : !LooksOut(p)).ToList();
                             Check(row.Count >= 10 && wrong.Count == 0, "battle-shaped.stair-opening: an opening for a stair 0.8 m beside the line is no edge: the men look to the nearer real one, " + (t.inner ? "into the castle" : "out") + ", " + (shooters > 0 ? "archers" : "infantry") + ", my look " + (look == Out ? "out" : "in") + " (" + row.Count + " in front, not so: " + Some(wrong) + ")");
                         }
+                // the opening's rim: x from 118 to 126, y from 3.5 to 5
+                foreach (var t in new[] { (y: 2.7, men: 12), (y: 2.7, men: 90), (y: 4.2, men: 40), (y: 5.8, men: 12), (y: 5.8, men: 90) })
+                {
+                    List<ShapedPlace> st = Front(Lay(k, Ask(OnWalk(113, 131, t.y), t.men, t.men, t.y > 4.3 ? In : Out))).Where(Shoots).ToList(), beside = st.Where(p => X(p) > 116.8 && X(p) < 127.2 && Y(p) > 2.3 && Y(p) < 6.2).ToList();
+                    Check(st.Count >= Math.Min(t.men, 10) && beside.Count == 0, "battle-shaped.stair-opening: no archer gets a shooting place beside an opening for a stair, " + t.men + " on a line at y = " + N(t.y) + " (" + st.Count + " at stations; within 1.2 m of its rim: " + Some(beside) + ")");
+                }
             }
 
             private void WhichYard()
@@ -1394,6 +1491,10 @@ namespace SmokeTest
                     ("the largest court counts as the yard", WhichYard, (a, k) => Each(Real_(a, k), p => { if (p.Waits) { p.Y += 80; p.Z = 0; } })),
                     ("the best view counts and nobody has a piece of the line", BestView, (a, k) => { int i = 0; return Each(Real_(a, k), p => p.X = 39.5 + Keep.OX + 3.1 * (i++ % 3)); }),
                     ("Length counts the cursor's ups and downs", LengthFromAbove, (a, k) => { ShapedResult said = Real_(a, k); said.Length = Above(a.Line) + Climbed(a.Line); said.Stands = said.Length - said.LeftOut - said.Held; return said; }),
+                    ("those who wait crowd under the stair", UnderAStair, (a, k) => { int i = 0; return Each(Real_(a, k), p => { if (p.Waits) { p.X = 21 + 0.2 * (i++ % 4) + Keep.OX; p.Y = 6.5 + Keep.OY; p.Z = 0; } }); }),
+                    ("some shoot from the back of the walk", NearerEdge, (a, k) => { int i = 0; return Each(Real_(a, k), p => { if (Shoots(p) && i++ % 6 == 0 && Y(p) < 2.8) p.Y += 2.6; }); }),
+                    ("the metres with an edge are those I drew", LengthWithAnEdge, (a, k) => { ShapedResult said = Real_(a, k); said.Length = Above(a.Line) - 1.6; return said; }),
+                    ("archers' free places count as held", HeldByOthers, (a, k) => With(Real_(a, k), l => l.Where(p => a.Taken == null || a.Shooters == 0))),
                     ("the line stays on the roof", Roofs, (a, k) => Each(Real_(a, k), p => p.Z = a.Line[0][2])),
                     ("a roof is looked under however deep", Roofs, (a, k) => { ShapedAsk b = Again(a); b.Line = a.Line.Select(v => new[] { v[0], v[1], Keep.Walk }).ToList(); return Real_(b, k); }),
                     ("the gap and the held stretch are filled", LeftOut, (a, k) => With(Real_(a, k), l => { l.Add(Put(47, 1.2, 8)); return l; })),
@@ -1471,7 +1572,7 @@ namespace SmokeTest
                 foreach (var b in new (string rule, Func<ShapedResult> broken)[]
                 {
                     (Whole, () => new ShapedResult { Places = new List<ShapedPlace>() }), (Everybody, () => With(r, l => l.Take(39))), (Stands, () => Each(r, p => { if (p.Row == 0) p.Y -= 0.7; })), (OnFoot, () => With(r, l => { l.Add(Put(122, 32, 3)); return l; })),
-                    (Apart, () => With(r, l => { ShapedPlace c = Copy(l[0]); c.X += 0.3; c.Station = -1; l.Insert(1, c); return l; })), (Waiting, () => With(r, l => l.Concat(new[] { Put(10, 20, 0, true, 2), Put(10.5, 20, 0, true, 2) }))), (Stair, () => With(r, l => { l.Add(Put(24, 6.5, 4)); return l; })), (StairShoots, () => With(r, l => { ShapedPlace c = Put(24, 6.5, 4); c.Station = 900; l.Add(c); return l; })),
+                    (Apart, () => With(r, l => { ShapedPlace c = Copy(l[0]); c.X += 0.3; c.Station = -1; l.Insert(1, c); return l; })), (Waiting, () => With(r, l => l.Concat(new[] { Put(10, 20, 0, true, 2), Put(10.5, 20, 0, true, 2) }))), (Stair, () => With(r, l => { l.Add(Put(24, 6.5, 4)); return l; })), (Low, () => With(r, l => { l.Add(Put(21.5, 6.5, 0)); return l; })), (StairShoots, () => With(r, l => { ShapedPlace c = Put(24, 6.5, 4); c.Station = 900; l.Add(c); return l; })),
                     (Unit, () => Each(r, p => p.Fx *= 1.1)), (Once, () => Each(r, p => { if (Shoots(p)) p.Station = 7; })), (Rows, () => With(r, l => l.AsEnumerable().Reverse())), (LeftToRight, () => Each(r, p => p.Along = -p.Along)), (Counted, () => { ShapedResult c = With(r, l => l); c.CanShoot = 41; return c; }), (Metres, () => { ShapedResult c = With(r, l => l); c.LeftOut += 5; return c; })
                 })
                 {
@@ -1599,6 +1700,8 @@ namespace SmokeTest
             private sealed class Floor
             {
                 public string Name; public double X0, Y0, X1, Y1, Z0, Z1; public char Rises; public int Group; public bool Shut;
+                /// <summary>Everything but the field and the foot of a work before the wall, also a court or a roof no way leads to.</summary>
+                public bool Inside => Name != "field" && Name != "under an outwork" && Name != "gateway";
                 public List<double[]> Holes = new List<double[]>();
                 /// <summary>Built ground that rises by more than 0.7 m within 1.6 m (battle-shaped.what-is-stair, stair-steep). A slope of the bare ground is none, and neither is a gentler ramp.</summary>
                 public bool Stair => Rises != '\0' && Name.EndsWith("stair") && Steep > 0.7 / 1.6;
@@ -1625,7 +1728,7 @@ namespace SmokeTest
                 public const double Outer = 0.9, Inner = 4.7, Walk = 8;
                 /// <summary>From a stair's foot to its head, seen from above: it is as steep as those of the game's castles, 45 degrees (empire_castle_g: 40 to 52).</summary>
                 public const double Run = 8;
-                private double _run = Run;
+                private double _run = Run; private bool _low;
                 public readonly List<Floor> Floors = new List<Floor>();
                 public readonly List<double[]> Stones = new List<double[]>();
                 public Func<double, double, double, bool> Enemy = (x, y, z) => false;
@@ -1654,10 +1757,11 @@ namespace SmokeTest
                 /// <param name="house">On the lane's other side stands a house's wall.</param>
                 /// <param name="corner">The lane goes only 70 m along the wall and turns away from it there, to a court behind the houses.</param>
                 /// <param name="run">How long the yard's two stairs are, seen from above. All but the usual 8 m (45 degrees) are cut into cells of 2 m in the file.</param>
+                /// <param name="lowGround">The ground goes on below the stairs from their foot, as on none of the game's maps, so that yard, stair and that ground meet at one edge.</param>
                 /// <param name="gap">Where the wall itself is broken down, x from and to; null: it is whole.</param>
-                public Keep(double[][] open = null, double[] gap = null, bool stairOnGround = true, bool openStair = true, double run = Run, bool tower = true, bool topStair = true, double[] slits = null, bool hill = false, double[] blind = null, bool terrace = false, bool fort = false, bool square = false, double ring = 0, double strip = 0, double lane = 0, bool house = false, bool corner = false, Action<Keep, Floor> more = null)
+                public Keep(double[][] open = null, double[] gap = null, bool stairOnGround = true, bool openStair = true, double run = Run, bool lowGround = false, bool secondStair = true, bool tower = true, bool topStair = true, double[] slits = null, bool hill = false, double[] blind = null, bool terrace = false, bool fort = false, bool square = false, double ring = 0, double strip = 0, double lane = 0, bool house = false, bool corner = false, Action<Keep, Floor> more = null)
                 {
-                    _run = run;
+                    _run = run; _low = lowGround;
                     if (fort) { Fort(); return; }
                     if (square) { Square(); return; }
                     if (ring > 0) { Square(110, ring, 235, 200, 100); return; }
@@ -1676,7 +1780,7 @@ namespace SmokeTest
                     foreach (double[] p in Without(0, 200, new[] { new[] { t[0] - 1, t[1] + 1 }, g }.Concat(open ?? new double[0][]).ToArray())) Teeth(p[0], p[1], 0, 0.5, Walk, true);
                     // two stairs, each on ground of its own
                     Stair(yard, 20, 1, stairOnGround, openStair);
-                    Stair(yard, 188, -1, stairOnGround, openStair);
+                    if (secondStair) Stair(yard, 188, -1, stairOnGround, openStair);
                     // a block of stone in the yard, 3 m high, with no way up
                     yard.Holes.Add(new[] { 120.0, 30, 124, 34 }); Lay("block", 120, 30, 124, 34, 3); Stone(120, 30, 0, 124, 34, 2.95);
                     if (tower) Tower(yard, slits ?? new[] { 70.0 }, topStair);
@@ -1719,7 +1823,7 @@ namespace SmokeTest
                         Block(-half, 0, 0, half - thick, thick, Walk); Level("walk", Outer - half, Outer, half - inner, inner, Walk);
                         Block(-half, 0, Walk, half - 0.5, 0.5, Walk + 0.6); for (double a = 0; a < 2 * half - 0.5; a += 3.1) Block(a - half, 0, Walk, Math.Min(half - 0.5, a - half + 1.8), 0.5, Walk + 1.9);
                         double[] s = Turned(foot, near, foot + Run, far); Ramp("stair", s[0], s[1], s[2], s[3], side < 2 ? 0 : Walk, side < 2 ? Walk : 0, side % 2 == 0 ? 'x' : 'y');
-                        Level("landing", foot + Run, inner, foot + Run + 2, far, Walk); yard.Holes.Add(Turned(foot, near, foot + Run + 2, far)); Level("under the stair", foot + 2.5, near, foot + Run + 2, far, 0); Level("under the stair", foot, near, foot + 2.5, far, 0, true);
+                        Level("landing", foot + Run, inner, foot + Run + 2, far, Walk); yard.Holes.Add(Turned(foot, near, foot + Run + 2, far)); Level("under the stair", foot + 2.5, near, foot + Run + 2, far, 0);
                         for (int i = 0; i < 12; i++) Block(foot + i * Run / 12, near, Math.Max(0, i * Walk / 12 - 0.5), foot + (i + 1) * Run / 12, far, i * Walk / 12 - 0.2);
                         Block(foot + Run, thick, Walk - 0.5, foot + Run + 2, far, Walk - 0.2);
                     }
@@ -1742,6 +1846,8 @@ namespace SmokeTest
                 private double _gate = 163;
                 /// <summary>Where the scene marks a place for an archer, x along the walk. Bare: beside these it names the gate alone, no piece of the wall.</summary>
                 public double[] Marks = new double[0]; public bool GateAlone;
+                /// <summary>In every castle of the game the number of all ground inside ends in 1, and that of no ground outside does (counted over 70 maps, Dec 27). Off: mine has none, as no map of the game.</summary>
+                public bool InsideMarked = true;
 
                 private void Lanes(double wide, bool house, bool corner)
                 {
@@ -1781,9 +1887,8 @@ namespace SmokeTest
                     Ramp("stair", Math.Min(foot, top), y, Math.Max(foot, top), y + 2, way > 0 ? 0 : Walk, way > 0 ? Walk : 0, 'x'); Floors[Floors.Count - 1].Cells = _run != Run;
                     Lay("landing", Math.Min(top, end), edge, Math.Max(top, end), y + 2, Walk);
                     yard.Holes.Add(new[] { Math.Min(foot, end), y, Math.Max(foot, end), y + 2 });
-                    // men can stand below an open stair from where there is room for their heads
-                    if (onGround && open) { double room = foot + 2.5 * _run / Walk * way; Lay("under the stair", Math.Min(room, end), y, Math.Max(room, end), y + 2, 0); Lay("under the stair", Math.Min(foot, room), y, Math.Max(foot, room), y + 2, 0, 0, true); }
-                    else if (onGround) Lay("under the stair", Math.Min(foot, end), y, Math.Max(foot, end), y + 2, 0, 0, true);
+                    // as on the game's maps no ground begins at the stair's foot: what there is begins where the stair is 2.5 m above it, and men can stand there when the stair is open below
+                    if (onGround) { double room = _low ? foot : foot + 2.5 * _run / Walk * way; Lay("under the stair", Math.Min(room, end), y, Math.Max(room, end), y + 2, 0, 0, !open); }
                     for (int i = 0; i < 12; i++) Stone(Math.Min(foot + i * _run / 12 * way, foot + (i + 1) * _run / 12 * way), y, open ? Math.Max(0, i * Walk / 12 - 0.5) : 0, Math.Max(foot + i * _run / 12 * way, foot + (i + 1) * _run / 12 * way), y + 2, i * Walk / 12 - 0.2);
                     Stone(Math.Min(top, end), y - 0.5, open ? Walk - 0.5 : 0, Math.Max(top, end), y + 2, Walk - 0.2);
                 }
@@ -1859,6 +1964,8 @@ namespace SmokeTest
                     Floor f = At(x - OX, y - OY, z); if (f == null || !f.Stair) return false;
                     double at = f.Rises == 'x' ? x - OX - f.X0 : y - OY - f.Y0, run = f.Rises == 'x' ? f.X1 - f.X0 : f.Y1 - f.Y0; return at > 0.3 && at < run - 0.3;
                 }
+                /// <summary>Ground less than 2 m under a stair (battle-shaped.under-a-stair).</summary>
+                public bool UnderStair(double x, double y, double z) => Floors.Any(f => f.Stair && f.Has(x - OX, y - OY) && f.Z(x - OX, y - OY) - z > 0.3 && f.Z(x - OX, y - OY) - z < 1.9);
                 /// <summary>What lies under the cursor when I point at x, y from above: the highest floor or stone there, else the bare ground.</summary>
                 public double Top(double x, double y) => Math.Max(Floors.Where(f => !f.Shut && f.Has(x, y)).Select(f => f.Z(x, y)).DefaultIfEmpty(0).Max(), Stones.Where(s => x > s[0] && x < s[3] && y > s[1] && y < s[4]).Select(s => s[5]).DefaultIfEmpty(0).Max());
                 public bool Stand(double x, double y, double near, out double z) { Floor f = At(x - OX, y - OY, near); z = f == null ? 0 : f.Z(x - OX, y - OY); return f != null; }
@@ -1968,6 +2075,21 @@ namespace SmokeTest
                     return all.ToString();
                 }
 
+                private int Number(Floor f) => f.Group != 0 ? f.Group : InsideMarked && f.Inside ? 1 : 0;
+
+                /// <summary>The number the written file has for the ground there, read back from it; null: it has none.</summary>
+                public int? NumberInFile(double x, double y, double z)
+                {
+                    byte[] d = File.ReadAllBytes(Path.Combine(Folder, "navmesh.bin")); int o = 48 + 4, corners = BitConverter.ToInt32(d, o); o += 4; int at = o; o += 12 * corners; o += 4 + 24 * BitConverter.ToInt32(d, o); int faces = BitConverter.ToInt32(d, o); o += 4;
+                    double Of(int corner, int axis) => BitConverter.ToSingle(d, at + 12 * corner + 4 * axis);
+                    for (int i = 0; i < faces; i++, o += 4 + 32 + 21)
+                    {
+                        int[] c = { BitConverter.ToInt32(d, o + 4), BitConverter.ToInt32(d, o + 8), BitConverter.ToInt32(d, o + 12), BitConverter.ToInt32(d, o + 16) };
+                        if (x + OX > c.Min(v => Of(v, 0)) && x + OX < c.Max(v => Of(v, 0)) && y + OY > c.Min(v => Of(v, 1)) && y + OY < c.Max(v => Of(v, 1)) && z > c.Min(v => Of(v, 2)) - 0.1 && z < c.Max(v => Of(v, 2)) + 0.1) return BitConverter.ToInt32(d, o + 36 + 8);
+                    }
+                    return null;
+                }
+
                 private void Write(string folder, bool named)
                 {
                     Directory.CreateDirectory(folder);
@@ -1994,13 +2116,13 @@ namespace SmokeTest
                         for (int i = 0; i + 1 < cut.Length; i++)
                         {
                             double x0 = x ? f.X0 : cut[i], x1 = x ? f.X1 : cut[i + 1], y0 = x ? cut[i] : f.Y0, y1 = x ? cut[i + 1] : f.Y1;
-                            faces.Add((new[] { Corner(x0, y0, f.Z(x0, y0)), Corner(x1, y0, f.Z(x1, y0)), Corner(x1, y1, f.Z(x1, y1)), Corner(x0, y1, f.Z(x0, y1)) }, f.Group));
+                            faces.Add((new[] { Corner(x0, y0, f.Z(x0, y0)), Corner(x1, y0, f.Z(x1, y0)), Corner(x1, y1, f.Z(x1, y1)), Corner(x0, y1, f.Z(x0, y1)) }, Number(f)));
                         }
                     }
                     foreach (Floor f in Floors.Where(v => !v.Stair || v.Cells))
                         for (int i = 0; i + 1 < xs.Length; i++) for (int j = 0; j + 1 < ys.Length; j++)
                                 if (f.HasInFile((xs[i] + xs[i + 1]) / 2, (ys[j] + ys[j + 1]) / 2))
-                                    faces.Add((new[] { Corner(xs[i], ys[j], f.Z(xs[i], ys[j])), Corner(xs[i + 1], ys[j], f.Z(xs[i + 1], ys[j])), Corner(xs[i + 1], ys[j + 1], f.Z(xs[i + 1], ys[j + 1])), Corner(xs[i], ys[j + 1], f.Z(xs[i], ys[j + 1])) }, f.Group));
+                                    faces.Add((new[] { Corner(xs[i], ys[j], f.Z(xs[i], ys[j])), Corner(xs[i + 1], ys[j], f.Z(xs[i + 1], ys[j])), Corner(xs[i + 1], ys[j + 1], f.Z(xs[i + 1], ys[j + 1])), Corner(xs[i], ys[j + 1], f.Z(xs[i], ys[j + 1])) }, Number(f)));
                     var edges = new Dictionary<(int, int), int>();
                     int Edge(int a, int b) { var key = (Math.Min(a, b), Math.Max(a, b)); if (!edges.TryGetValue(key, out int i)) edges[key] = i = edges.Count; return i; }
                     foreach (var f in faces) for (int q = 0; q < 4; q++) Edge(f.c[q], f.c[(q + 1) % 4]);
@@ -2145,6 +2267,7 @@ namespace SmokeTest
                     double nx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]), ny = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]), n = Math.Sqrt(nx * nx + ny * ny); if (n < 1e-9) return false;
                     return Face(x - nx / n * 0.8, y - ny / n * 0.8, at, out double up) >= 0 && Face(x + nx / n * 0.8, y + ny / n * 0.8, at, out double down) >= 0 && up - down > 0.85;
                 }
+                public bool UnderStair(double x, double y, double z) => Here(x, y).Any(f => Z(f, x, y) is double h && h - z > 0.3 && h - z < 1.9 && OnStair(x, y, h));
                 /// <summary>Not on the field, and on ground that hangs together with the walls when every gate, ladder and heap of rubble is a way.</summary>
                 public bool Reached(double x, double y, double z) { int f = Face(x, y, z, out _); return f >= 0 && (Inside[f] || !Field[f] && _whole[f] == _wallsWhole); }
                 public string Where(double x, double y, double z) { int f = Face(x, y, z, out _); return f < 0 ? "" : OnStair(x, y, z) ? ", on built ground of " + N(Math.Atan(Slope(f)) * 180 / Pi) + " degrees, a cell with the corners " + string.Join(" ", _faces[f].c.Select(v => "[" + N(_corners[v][0]) + " " + N(_corners[v][1]) + " " + N(_corners[v][2]) + "]")) : Field[f] ? ", on the field, before the walls" : ", on a piece of ground no way leads to"; }
