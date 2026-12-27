@@ -533,6 +533,8 @@ namespace BannerlordAgents.Battle
                 _fall[side] = new float[_c.N];
             }
             var falls = new double[Ways];
+            int at = 0, kind = 0;
+            Func<int, bool> counts = k => Beyond(at, k, kind, falls[k]);
             for (int i = 0; i < _c.N; i++)
             {
                 _side[0][i] = _side[1][i] = None;
@@ -541,29 +543,40 @@ namespace BannerlordAgents.Battle
                 for (int k = 0; k < Ways; k++) falls[k] = Falls(i, k);
                 for (int side = 0; side < 2; side++)
                 {
-                    // right at an edge the ground falls away equally soon in many directions: straight over it is the middle of them, not the first that was asked
-                    double least = 99, sx = 0, sy = 0;
-                    for (int k = 0; k < Ways; k++)
-                    {
-                        if (falls[k] < 0 || falls[k] > least + 0.01 || !Beyond(i, k, side, falls[k])) continue;
-                        if (falls[k] < least - 0.01) { least = falls[k]; sx = sy = 0; }
-                        sx += Dx[k];
-                        sy += Dy[k];
-                    }
-                    if (least >= 99) continue;
-                    double most = double.MinValue;
-                    if (sx * sx + sy * sy < 0.25)      // it falls away alike to two opposite sides, on a wall no wider than a man: the middle of one of them
-                        for (int k = 0; k < Ways; k++) if (falls[k] >= 0 && falls[k] <= least + 0.01 && Beyond(i, k, side, falls[k])) { sx = Dx[k]; sy = Dy[k]; Middle(falls, least, k, ref sx, ref sy); break; }
-                    for (int k = 0; k < Ways; k++)
-                    {
-                        double lean = Dx[k] * sx + Dy[k] * sy;
-                        if (falls[k] < 0 || lean <= most + 1e-9 || !Beyond(i, k, side, falls[k])) continue;
-                        most = lean;
-                        _side[side][i] = (byte)k;
-                    }
+                    at = i;
+                    kind = side;
+                    if (!Nearest(falls, counts, out int way, out double least)) continue;
+                    _side[side][i] = (byte)way;
                     _fall[side][i] = (float)least;
                 }
             }
+        }
+
+        /// <summary>The nearest edge among these directions, and straight over it. falls: how far off the ground ends in each; counts: that kind of ground lies beyond it. False: there is none.</summary>
+        private static bool Nearest(double[] falls, Func<int, bool> counts, out int way, out double least)
+        {
+            // right at an edge the ground falls away equally soon in many directions: straight over it is the middle of them, not the first that was asked
+            double sx = 0, sy = 0, most = double.MinValue;
+            least = 99;
+            way = -1;
+            for (int k = 0; k < Ways; k++)
+            {
+                if (falls[k] < 0 || falls[k] > least + 0.01 || !counts(k)) continue;
+                if (falls[k] < least - 0.01) { least = falls[k]; sx = sy = 0; }
+                sx += Dx[k];
+                sy += Dy[k];
+            }
+            if (least >= 99) return false;
+            if (sx * sx + sy * sy < 0.25)              // it falls away alike to two opposite sides, on a wall no wider than a man: the middle of one of them
+                for (int k = 0; k < Ways; k++) if (falls[k] >= 0 && falls[k] <= least + 0.01 && counts(k)) { sx = Dx[k]; sy = Dy[k]; Middle(falls, least, k, ref sx, ref sy); break; }
+            for (int k = 0; k < Ways; k++)
+            {
+                double lean = Dx[k] * sx + Dy[k] * sy;
+                if (falls[k] < 0 || lean <= most + 1e-9 || !counts(k)) continue;
+                most = lean;
+                way = k;
+            }
+            return true;
         }
 
         /// <summary>The middle of the directions beside this one in which the ground falls away as soon.</summary>
@@ -1024,8 +1037,17 @@ namespace BannerlordAgents.Battle
             return i;
         }
 
-        /// <summary>One can stand here as far as the castle itself knows, and on which height: nobody asks the battle's ground for it.</summary>
-        internal bool Known(double x, double y, double near, out double z) { int i = Foot(x, y, near); z = i < 0 ? near : _c.Z[i]; return i >= 0; }
+        /// <summary>
+        /// One can stand here as far as the castle itself knows, and on which height: nobody asks the battle's ground for it. On the strip beside its cells only where it knows no other ground: at the foot
+        /// of a wall a stair beside it would count as going on into the wall.
+        /// </summary>
+        internal bool Known(double x, double y, double near, out double z)
+        {
+            int i = Near(x, y, near, 1.2);
+            if (i < 0 && Near(x, y, near, 1000) < 0) i = Foot(x, y, near);
+            z = i < 0 ? near : _c.Z[i];
+            return i >= 0;
+        }
 
         /// <summary>
         /// On a wall or a floor: the way to its edge over the field (inside false) or over the yard, and how far off that is. False when there is none within 7 m.
@@ -1036,10 +1058,32 @@ namespace BannerlordAgents.Battle
             metres = 99;
             int i = Foot(x, y, z), side = inside ? 1 : 0;
             if (i < 0 || _side[side][i] == None) return false;
-            fx = Dx[_side[side][i]];
-            fy = Dy[_side[side][i]];
+            int k = _side[side][i];
             metres = _fall[side][i];
+            if (!inside && Beyond(i, k, 1, metres) && Straight(i, out int way, out double off) && Dx[k] * Dx[way] + Dy[k] * Dy[way] < 0) { k = way; metres = off; }
+            fx = Dx[k];
+            fy = Dy[k];
+            metres -= (x - X(i)) * fx + (y - Y(i)) * fy;       // from where he stands: on the border of two cells it would else be chance which of them counts
             return true;
+        }
+
+        private readonly Dictionary<int, double[]> _straight = new Dictionary<int, double[]>();      // for cells once asked about: which way that edge lies, and how far off; null: there is none
+
+        /// <summary>
+        /// Across a small yard the field lies behind it, and the edge over the yard would count as one over the field. The edge with the field right beyond it is the one that is meant, if there is one within
+        /// 7 m on the other side; on the same side it is only a ledge under the wall that makes the difference. Looked for only where a line runs, and once.
+        /// </summary>
+        private bool Straight(int i, out int way, out double metres)
+        {
+            if (!_straight.TryGetValue(i, out double[] found))
+            {
+                var falls = new double[Ways];
+                for (int k = 0; k < Ways; k++) falls[k] = Falls(i, k);
+                _straight[i] = found = Nearest(falls, k => Beyond(i, k, 0, falls[k]) && !Beyond(i, k, 1, falls[k]), out int to, out double least) ? new[] { to, least } : null;
+            }
+            way = found == null ? -1 : (int)found[0];
+            metres = found == null ? 99 : found[1];
+            return found != null;
         }
 
         /// <summary>
@@ -1348,12 +1392,30 @@ namespace BannerlordAgents.Battle
                 Begin(_from);
             }
 
+            /// <summary>
+            /// Beside a stair's head a piece of the walk itself counts as stair and has no front edge. There the way goes on along the edge, and doesn't step back to the stair: where this piece is no longer than 8
+            /// cells, with an edge before and behind it at one height, the number of the first cell behind it; else n.
+            /// </summary>
+            private int Past(List<int> cells, int n)
+            {
+                byte[] side = _castle._side[0];
+                int on = n;
+                while (on < cells.Count && on - n <= 8 && side[cells[on]] == None) on++;
+                return on > n && on - n <= 8 && n > 0 && on < cells.Count && Math.Abs(_castle._c.Z[cells[n - 1]] - _castle._c.Z[cells[on]]) < 0.5 ? on : n;
+            }
+
             private void Finish(double metres)
             {
                 var cells = new List<int>();
                 for (int k = _to; k >= 0; k = _reach[k].Back) cells.Add(k);
+                cells.Reverse();
                 Way = new List<double[]>();
-                for (int n = cells.Count - 1; n >= 0; n--) Add(Way, _castle.Forward(cells[n]), 1.0);
+                for (int n = 0; n < cells.Count; n++)
+                {
+                    int on = Past(cells, n);
+                    if (on > n) { n = on - 1; continue; }
+                    Add(Way, _castle.Forward(cells[n]), 1.0);
+                }
                 Metres = metres;
                 Ready = true;
             }
@@ -1389,6 +1451,7 @@ namespace BannerlordAgents.Battle
             foreach (KeyValuePair<int, float> w in near.All)
                 if (_floor[w.Key] == _floor[here] && _side[0][w.Key] != None && _fall[0][w.Key] < 1.7f && _c.Clear[w.Key] >= 0.35f && _c.Clear[w.Key] < 0.95f) rim.Add(w.Key);
             if (rim.Count < 3) return null;
+            if (Ring(rim) is List<double[]> ring) return ring;
             // the longest of all shortest ways along the rim is its length; a second one beside it means that it goes round
             int first = -1;
             float least = float.MaxValue;
@@ -1411,6 +1474,30 @@ namespace BannerlordAgents.Battle
             var l = new List<double[]>();
             for (int n = one.Count - 1; n >= 0; n--) Add(l, Place(one[n]), 1.0);
             if (two != null) for (int n = 0; n < two.Count; n++) Add(l, Place(two[n]), 1.0);
+            return l;
+        }
+
+        /// <summary>
+        /// The edge of a small tower, no more than 10 m across: once round its middle, direction by direction, and back to where it began. Null: it is larger, or its edge doesn't go all the way round.
+        /// </summary>
+        private List<double[]> Ring(HashSet<int> rim)
+        {
+            double cx = 0, cy = 0, far = 0;
+            foreach (int i in rim) { cx += X(i) / rim.Count; cy += Y(i) / rim.Count; }
+            double Off(int i) { return Math.Sqrt((X(i) - cx) * (X(i) - cx) + (Y(i) - cy) * (Y(i) - cy)); }
+            foreach (int i in rim) far = Math.Max(far, Off(i));
+            if (far > 5) return null;
+            var at = new int[Math.Max(8, (int)(2 * Math.PI * far))];      // about a metre of the edge each: of the cells there the outermost
+            for (int k = 0; k < at.Length; k++) at[k] = -1;
+            foreach (int i in rim)
+            {
+                int k = (int)((Math.Atan2(Y(i) - cy, X(i) - cx) / (2 * Math.PI) + 1) % 1 * at.Length) % at.Length;
+                if (at[k] < 0 || Off(i) > Off(at[k]) + 1e-6) at[k] = i;
+            }
+            var l = new List<double[]>();
+            foreach (int i in at) if (i >= 0) l.Add(Place(i));
+            l.Add(l[0]);
+            for (int n = 1; n < l.Count; n++) if ((l[n][0] - l[n - 1][0]) * (l[n][0] - l[n - 1][0]) + (l[n][1] - l[n - 1][1]) * (l[n][1] - l[n - 1][1]) > 1.9 * 1.9) return null;
             return l;
         }
 
