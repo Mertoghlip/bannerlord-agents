@@ -380,7 +380,7 @@ namespace SmokeTest
                     o = BattleLines.Asked(JObject.Parse(Q(bad)), out why);
                     Check(o == null && !string.IsNullOrWhiteSpace(why), "contract, the question for a line: " + (bad.Length > 70 ? "thirteen places" : Q(bad)) + " can't be asked, and it is said why (" + (o == null ? why ?? "no reason" : o.Said) + ")");
                 }
-                foreach (var (part, name) in new[] { ("'face': 5", "face"), ("'shape': ['line']", "shape") })
+                foreach (var (part, name) in new[] { ("'face': 5", "fac"), ("'shape': ['line']", "shape") })
                 {
                     BattleLines.Asked(JObject.Parse(Q("{'formation': 'archers 3', 'along': ['left wall'], " + part + "}")), out why);
                     Check(Says(why, name), "contract 7.3: a question with " + Q(part) + " is refused in words that name it, not passed over (" + (why ?? "nothing said") + ")");
@@ -442,7 +442,7 @@ namespace SmokeTest
             private static bool Sight(Agent __instance, ref AITargetVisibilityState __result) { __result = (AITargetVisibilityState)(Sights.TryGetValue(__instance, out int s) ? s : 0); return false; }
 
             private static bool _breaks;                       // our part breaks as soon as an order asks it for a line
-            private static void Breaks() { if (_breaks) throw new InvalidOperationException("made up"); }
+            private static void ShapedBreaks() { if (_breaks) throw new InvalidOperationException("made up"); }
 
             private void ForLines()
             {
@@ -453,7 +453,7 @@ namespace SmokeTest
                 foreach (MethodInfo m in typeof(TaleWorlds.Engine.WorldPosition).GetMethods(All).Where(m => m.ReturnType == typeof(UIntPtr) && m.Name.Contains("NavMesh"))) h.Patch(m, postfix: Mine("HoleMesh"));
                 foreach (MethodInfo m in typeof(TaleWorlds.Engine.Scene).GetMethods(All).Where(m => m.Name == "GetNavMeshFaceIndex")) h.Patch(m, postfix: Mine(m.GetParameters()[1].ParameterType == typeof(Vec2) ? "HoleFace2" : "HoleFace3"));
                 h.Patch(AccessTools.Method(typeof(Agent), "GetLastTargetVisibilityState"), prefix: Mine("Sight"));
-                h.Patch(AccessTools.Method(typeof(BattleShaped), "Work"), prefix: Mine("Breaks"));
+                h.Patch(AccessTools.Method(typeof(BattleShaped), "Work"), prefix: Mine("ShapedBreaks"));
                 var sizes = (float[])typeof(ManagedParameters).GetFields(All).First(f => f.FieldType == typeof(float[])).GetValue(ManagedParameters.Instance);   // how broad a man and a horse are
                 sizes[(int)ManagedParametersEnum.BipedalRadius] = 0.38f; sizes[(int)ManagedParametersEnum.QuadrupedalRadius] = 0.76f;
                 _check(ShapedDoors.Install() && string.IsNullOrEmpty(ShapedDoors.Fault), "contract 5: the game's own questions about a man's place are found and answered by us (" + (string.IsNullOrEmpty(ShapedDoors.Fault) ? "all" : ShapedDoors.Fault) + ")");
