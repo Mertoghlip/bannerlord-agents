@@ -314,14 +314,17 @@ namespace BannerlordAgents.Battle
                     if (Way(_door, _places[first]) < 0.5) foreach (int p in at) if (_cost[p] < double.MaxValue && _metres[p] > _metres[first]) _back[p] = first;
                 }
                 Spread(at, heap);
+                Corners(at, known);
+                var next = new List<int>[Root + 1];
+                foreach (int p in at) if (_back[p] != Root) (next[_back[p]] ?? (next[_back[p]] = new List<int>())).Add(p);
                 var who = new ShapedHeap[Root + 1];
                 foreach (int m in come)
                 {
                     int by = _near[m];
                     double way = Math.Sqrt(Far(_places[by], _men[m]));
-                    // seen from where the most come from he stands behind that place: he comes along the walk, too
-                    bool there = known ? OnWalk(m) && way <= There || _toMan[m] > _metres[by] + There : OnWalk(m);
-                    if (there) way += _metres[by];
+                    // the way to him from where the most come from leads over that place: he comes along the walk, too. Whoever only trails far behind the others in the yard doesn't
+                    bool there = known ? OnWalk(m) && way <= There || _toMan[m] > _metres[by] + Math.Max(There, _way[m] - There) : OnWalk(m);
+                    if (there) way = way <= There ? On(m, known, next, ref by) : _metres[by] + way;
                     else { by = Root; way = known ? _away[m] : Math.Sqrt(Far(_top[0], _top[1], _top[2], _men[m])); }
                     if (who[by] == null) who[by] = new ShapedHeap();
                     who[by].Push(m, way);
@@ -332,16 +335,80 @@ namespace BannerlordAgents.Battle
                 foreach (int p in at)
                 {
                     if (filled.Contains(p)) { if (open[p] == null) open[p] = new ShapedHeap(); open[p].Push(p, _metres[p]); }
-                    // of too many men the last who get here stay, of too many places the farthest are filled
+                    // of too many men those who stand farthest out stay, of too many places the farthest are filled, and the farthest by whoever is here first
                     int n = who[p] == null || open[p] == null ? 0 : Math.Min(who[p].Count, open[p].Count);
                     int[] last = new int[n], far = new int[n];
-                    for (int i = 0; i < n; i++) { who[p].Pop(out last[i], out double _); open[p].Pop(out far[i], out double _); }
+                    double[] off = new double[n];
+                    for (int i = 0; i < n; i++) { who[p].Pop(out last[i], out double on); off[i] = -Math.Abs(on - _metres[p]); open[p].Pop(out far[i], out double _); }
+                    Array.Sort(off, last);
                     for (int i = 0; i < n; i++) Place[last[i]] = far[n - 1 - i];
                     if (p == Root) break;
+                    if (known && _back[p] == Root && who[p] != null)       // whoever goes back out by this way in: among those who come up, his metres to it count
+                    {
+                        var home = new ShapedHeap();
+                        while (who[p].Pop(out int m, out double on)) home.Push(m, Math.Abs(on - _metres[p]));
+                        who[p] = home;
+                    }
                     Pour(open, p, _back[p]);
                     Pour(who, p, _back[p]);
                 }
                 at.RemoveAt(at.Count - 1);
+            }
+
+            /// <summary>
+            /// How far from the way in he stands on the walk, and by which place: the next one farther on, or the last. Several men can stand about one place, and only by where each of them
+            /// stands along the walk they keep their order. Of two side by side the one at the place itself counts as farther on, so that he keeps it.
+            /// </summary>
+            private double On(int m, bool known, List<int>[] next, ref int by)
+            {
+                double[] man = _men[m], here = Of(_places[by]);
+                double least = 0.01, metres = _metres[by], aside = 0.001 * Way(man, _places[by]);
+                int on = -1;
+                if (next[by] != null) foreach (int q in next[by]) { double past = Past(man, here, Of(_places[q])); if (past > least) { least = past; on = q; } }
+                if (on >= 0) { by = on; return metres + least - aside; }
+                double[] before = _back[by] != Root ? Of(_places[_back[by]]) : known ? null : _door;
+                double way = before == null ? 0 : Way(before, _places[by]);
+                return way < 0.01 ? metres + Way(man, _places[by]) : metres + Past(man, before, here) - way - aside;
+            }
+
+            /// <summary>So many metres he is past the first point on the way to the second, with a minus before it.</summary>
+            private static double Past(double[] man, double[] from, double[] to)
+            {
+                double dx = to[0] - from[0], dy = to[1] - from[1], l = Math.Sqrt(dx * dx + dy * dy);
+                return l < 0.01 ? 0 : ((man[0] - from[0]) * dx + (man[1] - from[1]) * dy) / l;
+            }
+
+            /// <summary>
+            /// Slantwise over a corner the way is shorter than past the place right at it. The walk leads past that one all the same: the places round the corner lie behind it, for whoever stands
+            /// there too. A place is only ever put behind one that lies nearer to the way in, so the branches stay branches.
+            /// </summary>
+            private void Corners(List<int> at, bool known)
+            {
+                var near = new List<int>(at);
+                near.Sort((a, b) => _metres[a] != _metres[b] ? _metres[a].CompareTo(_metres[b]) : a.CompareTo(b));
+                var before = new HashSet<int>();
+                double[] more = new double[Root + 1];      // by how much the way to each place has grown
+                foreach (int q in near)
+                {
+                    int p = _back[q];
+                    double was = _metres[q];
+                    double[] from = p != Root ? Of(_places[p]) : known ? null : _door;
+                    if (from != null)
+                    {
+                        double whole = Way(from, _places[q]), least = whole;
+                        foreach (int c in Neighbours(q))
+                        {
+                            if (c == p || !before.Contains(c)) continue;
+                            double to = Way(from, _places[c]), rest = Way(Of(_places[c]), _places[q]);
+                            if (to >= whole || rest >= least || to + rest > 1.5 * whole || Across(_places[c], _places[q])) continue;
+                            least = rest;
+                            _back[q] = c;
+                        }
+                    }
+                    _metres[q] = _back[q] == p ? was + more[p] : _metres[_back[q]] + Math.Sqrt(Far(_places[q], Of(_places[_back[q]])));
+                    more[q] = _metres[q] - was;
+                    before.Add(q);
+                }
             }
 
             private static void Pour(ShapedHeap[] heaps, int from, int to)
