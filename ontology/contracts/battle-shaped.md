@@ -50,7 +50,7 @@ internal sealed class ShapedAsk
 internal sealed class ShapedResult
 {
     public List<ShapedPlace> Places; // row by row, and in a row from left to right as the men see it: at least Men - NoRoom of them. No row has more places than row 0. Which kind of place is filled first says section 5, not the order in this list
-    public double Length, Stands, LeftOut, Held;   // metres drawn, seen from above; Stands, LeftOut (no ground, or stairs) and Held (by the enemy) are parts of it and add up to it
+    public double Length, Stands, LeftOut, Held;   // metres drawn, seen from above; Stands, LeftOut (no ground, or stairs) and Held (by the enemy) are parts of it and add up to it. With an Edge they speak of the line as it was laid along that edge, round towers too, not as it was drawn
     public int NoRoom;               // men for whom there is no ground at all, not even to wait: they get no place
     public int Waiting, OtherFloors, CanShoot;   // men who wait below; shooters on other floors of what the line passes; shooters at a place with a free line out
     public string Why;               // null, or why there are no places
