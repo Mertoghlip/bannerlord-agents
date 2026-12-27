@@ -133,8 +133,10 @@ namespace SmokeTest
                 if (all.Count == ask.Men && r.Waiting != wait || r.Waiting > wait) No(Counted, "Waiting " + r.Waiting + ", places to wait at " + wait);
                 if (r.CanShoot > ask.Shooters || r.CanShoot < Math.Min(ask.Shooters, at)) No(Counted, "CanShoot " + r.CanShoot + " of " + ask.Shooters + " shooters, " + at + " stations");
                 // seen from above: what the cursor climbs and falls at a tower doesn't count. Each end may go on up to 1.5 m to ground nobody can stand on (section 2, a ring round a breach)
-                double drawn = Above(ask.Line), sum = r.Stands + r.LeftOut + r.Held;
-                if (r.Length < drawn - 1 - 0.01 * drawn || r.Length > drawn + 3.8 + 0.01 * drawn || Math.Abs(sum - r.Length) > 1 + 0.01 * drawn) No(Metres, N(drawn) + " m drawn, seen from above, and " + N(Climbed(ask.Line)) + " m up and down under the cursor; Length " + N(r.Length) + ", Stands " + N(r.Stands) + " + LeftOut " + N(r.LeftOut) + " + Held " + N(r.Held) + " = " + N(sum));
+                // with an edge named it is the line as it was laid along that edge, where the men stand: round a tower's back it is longer than what I drew (contract 1 and 7.3)
+                ShapedCastle its = g is Keep mine ? mine.Castle : g is Real game ? game.Castle : null;
+                double drawn = Above(ask.Edge == null || its == null ? ask.Line : ShapedLine.Laid(ask.Line, ask.Edge, its) ?? ask.Line), sum = r.Stands + r.LeftOut + r.Held;
+                if (r.Length < drawn - 1 - 0.01 * drawn || r.Length > drawn + 3.8 + 0.01 * drawn || Math.Abs(sum - r.Length) > 1 + 0.01 * drawn) No(Metres, N(drawn) + (ask.Edge == null ? " m drawn" : " m as laid along the " + ask.Edge + " edge, " + N(Above(ask.Line)) + " drawn") + ", seen from above, and " + N(Climbed(ask.Line)) + " m up and down under the cursor; Length " + N(r.Length) + ", Stands " + N(r.Stands) + " + LeftOut " + N(r.LeftOut) + " + Held " + N(r.Held) + " = " + N(sum));
                 return l;
             }
 
