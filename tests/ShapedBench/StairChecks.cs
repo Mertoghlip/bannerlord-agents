@@ -35,6 +35,19 @@ namespace ShapedBench
             public bool Held(double x, double y, double z) => false;
         }
 
+        /// <summary>A castle turned by so many degrees and moved by so many steps of 5 cm. floor, inside: in its own metres, before it was turned.</summary>
+        private static Turned Standing(MadeCastle walls, int turned, int step, Func<double, double, double> floor, Func<double, double, bool> inside)
+        {
+            const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            var g = new Turned { Walls = walls, Sin = Math.Sin(turned * Math.PI / 180), Cos = Math.Cos(turned * Math.PI / 180), X = step * 0.05, Y = step * 3 % 8 * 0.05 };
+            var made = new MadeCastle(56, (x, y) => { double[] p = g.Own(x, y); return floor(p[0], p[1]); }, (x, y) => { double[] p = g.Own(x, y); return inside(p[0], p[1]); }, new double[0][]);
+            // the same cells once more, with these walls before the eyes
+            g.Castle = (ShapedCastle)typeof(ShapedCastle).GetConstructors(Any)[0].Invoke(new[] { typeof(ShapedCastle).GetField("_c", Any).GetValue(made.Castle) });
+            typeof(ShapedCastle).GetMethod("Lay", Any).Invoke(g.Castle, null);
+            g.Castle.Work(g, () => true);
+            return g;
+        }
+
         /// <summary>
         /// A tower's closed floor, 5.2 m wide and 8 m up, with walls a metre thick and a slit of 30 cm in the middle of each. Wherever it stands on the map to a few centimetres, straight or turned: each slit
         /// gets its man, and one only (battle-shaped.slit).
@@ -42,7 +55,6 @@ namespace ShapedBench
         private static void EverySlit()
         {
             const double Half = 2.6, Out = 3.6;
-            const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
             var blocks = new List<double[]> { new[] { -Half, -Half, 0, Half, Half, 7.9 }, new[] { -Out, -Out, 11, Out, Out, 11.4 } };
             for (int q = 0; q < 4; q++)
             {
@@ -57,13 +69,7 @@ namespace ShapedBench
             foreach (int turned in new[] { 0, 20, 45 })
                 for (int step = 0; step < 8; step++)
                 {
-                    var g = new Turned { Walls = walls, Sin = Math.Sin(turned * Math.PI / 180), Cos = Math.Cos(turned * Math.PI / 180), X = step * 0.05, Y = step * 3 % 8 * 0.05 };
-                    double Far(double x, double y) { double[] p = g.Own(x, y); return Math.Max(Math.Abs(p[0]), Math.Abs(p[1])); }
-                    var made = new MadeCastle(56, (x, y) => Far(x, y) < Half ? 8 : Far(x, y) > Out ? 0 : double.NaN, (x, y) => Far(x, y) < Out, new double[0][]);
-                    // the same cells once more, with these walls before the eyes
-                    g.Castle = (ShapedCastle)typeof(ShapedCastle).GetConstructors(Any)[0].Invoke(new[] { typeof(ShapedCastle).GetField("_c", Any).GetValue(made.Castle) });
-                    typeof(ShapedCastle).GetMethod("Lay", Any).Invoke(g.Castle, null);
-                    g.Castle.Work(g, () => true);
+                    Turned g = Standing(walls, turned, step, (u, v) => { double far = Math.Max(Math.Abs(u), Math.Abs(v)); return far < Half ? 8 : far > Out ? 0 : double.NaN; }, (u, v) => Math.Max(Math.Abs(u), Math.Abs(v)) < Out);
                     var fill = new ShapedFill(0.7, null, g.Castle);
                     fill.Take(g.Castle.Stations.Where(s => !s.Inside).ToList(), 100, null, null, 0);
                     // by the wall each of them looks through
@@ -144,6 +150,18 @@ namespace ShapedBench
             Check.That("a passage with two slits at its end: from farther back nobody has a shooting place through them", all.Count > 0 && back.Count == 0, all.Count + " places, " + back.Count + " of them more than 2.5 m back, at " + string.Join(" ", back.Select(s => (8 - s.Y).ToString("0.0"))));
             var fill = new ShapedFill(0.7, null, c.Castle);
             fill.Take(all, 10, null, null, 0);
+            // the same passage wherever it stands on the map to a few centimetres, straight and turned
+            var walls = new MadeCastle(20, (x, y) => 0, (x, y) => false, blocks);
+            var bad = new List<string>();
+            foreach (int turned in new[] { 0, 20, 45 })
+                for (int step = 0; step < 8; step++)
+                {
+                    Turned g = Standing(walls, turned, step, (u, v) => Math.Abs(u) < 1 && v > 0 && v < 8 ? 8 : v > 8.6 ? 0 : double.NaN, (u, v) => v < 8.6);
+                    var men = new ShapedFill(0.7, null, g.Castle);
+                    men.Take(g.Castle.Stations.Where(s => !s.Inside).ToList(), 10, null, null, 0);
+                    if (men.Chosen.Count != 2 || men.Chosen.Count(m => g.Own(m.X, m.Y)[0] < 0) != 1) bad.Add("turned by " + turned + ", moved by " + g.X.ToString("0.00") + " " + g.Y.ToString("0.00") + ": " + men.Chosen.Count + " men");
+                }
+            Check.That("24 passages with two slits at the end, straight and turned, everywhere on the grid: one man at each slit", bad.Count == 0, bad.Count + " without" + (bad.Count == 0 ? "" : ", so " + string.Join(" | ", bad.Take(4))));
             Check.That("a passage with two slits at its end and ten archers: one man at each slit", fill.Chosen.Count == 2 && fill.Chosen.Any(m => m.X < 0) && fill.Chosen.Any(m => m.X > 0), fill.Chosen.Count + " men, at " + string.Join(" ", fill.Chosen.Select(m => m.X.ToString("0.0") + "/" + m.Y.ToString("0.0"))));
         }
 
