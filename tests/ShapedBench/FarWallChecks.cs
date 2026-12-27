@@ -10,7 +10,7 @@ namespace ShapedBench
 {
     /// <summary>
     /// Walls far from every gate have as much field before them as others (battle-shaped.best-view, field); each slit gets its man as long as men are left (slit); no large castle is lost to a limit;
-    /// and an order on a stair counts its metres from there.
+    /// an order on a stair counts its metres from there; and the yard is the court the garrison stands in.
     /// </summary>
     internal static class FarWallChecks
     {
@@ -23,6 +23,8 @@ namespace ShapedBench
             Behind();
             Large();
             Stair();
+            Court();
+            Marked();
         }
 
         private static T Of<T>(object o, string field) => (T)o.GetType().GetField(field, Any).GetValue(o);
@@ -179,6 +181,50 @@ namespace ShapedBench
             MadeCastle gate = MadeCastle.Gatehouse(true);
             r = ShapedScatter.Plan(0, 1, 8, 1, 1, 80, gate, gate.Castle);
             Check.That("a place that sees only a gate's ground is a shooting place with a view of nothing", r.Places.Count == 1 && r.Places[0].Station >= 0 && r.Places[0].View == 0 && r.CanShoot == 1, r.Why ?? "view " + r.Places[0].View.ToString("0.000"));
+        }
+
+        /// <summary>
+        /// A small court with a stair to its wall, and beside it a court four times as wide that nothing leads into. The gate, or a place marked for an archer, says which of them is the castle's yard: from it one
+        /// gets onto the wall.
+        /// </summary>
+        private static void Court()
+        {
+            double Floor(double x, double y)
+            {
+                if (x > 20 || y < -14) return 0;
+                if (x > 19.6) return double.NaN;
+                if (Math.Abs(y) < 10 && x > 0) return x > 16 ? 6 : x > 14.4 && y > -8 && y < 5.199 ? Math.Max(0, Math.Min(6, 6 - (4 - y) * 0.5)) : 0;
+                return x > 6 && x < 10 && y < 0 || x > -36 && x < -4 && y > -10 ? 0 : double.NaN;
+            }
+            var blocks = new List<double[]> { new[] { 16, -10, 0, 19.6, 10, 5.95 }, new[] { 19.6, -10, 0, 20, 10, 7 } };
+            for (int a = -9; a < 10; a += 2) blocks.Add(new[] { 19.6, a - 0.57, 0, 20, a + 0.57, 8.2 });
+            foreach (bool gate in new[] { true, false })
+            {
+                var c = new MadeCastle(40, (x, y) => { double h = Floor(x, y); return double.IsNaN(h) ? new double[0] : new[] { h }; }, (x, y) => x < 19.6 && y > -14, blocks,
+                    gate ? new[] { new double[] { 8, -12, 0, 0, -1 } } : null, gate ? null : new[] { new double[] { 4, 0, 0, 1, 0 } });
+                int places = c.Castle.Stations.Count(s => !s.Inside && s.X > 16);
+                Check.That("two courts, and " + (gate ? "the gate leads" : "an archer's place lies") + " into the smaller: that one is the yard, and from it one gets onto its wall", places > 10 && c.Castle.Below(18, 0, 6) != null, places + " places on the wall");
+            }
+        }
+
+        /// <summary>Osgiliath, where the map marks places for archers up to 195 m from the nearest gate or piece of wall: the ground under them is read, and that around them.</summary>
+        private static void Marked()
+        {
+            string folder = Folder("taom_gondor_town_osgiliath_w_forceatmo");
+            if (folder == null) return;
+            var ground = new CastleGround(folder, "level_3 siege", new int[0], null, null, 60);
+            CastleCells c = ground.Ground();
+            var mains = Of<List<double[]>>(ground, "_mains");
+            List<double[]> far = c.Marks.Where(k => mains.All(m => Math.Sqrt((m[0] - k[0]) * (m[0] - k[0]) + (m[1] - k[1]) * (m[1] - k[1])) > 130)).ToList();
+            bool Read(double x, double y, double z)
+            {
+                int ix = (int)((x - c.X0) / CastleCells.Size), iy = (int)((y - c.Y0) / CastleCells.Size);
+                if (x < c.X0 || y < c.Y0 || ix >= c.Nx || iy >= c.Ny) return false;
+                for (int i = c.First[iy * c.Nx + ix]; i < c.First[iy * c.Nx + ix + 1]; i++) if (Math.Abs(c.Z[i] - z) < 1.2) return true;
+                return false;
+            }
+            int read = far.Count(k => Read(k[0], k[1], k[2]));
+            Check.That("Osgiliath: the archers' places far from every gate and wall section have their ground", far.Count >= 10 && read * 10 >= far.Count * 9, read + " of " + far.Count);
         }
     }
 }

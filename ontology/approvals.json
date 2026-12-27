@@ -2764,10 +2764,20 @@
   "on": "2026-12-26",
   "text": "b13d7e7ecdb1f951"
  },
+ "battle-shaped.stair-ends": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "73a7610167718870"
+ },
  "battle-shaped.stair-opening": {
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "6c88b89d55060eff"
+ },
+ "battle-shaped.stair-steep": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "6d1022253a6de73a"
  },
  "battle-shaped.stay-together": {
   "by": "battle-agent",
@@ -2878,6 +2888,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "159a23cc6c23ea72"
+ },
+ "battle-shaped.what-is-stair": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "0c7d9826a25ff531"
  },
  "battle-shaped.who-waits-comes": {
   "by": "battle-agent",

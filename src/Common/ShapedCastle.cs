@@ -532,23 +532,28 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// From the castle's yard on foot over all that hangs together with it, over a breach's rubble too: each cell learns where one comes down from it. The yard is the open ground inside; where
-        /// it falls apart, the largest of its pieces: nobody gets into a court that is cut off. Ground outside that isn't the field is none either.
+        /// it falls apart, the piece to which most of the map's gates and archers' places belong, and of equals the largest: a court that is cut off can be wider than the one the garrison stands in.
+        /// Ground outside that isn't the field is none either.
         /// </summary>
         private void Down()
         {
             _down = new int[_c.N];
-            var size = new Dictionary<int, int>();
-            int most = 0;
+            var size = new Dictionary<int, long>();
             for (int i = 0; i < _c.N; i++)
             {
                 _down[i] = -1;
-                if (!Yard(i)) continue;
-                size.TryGetValue(_part[i], out int had);
-                size[_part[i]] = had + 1;
-                if (had + 1 <= most) continue;
-                most = had + 1;
-                _yard = _part[i];
+                if (Yard(i)) { size.TryGetValue(_part[i], out long had); size[_part[i]] = had + 1; }
             }
+            // each gate and each archer's place counts for more than any ground, but only where a company finds room
+            void Belongs(double x, double y, double z)
+            {
+                int i = Near(x, y, z, 1.2);
+                if (i >= 0 && size.TryGetValue(_part[i], out long had) && had * CastleCells.Size * CastleCells.Size >= 100) size[_part[i]] = had + _c.N;
+            }
+            foreach (double[] k in _c.Marks) Belongs(k[0], k[1], k[2]);
+            foreach (double[] g in _c.Gates) for (int s = -6; s <= 6; s += 12) Belongs(g[0] + s * g[3], g[1] + s * g[4], g[2]);
+            long most = 0;
+            foreach (KeyValuePair<int, long> p in size) if (p.Value > most) { most = p.Value; _yard = p.Key; }
             Home();
             var now = new Queue<int>();
             for (int i = 0; i < _c.N; i++) if (_part[i] == _yard && Yard(i)) { _down[i] = i; now.Enqueue(i); }
@@ -1188,8 +1193,8 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>
-        /// The floor ends here only at an opening for a stair: within 6 m it goes on behind that, and what lies lower in between is a stair or another floor. With the field or the yard in between it is an
-        /// edge, however narrow the yard.
+        /// The floor ends here only at an opening for a stair: within 6 m it goes on behind that, or the stair comes up to it there, and what lies lower in between is that stair or another floor. With the field
+        /// or the yard in between it is an edge, however narrow the yard.
         /// </summary>
         private bool Opening(int i, int k, double fall)
         {
@@ -1197,7 +1202,7 @@ namespace BannerlordAgents.Battle
             {
                 double x = X(i) + Dx[k] * t, y = Y(i) + Dy[k] * t;
                 int j = Near(x, y, _c.Z[i], 1.2), under = Lower(x, y, _c.Z[i]);
-                if (j >= 0 && _floor[j] == _floor[i]) return true;
+                if (j >= 0 && (_floor[j] == _floor[i] || _stair[j])) return true;
                 if (under >= 0 && _floor[under] == 0 && !_stair[under]) return false;
             }
             return false;
