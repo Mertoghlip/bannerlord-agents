@@ -51,7 +51,7 @@ namespace ShapedBench
             => new ShapedAsk { Line = line, Men = men, Across = across, Deep = deep > 0 ? deep : across == Loose ? Row : across, Look = new[] { lookX, lookY } };
 
         /// <summary>So often one plan may ask the ground: in the game each question costs time, and I draw while it is worked out.</summary>
-        internal const int Limit = 6000;
+        internal const int Limit = 8000;
         private static int _most;
         private static string _mostOf;
         internal static void Looked(string what, int asked) { if (asked > _most) { _most = asked; _mostOf = what; } }

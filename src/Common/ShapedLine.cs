@@ -35,7 +35,7 @@ namespace BannerlordAgents.Battle
         private const double Wide = 1.5;               // whoever waits keeps this far from the men of other formations
         private const double Farthest = 60;            // no farther from the line's middle anybody waits
 
-        private const int MostLooks = 6000;            // so often one plan asks the ground, no more
+        private const int MostLooks = 8000;            // so often one plan asks the ground, no more
 
         private enum Kind { Open, Outer, Inner }
 
