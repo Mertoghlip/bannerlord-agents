@@ -431,7 +431,7 @@ namespace BannerlordAgents.Battle
         {
             if (m.UserFormations == null) return;
             foreach (Formation f in m.UserFormations)
-                if (f.Team == _field.Own && f.Index < 8 && f.CountOfUnits > 0) { t.Crew = _field.Names.Own(f.Index, BattleField.Kind(f)); return; }
+                if (f.Team == _field.Own && _field.Seat.Has(f.Index) && f.CountOfUnits > 0) { t.Crew = _field.Name(f); return; }
         }
 
         /// <summary>The marks look outwards, for those who hold them; stormers who get there look the other way, as the game's own do.</summary>
@@ -477,6 +477,22 @@ namespace BannerlordAgents.Battle
                     return new BattleStand { Kind = "place", At = Of(new Vec3((float)c.X, (float)c.Y, (float)c.Z)), Dir = Storms ? -d : d, Width = c.Width, Room = c.Room > 0 ? c.Room : (int?)null };
                 default: return null;
             }
+        }
+
+        /// <summary>The name of the place nearest to a point on its own floor; null when none lies within so many metres.</summary>
+        internal string Near(Vec3 at, float within)
+        {
+            string best = null;
+            foreach (string name in new[] { "yard" }.Concat(_named.Where(n => n.Value is ICastleKeyPosition || n.Value is CastlePlace).Select(n => n.Key)))
+            {
+                BattleStand s = Stand(name);
+                if (s == null) continue;
+                Vec3 p = s.At.GetGroundVec3();
+                if (!(Math.Abs(p.z - at.z) < 3f)) continue;
+                float d = p.AsVec2.Distance(at.AsVec2);
+                if (d < within) { within = d; best = name; }
+            }
+            return best;
         }
 
         /// <summary>For a formation on a wall that holds its ground: the nearest named place within some metres, at its own height. Null when there is none.</summary>
@@ -828,8 +844,8 @@ namespace BannerlordAgents.Battle
         {
             var joined = new List<UsableMachine>();
             void Join(UsableMachine m) { if (m.IsUsedByFormation(f)) return; f.StartUsingMachine(m, true); joined.Add(m); }
-            // in some castles two sides have the same place: whoever stands there helps on both
-            List<SiegeLane> lanes = TeamAISiegeComponent.SiegeLanes?.Where(l => l.DefensePoints.Count > 0 && Word(l.LaneSide) is string s && BattleText.Same(PlaceOf(s), place)).ToList() ?? new List<SiegeLane>();
+            // in some castles two sides have the same place: whoever stands there helps on both. The side counts even where the map marks no wall for it: its ladders lead somewhere all the same
+            List<SiegeLane> lanes = TeamAISiegeComponent.SiegeLanes?.Where(l => Word(l.LaneSide) is string s && BattleText.Same(PlaceOf(s), place)).ToList() ?? new List<SiegeLane>();
             if (lanes.Count == 0 && Nearest(f) is SiegeLane near) lanes.Add(near);
             if (lanes.Count == 0) return joined;
             foreach (SiegeLane lane in lanes)
@@ -883,6 +899,7 @@ namespace BannerlordAgents.Battle
             foreach (KeyValuePair<string, object> n in _named) if (n.Value is UsableMachine u && There(u)) m.Works[n.Key] = !u.IsDestroyed && !u.IsDeactivated && !u.IsDisabled;
             m.Sides = new List<BattleCastleSide>();
             var at = new List<Vec3>();
+            var outwards = new List<Vec2>();
             // the gates still shut on each side: the held place can lie a few metres behind one, and stormers who hack at it from outside have not reached the place
             var before = new List<List<CastleGate>>();
             foreach (Side s in new[] { Side.Left, Side.Middle, Side.Right })
@@ -928,10 +945,12 @@ namespace BannerlordAgents.Battle
                 }
                 m.Sides.Add(b);
                 before.Add(b.HasGate ? Shut(s) : null);
-                at.Add(place == null ? new Vec3(float.NaN, 0, 0) : Stand(place)?.At.GetGroundVec3() ?? new Vec3(float.NaN, 0, 0));
+                BattleStand stand = place == null ? null : Stand(place);
+                at.Add(stand?.At.GetGroundVec3() ?? new Vec3(float.NaN, 0, 0));
+                outwards.Add(stand == null || stand.Dir.LengthSquared < 0.01f ? Vec2.Zero : (Storms ? -stand.Dir : stand.Dir).Normalized());   // a stormer's own place looks inwards
             }
             if (_field.Seat.Hidden) return;
-            for (int i = 0; i < m.Sides.Count; i++) if (!float.IsNaN(at[i].x)) m.Sides[i].Defenders = m.Sides[i].Stormers = 0;
+            for (int i = 0; i < m.Sides.Count; i++) if (!float.IsNaN(at[i].x)) m.Sides[i].Defenders = m.Sides[i].Stormers = m.Sides[i].StormersIn = 0;
             foreach (Team t in _mission.Teams)
             {
                 if (t == null || !t.IsValid || t.Side == BattleSideEnum.None) continue;
@@ -942,7 +961,11 @@ namespace BannerlordAgents.Battle
                     for (int i = 0; i < m.Sides.Count; i++)
                     {
                         if (float.IsNaN(at[i].x) || !By(p, at[i])) continue;
-                        if (t.Side == BattleSideEnum.Attacker) { if (before[i]?.Any(g => Outside(g, p, at[i])) != true) m.Sides[i].Stormers++; } else m.Sides[i].Defenders++;
+                        if (t.Side != BattleSideEnum.Attacker) { m.Sides[i].Defenders++; continue; }
+                        if (before[i]?.Any(g => Outside(g, p, at[i])) == true) continue;
+                        m.Sides[i].Stormers++;
+                        // in front of an open breach or gate, on ground that isn't the castle's: he hasn't come in yet
+                        if (outwards[i] == Vec2.Zero || (p.AsVec2 - at[i].AsVec2).DotProduct(outwards[i]) <= BattleCastleSide.Before || a.GetCurrentNavigationFaceId() % 10 == TeamAISiegeComponent.InsideCastleNavMeshID) m.Sides[i].StormersIn++;
                     }
                 }
             }

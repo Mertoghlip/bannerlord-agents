@@ -73,6 +73,10 @@ namespace BannerlordAgents.Battle
         /// <summary>The enemy's agent serves in this battle: what concerns the field is then said once, by it.</summary>
         internal static bool Here => _current != null && !_current._lead.Out;
 
+        /// <summary>For stones and arrow barrels (BattleSupplies): the agent leads this formation now; and what its order is to work at, null for nothing.</summary>
+        internal bool Has(Formation f) => !_finished && _lead.Leads && _field != null && f.Team == _field.Own;
+        internal UsableMachine WorksAt(Formation f) => _hands?.WorksAt(f);
+
         private static Mission _toldIn;
         private static string _told;
         /// <summary>What concerns the field and both battle rooms find is said once in a battle, by whoever finds it first.</summary>
@@ -361,7 +365,7 @@ namespace BannerlordAgents.Battle
             if (_channel != null)
                 _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle)
                 {
-                    Moment = () => _field.Moment(true, _stage == Stage.Fight, _hands.Doing), Seen = () => _pictureGone, Record = line => Record("spots", line),
+                    Line = _hands.AskLine, Moment = () => _field.Moment(true, _stage == Stage.Fight, _hands.Doing), Seen = () => _pictureGone, Record = line => Record("spots", line),
                     Asked = () => { if (_stage == Stage.Fight) _desk.Asked(Mission.CurrentTime); }
                 };
             Quietly("the agent's own orders", Shelf);

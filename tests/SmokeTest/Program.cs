@@ -298,6 +298,7 @@ namespace SmokeTest
             TheirAgentUnitTests(root);   // the enemy's agent on the game's own types, from its first message to the end
             BattleStopsUnitTests(root);   // what I read when a limit ends an agent in a battle, and my own numbers for my formations
             DaleUnitTests();   // what the storm of Dale changed: engines that wait, a garrison that fights to the end
+            BattleLinesUnitTests();   // what I read of a line my lieutenant gave, and what in an order had no use
             SimpleOrdersTests(root);
             TenOrdersTests(root);
             RelieveOrderTests(root);
@@ -308,6 +309,9 @@ namespace SmokeTest
             OrderBesiegeTests(root);
             ZoneTests(root);
             LeftAtLoadTests(root);
+            LieutenantAnswersTests(root);   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
+            ShapedOrdersUnitTests(root);   // a line along points or places, as both agents give it, on the game's own formations too
+            LineAskedUnitTests(root);
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
@@ -2076,6 +2080,7 @@ namespace SmokeTest
             LieutenantWakesTests();
             LieutenantBattleChecks();
             LieutenantBattleGameChecks();
+            LieutenantLinesTests();   // Dec 26: a line my lieutenant gave, what became of men sent somewhere, and what in an order had no use
             BuildingGoldTests(channel);
             RefusedSentHeldChecks(channel);
             GarrisonWhoOrdersChecks(channel);

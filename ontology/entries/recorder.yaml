@@ -214,6 +214,11 @@
   kind: rule
   says: The recorder asks the game once for each separate piece of ground whether a way leads there. That can be switched off by itself; then ground nobody can get to counts as passable in its own survey, as before.
   uses: [recorder.under-a-roof]
+- id: recorder.free-shots
+  kind: rule
+  says: For every man whose place the recorder notes, it also notes whether he has a free shot. So the next siege shows, row by row, who shoots.
+  because: [battle-game.clear-shot]
+  note: Proposed on Dec 26, 2026. It must be weighed against the frame time the recorder already takes.
 - id: recorder.heights
   kind: rule
   says: The recording keeps how high each formation and each man of its sample stands, and in a siege how many men of each formation stand on the wall.

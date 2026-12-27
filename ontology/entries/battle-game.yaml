@@ -292,6 +292,125 @@
   where: my own mod for the bodyguards, as my chat for my own game describes it, Dec 25
   version: 1.4.8
   note: The agent isn't told, for the same reason.
+- id: battle-game.one-grid
+  kind: fact
+  says: A formation's places are one straight grid round its order's point. A place counts only where men can walk, on the same kind of ground as that point. The grid never follows a bend, a step or a stair.
+  known_from: read
+  where: Formation.BatchUnitPositions, LineFormation, Mission.IsFormationUnitPositionAvailable
+  version: 1.4.8
+  note: "Checked against Dale's recording: 80 of 105 defenders in ranks stood within 0.8 m of the place worked out this way."
+- id: battle-game.line-two-ends
+  kind: fact
+  says: When I draw a line for a formation, only its two ends count, not the way between. The game goes straight from one to the other and cuts the line at the first obstacle.
+  known_from: read
+  where: OrderTroopPlacer.UpdateFormationDrawing, OrderController.SimulateNewOrderWithPositionAndDirection, Mission.GetStraightPathToTarget
+  version: 1.4.8
+- id: battle-game.line-faces
+  kind: fact
+  says: "Men look to the left of the way I draw: drawn from left to right they look away from me, from right to left towards me."
+  known_from: read
+  where: OrderController.MoveToLineSegment
+  version: 1.4.8
+- id: battle-game.spots-for-one
+  kind: fact
+  says: Scattered archers of a garrison may take the map's marked spots within 40 m to each side of their order's point, one man each. All others stand in the ordinary straight grid. Stormers get none of these spots.
+  known_from: seen
+  where: ArrangementOrder.TickOccasionally, StrategicArea; the recording of Dale, Dec 26, 2026
+  version: 1.4.8
+  note: At Dale 24 to 72 men stood at about 90 such spots.
+- id: battle-game.own-place
+  kind: fact
+  says: The game can give one man of a formation a place of his own. He leaves its ranks but stays its man, walks there by himself, shoots and defends himself. The marked spots and crews work that way.
+  known_from: read
+  where: IDetachment, StrategicArea, Formation.DetachUnit
+  version: 1.4.8
+- id: battle-game.wall-teeth
+  kind: fact
+  says: At Dale a tooth of the wall is 1.9 m high, higher than a man's eyes. The gaps between are 1.3 to 1.4 m wide, with a parapet of 0.3 to 0.8 m. An archer right behind a tooth sees nothing ahead of him.
+  known_from: read
+  where: The solid shapes of the wall pieces in the game's files
+  version: 1.4.8
+- id: battle-game.square-shields
+  kind: fact
+  says: "In a square or circle the game lets nobody hold a shield who carries a bow or crossbow, unless the formation holds its fire. In a shield wall it makes everybody hold one, by his rank: the first before him, the ends to their side, the others up."
+  known_from: read
+  where: ArrangementOrder.GetShieldDirectionOfUnit, Agent.IsShieldUsageEncouraged
+  version: 1.4.8
+- id: battle-game.table-of-places
+  kind: fact
+  says: The game keeps a table with a place for each file and rank of a formation. Men find their place in it by file and rank, and the man behind moves up when one falls. Code can fill that table with other places.
+  known_from: read
+  where: LineFormation.BatchUnitPositionAvailabilities, IFormation.BatchUnitPositions
+  version: 1.4.8
+- id: battle-game.menu-closes
+  kind: fact
+  says: After an order given by a key the game closes its order menu; while I place my men it only leaves the page. An open page then also holds the camera still.
+  known_from: read
+  where: GauntletOrderUIHandler.TickInput, IsOrderRadialActive
+  version: 1.4.8
+- id: battle-game.shields-by-rank
+  kind: fact
+  says: In a shield wall the first rank holds its shields in front, at both ends too. Behind it the outermost man on each side holds his to the side, all others over their heads.
+  known_from: read
+  where: ArrangementOrder.GetShieldDirectionOfUnit
+  version: 1.4.8
+- id: battle-game.formation-key
+  kind: fact
+  says: The game makes a formation's key from its team and number. The formations it draws previews with have no team, so asking for their key fails.
+  known_from: read
+  where: Formation.GetHashCode
+  version: 1.4.8
+- id: battle-game.files-shift
+  kind: fact
+  says: When a man of a line falls, the game closes up his file and the last rank, and draws the front together. Many others get another number by that, and with it another place.
+  known_from: read
+  where: LineFormation.RemoveUnit, FillInTheGapsOfFormationAfterRemove, TryToKeepDepth
+  version: 1.4.8
+- id: battle-game.march-again
+  kind: fact
+  says: When I choose or take away a formation's captain before the fight, the game gives it the same march once more.
+  known_from: read
+  where: OrderOfBattleFormationExtensions.Refresh, BannerBearerLogic.RepositionFormation
+  version: 1.4.8
+- id: battle-game.taom-mixed
+  kind: fact
+  says: "TAOM lays out my formations of archers and foot soldiers by itself in the open field, once a second: it gives each man a place of its own block, whatever place the game has for him."
+  known_from: read
+  where: "TAOM.dll: mixed formations, prefix on Formation.GetOrderPositionOfUnit"
+  version: 1.4.8
+- id: battle-game.slits
+  kind: fact
+  says: Closed tower floors have slits about 0.3 m wide. At Ashúrz a man right behind one sees at most 7 in 100 of the field, on the open top up to 39 in 100. Whether archers shoot through them isn't known.
+  known_from: read
+  where: empire_castle_g, the round tower between the gate and the breach, 12.5 m above the yard
+  version: 1.4.8
+  note: Found on Dec 27, 2026, on the first tower drawn floor by floor (Ashúrz, between the gate and the breach).
+- id: battle-game.plain-behind
+  kind: fact
+  says: On both Osgiliath maps the largest open ground is a plain behind the town, where nobody storms. On Mordor's map of Minas the ground the attackers stand on is less than a quarter as large as the largest.
+  known_from: read
+  where: the walking ground and the ladder, tower and ram spawners of the 70 castle maps the campaign uses, counted on Dec 27, 2026
+  version: 1.4.8
+- id: battle-game.steps-aside
+  kind: fact
+  says: At its own marked spots the game tells an archer to aim with care. By the engine's code he may then move a little when something is in his line. How far isn't known.
+  known_from: read
+  where: StrategicArea.AddAgent, RemoveAgent; Agent.SetPreciseRangedAimingEnabled; TaleWorlds.Native.dll
+  version: 1.4.8
+  note: Read in the engine's machine code, never watched.
+- id: battle-game.looks-anew
+  kind: fact
+  says: After about a second without a free shot an archer looks for another enemy among some sixteen near ones. The game has no call that gives a single man a target in an ordinary battle.
+  known_from: read
+  where: TaleWorlds.Native.dll; no caller of Agent.SetTargetAgent outside two story missions
+  version: 1.4.8
+  note: Read in the engine's machine code, never watched.
+- id: battle-game.own-in-the-way
+  kind: fact
+  says: At Dale, of the archers without a free shot about seven in ten had one of their own men in the way, on both sides. The rest had something solid before them.
+  known_from: seen
+  where: "the recording of Dale, Dec 26, 2026, from 135 seconds on: the game's own count for each formation"
+  version: 1.4.8
 - id: battle-game.field-full
   kind: fact
   says: "Each side keeps a set number of men on the field: as one falls another arrives, as long as there are any. At Ashúrz my side stood at about 2,420 to the end, though 703 of it had fallen."
@@ -308,11 +427,18 @@
   note: From my first battle against the agent, Dec 25, 2026. The agent's general fell at 424 seconds and was told as standing on the field until 851.
 - id: battle-game.clear-shot
   kind: fact
-  says: "The game keeps for each archer how he last saw his target. What its numbers mean isn't certain: the one called 'clear' never came at Ashúrz, while the archers shot well."
-  known_from: disputed
-  where: "Agent.GetLastTargetVisibilityState; My storm of Ashúrz, Dec 25, 2026: its recording and messages"
+  says: "The game keeps for each archer how he last saw his target. At Dale arrows flew only from men in state 3, hardly any from those in state 4 or 1: so 3 means a free shot and 4 that something is in the way, one higher than the game's own names say."
+  known_from: seen
+  where: "Agent.GetLastTargetVisibilityState, AITargetVisibilityState; the recordings of Ashúrz and Dale, Dec 25 and 26, 2026: 1,320 steps of five seconds, arrows spent against men in each state"
   version: 1.4.8
   note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-game.one-target
+  kind: fact
+  says: An archer aims at one enemy, mostly a near one, and shoots only while that one is free, even if he can see others. At Dale 108 scattered archers on a wall had 3 to 16 free shots at any moment, though about 30 of them could see somebody.
+  known_from: seen
+  where: the recording of Dale, Dec 26, 2026, against the map's own walls and the enemies who stood there
+  version: 1.4.8
+  note: "Whom he picks is my reading: the nearest enemy fits the recording best."
 - id: battle-game.speed-jumps
   kind: fact
   says: The speed the game keeps for a formation is that of its middle. When men join or fall far from the middle it jumps, up to 17 m a second for men on foot.

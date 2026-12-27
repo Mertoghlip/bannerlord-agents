@@ -21,6 +21,8 @@
   <ItemGroup>
     <!-- tests/SmokeTest runs the worker's half (views, pokes, reports, records) outside the game -->
     <InternalsVisibleTo Include="SmokeTest" />
+    <!-- tests/ShapedBench: the drawn line's files and ranks in the game's own line formation, without the game running -->
+    <InternalsVisibleTo Include="ShapedBench" />
   </ItemGroup>
 
   <ItemGroup>
@@ -35,6 +37,8 @@
     <Compile Include="..\Common\BattleMapFiles.cs" Link="Common\BattleMapFiles.cs" />
     <!-- a castle's passages, stairs and stretches of wall, found in the map's files for the battle agent's orders -->
     <Compile Include="..\Common\CastlePlaces.cs" Link="Common\CastlePlaces.cs" />
+    <!-- the places of a drawn line and of a scatter on a castle's walls (contract battle-shaped); no game types, so that the checks run them over the maps' files -->
+    <Compile Include="..\Common\Shaped*.cs" LinkBase="Common" />
     <!-- which chronicle lines a report shows (0.13.16), one rule for the bridge and the war room -->
     <Compile Include="..\Common\RecentHistory.cs" Link="Common\RecentHistory.cs" />
   </ItemGroup>

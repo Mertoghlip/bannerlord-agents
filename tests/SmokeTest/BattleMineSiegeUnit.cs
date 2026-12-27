@@ -19,7 +19,7 @@ namespace SmokeTest
             {
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");
                 var bench = new BattleMineSiegeBench();
-                foreach (Action part in new Action[] { bench.Arrive, bench.HowMany, bench.NoRoom, bench.OnceForAnOrder, bench.FewWhoStay, bench.Stuck, bench.NotStuck, bench.NoWay, bench.StormsAreWon, bench.OverAndDone, bench.Several, bench.NotKnown, bench.StepByStep, bench.EnginesRead, bench.LongSieges })
+                foreach (Action part in new Action[] { bench.Arrive, bench.HowMany, bench.NoRoom, bench.OnceForAnOrder, bench.FewWhoStay, bench.Stuck, bench.AfterAll, bench.AfterAllStorm, bench.AfterAllLine, bench.NotStuck, bench.NoWay, bench.StormsAreWon, bench.OverAndDone, bench.Several, bench.NotKnown, bench.StepByStep, bench.EveryPlace, bench.OrderedOnce, bench.EnginesRead, bench.LongSieges })
                 {
                     try { part(); }
                     catch (Exception e) { Check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + e.GetType().Name + ": " + e.Message + " " + (e.StackTrace ?? "").Split('\n').FirstOrDefault()?.Trim() + ")"); }
@@ -44,6 +44,7 @@ namespace SmokeTest
                 public int Men = 100, Fallen, At;                       // At: how many stand at the place
                 public bool Fights, Busy, Storms, Known = true;
                 public int? Room;                                       // for how many the place has ground
+                public int? Up;                                         // of a storm: who stands at the side's place, whatever step they are on
                 public readonly string Name;
                 public Way(string name = "infantry") { Name = name; }
                 private readonly BattleGathering _comes = new BattleGathering();   // whether more still come: one count for both agents
@@ -62,7 +63,7 @@ namespace SmokeTest
                         Ahead = Math.Min(100, Ahead + Pace * 0.5);
                         script?.Invoke(this);
                         _nobody = Known ? _comes.NoMore(There, At, Men, Room, T) : (bool?)null;
-                        foreach (MyTold t in A.Look(Now(), f => Busy, f => Storms) ?? new List<MyTold>()) Told.Add((T, t));
+                        foreach (MyTold t in A.Look(Now(), f => Busy, f => Storms, null, f => Up) ?? new List<MyTold>()) Told.Add((T, t));
                     }
                     return this;
                 }
@@ -142,11 +143,166 @@ namespace SmokeTest
                 bool early = w.Told.Count > 0;
                 w.Go(6);
                 Check(!early && w.Told.Count == 1 && w.Told[0].What.Kind == "stuck" && w.Told[0].T >= t + 38 && w.Told[0].T <= t + 42.5 && w.Told[0].What.Text.Contains("infantry can't get to " + Wall) && w.Told[0].What.Text.Contains("100 men"), "battle-my-sieges.stuck-after: they get no nearer for forty seconds and fight nobody: they are stuck (" + (early ? "too early; " : "") + w.Said + ")");
-                w.At = 100; w.Go(200);
-                Check(w.Told.Count == 1, "contract, what is told: once, and nothing more after it (" + w.Said + ")");
+                w.Go(200);
+                Check(w.Told.Count == 1, "contract, what is told: once, however long they stand there (" + w.Said + ")");
                 // crawling: a metre in half a minute is no getting nearer
                 w = new Way { Ahead = 40, Pace = 0.03 }.Sent().Go(60);
                 Check(w.Told.Count == 1 && w.Told[0].What.Kind == "stuck", "battle-my-sieges.stuck-after: two metres in a minute is standing still, too (" + w.Said + ")");
+            }
+
+            private Way Caught(int men = 100, int fallen = 0, int? room = null)
+            {
+                var w = new Way { Ahead = 40, Men = men, Pace = 0, Room = room };
+                w.Sent().Go(5);
+                w.Men -= fallen; w.Fallen += fallen;
+                return w.Go(45);
+            }
+
+            /// <summary>I was told that they can't get there, and they do after all: once more, with how many.</summary>
+            public void AfterAll()
+            {
+                Way w = Caught();
+                bool stuck = w.Told.Count == 1 && w.Told[0].What.Kind == "stuck";
+                w.At = 100; w.Go(3);
+                Check(stuck && w.Told.Count == 2 && w.Told[1].What.Kind == "after all" && w.Told[1].What.Formation == "infantry" && w.Told[1].What.Text == "infantry: 100 men got to " + Wall + " after all, nobody fell on the way.", "battle-my-sieges.after-all: all hundred get there after all (" + w.Said + ")");
+                w.At = 0; w.Go(60); w.At = 100; w.Go(300);
+                Check(w.Told.Count == 2, "battle-my-sieges.after-all: once, also when they are pushed off and come back (" + w.Said + ")");
+                w.Ahead = 40; w.Pace = 2; w.At = 0; w.Sent("2").Go(5); w.At = 90; w.Go(3);
+                Check(w.Told.Count == 3 && w.Told[2].What.Kind == "arrived", "contract, what is told: a new order begins anew: they have arrived, not after all (" + w.Said + ")");
+
+                w = Caught(122, 22);
+                w.At = 34; w.Go(9);
+                bool early = w.Told.Count > 1;
+                w.Go(4);
+                Check(!early && w.Told.Count == 2 && w.Told[1].What.Kind == "after all" && w.Told[1].What.Text == "infantry: 34 of 100 men got to " + Wall + " after all, 22 fell on the way.", "battle-my-sieges.after-all: thirty-four get up, and for ten seconds nobody more has come (" + (early ? "too early; " : "") + w.Said + ")");
+                w.At = 100; w.Go(60);
+                Check(w.Told.Count == 2, "contract, what is told: after it nothing more, also when the rest follow (" + w.Said + ")");
+                MyTold more = w.A.Won("infantry", w.Now()) ?? w.A.NoWay("infantry", "the ladder is destroyed", w.Now());
+                Check(more == null, "contract, what is told: after it nothing more for men who only marched: no win and no lost way, those belong to a storm (" + (more?.Text ?? "nothing") + ")");
+
+                foreach (var (there, told) in new[] { (4, false), (5, true) })
+                {
+                    w = Caught();
+                    w.At = there; w.Go(120);
+                    Check(w.Told.Count == (told ? 2 : 1), "contract, what is told: " + there + " get there after all: " + (told ? "told" : "too few to be told of") + " (" + w.Said + ")");
+                }
+                w = Caught();
+                w.Go(30, x => x.At = Math.Min(69, (int)((x.T - 50) * 2)));   // one more each half second
+                Check(w.Told.Count == 1, "contract, what is told: as long as more come it waits with it (" + w.Said + ")");
+                w = Caught(168, 0, 22);
+                w.At = 20; w.Go(3);
+                Check(w.Told.Count == 2 && w.Told[1].What.Kind == "after all" && w.Told[1].What.Text.Contains("20 of 168 men") && w.Told[1].What.Text.Contains("after all") && w.Told[1].What.Text.Contains("there is no ground for more"), "battle-my-sieges.after-all: the place has ground for 22, and 20 of 168 are up there: they are there, and it is told with how many, and that there is no ground for more (" + w.Said + ")");
+
+                foreach (bool all in new[] { false, true })
+                {
+                    w = Caught();
+                    if (all) w.A.Clear(); else w.A.Over("infantry");
+                    w.At = 100; w.Go(30);
+                    Check(w.Told.Count == 1, "contract, what is told: " + (all ? "stopped" : "I took them back") + " meanwhile: nothing more is told of that order (" + w.Said + ")");
+                }
+                // first a few got there, then none, and after all some
+                w = new Way { Ahead = 98, Pace = 0, Fights = true };
+                w.Sent().Go(2); w.At = 20; w.Go(15); w.At = 0; w.Fights = false; w.Go(60);
+                string kinds = string.Join(", ", w.Told.Select(t => t.What.Kind));
+                w.At = 80; w.Go(15);
+                Check(kinds == "partly, stuck" && w.Told.Count == 3 && w.Told[2].What.Kind == "after all", "battle-my-sieges.after-all: twenty were there, were thrown off, stuck, and eighty come after all (" + w.Said + ")");
+
+                // why no way is left any more is news only when they had got there after all
+                w = Caught();
+                Check(w.A.NoWay("infantry", "the ladder is destroyed", w.Now()) == null, "contract, what is told: stuck already: that the ladder is destroyed as well isn't told");
+                // the entry speaks of men of whom I was told that they can't get there, whatever the reason was
+                w = new Way { Ahead = 40 }.Sent().Go(10);
+                MyTold no = w.A.NoWay("infantry", "the ladder is destroyed", w.Now());
+                w.At = 100; w.Go(5);
+                Check(no != null && w.Told.Count == 1 && w.Told[0].What.Kind == "after all", "battle-my-sieges.after-all: I was told that no way leads there any more, and they get there after all (" + no?.Text + "; " + w.Said + ")");
+                w.At = 0; w.Go(30); w.At = 100; w.Go(60);
+                Check(w.Told.Count == 1, "battle-my-sieges.after-all: and that once (" + w.Said + ")");
+                foreach (bool all in new[] { false, true })
+                {
+                    w = new Way { Ahead = 40 }.Sent().Go(10);
+                    w.A.NoWay("infantry", "the ladder is destroyed", w.Now());
+                    if (all) w.A.Clear(); else w.A.Over("infantry");
+                    w.At = 100; w.Go(30);
+                    Check(w.Told.Count == 0, "contract, what is told: no way was left, and then " + (all ? "everything was stopped" : "they were ordered anew") + ": nothing more is told of the old order (" + w.Said + ")");
+                }
+                // only the place of which I was told counts
+                w = Caught();
+                w.Sent("1", "behind the left wall"); w.At = 100; w.Go(60);
+                bool quiet = w.Told.Count == 1;
+                w.At = 0; w.Sent("1"); w.Go(1); w.At = 100; w.Go(5);
+                Check(quiet && w.Told.Count == 2 && w.Told[1].What.Kind == "after all" && w.Told[1].What.Text.Contains(Wall), "contract, what is told: stuck on the way to the wall, and then they stand behind it again, as men do who hold a side: that is no getting there; on the wall it is (" + (quiet ? "" : "told behind it already; ") + w.Said + ")");
+                // a place beside a formation that has gone on since
+                foreach (bool gone in new[] { false, true })
+                {
+                    var a = new BattleArrivals(); var said = new List<MyTold>(); var i = new Way { Ahead = 40, Pace = 0 };
+                    BattleMoment M(double t, int there, double ahead) { i.At = there; BattleMoment m = i.Now(); m.T = t; m.Own.Add(new BattleFormation { Name = "archers 2", Men = 60, Had = 60, At = new[] { ahead, -70.0 }, Map = new[] { ahead, 70.0 }, Facing = new[] { 1.0, 0 }, Fallen = 0, Fled = 0 }); return m; }
+                    a.Sent("infantry", "1", BattleArrivals.Called(new BattleSpot { Of = "archers 2", Where = "behind", By = 10 }), There, M(0, 0, 50), "archers 2");
+                    for (double t = 0.5; t <= 45; t += 0.5) said.AddRange(a.Look(M(t, 0, gone ? 75 : 50)) ?? new List<MyTold>());
+                    for (double t = 45.5; t <= 48; t += 0.5) said.AddRange(a.Look(M(t, 100, gone ? 75 : 50)) ?? new List<MyTold>());
+                    Check(said.Count == 2 && said[0].Kind == "stuck" && said[1].Kind == "after all" && said.All(x => x.Text.Contains("archers 2 has gone on since") == gone), "contract, what is told: stuck and after all, beside archers 2, who " + (gone ? "have gone on since: both lines say so" : "stand where they stood: neither line says anything of them") + " (" + Lines(said) + ")");
+                }
+            }
+
+            /// <summary>For a storm it goes by who stands at the side's place, whatever step they are on, and that it is won is told besides.</summary>
+            public void AfterAllStorm()
+            {
+                Way S() { var x = new Way { Ahead = 40, Pace = 0, Storms = true, Up = 0 }; x.Sent().Go(50); return x; }
+                Way w = S();
+                bool stuck = w.Told.Count == 1 && w.Told[0].What.Kind == "stuck";
+                w.Up = 34; w.Go(9);
+                bool early = w.Told.Count > 1;
+                w.Go(4);
+                Check(stuck && !early && w.Told.Count == 2 && w.Told[1].What.Kind == "after all" && w.Told[1].What.Text == "infantry: 34 of 100 men got to " + Wall + " after all, nobody fell on the way.", "battle-my-sieges.after-all: a storm got no nearer, and then thirty-four stand on the wall (" + (early ? "too early; " : "") + w.Said + ")");
+                w.At = 34;
+                MyTold won = w.A.Won("infantry", w.Now());
+                Check(won != null && won.Text.StartsWith("infantry holds " + Wall) && !won.Text.Contains("after all") && w.A.Won("infantry", w.Now()) == null, "contract, what is told: that it is won is told besides, once, and without \"after all\" now (" + won?.Kind + ": " + won?.Text + ")");
+                w = S();
+                w.At = 34; w.Up = 34; w.Go(15);
+                MyTold cut = w.A.NoWay("infantry", "the ladder is destroyed", w.Now());
+                Check(w.Told.Count == 2 && cut != null && cut.Kind == "stuck" && cut.Text.Contains("the ladder is destroyed"), "contract, what is told: thirty-four got there after all, and now the ladder is destroyed: told, with the reason (" + w.Said + "; " + (cut?.Text ?? "nothing") + ")");
+                // some were up already when the ladder broke: they are cut off there, and I am told of them
+                w = new Way { Ahead = 40, Pace = 0, Storms = true, Up = 12 };
+                w.Sent().Go(5);
+                MyTold broke = w.A.NoWay("infantry", "the ladder is destroyed", w.Now());
+                w.Go(8);
+                bool soon = w.Told.Count > 0;
+                w.Go(4);
+                Check(broke != null && !soon && w.Told.Count == 1 && w.Told[0].What.Kind == "after all" && w.Told[0].What.Text.StartsWith("infantry: 12 of 100 men got to " + Wall + " after all"), "battle-my-sieges.after-all: the ladder breaks, and twelve are up already (" + (soon ? "too early; " : "") + broke?.Text + "; " + w.Said + ")");
+                w = S();
+                w.At = 30; w.Up = 30; w.Go(1);
+                won = w.A.Won("infantry", w.Now());
+                Check(w.Told.Count == 1 && won != null && won.Text.StartsWith("infantry holds " + Wall) && won.Text.Contains("after all"), "contract, what is told: won before that line had come: then it says \"after all\" itself (" + w.Said + "; " + won?.Kind + ": " + won?.Text + ")");
+                w.Go(60);
+                Check(w.Told.Count == 1, "contract, what is told: and after the win nothing more (" + w.Said + ")");
+                w = S();
+                w.Up = 4; w.Go(60);
+                Check(w.Told.Count == 1, "contract, what is told: four on the wall are too few to be told of (" + w.Said + ")");
+                w = S();
+                w.At = 80; w.Up = 0; w.Go(60);
+                Check(w.Told.Count == 1, "contract, what is told: eighty stand where their step sent them, and nobody at the side's place: that is no getting there (" + w.Said + ")");
+                w = S();
+                w.Up = null; w.Go(60);
+                Check(w.Told.Count == 1, "contract, what is told: who stands there isn't known: nothing is told (" + w.Said + ")");
+            }
+
+            /// <summary>Along a line places are counted.</summary>
+            public void AfterAllLine()
+            {
+                BattleFormation Row(int there, bool? noMore, int fallen, double ahead = 40) => new BattleFormation
+                {
+                    Name = "archers 3", Kind = "archers", Men = 108, Had = 108 + fallen, Fallen = fallen, Fled = 0, At = new[] { ahead, -80 }, Map = new[] { ahead, 80 }, Facing = new[] { 1.0, 0 }, Width = 20, Depth = 6, Speed = 0,
+                    Places = 82, CanShoot = 0, Waiting = 26, WaitAt = "yard", Length = 60, HeldBy = 0, LeftOut = 0, There = there, Arrived = there >= 58, NoMore = noMore, Contact = new List<string>()
+                };
+                foreach (var (there, words) in new[] { (34, "archers 3: 34 of 82 places along the left wall are taken after all"), (78, "archers 3: 78 of 82 places along the left wall are taken after all") })
+                {
+                    var a = new BattleArrivals(); var said = new List<MyTold>();
+                    BattleMoment M(double t, BattleFormation f) => new BattleMoment { T = t, Own = new List<BattleFormation> { f }, Theirs = new List<BattleFormation>() };
+                    a.Sent("archers 3", "1", "along the left wall", There, M(0, Row(0, false, 0)));
+                    for (double t = 0.5; t <= 50; t += 0.5) said.AddRange(a.Look(M(t, Row(0, null, 22))) ?? new List<MyTold>());
+                    bool stuck = said.Count == 1 && said[0].Kind == "stuck";
+                    for (double t = 50.5; t <= 70; t += 0.5) said.AddRange(a.Look(M(t, Row(there, t > 61, 22))) ?? new List<MyTold>());
+                    Check(stuck && said.Count == 2 && said[1].Kind == "after all" && said[1].Text.StartsWith(words) && said[1].Text.Contains("22 fell on the way"), "battle-my-sieges.after-all: along a line its places are counted: " + there + " of 82 (" + Lines(said) + ")");
+                }
             }
 
             public void NotStuck()
@@ -245,6 +401,39 @@ namespace SmokeTest
                 Check(t == null || t.Text.Contains("0 of 80 men"), "contract, what is told: nobody of them stands there: never told as \"80 men\" (" + (t?.Text ?? "nothing") + ")");
             }
 
+            /// <summary>Metres, and a place beside a formation, which may have gone on since.</summary>
+            public void EveryPlace()
+            {
+                Check(BattleArrivals.Called(new BattleSpot { Point = new[] { 40.0, 10 } }) == "the place it was sent to", "contract, what is told: metres are called \"the place it was sent to\" (" + BattleArrivals.Called(new BattleSpot { Point = new[] { 40.0, 10 } }) + ")");
+                string beside = BattleArrivals.Called(new BattleSpot { Of = "archers 2", Where = "behind", By = 10 });
+                Check(beside == "its place 10 m behind archers 2", "contract, what is told: a place beside a formation is called so (" + beside + ")");
+                foreach (var (moved, men, end) in new[] { (0.0, 60, "."), (9.0, 60, "."), (12.0, 60, "; archers 2 has gone on since."), (0.0, 0, "; archers 2 is gone since.") })
+                {
+                    var a = new BattleArrivals();
+                    BattleFormation Him(double ahead, int there) => new BattleFormation { Name = "archers 2", Men = there, Had = 60, At = new[] { ahead, -70.0 }, Map = new[] { ahead, 70.0 }, Facing = new[] { 1.0, 0 }, Fallen = 0, Fled = 0 };
+                    var w = new Way { Ahead = 40 };
+                    BattleMoment M(double t, int there, double ahead, int n) { w.At = there; BattleMoment m = w.Now(); m.T = t; m.Own.Add(Him(ahead, n)); return m; }
+                    a.Sent("infantry", "1", beside, There, M(0, 0, 50, 60), "archers 2");
+                    a.Look(M(5, 0, 50, 60));
+                    string got = Lines(a.Look(M(20, 80, 50 + moved, men)));
+                    Check(got == "arrived: infantry: at its place 10 m behind archers 2, 80 of 100 men, nobody fell on the way" + end, "battle-my-sieges.every-place: beside archers 2, who " + (men == 0 ? "have fallen since" : moved == 0 ? "stand where they stood" : "stand " + moved + " m further on") + " (" + got + ")");
+                }
+            }
+
+            /// <summary>My guards were ordered once and are mine again: they stand in no row of the lieutenant's, and are watched all the same.</summary>
+            public void OrderedOnce()
+            {
+                var a = new BattleArrivals();
+                var w = new Way("guards") { Ahead = 40, Men = 5 };
+                BattleMoment without() => new BattleMoment { T = w.T, Own = new List<BattleFormation>(), Theirs = new List<BattleFormation>() };
+                a.Sent("guards", "1", Wall, There, w.Now());
+                w.T = 3;
+                string early = Lines(a.Look(without(), null, null, n => n == "guards" ? w.Me() : null));
+                w.T = 20; w.At = 5; w.Ahead = 100;
+                string got = Lines(a.Look(without(), null, null, n => n == "guards" ? w.Me() : null));
+                Check(early == "nothing" && got == "arrived: guards: at the left wall, 5 men, nobody fell on the way.", "battle-my-sieges.once-told: they get there, and I am told (" + got + ")");
+            }
+
             /// <summary>An answer's entries for engines, as the module reads them.</summary>
             public void EnginesRead()
             {
@@ -268,7 +457,7 @@ namespace SmokeTest
             public void LongSieges()
             {
                 var wrong = new List<string>();
-                int arrived = 0, stuck = 0, partly = 0;
+                int arrived = 0, stuck = 0, partly = 0, afterAll = 0;
                 for (int seed = 1; seed <= 500 && wrong.Count < 3; seed++)
                 {
                     var r = new Random(seed);
@@ -283,15 +472,15 @@ namespace SmokeTest
                         int had = w.Told.Count;
                         w.Go(r.Next(1, 25));
                         string kinds = string.Join(" ", w.Told.Select(t => t.What.Kind));
-                        if (!new[] { "", "arrived", "stuck", "partly", "partly arrived", "partly stuck" }.Contains(kinds)) { wrong.Add("march " + seed + ": " + w.Said); break; }
+                        if (!new[] { "", "arrived", "stuck", "partly", "partly arrived", "partly stuck", "stuck after all", "partly stuck after all" }.Contains(kinds)) { wrong.Add("march " + seed + ": " + w.Said); break; }
                         foreach (MyTold t in w.Told.Skip(had).Select(x => x.What))
                         {
-                            if (t.Kind == "arrived") arrived++; else if (t.Kind == "stuck") stuck++; else partly++;
+                            if (t.Kind == "arrived") arrived++; else if (t.Kind == "stuck") stuck++; else if (t.Kind == "after all") afterAll++; else partly++;
                             if (t.Kind != "stuck" && !System.Text.RegularExpressions.Regex.IsMatch(t.Text, @"\d+( of \d+)? men")) wrong.Add("march " + seed + ": no number: " + t.Text);
                         }
                     }
                 }
-                Check(wrong.Count == 0 && arrived > 100 && partly > 30, "battle-my-sieges.told-of-orders: five hundred marches made up by chance, " + arrived + " arrived, " + partly + " in part and " + stuck + " stuck: each once for an order, nothing after an arrival, and always with its number (" + (wrong.Count == 0 ? "nothing wrong" : string.Join(" | ", wrong)) + ")");
+                Check(wrong.Count == 0 && arrived > 100 && partly > 30 && afterAll > 5, "battle-my-sieges.told-of-orders: five hundred marches made up by chance, " + arrived + " arrived, " + partly + " in part, " + stuck + " stuck and " + afterAll + " there after all: each once for an order, nothing after an arrival, and always with its number (" + (wrong.Count == 0 ? "nothing wrong" : string.Join(" | ", wrong)) + ")");
             }
         }
     }

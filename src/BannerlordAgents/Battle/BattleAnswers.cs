@@ -23,7 +23,9 @@ namespace BannerlordAgents.Battle
     {
         public double[] Dir;
         public string Word;
-        public override string ToString() => Word ?? BattleText.At(Dir);
+        /// <summary>A place or a side of the castle the men look at; only for a line (contract battle-shaped, section 7).</summary>
+        public string At;
+        public override string ToString() => At != null ? "towards " + At : Word ?? BattleText.At(Dir);
     }
 
     internal sealed class BattleMove
@@ -53,6 +55,10 @@ namespace BannerlordAgents.Battle
     {
         public string Formation, Do, Target, Whom, Side, Thing, Rules, Shape, Ride, Why;
         public BattleSpot At;
+        /// <summary>The places a line leads by, in order (battle-shaped.as-points); one alone has a length of its own.</summary>
+        public List<BattleSpot> Along;
+        /// <summary>Of a line on a wall: "inner", over the yard, or "outer", over the field; null: the outer one.</summary>
+        public string Edge;
         public BattleFacing Face;
         public double? Width;
         public bool Fit, Alone;
@@ -72,7 +78,8 @@ namespace BannerlordAgents.Battle
             {
                 if (Called != null) return Called;
                 string s = Do == "rules" ? "rules \"" + Rules + "\"" : Do;
-                if (Do == "go") s += " to " + At;
+                if (Do == "shape") s = "shape along " + string.Join(", ", Along ?? new List<BattleSpot>()) + (Edge == null ? "" : ", " + Edge + " edge");
+                else if (Do == "go") s += " to " + At;
                 else if (Do == "shoot from") s += " " + At;
                 else if (Target != null) s += " " + Target;
                 else if (Whom != null) s += " " + Whom;
@@ -122,14 +129,20 @@ namespace BannerlordAgents.Battle
     internal static class BattleAnswers
     {
         internal const int LongestChain = 5;
+        /// <summary>So many places at most make a line.</summary>
+        internal const int LongestLine = 12;
+        /// <summary>The two spacings of a drawn line.</summary>
+        internal static readonly string[] Spacings = { "shield wall", "line" };
+        private static readonly string[] Edges = { "inner", "outer" };
         internal static readonly string[] Shapes = { "line", "shield wall", "loose", "circle", "square", "wedge", "column", "scattered" };
         internal static readonly string[] Kinds = { "shield", "spear", "javelins", "bow", "mounted", "foot" };
-        private static readonly string[] Rides = { "mount", "dismount", "free" }, Sides = { "left", "middle", "right", "gate" }, FaceWords = { "enemy", "ahead", "back" }, Besides = { "ahead of", "behind", "left of", "right of" };
+        private static readonly string[] Rides = { "mount", "dismount", "free" }, FaceWords = { "enemy", "ahead", "back" }, Besides = { "ahead of", "behind", "left of", "right of" };
+        internal static readonly string[] Sides = { "left", "middle", "right", "gate" };
         /// <summary>Each thing to do, and what it needs.</summary>
         internal static readonly Dictionary<string, string> Needs = new Dictionary<string, string>
         {
             ["go"] = "at", ["charge"] = null, ["advance"] = null, ["fall back"] = null, ["follow"] = "whom", ["stop"] = null, ["retreat"] = null,
-            ["storm"] = "side", ["hold side"] = "side", ["take back"] = "side", ["shoot from"] = "at", ["strike"] = "thing", ["work"] = "thing", ["leave"] = "thing", ["rules"] = "order"
+            ["storm"] = "side", ["hold side"] = "side", ["take back"] = "side", ["shoot from"] = "at", ["strike"] = "thing", ["work"] = "thing", ["leave"] = "thing", ["rules"] = "order", ["shape"] = "along"
         };
 
         internal static BattleAnswer Read(string json) => Read(json, false);
@@ -175,6 +188,7 @@ namespace BannerlordAgents.Battle
                     BattleOrder x = Order(d, who, a, 1);
                     if (x == null) return;
                     x.Formation = who;
+                    if (mine) BattleUnused.Unread(d, x, a.Faults);
                     for (BattleOrder y = x; y != null; y = y.Then) y.Help = false;   // only our own written orders let men help at the walls
                     a.Orders.Add(x);
                 });
@@ -285,10 +299,30 @@ namespace BannerlordAgents.Battle
             return s == null ? null : new BattleSpot { Name = s };
         }
 
+        /// <summary>The places of a line. One that can't be read spoils the whole: the line would run somewhere else. Null: it was a fault.</summary>
+        private static List<BattleSpot> Along(JToken t, string who, BattleAnswer a)
+        {
+            // one place may stand without the list; [40, -10] is one point and not two places
+            List<JToken> rows = t == null ? new List<JToken>() : t is JArray many && Pair(t) == null ? many.ToList() : new List<JToken> { t };
+            if (rows.Count == 0) { a.Faults.Add(who + ": \"shape\" needs \"along\", the places its front leads by"); return null; }
+            if (rows.Count > LongestLine) { a.Faults.Add(who + ": a line leads by " + LongestLine + " places at most"); return null; }
+            var l = new List<BattleSpot>();
+            foreach (JToken x in rows)
+            {
+                BattleSpot s = Spot(x);
+                if (s == null) { a.Faults.Add(who + ": place " + (l.Count + 1) + " of its line can't be read"); return null; }
+                l.Add(s);
+            }
+            if (l.Count == 1 && l[0].Name == null) { a.Faults.Add(who + ": one point is no line; name a wall, a tower or a gate, or give two points"); return null; }
+            return l;
+        }
+
         private static BattleFacing Face(JObject o, string who, BattleAnswer a)
         {
             JToken t = Field(o, "face");
             BattleFacing f = Facing(t);
+            // a line's men may look at a place, a side or a formation; whether there is one of that name BattleCheck says
+            if (f == null && t?.Type == JTokenType.String && Is(Text(Field(o, "do")), "shape") && Text(t) is string at) f = new BattleFacing { At = at };
             if (t != null && f == null) a.Faults.Add((who ?? "an order") + ": the facing can't be read");
             return f;
         }
@@ -371,7 +405,9 @@ namespace BannerlordAgents.Battle
 
         private static string Shape(JObject o, string who, BattleAnswer a)
         {
-            string said = Text(Field(o, "shape"));
+            JToken t = Field(o, "shape");
+            if (t is JContainer) { a.Faults.Add((who ?? "an order") + ": \"shape\" can't be read: it is one word, such as \"line\""); return null; }
+            string said = Text(t);
             if (said == null) return null;
             string s = OneOf(said, Shapes);
             if (s == null) a.Faults.Add((who ?? "an order") + ": there is no shape called \"" + said + "\"");
@@ -404,8 +440,18 @@ namespace BannerlordAgents.Battle
             d.Side = OneOf(side, Sides);
             Wide(o, who, a, out d.Width, out d.Fit);
             d.Shape = Shape(o, who, a);
+            if (what == "shape")
+            {
+                d.Along = Along(Field(o, "along"), who, a);
+                if (d.Along == null) return null;
+                if (d.Shape != null && !Spacings.Contains(d.Shape)) { a.Faults.Add(who + ": a line stands as a shield wall or as a line, not as \"" + d.Shape + "\""); d.Shape = null; }
+                if (d.Fit) { a.Faults.Add(who + ": \"width\" of a line is metres"); d.Fit = false; }
+                JToken edge = Field(o, "edge");
+                d.Edge = OneOf(Text(edge), Edges);
+                if (edge != null && d.Edge == null) a.Faults.Add(who + ": \"edge\" is inner or outer");
+            }
             string need = Needs[what];
-            bool has = need == null || (need == "at" ? d.At != null : need == "whom" ? d.Whom != null : need == "side" ? d.Side != null : need == "thing" ? d.Thing != null : d.Rules != null);
+            bool has = need == null || need == "along" || (need == "at" ? d.At != null : need == "whom" ? d.Whom != null : need == "side" ? d.Side != null : need == "thing" ? d.Thing != null : d.Rules != null);
             if (what == "shoot from" && has && d.At.Name == null) { a.Faults.Add(who + ": \"shoot from\" needs the name of a place"); return null; }
             if (!has)
             {
@@ -462,8 +508,23 @@ namespace BannerlordAgents.Battle
             if (o.Thing != null && (ground?.Siege != true || ground.By(o.Thing) == null)) return "there is nothing called \"" + o.Thing + "\" here";
             if (o.Do == "shoot from" && o.At?.Name != null && ground?.By(o.At.Name) is BattleThing from && from.Kind != "post" && from.Kind != "place") return "men shoot from a post or a place, and " + o.At.Name + " is neither";
             if (o.Fit && !((ground?.By(o.At?.Name)?.Width ?? -1) > 0)) return "\"fit\" needs a named place whose width is known, and that of " + (o.At == null ? "the place" : o.At.ToString()) + " isn't";
-            return Spot(o.At, now, ground) ?? Width(o.Width);
+            foreach (BattleSpot s in o.Along ?? new List<BattleSpot>()) if (Spot(s, now, ground) is string no) return no;
+            return Looks(o.Face?.At, now, ground) ?? Spot(o.At, now, ground) ?? Width(o.Width);
         }
+
+        /// <summary>
+        /// What the men of a line shall look at by its name: a place, a side of the castle, or a formation whose place whoever asks may know. A formation of theirs that can't be seen is as
+        /// unknown as a name nobody has: else the answer would tell that it is there (battle-shaped.face-known).
+        /// </summary>
+        private static string Looks(string name, BattleMoment now, BattleGround ground)
+        {
+            if (name == null || ground != null && (Known(name, ground) || ground.Siege && IsSide(name) && ground.Things?.Any(t => BattleText.Same(t.Side, ground.SideOf(name))) == true)) return null;
+            BattleFormation f = now.OwnBy(name) ?? now.TheirsBy(name);
+            return BattleMoment.Gone(f) ? "there is nothing called \"" + name + "\" here to look at" : f.At == null ? "it is not known where " + name + " stands" : null;
+        }
+
+        /// <summary>A side of the castle by its word: left, middle, right, or gate for the one the gate is on.</summary>
+        internal static bool IsSide(string name) => BattleAnswers.Sides.Any(s => BattleText.Same(s, name));
 
         /// <summary>An order for an engine of its own. Whose a gate, ram or tower is the ground doesn't say: the castle's part asks that once more.</summary>
         internal static string Engine(BattleEngineOrder o, BattleMoment now, BattleGround ground)

@@ -369,22 +369,40 @@ namespace BannerlordAgents.Common
             shut = 0;
             var good = new bool[n];
             if (n == 0) return good;
+            int[] head = Pieces(v, faces, null);
+            var area = new double[n];
+            for (int i = 0; i < n; i++) area[head[i]] += Area(v, faces[i]);
+            int most = 0;
+            for (int i = 1; i < n; i++) if (area[i] > area[most]) most = i;
+            var counts = new HashSet<int>();
+            for (int i = 0; i < n; i++) if (area[i] > 0 && area[i] >= LargeToo * area[most]) counts.Add(i);   // a piece's whole area stands at its head
+            if (joined != null) for (int i = 0; i < n; i++) if (joined.Contains(groups[i])) counts.Add(head[i]);
+            for (int i = 0; i < n; i++) { good[i] = counts.Contains(head[i]); if (!good[i]) shut += Area(v, faces[i]); }
+            return good;
+        }
+
+        /// <summary>For each face the number of the piece it belongs to: what hangs together by common sides. of: only these faces count, all others get -1; null: all.</summary>
+        internal static int[] Pieces(float[] v, List<int[]> faces, Func<int, bool> of)
+        {
+            int n = faces.Count;
             // corners at one place are one corner, else ground drawn in two goes would fall apart at the seam
             var corner = new Dictionary<long, int>();
-            var of = new int[v.Length / 3];
-            for (int i = 0; i < of.Length; i++) of[i] = -1;
+            var weld = new int[v.Length / 3];
+            for (int i = 0; i < weld.Length; i++) weld[i] = -1;
             int Weld(int c)
             {
-                if (of[c] >= 0) return of[c];
+                if (weld[c] >= 0) return weld[c];
                 long key = (((long)Math.Round(v[3 * c] * 50) & 0x1FFFFF) << 42 | ((long)Math.Round(v[3 * c + 1] * 50) & 0x1FFFFF) << 21 | (long)Math.Round(v[3 * c + 2] * 50) & 0x1FFFFF) * Mix;
                 if (!corner.TryGetValue(key, out int w)) corner[key] = w = corner.Count;
-                return of[c] = w;
+                return weld[c] = w;
             }
             var head = new int[n];
-            for (int i = 0; i < n; i++) head[i] = i;
+            for (int i = 0; i < n; i++) head[i] = of == null || of(i) ? i : -1;
             int Head(int i) { while (head[i] != i) i = head[i] = head[head[i]]; return i; }
             var side = new Dictionary<long, int>();
             for (int i = 0; i < n; i++)
+            {
+                if (head[i] < 0) continue;
                 for (int k = 0; k < faces[i].Length; k++)
                 {
                     int a = Weld(faces[i][k]), b = Weld(faces[i][(k + 1) % faces[i].Length]);
@@ -392,15 +410,9 @@ namespace BannerlordAgents.Common
                     long key = (a < b ? (long)a << 32 | (uint)b : (long)b << 32 | (uint)a) * Mix;
                     if (side.TryGetValue(key, out int other)) head[Head(i)] = Head(other); else side[key] = i;
                 }
-            var area = new double[n];
-            for (int i = 0; i < n; i++) area[Head(i)] += Area(v, faces[i]);
-            int most = 0;
-            for (int i = 1; i < n; i++) if (area[i] > area[most]) most = i;
-            var counts = new HashSet<int>();
-            for (int i = 0; i < n; i++) if (area[i] > 0 && area[i] >= LargeToo * area[most]) counts.Add(i);   // a piece's whole area stands at its head
-            if (joined != null) for (int i = 0; i < n; i++) if (joined.Contains(groups[i])) counts.Add(Head(i));
-            for (int i = 0; i < n; i++) { good[i] = counts.Contains(Head(i)); if (!good[i]) shut += Area(v, faces[i]); }
-            return good;
+            }
+            for (int i = 0; i < n; i++) if (head[i] >= 0) head[i] = Head(i);
+            return head;
         }
 
         /// <summary>Spreads a key's bits, one to one: net472 hashes a long by folding it once, and pairs of near numbers would all fall together.</summary>

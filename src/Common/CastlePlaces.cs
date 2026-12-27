@@ -79,6 +79,31 @@ namespace BannerlordAgents.Common
             => e is FileNotFoundException f ? Path.GetFileName(f.FileName ?? "a file") + " is not there" : e is DirectoryNotFoundException ? "the map's folder is not there" : e is InvalidDataException || e is IOException || e is XmlException ? e.Message : "the map's files are broken off or not in the form I know (" + e.GetType().Name + ")";
     }
 
+    /// <summary>A castle's walking ground as cells of 0.4 m, one for each storey.</summary>
+    internal sealed class CastleCells
+    {
+        internal const float Size = 0.4f;
+        internal int N, Nx, Ny;
+        internal float X0, Y0;
+        internal int[] Cell, First, Link;                // each storey's cell; each cell's first storey; its neighbours in eight directions, -1 where there is none
+        internal float[] Z, Clear, Bare;                 // height; metres to the nearest edge; the bare ground's height below it
+        internal byte[] Digit;                           // the last digit of its group: 1 is inside
+        internal Dictionary<int, List<int>> Bridge;      // ways over a breach's rubble
+        internal readonly List<double[]> Gates = new List<double[]>();   // x, y, z, and which way it faces: out to the field
+        internal readonly List<double[]> Gear = new List<double[]>();    // where the attackers' ladders, towers and ram stand
+        internal readonly List<int[]> Inside = new List<int[]>();        // for the faces of the inside ground a cell in the middle, and the number of what hangs together by the faces' own sides
+        internal readonly List<int[]> Outside = new List<int[]>();       // the same for the ground that isn't inside
+        internal readonly List<double[]> Beyond = new List<double[]>();  // of ground that isn't inside and lies farther out than the cells: x, y, z of a point every 2 m, and the number of its piece
+        internal readonly List<double[]> Marks = new List<double[]>();   // x, y, z of the places the map marks for a single archer of the garrison, and which way he looks there
+
+        internal static CastleCells Read(string folder, string levels, ICollection<int> closed, double seconds, out string fault)
+        {
+            fault = null;
+            try { return new CastleGround(folder, levels, closed, null, null, seconds).Ground(); }
+            catch (Exception e) { fault = CastlePlaces.Why(e); return null; }
+        }
+    }
+
     /// <summary>One castle's ground while its places are looked for.</summary>
     internal sealed class CastleGround
     {
@@ -87,6 +112,8 @@ namespace BannerlordAgents.Common
         private const double Man = 0.76, InLine = 1.52;
         /// <summary>How far from the gates and walls I look at all, and how far a narrow place may lie from them to be of use (metres).</summary>
         private const double Around = 130, Near = 90, NearWall = 120;
+        /// <summary>For the shooting stations I also look this far round each place the map marks for an archer: on a wide castle some lie on walls far from every gate and wall section (metres).</summary>
+        private const double AroundMark = 60;
         /// <summary>The widest place still called narrow, the shortest way round that makes it worth holding, and how far I look for one (metres).</summary>
         private const double Widest = 8, WayRound = 30, FarRound = 160;
         /// <summary>A man's middle further than this from the next man's leaves room for an enemy to slip through.</summary>
@@ -149,7 +176,64 @@ namespace BannerlordAgents.Common
 
         private void Time() { if (_clock.Elapsed.TotalSeconds > _seconds) throw new TimeoutException(); }
 
-        internal void Look()
+        internal void Look() { Look(true); }
+
+        /// <summary>The walking ground alone, for the shooting stations: what follows it here looks for narrow places and stretches of wall.</summary>
+        internal CastleCells Ground()
+        {
+            Look(false);
+            var c = new CastleCells { N = _n, Nx = _nx, Ny = _ny, X0 = _x0, Y0 = _y0, Cell = _cell, First = _first, Link = _link, Z = _z, Clear = _clear, Bridge = _bridge, Digit = new byte[_n], Bare = new float[_n] };
+            for (int i = 0; i < _n; i++) { c.Digit[i] = (byte)Digit(_group[i]); c.Bare[i] = _ground[Metre(X(i), Y(i))]; }
+            foreach (Thing g in _gates) c.Gates.Add(new[] { g.X, g.Y, g.Z, -Math.Sin(g.Yaw), Math.Cos(g.Yaw) });
+            c.Gear.AddRange(_gear);
+            c.Marks.AddRange(_marks);
+            // the cells end some way out from the gates and walls; by its faces the inside ground goes on, and can lead round to a wall that seems cut off here
+            Middles(MapReach.Pieces(_v, _faces, i => Digit(_faceGroup[i]) == 1), c.Inside);
+            // a wall far from every gate looks out on ground beyond the cells: its height is enough
+            int[] piece = MapReach.Pieces(_v, _faces, i => Digit(_faceGroup[i]) != 1);
+            Middles(piece, c.Outside);
+            for (int i = 0; i < piece.Length; i++)
+            {
+                if (piece[i] < 0 || _faceNear[i]) continue;
+                int[] f = _faces[i];
+                Points(f[0], f[1], f[2], piece[i], c.Beyond);
+                if (f.Length == 4) Points(f[0], f[2], f[3], piece[i], c.Beyond);
+            }
+            return c;
+        }
+
+        /// <summary>How far beyond the cells ground still counts: as far as anybody shoots.</summary>
+        internal const double Out = 84;
+
+        /// <summary>A point of this triangle every 2 m, as far as they lie no farther than that beyond the cells.</summary>
+        private void Points(int a, int b, int c, int piece, List<double[]> into)
+        {
+            double ax = _v[3 * a], ay = _v[3 * a + 1], az = _v[3 * a + 2], bx = _v[3 * b], by = _v[3 * b + 1], bz = _v[3 * b + 2], cx = _v[3 * c], cy = _v[3 * c + 1], cz = _v[3 * c + 2];
+            double x0 = _x0 - Out, y0 = _y0 - Out, x1 = _x0 + _nx * Cell + Out, y1 = _y0 + _ny * Cell + Out;
+            if (Math.Max(ax, Math.Max(bx, cx)) < x0 || Math.Max(ay, Math.Max(by, cy)) < y0 || Math.Min(ax, Math.Min(bx, cx)) > x1 || Math.Min(ay, Math.Min(by, cy)) > y1) return;
+            int n = Math.Max(1, (int)Math.Ceiling(Math.Max(Far(ax, ay, bx, by), Math.Max(Far(bx, by, cx, cy), Far(cx, cy, ax, ay))) / 2));
+            for (int i = 0; i <= n; i++)
+                for (int k = 0; k <= n - i; k++)
+                {
+                    double p = i / (double)n, q = k / (double)n, r = 1 - p - q, x = p * ax + q * bx + r * cx, y = p * ay + q * by + r * cy;
+                    if (x >= x0 && y >= y0 && x <= x1 && y <= y1) into.Add(new[] { x, y, p * az + q * bz + r * cz, piece });
+                }
+        }
+
+        /// <summary>For each face that belongs to a piece the cell in its middle and the piece's number.</summary>
+        private void Middles(int[] piece, List<int[]> into)
+        {
+            for (int i = 0; i < piece.Length; i++)
+            {
+                if (piece[i] < 0 || !_faceNear[i]) continue;
+                double x = 0, y = 0, z = 0;
+                foreach (int k in _faces[i]) { x += _v[3 * k] / (double)_faces[i].Length; y += _v[3 * k + 1] / (double)_faces[i].Length; z += _v[3 * k + 2] / (double)_faces[i].Length; }
+                int at = (int)((y - _y0) / Cell) * _nx + (int)((x - _x0) / Cell);
+                for (int j = _first[at]; j < _first[at + 1]; j++) if (Math.Abs(_z[j] - z) < 1) { into.Add(new[] { j, piece[i] }); break; }
+            }
+        }
+
+        private void Look(bool places)
         {
             // the files first, and only then the clock: a map opened for the first time can take the disk and the virus guard seconds, and that is no work of mine
             byte[] things = MapBytes.All(Path.Combine(_folder, "scene.xscene")), ground = MapBytes.All(Path.Combine(_folder, "navmesh.bin")), heights = null;
@@ -160,7 +244,7 @@ namespace BannerlordAgents.Common
             ReadThings(things);
             Walls();
             Time();
-            ReadFaces(ground, scene.InForce(_levels, true));
+            ReadFaces(ground, scene.InForce(_levels, true), places ? new List<double[]>() : _marks);
             Time();
             Cells();
             Time();
@@ -171,6 +255,7 @@ namespace BannerlordAgents.Common
             Time();
             Heights(heights, scene);
             Time();
+            if (!places) return;
             FromField();
             Gates();
             Breaches();
@@ -189,6 +274,7 @@ namespace BannerlordAgents.Common
             internal double X, Y, Z, Yaw, Sx = 1, Sy = 1;
             internal List<string> Levels = new List<string>(), Tags = new List<string>();
             internal Dictionary<string, string> Gate, Wall;
+            internal bool Gear;                              // the attackers' ladder, tower or ram, or the place where it is set up
             internal List<Thing> In = new List<Thing>();
         }
 
@@ -202,6 +288,8 @@ namespace BannerlordAgents.Common
         }
 
         private readonly List<Thing> _gates = new List<Thing>();
+        private readonly List<double[]> _gear = new List<double[]>();
+        private readonly List<double[]> _marks = new List<double[]>();
         private readonly List<Section> _sections = new List<Section>();
         private readonly Dictionary<int, int> _becomes = new Dictionary<int, int>();   // the group a breach's ground gets when the game joins it to the ground beside it
 
@@ -294,7 +382,8 @@ namespace BannerlordAgents.Common
                     if (r.NodeType != XmlNodeType.Element) continue;
                     if (r.Name == "script")
                     {
-                        string name = r.GetAttribute("name");
+                        string name = r.GetAttribute("name") ?? "";
+                        t.Gear |= name.StartsWith("SiegeLadder", StringComparison.Ordinal) || name.StartsWith("SiegeTower", StringComparison.Ordinal) || name.StartsWith("BatteringRam", StringComparison.Ordinal);
                         into = name == "CastleGate" ? t.Gate = new Dictionary<string, string>() : name == "WallSegment" ? t.Wall = new Dictionary<string, string>() : null;
                     }
                     else if (r.Name == "variable" && into != null && r.GetAttribute("name") != null) into[r.GetAttribute("name")] = r.GetAttribute("value") ?? "";
@@ -322,6 +411,8 @@ namespace BannerlordAgents.Common
             t.X = x; t.Y = y; t.Z = z; t.Yaw = turn;
             if (own != null && inForce.Count > 0) foreach (string l in inForce) if (!own.Contains(l)) return;
             if (t.Gate != null || t.Prefab.IndexOf("castle_gate_", StringComparison.OrdinalIgnoreCase) >= 0) _gates.Add(t);
+            if (t.Gear) _gear.Add(new[] { x, y, z });
+            if (t.Prefab == "strategic_archer_point") _marks.Add(new[] { x, y, z, -Math.Sin(turn), Math.Cos(turn) });
             if (t.Wall == null) return;
             string side = t.Wall.TryGetValue("SideTag", out string tag) && tag.Length > 0 ? tag : t.Tags.Contains("wall_segment_left") ? "left" : t.Tags.Contains("wall_segment_right") ? "right" : null;
             if (side == null) return;
@@ -361,7 +452,7 @@ namespace BannerlordAgents.Common
         private readonly List<int> _faceGroup = new List<int>();
         private readonly List<bool> _faceNear = new List<bool>();
 
-        private void ReadFaces(byte[] file, uint inForce)
+        private void ReadFaces(byte[] file, uint inForce, List<double[]> marks)
         {
             if (MapBytes.Mark(file, 0) != "RNM1") throw new InvalidDataException("not in the form I know (RNM1)");
             byte[] d = MapBytes.Block(file, 8);
@@ -394,6 +485,7 @@ namespace BannerlordAgents.Common
                     }
                     bool near = _mains.Count == 0;
                     foreach (double[] m in _mains) if (Math.Abs(m[0] - x) < Around && Math.Abs(m[1] - y) < Around && Far(m[0], m[1], x, y) < Around) { near = true; break; }
+                    if (!near) foreach (double[] m in marks) if (Math.Abs(m[0] - x) < AroundMark && Math.Abs(m[1] - y) < AroundMark && Far(m[0], m[1], x, y) < AroundMark) { near = true; break; }
                     _faces.Add(c);
                     _faceGroup.Add(group);
                     _faceNear.Add(near);
@@ -1352,7 +1444,7 @@ namespace BannerlordAgents.Common
             }
             foreach (Spot s in spots) if (s.Kind != "gate" && s.Kind != "breach") s.Side = SideOf(s.X, s.Y);
             // ground with a drop beside it that is no wall: a ledge in the yard, a lane's edge
-            _stretches.RemoveAll(w => w.Below <= 1);
+            _stretches.RemoveAll(w => w.Below < 1);
             foreach (Stretch w in _stretches)
             {
                 w.Side = SideOf(w.X, w.Y);
@@ -1441,7 +1533,7 @@ namespace BannerlordAgents.Common
             return new CastlePlace
             {
                 Name = w.Name, Kind = "wall stretch", Side = w.Side, X = R(w.X), Y = R(w.Y), Z = R(w.Z), Facing = new[] { Math.Round(w.Ox, 2), Math.Round(w.Oy, 2) }, Width = R(w.Length), Deep = R(w.Across), Line = w.Line, Room = whole ? w.Line * ranks : 0,
-                Says = (w.Below > 1 && w.Below < 100 ? Metres(w.Below) + " above the ground outside, " : "") + "room for " + (ranks == 1 ? "one rank" : ranks + " ranks") + " in line", Ends = new[] { R(w.Ax), R(w.Ay), R(w.Bx), R(w.By) }
+                Says = (w.Below >= 1 && w.Below < 100 ? Metres(w.Below) + " above the ground outside, " : "") + "room for " + (ranks == 1 ? "one rank" : ranks + " ranks") + " in line", Ends = new[] { R(w.Ax), R(w.Ay), R(w.Bx), R(w.By) }
             };
         }
     }

@@ -250,3 +250,85 @@
   says: How fast a formation moves is taken from its men, not from its middle.
   because: [battle-game.speed-jumps]
   note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-talk.nobody-more
+  kind: rule
+  says: "When a handful of a formation's men or more stand at its place, too few to have arrived, and nobody more comes, the agent is told how many got there. Once it has arrived there it is never told so: who is missing later fell or fights."
+  uses: [battle-talk.arrived, battle-siege.holds-from, battle-my-sieges.only-some-after]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. The comment in BattleBlocks.cs names this entry already. For a side that is held the place is where the game sends the men at that moment.
+- id: battle-talk.retreat-no-loss
+  kind: rule
+  says: Men who leave the field because their formation was told to retreat are no heavy loss. Only those of them who fall count, also when the retreat was called off since the last wake.
+  uses: [battle-talk.heavy-losses]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries.
+- id: battle-talk.where-men-stand
+  kind: rule
+  says: When a formation's men stand elsewhere than its planned ranks, or on much wider or deeper ground, the agent is told where they stand and how wide and deep. When ranks and men agree, it hears nothing of it.
+  uses: [battle-words.block, battle-talk.men-off-by, battle-talk.men-wider]
+  because: [battle-game.block-planned]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. Men who stand narrower than their ranks get no word of it.
+- id: battle-talk.men-off-by
+  kind: setting
+  says: From how far between the middle of the men and that of the planned ranks on it is told where the men stand.
+  uses: [battle-words.block]
+  value: 8
+  min: 2
+  max: 50
+  unit: m
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. In the code it is a fixed number; the limits are proposed.
+- id: battle-talk.men-wider
+  kind: setting
+  says: From how many times the planned width or depth on it is told what ground the men cover.
+  uses: [battle-words.block]
+  value: 1.5
+  min: 1.1
+  max: 5
+  unit: times
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. In the code it is a fixed number; the limits are proposed. The code also wants more than 4 m of difference, so that small formations aren't told of.
+- id: battle-talk.block-apart
+  kind: setting
+  says: How many times as far from the middle as his comrades usually are a man may stand and still belong to his formation's block.
+  uses: [battle-words.block]
+  value: 2.5
+  min: 1.5
+  max: 6
+  unit: times
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. In the code it is a fixed number; the limits are proposed. Within 2 m of the middle everybody belongs to it.
+- id: battle-talk.block-ends
+  kind: setting
+  says: How many of the outermost men at each end of a formation don't count for its width and depth.
+  uses: [battle-words.block]
+  value: 2
+  min: 0
+  max: 20
+  unit: percent
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. In the code it is a fixed number; the limits are proposed. So a man on his way to the ranks doesn't stretch the block.
+- id: battle-talk.on-wall-within
+  kind: setting
+  says: How much higher or lower than the way along a wall, and how far beside it, a man may stand and still count as standing on the wall.
+  uses: [battle-talk.on-the-wall, battle-siege.wall-stretch]
+  value: 2
+  min: 0.5
+  max: 5
+  unit: m
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. In the code it is a fixed number; the limits are proposed. The recorder counts by the same measure (recorder.heights).
+- id: battle-talk.runner-falls
+  kind: rule
+  says: A man who has panicked and is then struck down counts as fallen, for the formation he ran from, and no longer as fled.
+  uses: [battle-talk.the-score, battle-talk.heavy-losses]
+  because: [battle-game.panic]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries.
+- id: battle-talk.hit-needs-crew
+  kind: rule
+  says: What an engine could hit is told only while somebody works it, because the game asks its gunner. Of the others nothing is said of it.
+  uses: [battle-talk.engines-told]
+  because: [battle-siege.engine-needs-crew]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries.
+- id: battle-talk.new-men-from
+  kind: setting
+  says: How many new men must have come before the agent is told where they arrive.
+  uses: [battle-talk.where-new-men]
+  value: 3
+  min: 1
+  max: 30
+  unit: men
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. In the code it is a fixed number; the limits are proposed. Told is the middle of the places at which the last 30 were first seen.

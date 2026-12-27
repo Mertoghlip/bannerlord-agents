@@ -39,11 +39,11 @@ namespace BannerlordAgents.Battle
     /// <summary>What I read when one of the two agents of a battle has stopped: what and why, who leads those men now, and what I can do.</summary>
     internal static class BattleStops
     {
-        /// <summary>mine: my lieutenant, else the enemy's agent. led: it had the enemy's army. told: the kind I was told of in this battle already, by the other one; null: none.</summary>
-        internal static string Words(bool mine, BattleStop stop, bool led, string told)
+        /// <summary>mine: my lieutenant, else the enemy's agent. led: it had the enemy's army. told: the kind I was told of in this battle already, by the other one; null: none. more: said right after the reason, before the advice, which the game's chat may cut.</summary>
+        internal static string Words(bool mine, BattleStop stop, bool led, string told, string more = null)
         {
             bool same = told != null && string.Equals(told, stop.Kind, StringComparison.OrdinalIgnoreCase);
-            return (mine ? "Your lieutenant has stopped" : "The enemy's agent has stopped") + (same ? " for the same reason. " : ": " + stop.Why.TrimEnd('.', ' ') + ". ")
+            return (mine ? "Your lieutenant has stopped" : "The enemy's agent has stopped") + (same ? " for the same reason. " : ": " + stop.Why.TrimEnd('.', ' ') + ". ") + (more == null ? "" : more + " ")
                 + (mine ? "Your men keep the orders they have, and only you give new ones." : led ? "The game's AI leads the enemy's army again." : "The game's AI leads the enemy's army.")
                 + (same ? "" : " " + Do(stop.Kind));
         }

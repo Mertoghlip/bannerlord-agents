@@ -42,6 +42,8 @@ namespace BannerlordAgents.Battle
         public Dictionary<string, BattleStep> Steps = new Dictionary<string, BattleStep>(StringComparer.OrdinalIgnoreCase);
         /// <summary>It asks about arrows, shields and the like, which takes a look at every man.</summary>
         public bool LooksAtMen;
+        /// <summary>Every name its expressions ask for.</summary>
+        public readonly HashSet<string> Mentions = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private bool _ofOurs;
         private string _called;
 
@@ -57,7 +59,7 @@ namespace BannerlordAgents.Battle
         };
 
         /// <summary>What an order in a step may hold; formation and then have faults of their own.</summary>
-        private static readonly HashSet<string> OrderParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "do", "at", "face", "width", "shape", "shoot", "ride", "target", "whom", "side", "thing", "alone", "why", "formation", "then" };
+        private static readonly HashSet<string> OrderParts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "do", "at", "along", "edge", "face", "width", "shape", "shoot", "ride", "target", "whom", "side", "thing", "alone", "why", "formation", "then" };
         private static readonly Regex Word = new Regex("^[A-Za-z_][A-Za-z0-9_]*$"), Title = new Regex("^[\\p{L}0-9][\\p{L}0-9 -]{0,39}$"), Hole = new Regex("\\{([^{}]*)\\}");
 
         /// <summary>On my own side the ways to storm, to hold a side and to take one back are written orders themselves, and none runs inside another: a fault for each step that gives one.</summary>
@@ -209,6 +211,7 @@ namespace BannerlordAgents.Battle
             catch (FormatException x) { bad.Add(where + ": " + x.Message); return null; }
             e.Walk(n =>
             {
+                Mentions.Add(n);
                 if (!Names.Contains(n) && !BattleSiegeSides.Words.Contains(n) && !BattleSiegeSides.OrderWords.Contains(n) && !Settings.ContainsKey(n) && !kept.Contains(n)) bad.Add(where + ": there is nothing called \"" + n + "\"");
                 if (MenNames.Contains(n, StringComparer.OrdinalIgnoreCase)) LooksAtMen = true;
             }, (f, n) =>

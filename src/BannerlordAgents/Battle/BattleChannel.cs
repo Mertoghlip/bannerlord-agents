@@ -14,6 +14,9 @@ namespace BannerlordAgents.Battle
     {
         public string Id, What, Name;
         public SpotQuestion Spots;
+        /// <summary>A line that is only asked about (contract battle-lines, section 4), as the order that would give it; or why it can't be read.</summary>
+        public BattleOrder Line;
+        public string LineFault;
         /// <summary>When it was read: one that is older than the room waits is worth nothing any more.</summary>
         public DateTime At = DateTime.UtcNow;
     }
@@ -110,6 +113,8 @@ namespace BannerlordAgents.Battle
 
         internal void Send(BattleAsk ask, BattleMoment moment, List<double[]> men)
             => _out.Enqueue(() => Put("look-" + ask.Id + ".out.json", Json.Line(new { ask.Id, Moment = moment, Men = men })));
+
+        internal void Send(BattleLineTold told) => _out.Enqueue(() => Put("look-" + told.Id + ".out.json", Json.Line(told)));
 
         internal void Send(BattleSpotsTold told) => _out.Enqueue(() => Put("look-" + told.Id + ".out.json", Json.Line(told)));
 
@@ -225,7 +230,9 @@ namespace BannerlordAgents.Battle
                 string name = Path.GetFileName(path);
                 if (name.EndsWith(".out.json", StringComparison.OrdinalIgnoreCase) || !_asked.Add(name)) continue;
                 JObject o = JObject.Parse(File.ReadAllText(path));
-                _asks.Enqueue(new BattleAsk { Id = (string)o["id"], What = (string)o["what"], Name = (string)o["name"], Spots = (string)o["what"] == "spots" ? SpotQuestion.Read(o) : null });
+                var ask = new BattleAsk { Id = (string)o["id"], What = (string)o["what"], Name = (string)o["name"], Spots = (string)o["what"] == "spots" ? SpotQuestion.Read(o) : null };
+                if (ask.What == "line") ask.Line = BattleLines.Asked(o["order"] as JObject, out ask.LineFault);
+                _asks.Enqueue(ask);
             }
         }
 

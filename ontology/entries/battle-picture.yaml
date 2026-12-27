@@ -188,16 +188,21 @@
   says: Ground counts as passable only where men can really get to from the open field or the yard. A piece no way leads to counts as closed, unless it is at least a tenth as large as the largest.
   because: [battle-picture.ground-apart]
   note: "Dec 25, 2026: after my remark on ground under roofs."
+- id: battle-picture.large-first
+  kind: rule
+  says: The first message of a battle that shows a castle comes with the large pictures, whatever it is sent for, to my lieutenant too. Every later message of mine to it brings the small ones, unless it asks to see the field.
+  uses: [battle-picture.when-sent, battle-picture.many-places]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries. On them stand the names of a castle's places, by which orders go. In the open field my lieutenant gets the small picture from the start.
 - id: battle-picture.many-places
   kind: rule
-  says: When a castle has many named places, their names stand in the large picture of the castle. In every other one each is a point, and only those are named to which an order in force goes.
+  says: When a castle has many named places, their names stand in its large picture, or in the large one of the field when none of the castle goes along. In every other one each is a point, and only those are named to which an order in force goes.
   uses: [battle-picture.names-most]
-  note: From my first battle against the agent, Dec 25, 2026. Forty names buried the field.
+  note: "From my first battle against the agent, Dec 25, 2026. Forty names buried the field. Found on Dec 26, 2026, when 27 commits were compared with the entries. New is the large picture of the field: without it the names would stand nowhere when the castle's own picture is switched off or would show nearly the whole field."
 - id: battle-picture.names-most
   kind: setting
-  says: With more named places than this their names stand only in the large picture of the castle.
+  says: With more named places than this their names stand only in the large picture of the castle, or of the field when none of the castle goes along.
   value: 12
   min: 0
   max: 60
   unit: places
-  note: From my first battle against the agent, Dec 25, 2026.
+  note: From my first battle against the agent, Dec 25, 2026. Found on Dec 26, 2026, when 27 commits were compared with the entries. New is the picture of the field, as in battle-picture.many-places. Archers' posts are counted among the places. In the code it is a fixed number.

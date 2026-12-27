@@ -31,6 +31,7 @@
     <Compile Include="..\Common\BattleMapFiles.cs" Link="Common\BattleMapFiles.cs" />
     <!-- how an answer and a written order are read and checked: the game module's own files, which need no game, so that both sides judge alike -->
     <Compile Include="..\BannerlordAgents\Battle\BattleAnswers.cs" Link="Module\BattleAnswers.cs" />
+    <Compile Include="..\BannerlordAgents\Battle\BattleUnused.cs" Link="Module\BattleUnused.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleData.cs" Link="Module\BattleData.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleDesk.cs" Link="Module\BattleDesk.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleBlocks.cs" Link="Module\BattleBlocks.cs" />

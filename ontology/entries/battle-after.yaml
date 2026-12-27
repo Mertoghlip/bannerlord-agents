@@ -58,3 +58,8 @@
   says: When it turns out that we told the agent something wrong, what it wrote down because of that is taken out of its folder, and a line there says what was wrong. A copy of the folder is kept as it was.
   uses: [battle-after.folder]
   note: From my first battle against the agent, Dec 25, 2026.
+- id: battle-after.nobody-left
+  kind: rule
+  says: When none of the agent's formations was left at a wake, the session after the battle says so. It isn't told that its answer never came.
+  uses: [battle-after.sees]
+  note: Found on Dec 26, 2026, when 27 commits were compared with the entries.

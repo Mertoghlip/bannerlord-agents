@@ -283,7 +283,7 @@ namespace SmokeTest
             public Action[] Parts => new Action[]
             {
                 Opens, SentAndAnswered, WordsAtTheirTime, TooOld, TwiceWritten, OlderAnswerAlone, OverHandBetween, OldWordsStay, NoneComes, LateAfterNone, ProgramGone, Failed, NothingUnasked, ToldLines, Waits, MarksAndNotes, WarWords, WithoutSay, RefusedSaid,
-                EmptyWords, AfterTheEnd, WhatBecame, NoMoreAnswers, UnsentAtTheEnd, Written, LooksFrom, Reports, StrangeAnswers, MyNumbersInLines
+                EmptyWords, AfterTheEnd, WhatBecame, NoMoreAnswers, UnsentAtTheEnd, Written, LooksFrom, Reports, StrangeAnswers, MyNumbersInLines, InTheChat, OutOfShown
             };
 
             private static LieutenantBattleTalk New(Side s, string war = "The war stands well.") { var t = new LieutenantBattleTalk(s, war); t.Open(); return t; }
@@ -322,7 +322,11 @@ namespace SmokeTest
                 Pass(s, t, 0.2);
                 _check(s.Taken.Count == 1 && s.Taken[0].answer.Orders.Count == 1 && !t.Waiting && Has(t.Shown, "Archers to spot 2, they see 41 of 48."), "battle-lieutenant.at-once: its answer is carried out in the frame it comes, and I read how it understood me (" + s.Taken.Count + " taken; shown " + Lines(t.Shown) + ")");
                 Pass(s, t, 60);
-                _check(s.Taken.Count == 1 && !Has(t.Shown, "Archers to spot 2") && Has(t.Lines, "Archers to spot 2") && Has(t.Lines, "Archers to where they see their infantry", "me"), "contract, the talk: the line leaves the screen after a while, and stays in the box under my words (shown " + Lines(t.Shown) + "; in the box " + Lines(t.Lines) + ")");
+                _check(Count(t.Shown, "Archers to spot 2") == 1, "contract, what is said to me: as long as nobody has said it, it waits, however long (" + Lines(t.Shown) + ")");
+                List<LieutenantBattleTalk.Line> now = t.TakeShown();
+                _check(Count(now, "Archers to spot 2") == 1 && !now.Any(l => l.Kind == "me") && now.All(l => l.Chat), "contract, the talk: TakeShown gives what is to be said, and my own words aren't (" + Lines(now) + ")");
+                Pass(s, t, 60);
+                _check(s.Taken.Count == 1 && !Has(t.Shown, "Archers to spot 2") && Has(t.Lines, "Archers to spot 2") && Has(t.Lines, "Archers to where they see their infantry", "me"), "contract, the talk: once taken it isn't to be said again, and stays in the box under my words (to be said " + Lines(t.Shown) + "; in the box " + Lines(t.Lines) + ")");
                 _check(s.Words.Count == 1, "battle-lieutenant.not-unasked: and no further question goes to Claude (" + s.Words.Count + ")");
             }
 
@@ -523,6 +527,7 @@ namespace SmokeTest
                 Say(t, "Archers to the hill");
                 s.Says(s.LastN, "{'say': 'To the hill.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': [10, 80]}]}");
                 Pass(s, t, 1);
+                t.TakeShown();
                 int sent = s.Sent.Count, lines = t.Lines.Count;
                 Pass(s, t, 1800, 1, 0.5);
                 _check(s.Sent.Count == sent && t.Lines.Count == lines && s.Taken.Count == 1 && t.Shown.Count == 0, "battle-lieutenant.not-unasked: half an hour without a word of mine: nothing is asked, ordered or said (" + (s.Sent.Count - sent) + " questions, " + (t.Lines.Count - lines) + " lines)");
@@ -530,21 +535,84 @@ namespace SmokeTest
 
             private void ToldLines()
             {
-                foreach (var (kind, screen) in new[] { ("refused", true), ("broken", true), ("asked", true), ("stopped", true), ("hand", false) })
+                foreach (var (kind, screen) in new[] { ("refused", true), ("broken", true), ("asked", true), ("stopped", true), ("arrived", true), ("partly", true), ("stuck", true), ("after all", true), ("hand", false) })
                 {
                     var s = new Side();
                     LieutenantBattleTalk t = New(s);
                     t.Tell(new MyTold { Kind = kind, Text = "archers: something about them", Formation = "archers" });
                     Pass(s, t, 0.3);
-                    _check(Count(t.Lines, "something about them") == 1 && Has(t.Shown, "something about them") == screen, "battle-lieutenant.not-unasked: told by code (" + kind + "): one line in the box" + (screen ? " and on the screen" : ", none on the screen, for I did it myself") + " (shown " + Lines(t.Shown) + "; box " + Lines(t.Lines) + ")");
+                    _check(Count(t.Lines, "something about them") == 1 && Has(t.Shown, "something about them") == screen, "battle-lieutenant.not-unasked: told by code (" + kind + "): one line in the box" + (screen ? " and one to be said" : ", none to be said, for I did it myself") + " (shown " + Lines(t.Shown) + "; box " + Lines(t.Lines) + ")");
                     Pass(s, t, 60);
-                    _check(!Has(t.Shown, "something about them") && Count(t.Lines, "something about them") == 1 && s.Words.Count == 0, "battle-lieutenant.not-unasked: it goes from the screen, isn't said twice, and Claude isn't asked (" + kind + ")");
+                    int waits = Count(t.TakeShown(), "something about them");
+                    Pass(s, t, 60);
+                    _check(waits == (screen ? 1 : 0) && !Has(t.Shown, "something about them") && Count(t.Lines, "something about them") == 1 && s.Words.Count == 0, "battle-lieutenant.not-unasked: it is to be said once and no more, and Claude isn't asked (" + kind + ": " + waits + ", then " + Lines(t.Shown) + ")");
                 }
                 var none = new Side();
                 LieutenantBattleTalk u = New(none);
                 u.Tell(null); u.Tell(new MyTold()); u.Tell(new MyTold { Kind = "asked", Text = " " });
                 Pass(none, u, 1);
                 _check(u.Lines.All(l => !string.IsNullOrWhiteSpace(l.Text)), "contract, the talk: nothing to tell gives no empty line (" + Lines(u.Lines) + ")");
+            }
+
+            /// <summary>What is to be said and hasn't been yet: in its order, each line once, and what stands only in the box isn't among it.</summary>
+            private void OutOfShown()
+            {
+                var s = new Side();
+                LieutenantBattleTalk t = New(s);
+                _check(t.TakeShown() is List<LieutenantBattleTalk.Line> none && none.Count == 0, "contract, the talk: nothing said yet: TakeShown is an empty list, not null");
+                for (int i = 1; i <= 40; i++) t.Tell(new MyTold { Kind = "asked", Text = "line " + i + " of forty", Formation = "archers" });
+                Pass(s, t, 0.2);
+                List<LieutenantBattleTalk.Line> all = t.TakeShown();
+                string[] want = Enumerable.Range(1, 40).Select(i => "line " + i + " of forty").ToArray();
+                _check(all.Count == 40 && all.Select((l, i) => l.Text.Contains(want[i])).All(x => x), "battle-lieutenant.in-the-chat: forty lines at once: every one is to be said, in the order in which they came, also those that no longer fit into the box (" + all.Count + "; the first " + all.FirstOrDefault()?.Text + ", the last " + all.LastOrDefault()?.Text + ")");
+                _check(t.Shown.Count == 0 && want.All(x => Has(t.Lines, x)), "contract, the talk: then nothing is left to be said, and the box holds them all (" + t.Shown.Count + " left)");
+                Say(t, "Hold the hill");
+                Pass(s, t, 0.2);
+                _check(!Has(t.Shown, "Hold the hill") && t.Lines.Where(l => l.Kind == "me").All(l => !l.Chat), "battle-lieutenant.in-the-chat: my own words aren't said to me (" + Lines(t.Shown) + ")");
+                _check(t.Lines.Where(l => l.Kind == "aside").All(l => !l.Chat), "contract, the talk: small print is only in the box");
+            }
+
+            /// <summary>How a line stands in the game's chat.</summary>
+            private void InTheChat()
+            {
+                string C(string text, string kind = "it") => LieutenantBattleTalk.InChat(new LieutenantBattleTalk.Line { Kind = kind, Text = text, Chat = true });
+                const string End = "... (Enter shows the rest)", Name = "Lieutenant: ";
+                const int Most = LieutenantBattleTalk.MostInChat;
+                _check(Most == 240, "battle-lieutenant.chat-most: the game's chat gets 240 letters of a line (" + Most + ")");
+                foreach (var (text, want, why) in new[]
+                {
+                    ("To the wood.", Name + "To the wood.", "it begins with its name"),
+                    ("archers: not given, you ordered them yourself since", Name + "archers: not given, you ordered them yourself since", "a line of code, too"),
+                    ("Your lieutenant has stopped: its program ended.", "Your lieutenant has stopped: its program ended.", "it names the lieutenant already"),
+                    ("Lieutenant: To the wood.", "Lieutenant: To the wood.", "it begins so already"),
+                    ("No answer came from your LIEUTENANT.", "No answer came from your LIEUTENANT.", "named in capitals")
+                })
+                    _check(C(text) == want, "battle-lieutenant.in-the-chat: " + why + ": \"" + want + "\" (" + C(text) + ")");
+                string far = string.Join(" ", Enumerable.Repeat("archers hold", 6)) + " and the lieutenant waits.";   // named only after more than 60 letters
+                _check(C(far) == Name + far, "contract, in the chat: named only after the first 60 letters: it begins with its name all the same (" + C(far) + ")");
+                foreach (string kind in new[] { "it", "told" }) _check(C("Infantry to the gate.", kind) == Name + "Infantry to the gate.", "battle-lieutenant.in-the-chat: whoever says it, the lieutenant or code (" + kind + ": " + C("Infantry to the gate.", kind) + ")");
+
+                foreach (string breaks in new[] { "\n", "\r\n", "\r", "\n\n", "\u2028" })
+                {
+                    string got = C("Archers up." + breaks + "Infantry behind them.");
+                    _check(!got.Any(c => c == '\n' || c == '\r' || c == '\u2028') && got.StartsWith(Name + "Archers up.", StringComparison.Ordinal) && got.EndsWith(" Infantry behind them.", StringComparison.Ordinal), "contract, in the chat: one line without breaks, and the words stay apart (" + string.Join(" ", breaks.Select(c => ((int)c).ToString("x4"))) + ": " + got + ")");
+                }
+                string marks = C("Go to <spot 2> now, <b>all</b> of you, 3 < 5.");
+                _check(!marks.Contains("<") && !marks.Contains(">") && marks.Contains("spot 2") && marks.Contains("all") && marks.Contains("of you") && marks.Contains("5."), "contract, in the chat: < and > stand as brackets, for the game would read them as marks of its own, and no word is lost (" + marks + ")");
+
+                string Long(int letters) { string w = ""; for (int i = 0; w.Length < letters; i++) w += "word" + (i % 10) + " "; return w.Substring(0, letters - 1) + "x"; }
+                foreach (int n in new[] { Most - Name.Length - 1, Most - Name.Length })
+                    _check(C(Long(n)) == Name + Long(n), "battle-lieutenant.chat-most: " + (n + Name.Length) + " letters with its beginning go whole (" + C(Long(n)).Length + ")");
+                foreach (int n in new[] { Most - Name.Length + 1, Most, 300, 5000 })
+                {
+                    string got = C(Long(n));
+                    string head = got.EndsWith(End, StringComparison.Ordinal) ? got.Substring(0, got.Length - End.Length) : null;
+                    _check(head != null && (Name + Long(n)).StartsWith(head.TrimEnd(), StringComparison.Ordinal) && got.Length <= Most + End.Length && head.Length >= Most - End.Length - 12, "battle-lieutenant.chat-most: " + (n + Name.Length) + " letters: cut there, and it says where the rest is (" + got.Length + " letters, ends with \"" + got.Substring(Math.Max(0, got.Length - 40)) + "\")");
+                }
+                string named = "Your lieutenant has stopped: " + Long(Most - 29);
+                string whole = LieutenantBattleTalk.InChat(new LieutenantBattleTalk.Line { Kind = "it", Text = Long(1000), Chat = true }, true);
+                _check(whole == Name + Long(1000), "contract, in the chat: asked for the whole, nothing is cut off a thousand letters (" + whole.Length + ")");
+                _check(C(named) == named, "battle-lieutenant.chat-most: counted as it stands in the chat: a line that names it already has all 240 letters for itself (" + C(named).Length + ")");
             }
 
             private void Waits()
@@ -783,7 +851,8 @@ namespace SmokeTest
         {
             public string Breaks;
             public Mission On;
-            public bool PressEnter, Alive = true, Keyboard = true, PressEsc, PressEnterInBox, Listens = true, Up, SaidUp;
+            public bool PressEnter, Alive = true, Keyboard = true, PressEsc, PressEnterInBox, Listens = true, Up;
+            public readonly List<(string line, uint colour, bool boxUp)> Said = new List<(string, uint, bool)>();   // what was put into the game's chat
             public int Shows, Hides;
             public object Shown;
             private T Use<T>(T v, [CallerMemberName] string what = null) { if (Breaks == what) throw new InvalidOperationException("made up: " + what); return v; }
@@ -798,9 +867,7 @@ namespace SmokeTest
             public void Still(bool on) { Listens = !on; Use(0); }
             public void LetGo() { Use(0); }
             public void Follow(bool grown) { Use(0); }
-            public void Say(LieutenantBattleSaidVM lines) { SaidUp = true; Use(0); }
-            public void Unsay() { SaidUp = false; }
-            public bool SaidGone => Use(false);
+            public void Say(string line, uint colour) { Use(0); Said.Add((line, colour, Up)); }
             public double[] View => Use((double[])null);
         }
 
@@ -812,7 +879,7 @@ namespace SmokeTest
             private Side _side;
             private double _now = 1000;
             public BoxBench(Action<bool, string> check) { _check = check; }
-            public Action[] Parts => new Action[] { OpensAndSends, WaysOut, OpenAgainAfterMyFall, FullSpeedPace, BoxErrors, SideErrors, ErrorsAsISend, Endless, NoBattle, BeforeAnything };
+            public Action[] Parts => new Action[] { OpensAndSends, WaysOut, OpenAgainAfterMyFall, FullSpeedPace, BoxErrors, SideErrors, ErrorsAsISend, Endless, NoBattle, BeforeAnything, SaidOnce, NotFromTheOpenBox, WaitsForABattle, AtTheEnd, OnlyEnterOpens, CantBeSaid };
 
             private void Begin()
             {
@@ -870,7 +937,9 @@ namespace SmokeTest
                 Frames(20);
                 _side.Says(_side.LastN, "{'say': 'To spot 2.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': 'spot 2'}]}");
                 Frames(5);
-                _check(_side.Taken.Count == 1 && !LieutenantBattleBox.IsOpen && _screen.SaidUp, "battle-lieutenant.at-once: the answer comes as a line while I fight on; no box opens for it (" + State() + ")");
+                _check(_side.Taken.Count == 1 && !LieutenantBattleBox.IsOpen && InChat("To spot 2.") == 1, "battle-lieutenant.in-the-chat: the answer comes as a line in the game's chat while I fight on; no box opens for it (" + State() + "; " + Chat() + ")");
+                Frames(400);
+                _check(InChat("To spot 2.") == 1 && InChat("Archers to the hill") == 0, "battle-lieutenant.in-the-chat: once, and my own words not at all (" + Chat() + ")");
                 _check(_out == null, "contract, the box: its frame lets out no error (" + _out?.GetType().Name + ": " + _out?.Message + ")");
             }
 
@@ -929,7 +998,7 @@ namespace SmokeTest
             /// <summary>The game's own part of the box fails, each member once, for good.</summary>
             private void BoxErrors()
             {
-                foreach (string member in new[] { "Show", "HasKeyboard", "Esc", "Enter", "Still", "LetGo", "Follow", "Hide", "Standing", "Battle", "View", "EnterInBattle", "Say", "SaidGone" })
+                foreach (string member in new[] { "Show", "HasKeyboard", "Esc", "Enter", "Still", "LetGo", "Follow", "Hide", "Standing", "Battle", "View", "EnterInBattle", "Say" })
                 {
                     Begin(); _ended = false; _out = null;
                     bool atOpening = member == "Show" || member == "Still";
@@ -1020,6 +1089,238 @@ namespace SmokeTest
                 bool open = Open();
                 _check(!open && AllMine() && !LieutenantBattle.Talks, "battle-lieutenant.decided: after the end Enter opens nothing in the battle (" + State() + ")");
                 _check(!LieutenantBattleBox.TakesEnter(false) , "battle-lieutenant.typed-alone: and Enter goes to the game again");
+            }
+
+            // ---------- what is said to me while the box is shut ----------
+
+            private int InChat(string words) => _screen.Said.Count(x => x.line != null && x.line.IndexOf(words, StringComparison.OrdinalIgnoreCase) >= 0);
+            private string Chat() => _screen.Said.Count == 0 && _direct.Count == 0 ? "nothing in the chat" : string.Join(" / ", _screen.Said.Select(x => x.line).Concat(_direct.Select(x => x + " (straight into it)")));
+            private readonly List<string> _direct = new List<string>();   // what goes into the game's chat past the screen
+            /// <summary>Does it, and hears meanwhile what goes into the game's chat past the screen.</summary>
+            private void Hearing(Action does)
+            {
+                Action<TaleWorlds.Library.InformationMessage> hears = m => _direct.Add(m?.Information);
+                _direct.Clear();
+                Background.DrainToUi(500);
+                TaleWorlds.Library.InformationManager.DisplayMessageInternal += hears;
+                try { does(); for (int i = 0; i < 10; i++) { Background.DrainToUi(50); System.Threading.Thread.Sleep(2); } }
+                finally { TaleWorlds.Library.InformationManager.DisplayMessageInternal -= hears; }
+            }
+            private void Tell(string text, string kind = "asked") => Tools(() => LieutenantBattle.Told(new MyTold { Kind = kind, Text = text, Formation = "archers" }));
+
+            private void SaidOnce()
+            {
+                Begin(); _ended = false; _out = null;
+                Tell("their riders are close");
+                Frames(2);
+                bool soon = InChat("their riders are close") == 1;
+                Tell("archers have lost 40 men"); Tell("the ram is at the gate"); Tell("infantry can't get to the left wall", "stuck");
+                Frames(2);
+                string[] want = { "their riders are close", "archers have lost 40 men", "the ram is at the gate", "infantry can't get to the left wall" };
+                int[] at = want.Select(x => _screen.Said.FindIndex(l => l.line.Contains(x))).ToArray();
+                _check(soon && at.All(i => i >= 0) && at.SequenceEqual(at.OrderBy(i => i)), "contract, what is said to me: in the box's next frame, each as a line of its own, in the order in which they came (" + Chat() + ")");
+                Frames(1000);
+                _check(want.All(x => InChat(x) == 1) && _screen.Said.All(x => !x.boxUp), "battle-lieutenant.in-the-chat: each once, a thousand frames later still (" + Chat() + ")");
+                _check(_screen.Said.All(x => x.line == LieutenantBattleTalk.InChat(new LieutenantBattleTalk.Line { Kind = "told", Text = x.line, Chat = true })) && _screen.Said.All(x => x.line.IndexOf("lieutenant", StringComparison.OrdinalIgnoreCase) >= 0), "battle-lieutenant.in-the-chat: as the chat's words are, with the lieutenant's name (" + Chat() + ")");
+                _check(_screen.Shows == 0 && AllMine() && _out == null, "battle-lieutenant.in-the-chat: no area of ours opens for it (" + State() + "; shown " + _screen.Shows + " times)");
+            }
+
+            private void NotFromTheOpenBox()
+            {
+                Begin(); _ended = false; _out = null;
+                Tell("said before");
+                Frames(3);
+                if (!Open()) { _check(false, "contract, the box: it opens for the check of what isn't said twice"); return; }
+                Tell("while it is open");
+                Frames(40);
+                bool none = InChat("while it is open") == 0;
+                _screen.PressEsc = true;
+                Frames(50);
+                _check(none && !LieutenantBattleBox.IsOpen && InChat("while it is open") == 0 && InChat("said before") == 1, "battle-lieutenant.opens-by-enter: what I have read in the open box isn't said again in the chat (" + Chat() + ")");
+                Tell("after it was shut");
+                Frames(3);
+                _check(InChat("after it was shut") == 1, "battle-lieutenant.in-the-chat: and what comes afterwards is said (" + Chat() + ")");
+                // an answer that comes while I write the next words: read when it has stood there for a second (frames are a twentieth of one)
+                _check(Math.Abs(LieutenantBattleBox.ReadAfter - 1) < 1e-9, "battle-lieutenant.read-after: a second (" + LieutenantBattleBox.ReadAfter + ")");
+                foreach (var (frames, said) in new[] { (8, 1), (17, 1), (25, 0), (200, 0) })
+                {
+                    Begin(); _ended = false; _out = null;
+                    Open();
+                    LieutenantBattleBox.Data.InputText = "Archers to the hill"; _screen.PressEnterInBox = true;
+                    Frames(3);
+                    Open();
+                    _side.Says(_side.LastN, "{'say': 'To the hill, they see 30 of 48.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': [10, 80]}]}");
+                    Frames(frames);
+                    int still = InChat("To the hill, they see");
+                    _screen.PressEsc = true;
+                    Frames(50);
+                    _check(_side.Taken.Count == 1 && still == 0 && InChat("To the hill, they see") == said && _screen.Said.All(x => !x.boxUp), "battle-lieutenant.read-after: an answer that stood in the open box for " + (frames * 0.05).ToString("0.##", CultureInfo.InvariantCulture) + " s: " + (said == 0 ? "I have read it, and it isn't said again" : "nobody reads so fast: it is said once the box is shut") + " (" + _side.Taken.Count + " taken; while it was open " + still + "; " + Chat() + ")");
+                    Open(); Frames(5); _screen.PressEsc = true; Frames(50);
+                    _check(InChat("To the hill, they see") == said, "battle-lieutenant.in-the-chat: opened and shut once more: nothing is said a second time (" + Chat() + ")");
+                }
+                // more lines than the box has room for
+                Begin(); _ended = false; _out = null;
+                Open();
+                for (int i = 1; i <= 60; i++) Tell("line number " + i + " of sixty");
+                Frames(100);
+                _screen.PressEsc = true;
+                Frames(100);
+                int[] numbers = _screen.Said.Where(x => x.line.Contains(" of sixty")).Select(x => int.Parse(System.Text.RegularExpressions.Regex.Match(x.line, @"line number (\d+)").Groups[1].Value)).ToArray();
+                _check(numbers.Length > 0 && numbers.Length < 60 && numbers.SequenceEqual(Enumerable.Range(1, numbers.Length)), "battle-lieutenant.read-after: sixty lines at once while it is open: the last ones I have read in it, the older ones had no room there and are said once it is shut, in their order (" + numbers.Length + " said: " + string.Join(" ", numbers.Take(5)) + " ... " + (numbers.Length > 0 ? numbers.Last() : 0) + ")");
+                // the box couldn't be shown at all
+                Begin(); _ended = false; _out = null;
+                _screen.Breaks = "Show";
+                _screen.PressEnter = true;
+                Tell("as the box fails");
+                Frames(100);
+                _check(InChat("as the box fails") == 1 && _out == null, "contract, what is said to me: the box couldn't be shown: everything is said in the chat (" + Chat() + "; " + _out?.GetType().Name + ")");
+                Begin(); _ended = false; _out = null;
+                // told in the very frame in which I press Enter
+                Tell("in the same frame");
+                _screen.PressEnter = true;
+                Frames();
+                bool isOpen = LieutenantBattleBox.IsOpen;
+                int then = InChat("in the same frame");
+                Frames(40);
+                _screen.PressEsc = true;
+                Frames(50);
+                _check(isOpen && then <= 1 && InChat("in the same frame") == then, "contract, what is said to me: told as I press Enter: said before the box opened or not at all, and never after it (" + then + ", then " + InChat("in the same frame") + ")");
+            }
+
+            private void WaitsForABattle()
+            {
+                Begin(); _ended = false; _out = null;
+                _screen.On = null;
+                Tell("told with no battle on the screen");
+                Frames(3);
+                bool none = InChat("told with no battle") == 0;
+                _screen.On = _battle;
+                Frames(3);
+                _check(none && InChat("told with no battle") == 1 && _out == null, "contract, what is said to me: it waits while no battle is on the screen, and is said when it is there again, once (" + (none ? "it waited" : "it didn't wait") + "; " + Chat() + ")");
+                // still waiting as I open the box: then it stands in it
+                _screen.On = null;
+                Tell("still waiting as the box opens");
+                Frames(2);
+                _screen.On = _battle;
+                bool open = Open();
+                int then = InChat("still waiting as the box opens");
+                Frames(40);
+                _screen.PressEsc = true;
+                Frames(50);
+                _check(open && then <= 1 && InChat("still waiting as the box opens") == then, "contract, what is said to me: what was still waiting as the box opened, and then stood in it for two seconds, isn't said once it is shut (" + then + ", then " + InChat("still waiting as the box opens") + ")");
+            }
+
+            private void AtTheEnd()
+            {
+                foreach (bool there in new[] { true, false })
+                {
+                    Begin(); _ended = false; _out = null;
+                    Tell("the last line");
+                    if (!there) { _screen.On = null; OnScreen(null); }
+                    Exception end = null;
+                    try { LieutenantBattle.Ended("won", false); } catch (Exception e) { end = e; }
+                    Frames(10);
+                    _check(InChat("the last line") == (there ? 1 : 0) && end == null && _out == null, "contract, what is said to me: the battle ends right after a line was told, " + (there ? "still on the screen: it is said, once" : "gone from the screen: nothing is said, and nothing fails") + " (" + Chat() + "; " + (end ?? _out)?.GetType().Name + ")");
+                }
+                // whole, for nobody can open the box any more
+                string words = string.Join(" ", Enumerable.Repeat("they come on over the bridge", 20));
+                Begin(); _ended = false; _out = null;
+                Tell("archers: " + words);
+                LieutenantBattle.Ended("won", false);
+                Frames(10);
+                _check(InChat(words) == 1 && !_screen.Said.Any(x => x.line.Contains("Enter shows the rest")), "battle-lieutenant.chat-most: " + words.Length + " letters as the battle ends: the line goes in whole (" + Chat() + ")");
+                Begin(); _ended = false; _out = null;
+                Tell("archers: " + words);
+                Frames(10);
+                _check(InChat("they come on over the bridge") == 1 && _screen.Said.Any(x => x.line.EndsWith("... (Enter shows the rest)", StringComparison.Ordinal)), "battle-lieutenant.chat-most: the same in the middle of the battle: cut, and Enter shows the rest (" + Chat() + ")");
+
+                // the screen fails just as the battle ends: what I had typed is kept as it is without that
+                var kept = new List<string>();
+                foreach (string breaks in new[] { null, "Battle", "Say" })
+                {
+                    Begin(); _ended = false; _out = null;
+                    LieutenantBattleBox.Draft(true);
+                    LieutenantBattle.Says("Archers to the hill"); Frames(3);
+                    _side.Says(_side.LastN, "{'say': 'To the hill.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': [10, 80]}]}"); Frames(3);
+                    Open();
+                    if (LieutenantBattleBox.Data != null) LieutenantBattleBox.Data.InputText = "and the cavalry";
+                    Frames(2);
+                    Tell("the last line");
+                    _screen.Breaks = breaks;
+                    int before = Lieutenant.NotesFor(9999)?.Count() ?? 0;
+                    Exception end = null;
+                    try { LieutenantBattle.Ended("won", false); } catch (Exception e) { end = e; }
+                    _screen.Breaks = null;
+                    Frames(5);
+                    kept.Add("draft \"" + LieutenantBattleBox.Draft(false) + "\", " + ((Lieutenant.NotesFor(9999)?.Count() ?? 0) - before) + " notes for the campaign");
+                    _check(end == null && _out == null && kept[0] == kept.Last(), "contract, what is said to me: " + (breaks == null ? "a battle ends while I type" : "the same with an error in the screen's " + breaks + ": neither the report nor what I had typed is lost") + " (" + kept.Last() + (breaks == null ? "" : "; without it " + kept[0]) + "; " + (end ?? _out)?.GetType().Name + ")");
+                    LieutenantBattleBox.Draft(true);
+                }
+
+                // our own code fails: its own way into the chat, whole; past it only when that way is broken or no battle is on the screen
+                foreach (string how in new[] { "its way works", "its way is broken", "no battle on the screen" })
+                {
+                    Begin(); _ended = false; _out = null;
+                    if (how == "its way is broken") _screen.Breaks = "Say";
+                    if (how == "no battle on the screen") _screen.On = null;
+                    Hearing(() => { Tools(() => LieutenantBattle.Broke("made up")); Frames(5); });
+                    _screen.Breaks = null;
+                    int own = _screen.Said.Count(x => x.line.StartsWith("Your lieutenant can't be talked to for the rest of this battle", StringComparison.Ordinal)), past = _direct.Count(x => x != null && x.StartsWith("[Agents]", StringComparison.Ordinal) && x.IndexOf("lieutenant", StringComparison.OrdinalIgnoreCase) >= 0);
+                    _check(how == "its way works" ? own == 1 && past == 0 : own == 0 && past == 1, "battle-lieutenant." + (how == "its way works" ? "in-the-chat" : "other-lines") + ": our own code fails, " + how + ": one line tells me, " + (how == "its way works" ? "and names the lieutenant" : "with [Agents] before it") + " (" + own + " and " + past + "; " + Chat() + ")");
+                    _check(!_screen.Said.Concat(new (string line, uint colour, bool boxUp)[0]).Any(x => x.line.StartsWith("Lieutenant: Your lieutenant", StringComparison.OrdinalIgnoreCase)) && _screen.Shows == 0 && _out == null, "battle-lieutenant.our-error: " + how + ": its name once, and no box opens (" + Chat() + ")");
+                }
+                Begin(); _ended = false; _out = null;
+                Hearing(() => { LieutenantBattle.Say("Your lieutenant " + words); Frames(3); });
+                _check(_screen.Said.Count(x => x.line == "Your lieutenant " + words) == 1 && _direct.Count == 0, "battle-lieutenant.other-lines: a line with no talk to hold it goes the same way, whole (" + Chat() + ")");
+            }
+
+            /// <summary>Whatever happens to it, the box opens only when I press Enter.</summary>
+            private void OnlyEnterOpens()
+            {
+                foreach (var (what, happens) in new (string, Action)[]
+                {
+                    ("code tells me something, of every kind", () => { foreach (string kind in new[] { "refused", "broken", "asked", "stopped", "hand", "arrived", "partly", "stuck", "after all", "line", "something new" }) { Tell("a line of the kind " + kind, kind); Frames(5); } }),
+                    ("it answers", () => { LieutenantBattle.Says("Archers to the hill"); Frames(3); _side.Says(_side.LastN, "{'say': 'To the hill.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': [10, 80]}], 'mark': ['spot 1']}"); Frames(5); }),
+                    ("its answer is long", () => { LieutenantBattle.Says("How do we stand?"); Frames(3); _side.Says(_side.LastN, "{'say': '" + string.Join(" ", Enumerable.Repeat("We hold the hill and they come on.", 60)) + "'}"); Frames(5); }),
+                    ("something is refused", () => { LieutenantBattle.Says("Cavalry back"); Frames(3); _side.Gives = new MySideTaken { Given = new List<string>(), Refused = new List<string> { "cavalry: you ordered them yourself since" }, Any = false }; _side.Says(_side.LastN, "{'say': 'Back.', 'orders': [{'formation': 'cavalry', 'do': 'stop'}]}"); Frames(5); }),
+                    ("no answer comes for ten minutes", () => { LieutenantBattle.Says("Archers to the hill"); for (int i = 0; i < 600; i++) { _now += 1; _side.Clock += 1; Frames(); } }),
+                    ("its program ends", () => { LieutenantBattle.Says("Archers to the hill"); Frames(3); _side.IsGone = "its program ended"; Frames(50); }),
+                    ("the call fails", () => { LieutenantBattle.Says("Archers to the hill"); Frames(3); _side.Fails(_side.LastN, "90 percent of the plan are used up"); Frames(50); }),
+                    ("our own code fails", () => { Tools(() => LieutenantBattle.Broke("made up")); Frames(50); }),
+                    ("I fall, and stand again", () => { _screen.Alive = false; Frames(20); _screen.Alive = true; Frames(20); }),
+                    ("the battle is won", () => { LieutenantBattle.Ended("won", false); Frames(50); })
+                })
+                {
+                    Begin(); _ended = false; _out = null;
+                    Hearing(() => { happens(); Frames(20); });
+                    _check(_screen.Shows == 0 && !LieutenantBattleBox.IsOpen && !BattlePace.Slowed && _screen.Listens, "battle-lieutenant.opens-by-enter: " + what + ": the box stays shut, the battle at full speed and my keys my own (" + State() + "; shown " + _screen.Shows + " times)");
+                    _check(what == "I fall, and stand again" || what == "the battle is won" || _screen.Said.Count > 0 || _direct.Any(x => x != null && x.IndexOf("lieutenant", StringComparison.OrdinalIgnoreCase) >= 0), "battle-lieutenant.in-the-chat: " + what + ": and I read of it in the chat (" + Chat() + ")");
+                }
+                Begin(); _ended = false; _out = null;
+                Tell("a line before I press Enter");
+                Frames(3);
+                _check(Open(), "battle-lieutenant.opens-by-enter: and when I press Enter it opens (" + State() + ")");
+            }
+
+            /// <summary>The game's chat refuses a line, once or always: that line is lost for the chat, and nothing ends.</summary>
+            private void CantBeSaid()
+            {
+                foreach (int lines in new[] { 1, 200 })
+                {
+                    Begin(); _ended = false; _out = null;
+                    _screen.Breaks = "Say";
+                    for (int i = 0; i < lines; i++) { Tell("lost line " + i); Frames(2); }
+                    Frames(20);
+                    bool talks = LieutenantBattle.Talks;
+                    _screen.Breaks = null;
+                    Tell("a line after them");
+                    Frames(20);
+                    _check(talks && LieutenantBattle.Talks && _side.Stops.Count == 0 && _out == null && AllMine(), "contract, what is said to me: " + lines + " that can't be said: nothing ends, and no error gets out (" + _side.Stops.Count + " stops; " + _out?.GetType().Name + "; " + State() + ")");
+                    _check(InChat("a line after them") == 1 && InChat("lost line") == 0, "contract, what is said to me: what couldn't be said isn't tried again, and the next line is said (" + Chat() + ")");
+                    LieutenantBattle.Says("Archers to the hill");
+                    Frames(3);
+                    _check(_side.Words.Count == 1 && Open(), "contract, what is said to me: my words still go out, and Enter opens the box (" + _side.Words.Count + "; " + State() + ")");
+                }
             }
 
             /// <summary>At level off and marks the tools never call Opened.</summary>

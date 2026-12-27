@@ -52,6 +52,8 @@ namespace BannerlordAgents.Battle
         internal Func<Vec3, bool> OnWall;
         /// <summary>The place a formation's order names, and how many have ground there; null when it names none.</summary>
         internal Func<int, BattleOrdered> Ordered;
+        /// <summary>One of its own formations couldn't be looked at. True: that was its order's failure and is settled, the look goes on without it. Not set, or false: the look fails.</summary>
+        internal Func<Formation, Exception, bool> Unreadable;
         /// <summary>In a siege: the castle's sides are put into each moment.</summary>
         internal Action<BattleMoment> Sides;
         internal BattleSeat Seat => _seat;
@@ -106,6 +108,8 @@ namespace BannerlordAgents.Battle
             foreach (Team t in teams)
                 for (int s = 0; s < 8; s++)
                     t.GetFormation((FormationClass)s).ApplyActionOnEachUnit(a => { Vec3 p = a.Position; x += p.x; y += p.y; n++; });
+            // nobody but a leader and his guards: then they are the army
+            if (n == 0) foreach (Team t in teams) foreach (Agent a in t.ActiveAgents) if (a.IsHuman) { Vec3 p = a.Position; x += p.x; y += p.y; n++; }
             return n == 0 ? Vec2.Zero : new Vec2((float)(x / n), (float)(y / n));
         }
 
@@ -177,7 +181,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The game's own averages are brought up to date: just after the men were set down they can still be those from before.</summary>
         internal void Refresh()
         {
-            for (int s = 0; s < 8; s++) { Formation f = Of(s); if (f.CountOfUnits > 0) f.ForceCalculateCaches(); }
+            foreach (int s in _seat.Places) { Formation f = Of(s); if (f.CountOfUnits > 0) f.ForceCalculateCaches(); }
         }
 
         /// <summary>Who stands in a formation now is noted among those it has had; whoever fled and is back in its ranks no longer counts as fled.</summary>
@@ -279,7 +283,17 @@ namespace BannerlordAgents.Battle
             foreach (int s in _seat.Places)
             {
                 Formation f = Of(s);
-                if (f.CountOfUnits == 0) { if (Names.Has(s) != null) Gone(s); continue; }
+                try { Row(m, s, f, withMen, order); }
+                catch (Exception e) { if (Unreadable?.Invoke(f, e) != true) throw; }
+            }
+            Others(m, seen);
+            return m;
+        }
+
+        private void Row(BattleMoment m, int s, Formation f, bool withMen, Func<int, string> order)
+        {
+            {
+                if (f.CountOfUnits == 0) { if (Names.Has(s) != null) Gone(s); return; }
                 Note(s, f);
                 BattleFormation b = Block(f, Name(f), true);
                 if (_seat.Mine && _seat.Guards(f)) b.Guards = true;
@@ -300,6 +314,10 @@ namespace BannerlordAgents.Battle
                 if (withMen) Men(f, b);
                 m.Own.Add(b);
             }
+        }
+
+        private void Others(BattleMoment m, bool seen)
+        {
             foreach (Team t in _theirs)
                 for (int s = 0; s < 8; s++)
                 {
@@ -320,8 +338,9 @@ namespace BannerlordAgents.Battle
                         if (!(o.Gap <= gap)) { o.Gap = gap; o.Nearest = x.Name; }
                         if (!(x.Gap <= gap)) { x.Gap = gap; x.Nearest = o.Name; }
                     }
+            // the guards of the one who leads them too, and himself
             foreach (Team t in _seat.Allies)
-                for (int s = 0; s < 8; s++)
+                for (int s = 0; s < BattleSeat.Slots; s++)
                 {
                     Formation f = t.GetFormation((FormationClass)s);
                     if (f.CountOfUnits > 0) (m.Allies ?? (m.Allies = new List<BattleFormation>())).Add(Block(f, "allied " + Kind(f) + " " + (s + 1), true));
@@ -337,7 +356,6 @@ namespace BannerlordAgents.Battle
             m.Fallen = _fallen; m.TheirFallen = _theirFallen; m.ToEngines = _toEngines; m.TheirToEngines = _theirToEngines;
             if (_arrivals.Count >= 3) m.NewMenAt = FromMap(Usual(_arrivals));
             Sides?.Invoke(m);
-            return m;
         }
 
         /// <summary>The middle one of these points, each way for itself: one who came some other way doesn't move it.</summary>
@@ -399,6 +417,8 @@ namespace BannerlordAgents.Battle
         /// <remarks>onWalls: also who stands on a wall, which only a message asks for: every man against every stretch.</remarks>
         private void Places(Formation f, BattleFormation b, BattleOrdered to, bool onWalls)
         {
+            // along a line, an agent's or one I drew, its own places are counted
+            if (BattleShaped.On(f) is ShapedHeld line) { BattleShaped.Row(line, b, onWalls); to = null; }
             bool siege = OnWall != null, walls = siege && onWalls;
             if (to == null && !walls) return;
             _xyz.Clear();

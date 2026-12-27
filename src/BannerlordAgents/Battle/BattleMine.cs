@@ -55,6 +55,8 @@ namespace BannerlordAgents.Battle
         private readonly List<MyPart> _later = new List<MyPart>();
         private bool _fought, _fell, _hears, _ordered, _let;
         private string _failedElsewhere;
+        /// <summary>The book was closed after an error at an answer; the battle's next frame gives the men back and counts it.</summary>
+        private bool _shut;
         private BattleAsker _asker;
         private DeploymentMissionController _deployment;
         private int _settled, _errors, _finds, _notes;
@@ -123,12 +125,27 @@ namespace BannerlordAgents.Battle
             {
                 Quietly("noting an error", () => Diag.Error(Who + ": " + what, e));
                 Quietly("taking the marks away", _book.Clear);
-                Quietly("ending the lieutenant's orders", () => { Stop("our own code failed"); LetGo(); });
+                Quietly("ending the lieutenant's orders", () => { if (!_shut) Stop("our own code failed"); LetGo(); });
+                _shut = false;
                 if (++_errors < ErrorsMost) return;
                 _out = true;
                 Quietly("ending the talk", () => TalkEnds(true));
-                Quietly("saying so", () => Ui.Say("My lieutenant's part stays out of this battle after an error (" + what + ").", Colors.Yellow));
+                Quietly("saying so", () => LieutenantBattle.Say("Your lieutenant's part stays out of this battle after an error (" + what + ")." + (_level == MyLevel.Orders ? LieutenantBattle.YoursAgain : "")));
             }
+        }
+
+
+        /// <summary>
+        /// Our own code failed while one order was carried out: only that order ends, and I am told which (battle-lieutenant.our-error). When it has failed too often in this battle, all of
+        /// them end as after any other failure (battle-lieutenant.our-error-all): then this says no, and Guard has it.
+        /// </summary>
+        private bool Broke(string name, string said, Broken what, Exception e)
+        {
+            if (_errors + 1 >= ErrorsMost) return false;
+            _errors++;
+            Quietly("noting an error", () => Diag.Error(Who + ": the order \"" + said + "\"", e));
+            Quietly("giving its formation back", () => _men.Failed(name, said, what, Mission.CurrentTime));
+            return true;
         }
 
         // ---------------------------------------------------------------- the battle's frames
@@ -223,10 +240,12 @@ namespace BannerlordAgents.Battle
                 });
             _spots = new BattleSpotScene(Mission, _field, () => !_field.Seat.Hidden);
             if (_castle != null) _castle.Spots = _spots.Stand;
-            _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle) { Moment = () => Moment(true), Looked = _book.Looked };
+            _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle) { Moment = () => Moment(true), Looked = _book.Looked, Lined = _book.Lined };
             if (_level >= MyLevel.Orders)
             {
-                _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Castle = _castle, Full = () => Seen(true) };
+                _hands = new BattleHands(Mission, _field) { Book = _men, Spots = _spots.Stand, Castle = _castle, Full = () => Seen(true), Broke = Broke };
+                _field.Unreadable = _hands.Blame;
+                _asker.Line = _hands.AskLine;
                 if (_castle != null) _hands.Arrivals = new BattleArrivals();
                 _field.Ordered = _hands.Ordered;
                 Quietly("the orders I had it remember", Shelf);
@@ -350,7 +369,7 @@ namespace BannerlordAgents.Battle
                 Quietly("the battle's own speed", BattlePace.Off);
                 Quietly("noting an error", () => Diag.Error(Who + ": the talk, " + what, e));
                 Quietly("ending the lieutenant's orders", () => Stop("our own code failed"));
-                Quietly("saying so", () => Ui.Say("My lieutenant can't be talked to for the rest of this battle: our own code failed.", Colors.Yellow));
+                Quietly("saying so", () => LieutenantBattle.Say("Your lieutenant can't be talked to for the rest of this battle: our own code failed." + (_level == MyLevel.Orders ? LieutenantBattle.YoursAgain : "")));
             }
         }
 
@@ -404,12 +423,16 @@ namespace BannerlordAgents.Battle
             foreach (int s in _field.Seat.Places)
             {
                 Formation f = _field.Of(s);
-                if (f.CountOfUnits == 0) { _field.Seat.Empty(f); continue; }
-                bool guard = _field.Seat.Guards(f);   // asked of each, so that it is remembered
-                if (!_field.Seat.Commands(f, _bodies)) continue;
-                string name = _field.Name(f);
-                mine.Add(name);
-                if (guards == null && guard) guards = name;
+                try
+                {
+                    if (f.CountOfUnits == 0) { _field.Seat.Empty(f); continue; }
+                    bool guard = _field.Seat.Guards(f);   // asked of each, so that it is remembered
+                    if (!_field.Seat.Commands(f, _bodies)) continue;
+                    string name = _field.Name(f);
+                    mine.Add(name);
+                    if (guards == null && guard) guards = name;
+                }
+                catch (Exception e) { if (_hands?.Blame(f, e) != true) throw; }
             }
             _men.Fight = Fight;
             _men.Field(_hands == null ? mine : mine.Concat(_hands.Making), guards);
@@ -498,9 +521,28 @@ namespace BannerlordAgents.Battle
             return s + (f.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire ? ", not shooting" : "") + (f.IsAIControlled ? " (the game's AI leads it)" : "");
         }
 
+        /// <summary>An answer of my lieutenant's. An error in here is this part's own: it never gets out into the talk, and what isn't given is said to be so.</summary>
         public MySideTaken Take(BattleAnswer a, double wordsAt)
         {
             var taken = new MySideTaken();
+            if (_out || _shut) { taken.Refused.Add(_out ? "our own code has failed too often: no more orders are given in this battle" : "our own code has just failed: nothing of it is given"); return taken; }
+            try { Take(a, wordsAt, taken); }
+            catch (Exception e)
+            {
+                // the talk is in the middle of its own turn: the book is closed now, all else happens in the battle's next frame, where Guard counts it (Tick)
+                Quietly("noting an error", () => Diag.Error(Who + ": taking an answer", e));
+                Quietly("closing the book", () => Stop("our own code failed"));
+                _shut = true;
+                _failedElsewhere = "taking an answer";
+                taken.Given.Clear();
+                taken.Any = false;
+                taken.Refused.Add("our own code failed at this answer: all its orders are over, and your formations are yours" + (_errors + 1 >= ErrorsMost ? "; no more orders are given in this battle" : ""));
+            }
+            return taken;
+        }
+
+        private MySideTaken Take(BattleAnswer a, double wordsAt, MySideTaken taken)
+        {
             if (!_there) { taken.Refused.Add("the field is still loading: nothing can be ordered yet"); return taken; }
             WhoseMen();
             if (a == null) return taken;
@@ -528,13 +570,15 @@ namespace BannerlordAgents.Battle
             {
                 if (x.Machine != null)
                 {
-                    string cant = _machines == null ? "this is no siege with places for engines" : _machines.Put(x.Machine, x.At.Name);
+                    string cant = "our own code failed";
+                    _hands.One(null, x.Machine, x.Said, () => cant = _machines == null ? "this is no siege with places for engines" : _machines.Put(x.Machine, x.At.Name));
                     if (string.IsNullOrEmpty(cant)) set++;
                     if (string.IsNullOrEmpty(cant)) taken.Given.Add(x.Said + (cant == null ? "" : BattleText.Same(x.Machine, BattleMachinePlaces.Nothing) ? " already" : ": it stands there already")); else taken.Refused.Add(x.Said + ": not done, " + cant);
                     _ground.Things = Things();
                     continue;
                 }
-                if (_hands.SetDown(x, now)) set++;
+                BattlePlacing place = x;
+                _hands.One(x.Formation, x.Formation.Trim(), x.Said, () => { if (_hands.SetDown(place, now)) set++; });
                 if (p.Once.Contains(x.Formation.Trim())) _hands.Let(x.Formation, false);
             }
             string when = Fight ? "" : ", when the fight begins";
@@ -575,6 +619,9 @@ namespace BannerlordAgents.Battle
         /// <summary>The field for our own code: how orders are checked and carried out.</summary>
         private BattleMoment Now() => _field.Moment(false, true, null);
 
+        /// <summary>For stones and arrow barrels (BattleSupplies): what the lieutenant's order for this formation is to work at; null for nothing.</summary>
+        internal UsableMachine WorksAt(Formation f) => _hands?.WorksAt(f);
+
         /// <summary>One frame of the orders: what waits is given, the formations it has are looked over, and what became of it goes into the book.</summary>
         private void Orders()
         {
@@ -595,6 +642,7 @@ namespace BannerlordAgents.Battle
             if (look && (_watch.LooksAtMen || _hands.LooksAtMen)) Seen(true);
             // before any rule changes an order: the men were counted at the places of the orders that stand now
             if (look && _castle != null) _hands.Arriving(Seen(false));
+            if (look) _hands.Lines(Seen(false));
             _hands.WatchMine(() => Seen(false), _ground, look);
             Told();
         }
@@ -610,6 +658,14 @@ namespace BannerlordAgents.Battle
         private void Told()
         {
             foreach (string line in _hands.TakeTold()) if (BattleHands.Failed(line)) _men.Tell("refused", line); else _men.Note(line);
+        }
+
+        /// <summary>A line I drew (BattleShaped) is an order of my hand like any other.</summary>
+        internal void Drawn(List<Formation> formations)
+        {
+            var l = new MBList<Formation>();
+            foreach (Formation f in formations) l.Add(f);
+            if (_hears) Hand(OrderType.Move, l, _field.Own.PlayerOrderController);
         }
 
         /// <summary>
