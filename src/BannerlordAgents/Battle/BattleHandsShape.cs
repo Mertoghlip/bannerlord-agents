@@ -343,6 +343,7 @@ namespace BannerlordAgents.Battle
             }
             List<double[]> line = by.Count == 1 ? One(o, f, castle, by[0]) : Through(by, castle);
             if (line == null || line.Count < 2) return "no line can be laid there";
+            line = ShapedLine.Laid(line, o.Edge, castle);       // whoever says which edge wants his men at it, and not behind it (battle-shaped.edge-said)
             if (o.Width.HasValue) line = ShapedFiles.Trim(line, o.Width.Value, by.Count == 1 ? by[0].At : null);
             d.Line = line;
             double[] mid = line[line.Count / 2];
