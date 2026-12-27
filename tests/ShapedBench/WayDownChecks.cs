@@ -31,14 +31,14 @@ namespace ShapedBench
             Check.That(what + "it can be read", g != null, fault);
             if (g == null) return;
             double[] below = g.C.Below(46, 2.75, High);
-            Check.That(what + "from the walk one comes down to the yard", below != null && Math.Abs(below[2]) < 0.1, below == null ? "nowhere" : below[0].ToString("0.0") + " " + below[1].ToString("0.0"));
+            Check.That(what + "from the walk one comes down to the yard, before the stair's foot", below != null && Math.Abs(below[2]) < 0.1 && below[0] < Foot, below == null ? "nowhere" : below[0].ToString("0.0") + " " + below[1].ToString("0.0"));
 
             // 90 archers along 20 m of the wall
             var line = new List<double[]> { new[] { 36.0, 1, High }, new[] { 56.0, 1, High } };
             ShapedResult r = ShapedLine.Plan(Ask(90, 90, line), g, g.C);
             List<ShapedPlace> wait = r.Places.Where(p => p.Waits).ToList();
-            Check.That(what + "whoever finds no room in the front waits below, and not close under the stair", r.Why == null && wait.Count >= 20 && wait.All(p => p.Z < 1 && !On(p, length)),
-                r.Why ?? wait.Count + " wait, " + wait.Count(p => p.Z >= 1) + " of them above and " + wait.Count(p => p.Z < 1 && On(p, length)) + " close under the stair");
+            Check.That(what + "whoever finds no room in the front waits below, not close under the stair and not before its foot", r.Why == null && wait.Count >= 20 && wait.All(p => p.Z < 1 && !On(p, length) && !Before(p)),
+                r.Why ?? wait.Count + " wait, " + wait.Count(p => p.Z >= 1) + " of them above, " + wait.Count(p => p.Z < 1 && On(p, length)) + " close under the stair and " + wait.Count(Before) + " before its foot");
 
             // up the first stair, from the yard to 2 m beyond its head
             line = new List<double[]>();
@@ -47,6 +47,9 @@ namespace ShapedBench
             int on = r.Places.Count(p => On(p, length));
             Check.That(what + "a line up the stair leaves all of it out, and nobody stands on it or close under it", r.LeftOut > length - 1 && r.LeftOut < length + 3 && on == 0, r.LeftOut.ToString("0.0") + " m left out, " + on + " of " + r.Places.Count + " men there");
         }
+
+        /// <summary>In the way of whoever comes down the first stair.</summary>
+        private static bool Before(ShapedPlace p) => p.Z < 1 && p.X > Foot - 2 && p.X < Foot + 0.2 && p.Y > 5.5 && p.Y < 7.5;
 
         /// <summary>Does he stand on one of the stairs, or under it where it is less than 2 m above him?</summary>
         private static bool On(ShapedPlace p, double length)

@@ -558,11 +558,14 @@ namespace BannerlordAgents.Battle
             Home();
             var now = new Queue<int>();
             for (int i = 0; i < _c.N; i++) if (_part[i] == _yard && Yard(i)) { _down[i] = i; now.Enqueue(i); }
-            while (now.Count > 0)
+            // over rubble, or from under a stair to its foot, only where nothing else leads: one comes down before the foot, not beside it
+            var last = new Queue<int>();
+            while (now.Count > 0 || last.Count > 0)
             {
+                if (now.Count == 0) { int from = last.Dequeue(); foreach (int j in _c.Bridge[from]) Lead(from, j, now); continue; }
                 int k = now.Dequeue();
                 for (int d = 0; d < 8; d++) Lead(k, _c.Link[8 * k + d], now);
-                if (_c.Bridge.TryGetValue(k, out List<int> over)) foreach (int j in over) Lead(k, j, now);
+                if (_c.Bridge.ContainsKey(k)) last.Enqueue(k);
             }
         }
 
