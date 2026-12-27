@@ -82,7 +82,7 @@ namespace SmokeTest
 
             public void Run()
             {
-                foreach (Action part in new Action[] { Odd, Stations, TooFewArchers, StationNotView, Ground, GroundFewer, GroundAndWall, ThreeDeep, InAnyOrder, FromTheEnd, UpTheStair, FromTheMiddle, RoundACourt, RoundACorner, AlreadyOnTheWalk, ArchersGoPast, OnTheGround, WallsByChance, GroundByChance, BothByChance, WalksByChance, OnTheWalkByChance }) ShapedMade.Part("who goes where", part);
+                foreach (Action part in new Action[] { Odd, Stations, TooFewArchers, StationNotView, Ground, GroundFewer, GroundAndWall, ThreeDeep, InAnyOrder, FromTheEnd, UpTheStair, FromTheMiddle, RoundACourt, RoundACorner, TurnedRound, AlreadyOnTheWalk, ArchersGoPast, OnTheGround, WallsByChance, GroundByChance, BothByChance, WalksByChance, OnTheWalkByChance }) ShapedMade.Part("who goes where", part);
             }
 
             private static void Odd()
@@ -355,6 +355,32 @@ namespace SmokeTest
                 }
             }
 
+            /// <summary>Where a walk lies on the map: in its middle, and round its corner, where coordinates go below 0. Who goes where can't depend on that.</summary>
+            private static readonly (string Where, double Origin)[] Lies = { ("in the middle of a map", 600), ("round a map's corner, where coordinates go below 0", 0) };
+
+            /// <summary>The same walk with the same men on a stair at its beginning, turned to every side. The nearest of them stands so far from the walk; the list says who is passed, and with the stair to which side.</summary>
+            private static void TurnedRound()
+            {
+                int[] mixed = { 5, 0, 9, 3, 11, 7, 1, 10, 4, 8, 2, 6 };   // in the list of men they stand as chance has it
+                foreach (var (where, origin) in Lies)
+                    foreach (double drop in new[] { 0.0, 8 })
+                        foreach (double near in new[] { 4.0, 6, 9, 12, 18 })
+                        {
+                            var wrong = new List<string>();
+                            for (int turn = 0; turn < 24; turn++)
+                            {
+                                double dx = Math.Cos(turn * Math.PI / 12 + 0.01), dy = Math.Sin(turn * Math.PI / 12 + 0.01);
+                                var places = Enumerable.Range(0, 12).Select(i => On(origin + dx * i * 3, origin + dy * i * 3, 0.5, i * 3, dx, dy)).ToList();
+                                int[] who = Who(places, mixed.Select(i => P(origin - dy * (near + i * Step), origin + dx * (near + i * Step), 8 - drop)).ToList(), All(12, true));
+                                string to = (turn * 15 + 90) % 360 + " degrees: ", fault = ShapedMade.Faulty(who, 12, 12);
+                                if (fault != null || who.Any(w => w < 0)) { wrong.Add(to + (fault ?? "somebody has no place")); continue; }
+                                var pass = Passes(places, who, mixed.Select(i => i * Step).ToArray(), 0);
+                                if (pass.Count > 0) wrong.Add(to + string.Join(", ", pass.GroupBy(two => mixed[two.First]).OrderBy(g => g.Key).Select(g => "man " + (g.Key + 1) + " is passed by " + g.Count())));
+                            }
+                            Check(wrong.Count == 0, "battle-shaped.first-goes-farthest: a walk " + where + ", twelve men on a stair at its beginning, " + (drop > 0 ? "8 m lower" : "at its height") + ", the nearest " + ShapedMade.N(near) + " m from it: nobody passes one who stands already, to whichever of 24 sides the stair leads (" + (wrong.Count == 0 ? "all right" : wrong.Count + " sides: " + string.Join(" | ", wrong.Take(8))) + ")");
+                        }
+            }
+
             /// <summary>Whoever is on the walk already keeps his order along it; those who trail behind in the yard come last.</summary>
             private static void AlreadyOnTheWalk()
             {
@@ -367,7 +393,8 @@ namespace SmokeTest
                 bool fine = ShapedMade.Faulty(who, 10, 10) == null && who.All(w => w >= 0);
                 Check(fine && Crossed(ten, who, at) == 0, rule + "ten men stand along the walk already: they keep their order along it (" + (fine ? Crossed(ten, who, at) + " pairs crossed; " : "") + L(who) + ")");
                 // eleven stations, four men on the walk, seven behind each other on a stair
-                foreach (var (stair, what, on) in new[] { (0.0, "at its left end", new[] { 25.0, 10, 33, 16 }), (40.0, "at its right end", new[] { 7.0, 30, 21, 13 }), (20.0, "in its middle, two men on each side of it", new[] { 28.0, 4, 34, 10 }) })
+                foreach (var (stair, what, on) in new[] { (0.0, "at its left end", new[] { 25.0, 10, 33, 16 }), (40.0, "at its right end", new[] { 7.0, 30, 21, 13 }), (20.0, "in its middle, two men on each side of it", new[] { 28.0, 4, 34, 10 }),
+                                                          (8.0, "8 m from its left end, one man on the short side", new[] { 24.0, 4, 36, 14 }), (20.0, "in its middle, one man right at its head", new[] { 20.0, 4, 34, 10 }) })
                 {
                     var places = Enumerable.Range(0, 11).Select(i => S(i * 4, 0, 8, 0.5)).ToList();
                     var men = on.Select(x => P(x, -0.5, 8)).Concat(Enumerable.Range(0, 7).Select(i => P(stair, -8 - i * Step))).ToList();
@@ -517,12 +544,13 @@ namespace SmokeTest
             }
 
             /// <summary>Walks with men on them already, and others who come up a stair somewhere along them.</summary>
-            private static void OnTheWalkByChance()
+            private static void OnTheWalkByChance() { foreach (var (where, origin) in Lies) OnTheWalk(where, origin); }
+            private static void OnTheWalk(string where, double origin)
             {
                 var rnd = new Random(10); List<string> crossed = new List<string>(), passed = new List<string>(); int all = 0;
                 for (int k = 0; k < 300; k++)
                 {
-                    int np = rnd.Next(4, 50), e = rnd.Next(np); double x = 0, y = 0, way = rnd.NextDouble() * 6.28, along = 0; int side = rnd.Next(2) == 0 ? 1 : -1;
+                    int np = rnd.Next(4, 50), e = rnd.Next(np); double x = origin, y = origin, way = rnd.NextDouble() * 6.28, along = 0; int side = rnd.Next(2) == 0 ? 1 : -1;
                     double bend = -side * rnd.NextDouble() * 0.6 / np;   // away from the stair, so that its head is the nearest for all who stand on it
                     var places = new List<ShapedPlace>();
                     for (int i = 0; i < np; i++) { places.Add(On(x, y, 0.05 + rnd.NextDouble() * 0.9, along, Math.Cos(way), Math.Sin(way))); double d = 1 + rnd.NextDouble() * 3; along += d; x += d * Math.Cos(way); y += d * Math.Sin(way); way += bend; }
@@ -540,20 +568,24 @@ namespace SmokeTest
                     if (fault != null || who.Any(w => w < 0)) { crossed.Add(at + (fault ?? "somebody has no place")); continue; }
                     all++;
                     int n = Crossed(places, who, men.Select(m => m.Along).ToArray()); if (n > 0) crossed.Add(at + n + " pairs of those on it");
-                    n = Passed(places, who, men.Select(m => m.Way).ToArray(), head.Along); if (n > 0) passed.Add(at + n + " times");
+                    double[] ways = men.Select(m => m.Way).ToArray();
+                    List<(int First, int Later)> pass = Passes(places, who, ways, head.Along).Where(two => ways[two.Later] - ways[two.First] >= Apart - 1e-9).ToList();
+                    if (pass.Count == 0) continue;
+                    string Of(int m) => (double.IsNaN(men[m].Along) ? "one who came from " + ShapedMade.N(men[m].Way) + " m off" : "one who stood on it at " + ShapedMade.N(men[m].Along) + " m") + " and has " + ShapedMade.N(places[who[m]].Along) + " m now";
+                    passed.Add(at + pass.Count + " times, the stair on the side of " + ShapedMade.N(Math.Round(Math.Atan2(wy, wx) * 180 / Math.PI)) + " degrees: " + string.Join("; ", pass.Take(3).Select(two => Of(two.Later) + " passes " + Of(two.First))));
                 }
-                Check(crossed.Count == 0 && all > 200, "contract 5, who goes where: three hundred walks by chance with men on them already, others come up a stair: those on the walk keep their order along it (" + ShapedMade.Wrong(crossed) + ")");
-                Check(passed.Count == 0, "contract 5, who goes where: and those who trail behind come last: nobody passes one who was on the walk already, or who came at least 3 m before him (" + ShapedMade.Wrong(passed) + ")");
+                Check(crossed.Count == 0 && all > 200, "contract 5, who goes where: three hundred walks by chance with men on them already, others come up a stair: those on the walk keep their order along it (a walk " + where + "; " + ShapedMade.Wrong(crossed) + ")");
+                Check(passed.Count == 0, "contract 5, who goes where: and those who trail behind come last: nobody passes one who was on the walk already, or who came at least 3 m before him (a walk " + where + "; " + ShapedMade.Wrong(passed) + ")");
             }
 
             /// <summary>Straight walks and some that bend a little, and a file of men that comes to one end of it.</summary>
-            private static void WalksByChance() { Walks(false); Walks(true); }
-            private static void Walks(bool bent)
+            private static void WalksByChance() { foreach (var (where, origin) in Lies) { Walks(false, where, origin); Walks(true, where, origin); } }
+            private static void Walks(bool bent, string where, double origin)
             {
-                var rnd = new Random(8); var wrong = new List<string>(); int all = 0, close = 0; double widest = 0; var ways = new int[3];
+                var rnd = new Random(8); var wrong = new List<string>(); int all = 0, close = 0; double widest = 0; int first1 = 0; var ways = new int[3]; var sides = new List<int>();
                 for (int k = 0; k < 300; k++)
                 {
-                    int np = rnd.Next(2, 60), nm = rnd.Next(2, np + 1); double x = 0, y = 0, way = rnd.NextDouble() * 6.28, along = 0, bend = bent ? (rnd.NextDouble() - 0.5) * 1.2 / np : 0;
+                    int np = rnd.Next(2, 60), nm = rnd.Next(2, np + 1); double x = origin, y = origin, way = rnd.NextDouble() * 6.28, along = 0, bend = bent ? (rnd.NextDouble() - 0.5) * 1.2 / np : 0;
                     double fx = Math.Cos(way), fy = Math.Sin(way); int up = rnd.Next(3);   // they come along the walk, or up a stair on its left or right side; then it bends away from them, so that its beginning is the nearest for all
                     if (up > 0) bend = up == 1 ? -Math.Abs(bend) : Math.Abs(bend);
                     var places = new List<ShapedPlace>();
@@ -562,7 +594,7 @@ namespace SmokeTest
                     double off = 6; var far = new double[nm];
                     for (int i = 0; i < nm; i++) { far[i] = off; off += 0.6 + rnd.NextDouble() * 2; }
                     far = far.OrderBy(f => rnd.Next()).ToArray();
-                    int[] who = Who(places, far.Select(f => P(wx * f, wy * f, 8)).ToList(), All(nm, true));
+                    int[] who = Who(places, far.Select(f => P(origin + wx * f, origin + wy * f, 8)).ToList(), All(nm, true));
                     string at = "walk " + k + ", " + nm + " men, " + np + " places: ", fault = ShapedMade.Faulty(who, nm, np);
                     if (fault != null || who.Any(w => w < 0)) { wrong.Add(at + (fault ?? "somebody has no place")); continue; }
                     all++;
@@ -571,11 +603,13 @@ namespace SmokeTest
                     if (pass.Count == 0) continue;
                     (int first, int later) = pass.OrderByDescending(two => far[two.Later] - far[two.First]).First();
                     widest = Math.Max(widest, far[later] - far[first]);
+                    sides.Add(((int)Math.Round(Math.Atan2(wy, wx) * 180 / Math.PI) + 360) % 360);
+                    if (pass.All(two => far[two.First] == far.Min())) first1++;
                     if (far[later] - far[first] < Apart) { close++; continue; }
                     ways[up]++;
                     wrong.Add(at + pass.Count + " times somebody passes one who stands, coming " + (up == 0 ? "along the walk" : up == 1 ? "up a stair on its left" : "up a stair on its right") + ": the one " + ShapedMade.N(far[first]) + " m from its beginning goes " + ShapedMade.N(places[who[first]].Along) + " m along, the one " + ShapedMade.N(far[later]) + " m from it " + ShapedMade.N(places[who[later]].Along) + " m; the whole walk " + ShapedMade.N(along) + " m");
                 }
-                Check(wrong.Count == 0 && all > 0, "battle-shaped.first-goes-farthest: three hundred " + (bent ? "walks that bend a little" : "straight walks") + " by chance, men come to their beginning one behind the other, along the walk or up a stair beside it: nobody has to pass a man who stands already and came at least 3 m before him (somebody does in " + ways[0] + " along the walk, " + ways[1] + " and " + ways[2] + " up a stair on its left and right; in " + close + " only men closer behind each other; the two farthest apart of whom one passes the other: " + ShapedMade.N(widest) + " m; " + ShapedMade.Wrong(wrong) + ")");
+                Check(wrong.Count == 0 && all > 0, "battle-shaped.first-goes-farthest: three hundred " + (bent ? "walks that bend a little" : "straight walks") + " by chance, men come to their beginning one behind the other, along the walk or up a stair beside it: nobody has to pass a man who stands already and came at least 3 m before him (a walk " + where + "; somebody does in " + ways[0] + " along the walk, " + ways[1] + " and " + ways[2] + " up a stair on its left and right; in " + close + " only men closer behind each other; the two farthest apart of whom one passes the other: " + ShapedMade.N(widest) + " m; in " + first1 + " of these " + sides.Count + " only the very first man is passed; they come from the sides of " + string.Join(" ", sides.OrderBy(d => d)) + " degrees; " + ShapedMade.Wrong(wrong) + ")");
             }
         }
 
