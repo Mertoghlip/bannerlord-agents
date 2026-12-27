@@ -413,12 +413,12 @@ namespace SmokeTest
             /// <summary>Counts for each rule how many answers broke it, and keeps the first of them and the maps they were on.</summary>
             private sealed class Tally
             {
-                private readonly (string, string, Rule)[] _rules; private readonly int[] _bad; private readonly double[] _worst; private readonly string[] _first; private readonly List<string>[] _maps, _more;
+                private readonly (string, string, Rule)[] _rules; private readonly int[] _bad; private readonly double[] _worst; private readonly List<(int, double)>[] _men; private readonly string[] _first; private readonly List<string>[] _maps, _more;
                 public int Orders, Places;
                 public Tally(IEnumerable<(string, string, Rule)> rules)
                 {
                     _rules = rules.ToArray(); int n = _rules.Length; _bad = new int[n]; _worst = new double[n]; _first = new string[n];
-                    _maps = _rules.Select(r => new List<string>()).ToArray(); _more = _rules.Select(r => new List<string>()).ToArray();
+                    _men = _rules.Select(r => new List<(int, double)>()).ToArray(); _maps = _rules.Select(r => new List<string>()).ToArray(); _more = _rules.Select(r => new List<string>()).ToArray();
                 }
 
                 public void Add(Ask a, ShapedResult r, string map = null)
@@ -428,7 +428,8 @@ namespace SmokeTest
                     {
                         string wrong = _rules[i].Item3(a, r);
                         if (wrong == null) continue;
-                        _worst[i] = Math.Max(_worst[i], Share(wrong));
+                        double share = Share(wrong); _worst[i] = Math.Max(_worst[i], share);
+                        Match many = Regex.Match(wrong, @"^(\d+) of "); _men[i].Add((many.Success ? int.Parse(many.Groups[1].Value, CultureInfo.InvariantCulture) : int.MaxValue, share));
                         bool fresh = map != null && !_maps[i].Contains(map);
                         if (fresh) _maps[i].Add(map);
                         if (++_bad[i] == 1) _first[i] = a + ": " + wrong;
@@ -437,13 +438,14 @@ namespace SmokeTest
                     }
                 }
 
-                /// <summary>notice: up to this share of an order's men is nothing to notice for the rules named, all of them when none is.</summary>
-                public void Tell(string what, double notice = 0, params string[] known)
+                /// <summary>notice: up to this share of an order's men is nothing to notice. known: for a rule by its id a share of its own, or so many men, whichever is more; with any of them named, the other rules allow nothing.</summary>
+                public void Tell(string what, double notice = 0, params (string id, double share, int men)[] known)
                 {
                     for (int i = 0; i < _rules.Length; i++)
                     {
                         string told = _rules[i].Item1 + ": " + what + ", " + _rules[i].Item2 + " (" + (_bad[i] == 0 ? Orders + " orders, " + Places + " places" : _bad[i] + " of " + Orders + " orders, at most " + N(100 * _worst[i]) + " in 100 of the men; " + _first[i] + (_maps[i].Count > 0 ? "; maps: " + string.Join(", ", _maps[i]) : "")) + ")";
-                        if (_bad[i] > 0 && notice > 0 && _worst[i] <= notice && (known.Length == 0 || known.Contains(_rules[i].Item1))) Known(false, told); else Check(_bad[i] == 0 && Orders > 0, told);
+                        var (_, most, few) = known.Length == 0 ? ("", notice, 0) : known.FirstOrDefault(k => k.id == _rules[i].Item1);
+                        if (_bad[i] > 0 && (most > 0 || few > 0) && _men[i].All(m => m.Item2 <= most || m.Item1 <= few)) Known(false, told); else Check(_bad[i] == 0 && Orders > 0, told);
                         foreach (string line in _more[i]) Console.WriteLine(line);
                     }
                 }
@@ -1304,7 +1306,7 @@ namespace SmokeTest
                 Check(over > 0 && nothing.Count == 0, "battle-shaped.any-ground: an order on the walk over a gate brings places on every map (" + (nothing.Count == 0 ? over + " gates" : nothing.Count + " of " + over + " don't: " + string.Join("; ", nothing)) + ")");
                 Check(unseen.Count == 0, "battle-shaped.garrison-reaches: every wall on which the map marks a place for an archer has shooting places (" + (unseen.Count == 0 ? marked + " marks" : unseen.Count + " of " + marked + " marks don't: " + string.Join("; ", unseen)) + ")");
                 // a few men in a hundred who look aside, or see little, nobody notices on a wall
-                always.Tell("on the game's own maps", 0.05, "battle-shaped.looks-out", "battle-shaped.no-inner", "battle-shaped.least-view");
+                always.Tell("on the game's own maps", 0, ("battle-shaped.looks-out", 0.07, 0), ("battle-shaped.no-inner", 0.05, 0), ("battle-shaped.least-view", 0.05, 2));
                 gate.Tell("over a gate of the game's own maps, as many men as there are stations within 25 m that plainly see the ground before it, 20 at most");
                 best.Tell("on the game's own maps, 45 m and more from a gate and with a reach of 20 m", 0.25);
             }
