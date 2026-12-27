@@ -15,7 +15,7 @@ namespace ShapedBench
         private const string Scene = "sturgia_town_a", Levels = "level_3 siege";
         private static readonly int[] Closed = { 28, 71, 81, 91 };
 
-        private sealed class Walls : IShapedGround
+        internal sealed class Walls : IShapedGround
         {
             internal ShapedCastle C;
             internal Func<double, double, double, bool> Blind = (x, y, z) => false;
@@ -53,6 +53,9 @@ namespace ShapedBench
             g.C.Work(g, () => true);
             return g;
         }
+
+        /// <summary>The same for other checks; null where the map isn't here.</summary>
+        internal static Walls Real() => Folder() == null ? null : Read();
 
         private static ShapedAsk Ask(int men, int shooters, List<double[]> line, double across = 1.52)
             => new ShapedAsk { Line = line, Men = men, Shooters = shooters, Across = across, Deep = across > 1 ? 1.56 : 0.9, Look = new double[] { 1, 0 } };

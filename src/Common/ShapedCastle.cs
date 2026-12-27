@@ -771,6 +771,13 @@ namespace BannerlordAgents.Battle
             return _wanted.Count == 0;
         }
 
+        /// <summary>The same, and looked for at once: whoever plans a line has the places over the yard beside it, also when nobody has asked for them before.</summary>
+        internal void Yard(IList<double[]> line, IShapedGround ground)
+        {
+            if (Want(line)) return;
+            while (_wanted.Count > 0) Look(_wanted.Dequeue(), 1, ground);
+        }
+
         /// <summary>
         /// Asks for sight lines while time() says so; true when nothing is left to ask. What is wanted beside a line I draw comes before the rest.
         /// </summary>

@@ -375,7 +375,7 @@ namespace BannerlordAgents.Battle
                 {
                     ShapedPart p = s.Parts[s.Next];
                     ShapedAsk a = p.Ask;
-                    a.Line = s.Shares[s.Next]; a.Look = s.Look; a.From = s.From; a.Edge = s.Edge; a.Taken = s.Taken; a.Side = s.Side;
+                    a.Line = s.Shares[s.Next]; a.Look = s.Look; a.From = s.From; a.Edge = s.Edge; a.Taken = s.Taken; a.Side = s.Side; a.Later = p.Blind;
                     ShapedResult plan = a.Line == null ? new ShapedResult { Why = "its share of the line is too short" } : ShapedLine.Plan(a, known ?? (IShapedGround)_scene, Stations);
                     if (known != null && known.Short) return false;
                     p.Plan = plan;

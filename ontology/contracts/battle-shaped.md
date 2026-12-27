@@ -44,6 +44,7 @@ internal sealed class ShapedAsk
     public double[] From;            // where I stand as I let go, x, y, z; with the free camera the ground under it; null: not known
     public IList<ShapedPlace> Taken; // places other formations hold already; null: none
     public ShapedSide Side;          // which way the men look all along the line, settled once for the whole of it before it is shared out (ShapedLine.Settle); null: this is the whole line
+    public bool Later;               // no time now to look for places over the yard beside it: what isn't found yet is left out
 }
 internal sealed class ShapedResult
 {
@@ -109,7 +110,7 @@ internal static class ShapedSeats    // on walls: each man his own place
 - `View` is the share of the field he sees, out to 80 m, past his own men, who count as bodies of 0.45 m to each side; what he takes from those already placed is taken off. What others see too doesn't count against him (battle-shaped.best-view). It is asked for in the 75 degrees to each side of straight over the wall, and four equal walls give equal views whichever way they look.
 - Told nothing, he looks to the middle of what he sees.
 - A slit (he sees out in three directions at most, and the wall is shut beside his best line) gets one man, right behind it.
-- There are two kinds: over the field, and over the yard (a free line to the castle's own ground below, at least 2.5 m down, out to 80 m). Scatter uses only the first.
+- There are two kinds: over the field, and over the yard (a free line to the castle's own ground below, at least 2.5 m down, out to 80 m). Scatter uses only the first. `Work` looks for all of the first kind. Those over the yard are looked for only beside a line somebody draws there, for a castle has more edges inside than walls: `ShapedLine.Plan` does it by itself for the line it is asked for, unless the ask says there is no time now (`Later`); then the line is laid once more when they are known.
 
 ## 4. Scatter in a siege
 

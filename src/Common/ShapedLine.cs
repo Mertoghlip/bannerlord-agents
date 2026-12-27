@@ -91,6 +91,7 @@ namespace BannerlordAgents.Battle
             if (ask.Men <= 0) { r.Why = "nobody is there to stand"; return r; }
             r.NoRoom = ask.Men;
             if (ask.Line == null || ask.Line.Count < 2) { r.Why = "a line needs two points"; return r; }
+            if (castle != null && !ask.Later) castle.Yard(ask.Line, all);
             List<Point> way = Follow(ask, ground, castle, r);
             Levels(way, r);
             Ends(way, ground, castle, r);
