@@ -59,6 +59,8 @@ namespace BannerlordAgents.Battle
         private double _castleMs, _worst, _ms, _beside;
         private int _frames;
         private readonly List<KeyValuePair<string, Action>> _next = new List<KeyValuePair<string, Action>>();
+        private readonly List<Share> _shares = new List<Share>();
+        private bool _full, _own;
         private object _march;
 
         private const string What = "shaped formation";
@@ -95,17 +97,29 @@ namespace BannerlordAgents.Battle
                 if (!_begun && !Begin()) return;
                 _clock.Restart();
                 _beside = 0;
+                _full = Gave && !_own;   // by an agent's order since our last turn
+                Gave = false;
                 foreach (ShapedHeld h in ShapedDoors.All.ToList()) { After(h); if (_out) return; }
                 Noted();
+                if (_out) return;
+                Shared();
                 if (_out) return;
                 Forget();
                 Castle();
                 ScatterOne();
+                _own = Gave;
                 double ms = _clock.Elapsed.TotalMilliseconds;
                 _ms += ms; _frames++; _worst = Math.Max(_worst, ms);
             }
             catch (Exception e) { Fail("a frame of the battle", e); }
         }
+
+        /// <summary>
+        /// A formation has got its places in this frame. Sharing them out takes longest of all, so outside an order of my own hand it is one formation a frame at most, whoever gives them: an
+        /// agent's orders wait for the next frame as well (battle-shaped.frame-time).
+        /// </summary>
+        internal bool Gave { get; private set; }
+        private bool Full => _full || Gave;
 
         /// <summary>
         /// What is said in the screen's turn is only noted there and done in the battle's own next one: until then the game's second thread may be sorting the very men (battle-shaped.own-turn).
@@ -115,9 +129,10 @@ namespace BannerlordAgents.Battle
 
         private void Noted()
         {
+            if (Full) return;
             // in the order in which it was said, one at least and as much as fits into this frame
             int done = 0;
-            while (!_out && done < _next.Count && (done == 0 || _clock.Elapsed.TotalMilliseconds < FrameMost))
+            while (!_out && done < _next.Count && (done == 0 || !Gave && _clock.Elapsed.TotalMilliseconds < FrameMost))
             {
                 KeyValuePair<string, Action> n = _next[done++];
                 try { n.Value(); }
@@ -125,6 +140,35 @@ namespace BannerlordAgents.Battle
             }
             if (!_out) _next.RemoveRange(0, done);
         }
+
+        /// <summary>A formation's new share of the line it stands along, because another one has joined it there.</summary>
+        private sealed class Share { internal ShapedPart Part; internal Shape Shape; internal List<double[]> Line; internal Action Then; }
+
+        /// <summary>That share is laid in one of the next frames, each formation in one of its own; the last word about it counts. then: once it is laid.</summary>
+        internal void Later(ShapedPart p, Shape shape, Action then)
+        {
+            _shares.RemoveAll(s => s.Part.F == p.F);
+            if (!_out && On(p.F) is ShapedHeld now) _shares.Add(new Share { Part = p, Shape = shape, Line = now.Ask.Line, Then = then });
+        }
+
+        private void Shared()
+        {
+            while (!_out && !Full && _shares.Count > 0)
+            {
+                Share s = _shares[0];
+                _shares.RemoveAt(0);
+                // another order has come meanwhile, or I have drawn another line
+                if (!(On(s.Part.F) is ShapedHeld was) || !ReferenceEquals(was.Ask.Line, s.Line) || !was.Stands(false)) continue;
+                Give(new List<ShapedPart> { s.Part }, s.Shape);
+                if (ReferenceEquals(On(s.Part.F), was)) continue;
+                s.Then();
+                Retold(was);
+                Relaid?.Invoke(s.Part.F);
+            }
+        }
+
+        /// <summary>What the men of this line were told to face by an order of its own stands on the one that has taken its place.</summary>
+        internal void Retold(ShapedHeld was) { if (was.Told != ShapedTold.Nothing) Faces(was.F, was.Told == ShapedTold.Way ? new Vec2((float)was.Ask.Look[0], (float)was.Ask.Look[1]).Normalized() : (Vec2?)null); }
 
         private bool Begin()
         {
@@ -208,6 +252,7 @@ namespace BannerlordAgents.Battle
             if (_orders != null) _orders.OnOrderIssued -= Heard;
             _orders = null;
             _next.Clear();
+            _shares.Clear();
             Relaid = Sighted = null;
             ShapedDoors.Clear();
             if (Now == this) Now = null;
@@ -289,7 +334,7 @@ namespace BannerlordAgents.Battle
                 if (p.Plan == null || p.Plan.Why != null || p.Plan.Places.Count == 0) continue;
                 if (p.F.IsAIControlled) p.F.SetControlledByAI(false);
                 ShapedHeld before = ShapedDoors.Of(p.F);   // asked before the orders come, which end it
-                _giving = true;
+                _giving = Gave = true;
                 try
                 {
                     p.F.SetArrangementOrder(shape == Shape.ShieldWall ? ArrangementOrder.ArrangementOrderShieldWall : ArrangementOrder.ArrangementOrderLine);
@@ -345,7 +390,7 @@ namespace BannerlordAgents.Battle
             {
                 lock (_asked) _stopped.Remove(f);
                 if (!(ShapedDoors.Of(f) is ShapedHeld h)) return;
-                h.Halted = h.Scatter && order == MovementOrder.MovementOrderEnum.Stop;
+                h.Halted = order == MovementOrder.MovementOrderEnum.Stop;
                 if (order == MovementOrder.MovementOrderEnum.Move) { if (!h.Scatter) h.Marched(); }
                 else if (!h.Halted) h.End();
             }
@@ -449,8 +494,8 @@ namespace BannerlordAgents.Battle
             var places = new List<ShapedPlace>();
             men.RemoveAll(a => h.At(a) < 0);
             foreach (Agent a in men) { IFormationUnit u = a; slots.Add(new Vec2i(u.FormationFileIndex, u.FormationRankIndex)); places.Add(h.Plan.Places[h.At(a)]); }
-            // on open ground nobody goes to the front for his bow: the ranks are as the game has them
-            int[] who = ShapedOrder.Who(places, Where(men), men.Select(a => false).ToList());
+            // on the ground whoever has nothing to shoot stands in front, archers behind them (battle-shaped.shields-in-front)
+            int[] who = ShapedOrder.Who(places, Where(men), men.Select(h.Shoots).ToList());
             line.PostponeReconstructUnitsFromUnits2D = true;
             try
             {
@@ -533,9 +578,10 @@ namespace BannerlordAgents.Battle
             if (h.F.CountOfUnits == 0 || !h.Stands()) { if (h.Scatter) _toward.Remove(h.F); Let(h); return; }
             if (h.Halted)
             {
-                // told to stop where they stand scattered they stay there; on the way there they stop
+                // told to stop where they stand, scattered or along a line, they stay there; on the way there they stop, and it is over (battle-shaped.scatter-stops, stop-on-the-way)
                 h.Halted = false;
-                if (!Reached(h)) { Halt(h.F); return; }
+                if (!Reached(h)) { if (h.Scatter) Halt(h.F); else Let(h); return; }
+                if (!h.Scatter) Stays(h);
             }
             float now = Mission.CurrentTime;
             if (_looked.TryGetValue(h.F, out float last) && now - last < LookEvery) return;
@@ -554,13 +600,27 @@ namespace BannerlordAgents.Battle
             }
             int men = h.F.CountOfUnitsWithoutDetachedOnes;
             // for whom there was no ground when it was laid, there is none now: only more men than it was laid for count (battle-shaped.no-room)
-            bool more = men > Math.Max(h.Plan.Places.Count, h.Ask.Men), blind = h.Blind && !Reading && (_castle == null || _castle.Want(h.Ask.Line)), thin = !h.ByMan && h.Plan.Places.Count <= h.Front && men < Thinned * h.Plan.Places.Count, held = h.Plan.Held >= 2;
-            if (!more && !thin && !held && !blind) return;
-            if (_clock.Elapsed.TotalMilliseconds > FrameMost) { _looked.Remove(h.F); return; }   // this frame is full: its turn comes in the next one
+            bool more = men > Math.Max(h.Plan.Places.Count, h.Ask.Men), blind = h.Blind && !Reading && (_castle == null || _castle.Want(h.Ask.Line)), held = h.Plan.Held >= 2;
+            // who throws stones or works at something meanwhile comes back: a line has thinned out only by those who are gone
+            bool thin = !h.ByMan && h.Plan.Places.Count <= h.Front && h.F.CountOfUnits < Thinned * h.Plan.Places.Count;
+            if (!more && !thin && !held && !blind || _shares.Exists(s => s.Part.F == h.F)) return;
+            if (Full || _clock.Elapsed.TotalMilliseconds > FrameMost) { _looked.Remove(h.F); return; }   // this frame is full: its turn comes in the next one
             _anew[h.F] = now + (more || blind ? 2 : 4);
             // whoever gave it by names finds its way along the walls only now
             if (blind) { Sighted?.Invoke(h.F); if (!ReferenceEquals(On(h.F), h)) return; }
             Anew(h, more || blind, thin);
+        }
+
+        /// <summary>
+        /// Told to stop, a line that is reached stands on, and whoever isn't there yet still walks up. The game's own stop would hold everybody where he is at that moment, so the march to the
+        /// line is given again in its place.
+        /// </summary>
+        private void Stays(ShapedHeld h)
+        {
+            _giving = true;
+            try { h.F.SetMovementOrder(MovementOrder.MovementOrderMove(h.Middle)); }
+            finally { _giving = false; }
+            Stand(h.F);
         }
 
         /// <summary>Whoever falls is followed by one man, and whoever has no arrows left makes room (ShapedSeats): nobody else goes elsewhere.</summary>
@@ -784,7 +844,7 @@ namespace BannerlordAgents.Battle
         /// <summary>One scattered formation a frame is given its places.</summary>
         private void ScatterOne()
         {
-            if (_clock.Elapsed.TotalMilliseconds > FrameMost) return;
+            if (Full || _clock.Elapsed.TotalMilliseconds > FrameMost) return;
             Formation f;
             lock (_asked)
             {
@@ -811,6 +871,7 @@ namespace BannerlordAgents.Battle
                 Told = faces == null ? ShapedTold.Nothing : faces.Enemy ? ShapedTold.Enemy : ShapedTold.Way, Faces = faces?.What.Way == null ? before?.Faces ?? Vec2.Invalid : new Vec2((float)faces.What.Way[0], (float)faces.What.Way[1]),
                 Enemy = before?.Scatter == true ? before.Enemy : f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtEnemy, Sent = before?.Sent == true
             };
+            Gave = true;
             Hear(h);
             f.Arrangement.OnFormationFrameChanged(true);
             Who(h, before, true);
@@ -870,11 +931,11 @@ namespace BannerlordAgents.Battle
             return Math.Max(has, ShapedLine.Plan(many, _scene, Stations).Places.Count(q => !q.Waits));
         }
 
-        /// <summary>Its men stand far apart: a man and more would fit between two of them.</summary>
+        /// <summary>Its men stand far apart: from one to the next it is more than twice the usual gap (battle-shaped.thin-from). They stand from end to end, so there is one gap less than men.</summary>
         internal static bool Thin(ShapedPart p)
         {
-            int front = p.Plan.Places.Count(q => q.Row == 0);
-            return front > 1 && !p.Plan.Places.Exists(q => q.Station >= 0) && p.Plan.Stands / front > 2 * p.Ask.Across;
+            int front = p.Plan.Places.Count(q => q.Row == 0 && !q.Waits);
+            return front > 1 && !p.Plan.Places.Exists(q => q.Station >= 0) && p.Plan.Stands / (front - 1) > 2 * p.Ask.Across;
         }
 
         /// <summary>A formation's row while it stands along a line. fight: also how many have a free shot at this moment, by the game's own count (state three of its look at a man's target).</summary>
