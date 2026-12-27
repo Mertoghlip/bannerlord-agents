@@ -52,7 +52,7 @@ namespace ShapedBench
 
         private static void TwoCourts()
         {
-            // the field begins far off: whoever looks over either edge looks into a court
+            // the field begins far off: whoever looks over either edge looks into a court. A place every 0.8 m, and two men 1.37 m apart at least: twelve of the sixteen at the very best have one along these 20 m
             MadeCastle c = Walk(3.2, (x, y) => Math.Abs(x) < 52 && Math.Abs(y) < 52, 64);
             foreach (int look in new[] { 1, -1 })
                 foreach (bool back in new[] { false, true })
@@ -60,7 +60,7 @@ namespace ShapedBench
                     var line = new List<double[]>();
                     for (double y = -10; y <= 10.01; y += 0.5) line.Add(new[] { 1.6 + 0.1 * Math.Sin(2 * y), y, 8 });
                     if (back) line.Reverse();
-                    string no = Wrong(ShapedLine.Plan(Ask(16, 16, line, new[] { look, 0.2 }), c, c.Castle), 12, p => p.Fx * look > 0.3 && (p.X - 1.6) * look > 0);
+                    string no = Wrong(ShapedLine.Plan(Ask(16, 16, line, new[] { look, 0.2 }), c, c.Castle), 8, p => p.Fx * look > 0.3 && (p.X - 1.6) * look > 0);
                     Check.That("archers on a wall between two courts, I look " + (look > 0 ? "east" : "west") + (back ? ", drawn from the other end" : "") + ": all stand over that edge", no == null, no);
                 }
         }

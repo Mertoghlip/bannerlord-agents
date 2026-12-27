@@ -85,7 +85,10 @@ namespace ShapedBench
 
         private static T Of<T>(object o, string field) => (T)o.GetType().GetField(field, Any).GetValue(o);
 
-        /// <summary>Its middle lies about at 997.2, 782.9, its top 240.6 m high, its edge 7 m out: seven of 108 men went to the opening of its stair.</summary>
+        /// <summary>
+        /// Its top lies 240.6 m high and is 13 m wide; seven of 108 men went to the opening of its stair. Its middle is taken from the places on it, for it is easily a metre off by eye. Round the opening: less
+        /// than 4.8 m from the middle, or with more than 1.8 m of floor still before him on the way out.
+        /// </summary>
         private static void Dale()
         {
             const string scene = "sturgia_town_g";
@@ -95,9 +98,17 @@ namespace ShapedBench
             ShapedCastle c = ShapedCastle.Read(folder, "level_2 siege", new[] { 371, 381, 361, 271, 281, 261 }, out string fault);
             if (c == null) { Check.That("Dale can be read", false, fault); return; }
             List<double[]> top = Of<List<int[]>>(c, "_offered").Select(l => c.Place(l[0])).Where(p => Math.Abs(p[2] - 240.6) < 1.5 && Far(p[0] - 997.2, p[1] - 782.9) < 9).ToList();
-            List<double[]> round = top.Where(p => Far(p[0] - 997.2, p[1] - 782.9) < 4.8).ToList();
-            Check.That("the round tower in Dale: places are looked for at its parapet, and none round the opening of its stair", top.Count - round.Count >= 8 && round.Count == 0, top.Count + " on its top, " + round.Count + " of them in the middle"
-                + (round.Count == 0 ? "" : ", so at " + string.Join(", ", round.Take(8).Select(p => p[0].ToString("0.0") + "/" + p[1].ToString("0.0")))));
+            if (top.Count == 0) { Check.That("the round tower in Dale: places are looked for on its top", false, "none"); return; }
+            double x = (top.Min(p => p[0]) + top.Max(p => p[0])) / 2, y = (top.Min(p => p[1]) + top.Max(p => p[1])) / 2;
+            double Goes(double[] p)
+            {
+                double far = Math.Max(0.1, Far(p[0] - x, p[1] - y)), t = 0;
+                while (t < 9 && c.Near(p[0] + (p[0] - x) / far * t, p[1] + (p[1] - y) / far * t, p[2], 1.2) >= 0) t += 0.1;
+                return t;
+            }
+            List<double[]> round = top.Where(p => Far(p[0] - x, p[1] - y) < 4.8 || Goes(p) > 1.8).ToList();
+            Check.That("the round tower in Dale: places are looked for at its parapet, and none round the opening of its stair", top.Count - round.Count >= 30 && round.Count == 0, top.Count + " on its top, its middle at " + x.ToString("0.0") + "/" + y.ToString("0.0")
+                + ", the farthest from the parapet " + top.Max(Goes).ToString("0.0") + " m; " + round.Count + " of them in the middle" + (round.Count == 0 ? "" : ", so at " + string.Join(", ", round.Take(8).Select(p => p[0].ToString("0.0") + "/" + p[1].ToString("0.0")))));
             // what it takes while the castle is read, and how many places are looked through
             int offered = Of<List<int[]>>(c, "_offered").Count;
             double Ms(string part) { var t = Stopwatch.StartNew(); typeof(ShapedCastle).GetMethod(part, Any, null, Type.EmptyTypes, null).Invoke(c, null); return t.Elapsed.TotalMilliseconds; }
