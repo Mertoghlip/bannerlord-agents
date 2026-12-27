@@ -230,7 +230,11 @@ namespace BannerlordAgents.Battle
                     else if (!all) return;
                 }
             }
-            finally { _all = false; }
+            finally
+            {
+                _all = false;
+                if (all && BattleShaped.Now is BattleShaped b) b.Gave = false;
+            }
         }
 
         /// <summary>Everything at once, under the loading picture: then no frame is waited for.</summary>
