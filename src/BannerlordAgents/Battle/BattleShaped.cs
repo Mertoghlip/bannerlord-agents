@@ -424,6 +424,9 @@ namespace BannerlordAgents.Battle
             return true;
         }
 
+        /// <summary>Men are still being placed: what counts as held is the ground outside the zone for it then, and nothing is said of the enemy (battle-shaped.face-known).</summary>
+        internal static bool Placing => Now != null && BattleSeat.Placed(Now.Mission);
+
         /// <summary>The field, remembered from question to question: for as long as I draw one line.</summary>
         internal ShapedMemory Remembered() => new ShapedMemory(_scene);
 
@@ -1192,10 +1195,13 @@ namespace BannerlordAgents.Battle
             b.Places = Math.Max(h.Room ?? of, of);
             b.Arrived = Reached(b.There.Value, of);
             b.CanShoot = Math.Min(h.Plan.CanShoot, h.ShootersNow);
-            b.Waiting = Math.Max(0, h.F.CountOfUnitsWithoutDetachedOnes - of);
+            int without = 0;
+            foreach (Agent a in h.F.GetUnitsWithoutDetachedOnes()) if (h.At(a) < 0 && !a.IsPlayerUnit) without++;
+            b.NoRoom = Math.Min(h.Plan.NoRoom, without);   // whoever joined since waits for the line to be laid anew
+            b.Waiting = Math.Max(0, h.F.CountOfUnitsWithoutDetachedOnes - of - b.NoRoom.Value);
             b.WaitAt = b.Waiting > 0 ? h.WaitAt ?? "behind" : null;
             b.OtherFloors = h.Plan.OtherFloors;
-            b.Length = Math.Round(h.Plan.Length); b.HeldBy = Math.Round(h.Plan.Held); b.LeftOut = Math.Round(h.Plan.LeftOut);
+            b.Length = Math.Round(h.Plan.Length); b.HeldBy = Placing ? (double?)null : Math.Round(h.Plan.Held); b.LeftOut = Math.Round(h.Plan.LeftOut);
             b.Thin = Thin(p);
             if (!fight || h.Plan.CanShoot == 0 || !h.F.Team.Mission.IsDeploymentFinished) return;
             int free = 0;

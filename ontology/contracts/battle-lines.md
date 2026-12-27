@@ -4,7 +4,7 @@ Names and shapes only. What must happen is in the entries `battle-lieutenant.giv
 
 ## 1. The numbers
 
-In a formation's row, only while it stands along a line: `Men`, `Places` (for how many the line has room in this spacing, those on other floors with them, also when the formation has fewer), `CanShoot`, `Waiting`, `WaitAt`, `OtherFloors`, `Length`, `HeldBy`, `LeftOut`, `Thin`, `FreeShots`, and `There` (places taken). A man has a place when he doesn't wait: `Men` less `Waiting`.
+In a formation's row, only while it stands along a line: `Men`, `Places` (for how many the line has room in this spacing, those on other floors with them, also when the formation has fewer), `CanShoot`, `Waiting`, `WaitAt`, `NoRoom` (for whom there is no ground at all, not even to wait), `OtherFloors`, `Length`, `HeldBy`, `LeftOut`, `Thin`, `FreeShots`, and `There` (places taken). A man has a place when he neither waits nor finds no ground: `Men` less `Waiting` and `NoRoom`. While men are still being placed `HeldBy` is null: nothing is said of the enemy then.
 
 ## 2. What I read of a line that was given
 
