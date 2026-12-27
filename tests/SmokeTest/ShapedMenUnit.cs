@@ -815,13 +815,13 @@ namespace SmokeTest
             /// <summary>What came of asking again and again until nobody moved any more.</summary>
             private sealed class Rest
             {
-                public int Looks = -1, Most; public string Wrong, Back; public readonly HashSet<ShapedMan> Moved = new HashSet<ShapedMan>();
+                public int Looks = -1, Most; public string Wrong, Back, Seen; public readonly HashSet<ShapedMan> Moved = new HashSet<ShapedMan>();
                 public bool Quiet => Looks >= 0;
                 public override string ToString() => Quiet ? Moved.Count + " moved in " + Looks + " looks" : Wrong;
             }
 
-            /// <summary>arrive: each man stands at his place by the next look; else he is still where he was.</summary>
-            private static Rest Quiet(IList<ShapedPlace> places, IList<ShapedMan> men, bool arrive = true, int most = 400)
+            /// <summary>arrive: each man stands at his place by the next look; else he is still where he was. watch: looks at each answer before anybody goes, and says what is wrong with it; the first of that is kept.</summary>
+            private static Rest Quiet(IList<ShapedPlace> places, IList<ShapedMan> men, bool arrive = true, int most = 400, Func<int[], string> watch = null)
             {
                 var r = new Rest(); var left = new HashSet<(ShapedMan, int)>();
                 for (int look = 0; look < most; look++)
@@ -831,6 +831,7 @@ namespace SmokeTest
                     if (fault != null) { r.Wrong = "look " + look + ": " + fault; return r; }
                     if (Moved(men, now) == 0) { r.Looks = look; return r; }
                     r.Most = Math.Max(r.Most, Leave(men, now));
+                    string seen = watch?.Invoke(now); if (seen != null && r.Seen == null) r.Seen = "look " + look + ": " + seen;
                     for (int i = 0; i < men.Count; i++)
                     {
                         if (now[i] == men[i].Has) continue;
@@ -1280,6 +1281,20 @@ namespace SmokeTest
                 return all;
             }
 
+            /// <summary>Somebody steps into a gap in a rank, and one in a rank before it on the same floor, open since before this look, stays open: he could have gone there. Null when nobody does.</summary>
+            private static string Skipped(List<ShapedPlace> places, List<ShapedMan> men, int[] now)
+            {
+                var taken = new HashSet<int>(men.Select(m => m.Has).Concat(now));
+                for (int i = 0; i < men.Count; i++)
+                {
+                    int from = men[i].Has, to = now[i];
+                    if (from < 0 || to < 0 || from == to || !InRanks(places[from]) || !InRanks(places[to]) || places[from].Floor != places[to].Floor || places[to].Row >= places[from].Row) continue;
+                    int open = Enumerable.Range(0, places.Count).Where(p => !taken.Contains(p) && InRanks(places[p]) && places[p].Floor == places[to].Floor && places[p].Row < places[to].Row).DefaultIfEmpty(-1).First();
+                    if (open >= 0) return men[i].Name + " steps into rank " + (places[to].Row + 1) + ", and a gap in rank " + (places[open].Row + 1) + " stays open";
+                }
+                return null;
+            }
+
             /// <summary>One gap: the man behind steps up, and his place is filled in the same way at the next look, rank by rank.</summary>
             private static void GapCloses()
             {
@@ -1314,6 +1329,11 @@ namespace SmokeTest
                 men = Manned(places); Fall(men, G(places, 0, 0), G(places, 0, 1));
                 now = Keep(places, men);
                 Check(Only(men, now, "at " + G(places, 1, 1), G(places, 0, 0), "at " + G(places, 0, 2), G(places, 0, 1)), "contract 5, keep 4: the first two men of the outermost file fall: into the front comes the nearest behind it, from the file beside it in the second rank, and the third man of the file into the second (" + Moves(men, now) + ")");
+                // twelve gaps, six in the front and six in the second rank under other files: at the first look only six may move
+                places = Line(12, 4, 3, 0, 0);
+                men = Manned(places); Fall(men, Enumerable.Range(0, 6).Select(f => G(places, f, 0)).Concat(Enumerable.Range(6, 6).Select(f => G(places, f, 1))).ToArray());
+                now = Keep(places, men);
+                Check(Only(men, now, Enumerable.Range(0, 6).SelectMany(f => new object[] { "at " + G(places, f, 1), G(places, f, 0) }).ToArray()), "contract 5, keep 4: six gaps in the front and six in the second rank, and six may move at one look: the six in the front are closed, those behind them wait for the next look (" + Moves(men, now) + ")");
             }
 
             /// <summary>Two men never change places for a gap or for the front.</summary>
@@ -1868,7 +1888,7 @@ namespace SmokeTest
             private static void Lines(bool stretch)
             {
                 var rnd = new Random(13); string tag = stretch ? ", with a stretch of wall without a station: " : ": ";
-                List<string> begin = new List<string>(), quiet = new List<string>(), back = new List<string>(), six = new List<string>(), few = new List<string>(), gaps = new List<string>(), led = new List<string>(), young = new List<string>(), below = new List<string>(), down = new List<string>(), none = new List<string>();
+                List<string> begin = new List<string>(), quiet = new List<string>(), back = new List<string>(), six = new List<string>(), few = new List<string>(), gaps = new List<string>(), led = new List<string>(), skipped = new List<string>(), young = new List<string>(), below = new List<string>(), down = new List<string>(), none = new List<string>();
                 int falls = 0, closed = 0;
                 for (int k = 0; k < 300; k++)
                 {
@@ -1892,9 +1912,10 @@ namespace SmokeTest
                         else if (what == 5) { int n = rnd.Next(2, men.Count / 3 + 3); for (int i = 0; i < n && men.Count > 0; i++) men.RemoveAt(rnd.Next(men.Count)); now += n + " fall: "; }
                         else if (what == 6) { men[rnd.Next(men.Count)].Shoots = false; now += "one has nothing left to shoot: "; }
                         else { int n = rnd.Next(1, 6); for (int i = 0; i < n; i++) men.Add(New(rnd.NextDouble() * 60, -25 - rnd.NextDouble() * 20, 0, rnd.Next(3) == 0, "new")); now += n + " join: "; }
-                        r = Quiet(places, men, arrive);
+                        r = Quiet(places, men, arrive, watch: next => Skipped(places, men, next));
                         if (!r.Quiet) { quiet.Add(now + r.Wrong); break; }
                         if (r.Back != null) back.Add(now + r.Back);
+                        if (r.Seen != null) skipped.Add(now + r.Seen);
                         if (r.Most > AtATime) six.Add(now + r.Most + " leave their places at one look");
                         // an archer who goes up to the wall, one from each rank behind him, one who waits, and one who had no place and waits now
                         int may = ranks + 1 + (before.Values.Any(h => h < 0) ? 1 : 0);
@@ -1919,6 +1940,7 @@ namespace SmokeTest
                 Check(begin.Count == 0, "battle-shaped.own-place" + tag + "three hundred lines over open ground and a wall by chance, every rank full but the last: nobody has to change at the first look (" + ShapedMade.Wrong(begin) + ")");
                 Check(quiet.Count == 0, "battle-shaped.gap-closes" + tag + falls + " times one fell, " + closed + " times that left a gap with men behind it: it always comes to rest (" + ShapedMade.Wrong(quiet) + ")");
                 Check(gaps.Count == 0 && closed > 100, "battle-shaped.gap-closes" + tag + "and then no gap is left before the last rank (" + ShapedMade.Wrong(gaps) + ")");
+                Check(skipped.Count == 0, "battle-shaped.gap-closes" + tag + "the foremost gap closes first: at no look anybody steps into a rank while a gap in a rank before it stays open (" + ShapedMade.Wrong(skipped) + ")");
                 Check(young.Count == 0, "battle-shaped.shields-in-front: " + (stretch ? "with a stretch of wall without a station, " : "") + "no archer who had no place gets one in the front while a man with a shield stands in a rank behind (" + ShapedMade.Wrong(young) + ")");
                 Check(led.Count == 0, "battle-shaped.shields-in-front" + tag + "and no archer steps into the front while a man with a shield stands in a rank behind (" + ShapedMade.Wrong(led) + ")");
                 Check(back.Count == 0, "contract 5, keep" + tag + "and nobody goes back to a place he has just left (" + ShapedMade.Wrong(back) + ")");
