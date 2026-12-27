@@ -98,14 +98,26 @@ namespace ShapedBench
             return l;
         }
 
-        /// <summary>How many men have to pass one who stands already.</summary>
+        /// <summary>
+        /// How many men have to pass one who stands already. Two who walk side by side don't count: he stands when he had more than 0.3 m less to walk. On the far side of a ring, where both ways
+        /// round are nearly as long, a man goes the one that is free.
+        /// </summary>
         private static int Pass(Walk w, IList<double[]> men, IList<ShapedPlace> places, int[] who, bool turned)
         {
             double[] to = who.Select(p => w.From(turned ? w.Length - places[p].Along : places[p].Along)).ToArray();
             int n = 0;
-            for (int b = 0; b < to.Length; b++)
+            bool Meets(int b, double way)
+            {
                 for (int a = 0; a < to.Length; a++)
-                    if (a != b && to[a] * to[b] >= 0 && Math.Abs(to[a]) < Math.Abs(to[b]) - 0.01 && men[a][3] < men[b][3] - 0.01) { n++; break; }
+                    if (a != b && to[a] * way >= 0 && Math.Abs(to[a]) < Math.Abs(way) - 0.01 && men[a][3] < men[b][3] - 0.3) return true;
+                return false;
+            }
+            for (int b = 0; b < to.Length; b++)
+            {
+                if (!Meets(b, to[b])) continue;
+                double round = to[b] - Math.Sign(to[b]) * w.Length;
+                if (!w.Ring || Math.Abs(round) > Math.Abs(to[b]) + 4 || Meets(b, round)) n++;
+            }
             return n;
         }
 
@@ -120,6 +132,7 @@ namespace ShapedBench
                     what.W.Door = door;
                     string where = what.Name + ", the stair at " + door + " of " + what.W.Length.ToString("0") + " m";
                     int file = 0, yard = 0, twice = 0, runs = 0;
+                    string worst = "";
                     foreach (string how in new[] { "across", "along", "back", "yard" })
                         foreach (int n in new[] { 12, 30, 41 })
                             foreach (int places in new[] { n, n + 9 })
@@ -129,11 +142,16 @@ namespace ShapedBench
                                     List<double[]> men = Come(what.W, n, how);
                                     int[] who = ShapedOrder.Who(p, men, men.Select(m => true).ToList());
                                     if (who.Any(q => q < 0) || who.Distinct().Count() != n) twice++;
-                                    else if (how == "yard") yard += Pass(what.W, men, p, who, turned); else file += Pass(what.W, men, p, who, turned);
+                                    else
+                                    {
+                                        int pass = Pass(what.W, men, p, who, turned);
+                                        if (how == "yard") yard += pass; else file += pass;
+                                        if (pass > 0) worst += ", " + how + " " + n + " men " + places + " places" + (turned ? " turned " : " ") + pass;
+                                    }
                                     runs++;
                                 }
                     Check.That(where + ": everybody has a place of his own", twice == 0, twice + " of " + runs);
-                    Check.That(where + ": who comes in a file up the stair passes nobody", file == 0, file + " men");
+                    Check.That(where + ": who comes in a file up the stair passes nobody", file == 0, file + " men" + worst);
                     Check.That(where + ": who comes from the yard below it passes nobody", yard == 0, yard + " men");
                 }
         }

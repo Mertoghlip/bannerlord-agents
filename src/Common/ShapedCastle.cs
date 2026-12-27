@@ -33,6 +33,9 @@ namespace BannerlordAgents.Battle
         private const double Ledge = 3;
         /// <summary>No floor is larger than this, all the walls that hang together with it included (square metres).</summary>
         private const double Bastion = 4000;
+        /// <summary>Ground that rises more than this within 1.6 m is as steep as a stair (metres); and what lies this much above another floor lies over it.</summary>
+        private const float Steep = 0.7f;
+        private const double Over = 2;
         /// <summary>Two floors no more than so many cells of 0.4 m apart, at heights that differ by less than this, are one walk: a threshold, a step, a tower's door (metres).</summary>
         private const int Threshold = 7;
         private const double Even = 1;
@@ -82,7 +85,8 @@ namespace BannerlordAgents.Battle
 
         private readonly CastleCells _c;
         private readonly double _x0, _y0;
-        private bool[] _field, _stair, _steep, _up, _built;
+        private bool[] _field, _stair, _up, _built;
+        private float[] _climb;                        // how much the ground rises about each cell, 0.8 m to each side
         private readonly byte[][] _side = new byte[2][];        // for floors: the direction in which the ground falls away, 0 towards the field, 1 towards the yard
         private readonly float[][] _fall = new float[2][];      // and how far off that edge is (metres)
         private readonly List<bool> _scrap = new List<bool> { true };   // for each floor: too small to be one, a ladder's middle or a ledge
@@ -252,7 +256,7 @@ namespace BannerlordAgents.Battle
             _built = new bool[n];
             _up = new bool[n];
             _stair = new bool[n];
-            _steep = new bool[n];
+            _climb = new float[n];
             for (int i = 0; i < n; i++)
             {
                 float lo = _c.Z[i], hi = _c.Z[i];
@@ -265,8 +269,8 @@ namespace BannerlordAgents.Battle
                     hi = Math.Max(hi, _c.Z[j]);
                 }
                 _built[i] = _c.Bare[i] > float.MaxValue / 2 || Math.Abs(_c.Z[i] - Ground(i)) > Built;
-                _steep[i] = hi - lo > 0.7f;
-                _stair[i] = _built[i] && _steep[i];
+                _climb[i] = hi - lo;
+                _stair[i] = _built[i] && _climb[i] > Steep;
                 if (_field[i]) continue;
                 double x = X(i), y = Y(i);
                 for (int r = 0; r < 4 && !_up[i]; r++)
@@ -342,19 +346,57 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// Numbers the floors, so that two walks have two numbers also at one height, when only stairs or the yard join them. A slope as steep as a stair parts them too, built or bare
-        /// ground. A walk that goes on at nearly the same height within a few steps, through a tower or over a threshold, is one.
+        /// ground. A walk that goes on at nearly the same height within a few steps, through a tower or over a threshold, is one. A ramp too gentle for a stair can lead up over the floor it
+        /// began on: that floor is parted where it climbs most, for no floor lies over itself.
         /// </summary>
         private void Floors()
         {
             int n = _c.N;
-            int[] whole = Flood(i => _up[i] && !_stair[i], out List<int> sizes), part = Flood(i => _up[i] && !_steep[i], out List<int> level);
-            // from every level cell a few steps out, ledges aside: where two of them meet at nearly one height, their parts are one
+            int[] whole = Flood(i => _up[i] && !_stair[i], out List<int> sizes), part, same;
+            List<int> level;
+            var limit = new float[n];
+            for (int i = 0; i < n; i++) limit[i] = Steep;
+            for (int round = 0; ; round++)
+            {
+                part = Flood(i => _up[i] && _climb[i] <= limit[i], out level);
+                same = Together(part, level, limit, i => !Small(sizes[whole[i]]));
+                HashSet<int> twice = Twice(part, same);
+                if (twice.Count == 0 || round == 6) break;
+                for (int i = 0; i < n; i++) if (part[i] != 0 && twice.Contains(One(same, part[i]))) limit[i] *= 0.7f;
+            }
+            // the slopes between them, and what is too small to be a floor, go with the floor nearest on foot
+            _floor = new int[n];
+            var number = new Dictionary<int, int>();
+            var now = new Queue<int>();
+            int Number(int key, int i)
+            {
+                if (!number.TryGetValue(key, out int id)) { number[key] = id = _scrap.Count; _scrap.Add(Small(sizes[whole[i]])); }
+                return id;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                if (whole[i] == 0 || part[i] == 0 || Small(level[One(same, part[i])])) continue;
+                _floor[i] = Number(One(same, part[i]), i);
+                now.Enqueue(i);
+            }
+            while (now.Count > 0)
+            {
+                int k = now.Dequeue();
+                for (int d = 0; d < 8; d++) { int j = _c.Link[8 * k + d]; if (j >= 0 && whole[j] != 0 && _floor[j] == 0 && !Lies(j, _floor[k])) { _floor[j] = _floor[k]; now.Enqueue(j); } }
+            }
+            for (int i = 0; i < n; i++) if (whole[i] != 0 && _floor[i] == 0) _floor[i] = Number(-whole[i], i);
+        }
+
+        private static int One(int[] same, int k) { while (same[k] != k) k = same[k] = same[same[k]]; return k; }
+
+        /// <summary>From every level cell a few steps out: where two of them meet at nearly one height, their parts are one. The gentler the ground they were parted at, the nearer the heights must be.</summary>
+        private int[] Together(int[] part, List<int> level, float[] limit, Func<int, bool> counts)
+        {
             var same = new int[level.Count];
             for (int k = 0; k < same.Length; k++) same[k] = k;
-            int One(int k) { while (same[k] != k) k = same[k] = same[same[k]]; return k; }
-            int[] from = new int[n], steps = new int[n];
+            int[] from = new int[_c.N], steps = new int[_c.N];
             var now = new Queue<int>();
-            for (int i = 0; i < n; i++) { from[i] = part[i] != 0 && !Small(sizes[whole[i]]) ? i : -1; if (from[i] >= 0) now.Enqueue(i); }
+            for (int i = 0; i < from.Length; i++) { from[i] = part[i] != 0 && counts(i) ? i : -1; if (from[i] >= 0) now.Enqueue(i); }
             while (now.Count > 0)
             {
                 int k = now.Dequeue();
@@ -363,32 +405,32 @@ namespace BannerlordAgents.Battle
                     int j = _c.Link[8 * k + d];
                     if (j < 0 || _field[j]) continue;
                     if (from[j] < 0) { if (2 * steps[k] >= Threshold) continue; from[j] = from[k]; steps[j] = steps[k] + 1; now.Enqueue(j); continue; }
-                    int a = One(part[from[k]]), b = One(part[from[j]]);
-                    if (a == b || steps[k] + steps[j] >= Threshold || Math.Abs(_c.Z[from[k]] - _c.Z[from[j]]) >= Even) continue;
+                    int a = One(same, part[from[k]]), b = One(same, part[from[j]]);
+                    double even = Even * Math.Min(limit[from[k]], limit[from[j]]) / Steep;
+                    if (a == b || steps[k] + steps[j] >= Threshold || Math.Abs(_c.Z[from[k]] - _c.Z[from[j]]) >= even) continue;
                     same[b] = a;
                     level[a] += level[b];
                 }
             }
-            // the slopes between them, and what is too small to be a floor, go with the floor nearest on foot
-            _floor = new int[n];
-            var number = new Dictionary<int, int>();
-            int Number(int key, int i)
-            {
-                if (!number.TryGetValue(key, out int id)) { number[key] = id = _scrap.Count; _scrap.Add(Small(sizes[whole[i]])); }
-                return id;
-            }
-            for (int i = 0; i < n; i++)
-            {
-                if (whole[i] == 0 || part[i] == 0 || Small(level[One(part[i])])) continue;
-                _floor[i] = Number(One(part[i]), i);
-                now.Enqueue(i);
-            }
-            while (now.Count > 0)
-            {
-                int k = now.Dequeue();
-                for (int d = 0; d < 8; d++) { int j = _c.Link[8 * k + d]; if (j >= 0 && whole[j] != 0 && _floor[j] == 0) { _floor[j] = _floor[k]; now.Enqueue(j); } }
-            }
-            for (int i = 0; i < n; i++) if (whole[i] != 0 && _floor[i] == 0) _floor[i] = Number(-whole[i], i);
+            return same;
+        }
+
+        /// <summary>The floors that lie over themselves.</summary>
+        private HashSet<int> Twice(int[] part, int[] same)
+        {
+            var twice = new HashSet<int>();
+            for (int c = 0; c + 1 < _c.First.Length; c++)
+                for (int a = _c.First[c]; a < _c.First[c + 1]; a++)
+                    for (int b = a + 1; b < _c.First[c + 1]; b++)
+                        if (part[a] != 0 && part[b] != 0 && Math.Abs(_c.Z[a] - _c.Z[b]) > Over && One(same, part[a]) == One(same, part[b])) twice.Add(One(same, part[a]));
+            return twice;
+        }
+
+        /// <summary>This floor lies over or under the cell already.</summary>
+        private bool Lies(int i, int floor)
+        {
+            for (int j = _c.First[_c.Cell[i]]; j < _c.First[_c.Cell[i] + 1]; j++) if (_floor[j] == floor && Math.Abs(_c.Z[j] - _c.Z[i]) > Over) return true;
+            return false;
         }
 
         private static bool Small(int cells) { return cells * CastleCells.Size * CastleCells.Size < Ledge; }
