@@ -412,7 +412,7 @@ namespace BannerlordAgents.Battle
                 {
                     ShapedPart p = s.Parts[s.Next];
                     ShapedAsk a = p.Ask;
-                    a.Line = s.Shares[s.Next]; a.Look = s.Look; a.From = s.From; a.Edge = s.Edge; a.Taken = s.Taken; a.Side = s.Side; a.Later = p.Blind || known != null;   // what is asked while I draw is answered with no once the picture's time is up: nothing that is asked only once in a battle may be asked so
+                    a.Line = s.Shares[s.Next]; a.Look = s.Look; a.From = s.From; a.Edge = s.Edge; a.Taken = s.Taken; a.Side = s.Side; a.Later = p.Blind || known != null;   // while I draw a plan is broken off once the picture's time is up, and a shooting place in the middle of being looked through would be lost for the whole battle
                     a.Stays = true;                    // an agent's line has been laid along its edge already
                     ShapedResult plan = a.Line == null ? new ShapedResult { Why = "its share of the line is too short" } : ShapedLine.Plan(a, known ?? (IShapedGround)_scene, Stations);
                     p.Plan = plan;
