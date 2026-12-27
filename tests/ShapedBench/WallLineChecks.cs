@@ -28,7 +28,7 @@ namespace ShapedBench
                 z = i < 0 ? near : C.Place(i)[2];
                 return i >= 0;
             }
-            public bool Free(double ax, double ay, double az, double bx, double by, double bz) => !Blind(ax, ay, az) && (ax - bx) * (ax - bx) + (ay - by) * (ay - by) < Far * Far;
+            public bool Free(double ax, double ay, double az, double bx, double by, double bz) { Asked++; return !Blind(ax, ay, az) && (ax - bx) * (ax - bx) + (ay - by) * (ay - by) < Far * Far; }
             public bool Held(double x, double y, double z) => false;
 
             /// <summary>The ground the cursor hits from above.</summary>

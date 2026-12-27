@@ -91,10 +91,12 @@ namespace ShapedBench
             {
                 var ask = new ShapedAsk { Line = Enumerable.Range(0, 241).Select(i => new[] { i * 0.5, 6 * Math.Sin(i * 0.5 / 20), 0 }).ToList(), Men = men, Across = 1.52, Deep = 1.56, Look = new[] { 0.0, 1 } };
                 Func<double, double, bool> wood = (x, y) => { double u = x - 9 * Math.Floor(x / 9) - 4.5, v = y - 8 * Math.Floor(y / 8) - 4; return u * u + v * v > 1; };
-                var g = new Field { Here = wood };
+                // a fence that only what is solid tells of, across the way back of most of them
+                Func<double, double, double, double, bool> fence = (ax, ay, bx, by) => ax < 30 || ay > -9 == by > -9;
+                var g = new Field { Here = wood, Clear = fence };
                 ShapedResult whole = ShapedLine.Plan(ask, g, null);
                 int once = g.Asked, turns = 0, most = 0;
-                g = new Field { Here = wood };
+                g = new Field { Here = wood, Clear = fence };
                 object known = Activator.CreateInstance(t, Any, null, new object[] { g }, null);
                 ShapedResult r = null;
                 for (bool goes = true; goes && turns < 100; turns++)

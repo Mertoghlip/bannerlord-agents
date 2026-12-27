@@ -29,13 +29,16 @@ namespace BannerlordAgents.Battle
         private const double Roof = 6;                 // so far under a roof the floor is meant
         private const double Column = 1.2;             // the ground behind the front is asked in files no farther apart than this, and closer where one ends (metres)
         private const double Bulge = 0.8;              // where they spread on the way back, this far apart from the start
-        private const double Stride = 0.8;             // and on the way back this often, at least twice for each rank: no ditch lies unseen between two of them
+        private const double Stride = 0.8;             // and on the way back this often, at least twice for each rank
+        private const double Pace = 0.4;               // the way to each man from the one before him this often: a fence can be as thin as this
+        private const double Chest = 0.8;              // what stands between two men is looked for this high above their feet
+        private const double Thin = 0.7;               // what stops one man on his way back stops whoever would come within this of him, too, and within half a place: no file goes by between two men
         private const double Sample = 0.55;            // the way to where somebody waits is asked this often
         private const double Loose = 0.6;              // corners are rounded: only what lies nearer by more than this, close behind the front by three tenths of the way, counts as another part of the line
         private const int Archers = 2, Foot = 4;       // on a wall archers stand no more than two deep in ranks, foot soldiers no more than four: the walk stays free
         private const double Wide = 1.5;               // whoever waits keeps this far from the men of other formations
-        private const double Farthest = 100;           // no farther than this beyond the ranks anybody waits
-        private const double OneSided = 0.05;             // a line whose looks together come to less than this of its length has no side that lies behind the whole of it: a ring that is closed
+        private const double Farthest = 100;           // no farther than this beyond the ranks anybody waits, and only when there is no room nearer
+        private const double OneSided = 0.05;         // a line whose looks together come to less than this of its length has no side that lies behind the whole of it: a ring that is closed
 
         private const int MostLooks = 8000;            // so often one plan asks the ground, no more
 
@@ -51,7 +54,7 @@ namespace BannerlordAgents.Battle
             private int _left = MostLooks;
             internal Looks(IShapedGround ground) { _ground = ground; }
             public bool Stand(double x, double y, double near, out double z) { z = near; return _left-- > 0 && _ground.Stand(x, y, near, out z); }
-            public bool Free(double ax, double ay, double az, double bx, double by, double bz) { return _ground.Free(ax, ay, az, bx, by, bz); }
+            public bool Free(double ax, double ay, double az, double bx, double by, double bz) { return _left-- > 0 && _ground.Free(ax, ay, az, bx, by, bz); }
             public bool Held(double x, double y, double z) { return _ground.Held(x, y, z); }
         }
 
@@ -75,7 +78,7 @@ namespace BannerlordAgents.Battle
                 Point near = t < 0.5 ? this : o;
                 return new Point
                 {
-                    X = X + (o.X - X) * t, Y = Y + (o.Y - Y) * t, Z = Z + (o.Z - Z) * t, S = S + (o.S - S) * t, Low = Low + (o.Low - Low) * t, Most = Math.Min(Most, o.Most),
+                    X = X + (o.X - X) * t, Y = Y + (o.Y - Y) * t, Z = Z + (o.Z - Z) * t, S = S + (o.S - S) * t, Low = Low + (o.Low - Low) * t, Was = Was + (o.Was - Was) * t, Most = Math.Min(Most, o.Most),
                     Nx = l < 0.1 ? near.Nx : nx / l, Ny = l < 0.1 ? near.Ny : ny / l, Ux = near.Ux, Uy = near.Uy, Kind = near.Kind, No = near.No, Ok = true
                 };
             }
@@ -94,7 +97,7 @@ namespace BannerlordAgents.Battle
             var fill = new ShapedFill(0.9 * Math.Min(ask.Across, ask.Deep), ask.Taken, castle);
             if (!Mixed(ask, ground, castle, way, ok, fill, r)) Ranks(ask, ask.Men, ask.Men - ask.Shooters, ground, castle, way, ok, fill, r);
             r.CanShoot = Math.Min(ask.Shooters, r.CanShoot);
-            Wait(ask, ground, castle, ok, fill, r);
+            Wait(ask, ground, castle, way, ok, fill, r);
             r.NoRoom = Math.Max(0, ask.Men - r.Places.Count);
             if (r.Places.Count == 0) r.Why = fill.Others ? "other men stand along it already" : "nobody can stand along it";
             else Order(r, way[way.Count - 1].S);
@@ -734,6 +737,8 @@ namespace BannerlordAgents.Battle
             private readonly ShapedCastle _castle;
             private readonly ShapedFill _fill;
             private readonly List<Point> _line = new List<Point>();      // the whole line, every so manieth point of it
+            private readonly List<double[]> _stops = new List<double[]>();                           // where somebody's way back ended between two ranks: the place he would have had, and how far behind the front
+            private double _back;                                        // so far behind the front lies the rank that is given its places
 
             internal Block(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, ShapedFill fill) { _ask = ask; _ground = ground; _castle = castle; _fill = fill; }
 
@@ -753,9 +758,10 @@ namespace BannerlordAgents.Battle
                 {
                     int stood = _fill.Count;
                     bool last, all;
+                    _back = row * _ask.Deep;
                     for (;;)
                     {
-                        List<Stretch> now = Left(Deeper(files, row * _ask.Deep, span, out all));
+                        List<Stretch> now = Left(Deeper(files, _back, span, out all));
                         rank = left < wide && (_castle == null || row < Archers) ? Last(now, wide, left, row) : null;
                         last = rank != null;
                         if (!last) rank = Lay(now, wide, row % 2 == 1, false);
@@ -969,12 +975,12 @@ namespace BannerlordAgents.Battle
             /// <summary>One file goes on, rank by rank, until it is so far behind the front: never over a wall, down an edge or through water, up no stair, and not in among other files.</summary>
             private void Go(Point p, double to)
             {
-                int steps = (int)Math.Ceiling(_ask.Deep / Math.Min(Stride, _ask.Deep / 2) - 1e-6);
+                int steps = Strides;
                 while (!p.Shut && p.Got < to - 0.01)
                 {
                     double next = p.Got + _ask.Deep;
                     p.Was = p.Low;
-                    if (p.Most < next || Strays(p, next)) { p.Shut = true; return; }
+                    if (p.Most < next || Strays(p, next) || Stopped(p.X, p.Y, p.Nx, p.Ny, next)) { p.Shut = true; return; }
                     for (int n = 1; n <= steps; n++)
                     {
                         double back = p.Got + _ask.Deep * n / steps, x = p.X - p.Nx * back, y = p.Y - p.Ny * back, z;
@@ -984,6 +990,32 @@ namespace BannerlordAgents.Battle
                     p.Got = next;
                 }
             }
+
+            /// <summary>The way back from this point of the front ends no deeper than this, because it did for a man close by.</summary>
+            private bool Stopped(double x, double y, double nx, double ny, double back)
+            {
+                double near = Math.Max(Thin, _ask.Across / 2);
+                foreach (double[] s in _stops) if (s[2] < back + 0.01 && Way(x - nx * s[2], y - ny * s[2], s[0], s[1]) < near) return true;
+                return false;
+            }
+
+            /// <summary>
+            /// From the man straight before him one gets to this place: the ground is asked closer than for the files, and nothing solid stands between the two. A fence is thinner than a file's stride,
+            /// and a rock is not always cut out of the walking ground. Whatever stops him ends the files beside him for good (battle-shaped.first-obstacle).
+            /// </summary>
+            private bool Led(Point p)
+            {
+                double x = p.X + p.Nx * _ask.Deep, y = p.Y + p.Ny * _ask.Deep, z = p.Was;
+                int steps = Strides;
+                bool way = true;
+                if (_ask.Deep / steps > Pace)          // in the middle between two spots the files have asked
+                    for (int n = 0; way && n < steps; n++) way = _ground.Stand(x - p.Nx * _ask.Deep * (n + 0.5) / steps, y - p.Ny * _ask.Deep * (n + 0.5) / steps, z, out z);
+                if (way && _ground.Free(x, y, p.Was + Chest, p.X, p.Y, p.Z + Chest)) return true;
+                _stops.Add(new[] { p.X, p.Y, _back });
+                return false;
+            }
+
+            private int Strides { get { return (int)Math.Ceiling(_ask.Deep / Math.Min(Stride, _ask.Deep / 2) - 1e-6); } }
 
             // ---- who stands where in it
 
@@ -1065,7 +1097,7 @@ namespace BannerlordAgents.Battle
                     // half a place to the side, but for the men at both ends; so the rank has as many places as the one before it
                     double aside = odd ? Math.Min(0.5, 0.08 * Math.Min(n, men - 1 - n)) * gap : 0;
                     Point p = s.Spot(t + aside, ref j);
-                    if (!_fill.Room(p.X, p.Y, p.Z) || !tried && !Fits(p)) { t += 0.1; continue; }
+                    if (!_fill.Room(p.X, p.Y, p.Z) || Stopped(p.X + p.Nx * _back, p.Y + p.Ny * _back, p.Nx, p.Ny, _back) || !tried && !Fits(p)) { t += 0.1; continue; }
                     _fill.Stand(p.X, p.Y, p.Z);
                     into?.Add(p);
                     end = t;
@@ -1080,7 +1112,7 @@ namespace BannerlordAgents.Battle
             {
                 if (!_ground.Stand(p.X, p.Y, p.Z, out double z) || _ground.Held(p.X, p.Y, z) || Barred(p.X, p.Y, z)) return false;
                 p.Z = z;
-                return true;
+                return _back == 0 || Led(p);
             }
         }
 
@@ -1349,7 +1381,7 @@ namespace BannerlordAgents.Battle
         // ---------------------------------------------------------------- whoever has no place
 
         /// <summary>Those the front has no room for: below in the yard near the way up; where there is none, behind the line.</summary>
-        private static void Wait(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, List<Point> ok, ShapedFill fill, ShapedResult r)
+        private static void Wait(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, List<Point> way, List<Point> ok, ShapedFill fill, ShapedResult r)
         {
             int left = ask.Men - r.Places.Count, wide = r.Places.FindAll(p => p.Row == 0).Count, row = -1;
             if (left <= 0) return;
@@ -1363,7 +1395,8 @@ namespace BannerlordAgents.Battle
             {
                 double reach = 0;
                 foreach (ShapedPlace p in r.Places) reach = Math.Max(reach, Way(mid.X, mid.Y, p.X, p.Y));
-                Behind(ask, left, mid, ok, reach + Farthest, ground, castle, fill, room);
+                // in the open what lies before the line is judged by all I drew, also where nobody can stand along it
+                Behind(ask, left, mid, ok, new Side(castle == null ? way : ok), reach, ground, castle, fill, room);
             }
             if (wide == 0) wide = Math.Max(1, Math.Min(room.Count, (int)(r.Stands / ask.Across)));        // others hold the whole line
             double rx = mid.Ny, ry = -mid.Nx;          // to the right of where they look
@@ -1374,7 +1407,8 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// How far before the line a spot lies (metres); behind it that is less than nothing. Beside the line it is the look of the nearest man there that counts. Beyond one of its ends it is the look of
-        /// the whole line as well: where two legs of a bent line both look away from it, all the ground behind them is behind the line.
+        /// the whole line as well: where two legs of a bent line both look away from it, all the ground behind them is behind the line. Where the men look along the line, straight across a wall's walk,
+        /// what lies to its sides is behind them as well: else there would be nothing.
         /// </summary>
         private sealed class Side
         {
@@ -1394,8 +1428,10 @@ namespace BannerlordAgents.Battle
                 _y = y / l;
             }
 
-            /// <summary>strict: nor before the man at the end by his own look. Else only the whole line counts far beyond it. off: how far away the line is.</summary>
-            internal double Ahead(double x, double y, bool strict, out double off)
+            /// <summary>
+            /// wide: how much more counts beyond an end that lies before the man there by his own look: 0 nothing of it, 1 all that is farther beyond it than before him. off: how far away the line is.
+            /// </summary>
+            internal double Ahead(double x, double y, int wide, out double off)
             {
                 int at = 0, last = _line.Count - 1;
                 off = double.MaxValue;
@@ -1407,31 +1443,35 @@ namespace BannerlordAgents.Battle
                 }
                 Point near = _line[at];
                 double dx = x - near.X, dy = y - near.Y, ahead = dx * near.Nx + dy * near.Ny;
+                if (ahead < 0.1 && Math.Abs(near.Ux * near.Nx + near.Uy * near.Ny) > 0.7) return Math.Min(ahead, 0.1 - off);
                 if (last == 0 || at != 0 && at != last) return ahead;
                 double beyond = (dx * near.Ux + dy * near.Uy) * (at == 0 ? -1 : 1);
                 if (beyond <= 0.1) return ahead;
-                return _x == 0 && _y == 0 ? Math.Max(ahead, off) : Math.Max(dx * _x + dy * _y, strict ? ahead : ahead - 2 * beyond);
+                return _x == 0 && _y == 0 ? Math.Max(ahead, off) : Math.Max(dx * _x + dy * _y, ahead - wide * beyond);
             }
         }
 
         /// <summary>
         /// Ground to wait on, the nearest to the line's middle first: wherever one gets on foot from the line without coming before it, and at least as far back as a second rank stands. Behind a ditch
-        /// or a wall nobody is sent, unless there is a way round it, and nobody waits beside the front or before it (battle-shaped.no-room). First from one man's place straight to the next; then farther
-        /// out beyond the line's ends as well. Only where that doesn't bring enough, over squares so small that no gate and no lane is missed: there are many of them.
+        /// or a wall nobody is sent, unless there is a way round it, and nobody waits beside the front or before it (battle-shaped.no-room). First from one man's place straight to the next. Before they go
+        /// off in a long thin file more of what lies beyond the line's ends counts as well, last nearly all of it: behind the gap of a ring that is almost closed there is little else. Only where that
+        /// doesn't bring enough, over squares so small that no gate and no lane is missed: there are many of them. reach: how far from the line's middle the ranks go.
         /// </summary>
-        private static void Behind(ShapedAsk ask, int men, Point mid, List<Point> ok, double reach, IShapedGround ground, ShapedCastle castle, ShapedFill fill, List<double[]> room)
+        private static void Behind(ShapedAsk ask, int men, Point mid, List<Point> ok, Side side, double reach, IShapedGround ground, ShapedCastle castle, ShapedFill fill, List<double[]> room)
         {
             double apart = Math.Max(1, Math.Max(ask.Across, ask.Deep));
             int fine = (int)Math.Ceiling(apart / Sample);
             var squares = new Squares(ground, mid, apart / fine, ask.Deep);
-            var side = new Side(ok);
-            Behind(ask, men, mid, ok, reach, ground, castle, fill, room, squares, side, true, fine, fine);
-            if (room.Count < men) Behind(ask, men, mid, ok, reach, ground, castle, fill, room, squares, side, false, fine, fine);
-            if (room.Count < men) Behind(ask, men, mid, ok, reach, ground, castle, fill, room, squares, side, false, fine, 1);
+            void Look(double far, int wide, int jump) { if (room.Count < men) Behind(ask, men, mid, ok, reach + far, ground, castle, fill, room, squares, side, wide, fine, jump); }
+            Look(Farthest / 4, 0, fine);
+            Look(Farthest / 2, 1, fine);
+            Look(Farthest / 2, 4, fine);
+            Look(Farthest, 4, fine);
+            Look(Farthest, 4, 1);
         }
 
         /// <summary>fine: how many squares lie from one man to the next. jump: how many of them one goes at once. With one at a time a man gets room between the others, too, in the end.</summary>
-        private static void Behind(ShapedAsk ask, int men, Point mid, List<Point> ok, double reach, IShapedGround ground, ShapedCastle castle, ShapedFill fill, List<double[]> room, Squares squares, Side side, bool strict, int fine, int jump)
+        private static void Behind(ShapedAsk ask, int men, Point mid, List<Point> ok, double reach, IShapedGround ground, ShapedCastle castle, ShapedFill fill, List<double[]> room, Squares squares, Side side, int wide, int fine, int jump)
         {
             double apart = squares.Step * fine, least = 0.9 * Math.Min(apart, ask.Deep) - 0.001;
             var heap = new ShapedHeap();
@@ -1457,7 +1497,7 @@ namespace BannerlordAgents.Battle
             {
                 int u = ways[i][0], v = ways[i][1];
                 if (seen.Contains(((long)u << 32) ^ (uint)v)) continue;
-                double x = squares.X(u, v), y = squares.Y(u, v), ahead = side.Ahead(x, y, strict, out double off);
+                double x = squares.X(u, v), y = squares.Y(u, v), ahead = side.Ahead(x, y, wide, out double off);
                 if (ahead > Sample || !squares.Leads(ways[i], heights[i], out double z)) continue;
                 seen.Add(((long)u << 32) ^ (uint)v);
                 Offer(u, v + jump, u, v, z);
