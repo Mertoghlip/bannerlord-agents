@@ -117,7 +117,65 @@ namespace BannerlordAgents.Battle
             return best;
         }
 
-        private static double Far(SupplyMan m, double x, double y, double z) { return Math.Sqrt((m.X - x) * (m.X - x) + (m.Y - y) * (m.Y - y) + (m.Z - z) * (m.Z - z)); }
+        private static double Far(SupplyMan m, double x, double y, double z) { return Far(m.X, m.Y, m.Z, x, y, z); }
+        private static double Far(double ax, double ay, double az, double bx, double by, double bz) { return Math.Sqrt((ax - bx) * (ax - bx) + (ay - by) * (ay - by) + (az - bz) * (az - bz)); }
+
+        // ---------------------------------------------------------------- beside a barrel
+
+        /// <summary>
+        /// How far from a barrel's middle a man stands who fills up at it (m), in the order in which they are tried. The place the map gives him lies in the middle, where the barrel itself
+        /// stands and the walking ground is mostly cut out. A man takes 0.37 m to each side, so a metre leaves room for him and the barrel.
+        /// </summary>
+        private static readonly double[] Beside = { 1.0, 0.8, 1.2 };
+        private const int Ways = 16;
+        /// <summary>At this height over the ground nothing solid may stand between him and the barrel (m): over the barrel, and under a man's eyes.</summary>
+        private const double Over = 1.3;
+        /// <summary>He asks the way to so many spots at most, and the next one lies so far from those before (m): beside one that he can't get to the others are mostly shut off too.</summary>
+        private const int Most = 3;
+        private const double Apart = 1.2;
+        /// <summary>He uses the barrel from so near to its middle (m), which is how far the game lets a man reach for a quiver on the ground, and from so near to his spot, where another may stand.</summary>
+        private const double Reach = 1.5, Close = 1, Step = 1.2;
+
+        /// <summary>The spots beside a barrel from which a man can reach into it, x, y and z each: ground to stand on, at its height, with nothing solid between. None: nobody is sent there.</summary>
+        internal static List<double[]> Spots(double x, double y, double z, IShapedGround ground)
+        {
+            var spots = new List<double[]>();
+            for (int w = 0; w < Ways; w++)
+            {
+                double dx = Math.Cos(w * 2 * Math.PI / Ways), dy = Math.Sin(w * 2 * Math.PI / Ways);
+                foreach (double d in Beside)
+                {
+                    double px = x + d * dx, py = y + d * dy;
+                    if (!ground.Stand(px, py, z, out double h) || !ground.Free(px, py, h + Over, x, y, z + Over)) continue;
+                    spots.Add(new[] { px, py, h });
+                    break;
+                }
+            }
+            return spots;
+        }
+
+        /// <summary>The numbers of the spots a man asks the way to, one after the other until there is one: the nearest to him first.</summary>
+        internal static List<int> Asks(IList<double[]> spots, double x, double y, double z)
+        {
+            var order = new List<int>();
+            for (int i = 0; i < spots.Count; i++) order.Add(i);
+            var far = new double[spots.Count];
+            for (int i = 0; i < far.Length; i++) far[i] = Far(spots[i][0], spots[i][1], spots[i][2], x, y, z);
+            order.Sort((a, b) => far[a] != far[b] ? far[a].CompareTo(far[b]) : a.CompareTo(b));
+            var asks = new List<int>();
+            foreach (int i in order)
+            {
+                if (asks.Count == Most) break;
+                if (asks.TrueForAll(a => Far(spots[a][0], spots[a][1], spots[a][2], spots[i][0], spots[i][1], spots[i][2]) >= Apart)) asks.Add(i);
+            }
+            return asks;
+        }
+
+        /// <summary>He is there: near enough to his spot, and to the barrel's middle, to reach into it.</summary>
+        internal static bool There(double x, double y, double z, double[] spot, double bx, double by)
+        {
+            return Far(x, y, 0, spot[0], spot[1], 0) <= Close && Math.Abs(z - spot[2]) <= Step && Far(x, y, 0, bx, by, 0) <= Reach;
+        }
     }
 
     /// <summary>Where the enemy stands at one moment, for the question whether one of them is near a point. In squares, so that a question looks only at those around it.</summary>

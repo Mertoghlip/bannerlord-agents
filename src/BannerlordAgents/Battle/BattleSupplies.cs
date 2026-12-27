@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
 using TaleWorlds.Core;
+using TaleWorlds.Engine;
 using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
 using TaleWorlds.MountAndBlade.Objects.Usables;
@@ -33,11 +34,8 @@ namespace BannerlordAgents.Battle
         private const float AwayMost = 30f, Pause = 20f;
         /// <summary>Where the enemy stands is read anew so often (s), and a formation at whose pile nobody ever arrives is taken off after so long.</summary>
         private const float FoesEvery = 0.5f, ComeMost = 10f;
-        /// <summary>
-        /// How near he must be to reach into a barrel, and on how much another height at most (m): as far as the game lets a man reach for a quiver on the ground. For places at machines it
-        /// says a metre, and half of one for a man who walks; but those are places to stand on, and here the barrel itself stands in his way.
-        /// </summary>
-        private const float Arm = 1.5f, High = 2f;
+        /// <summary>From where a man found no way to a barrel, nobody who stands so near to that point asks again for a while (m, and on how much another height).</summary>
+        private const float Beside = 3f, High = 1f;
 
         private const string What = "stones and arrow barrels", Owner = "BannerlordAgents.battle.supplies";
 
@@ -74,6 +72,11 @@ namespace BannerlordAgents.Battle
         {
             internal ArrowBarrel It;
             internal Vec3 At;
+            /// <summary>The spots beside it where a man can stand and reach into it, and the same as the game keeps places; null until somebody asks.</summary>
+            internal List<double[]> Spots;
+            internal WorldPosition[] Ground;
+            /// <summary>From where there was no way to it, and until when that counts.</summary>
+            internal readonly List<KeyValuePair<float, Vec3>> NoWay = new List<KeyValuePair<float, Vec3>>();
             internal readonly Dictionary<Formation, float> Not = new Dictionary<Formation, float>(ShapedDoors.Same.One);
         }
 
@@ -84,7 +87,7 @@ namespace BannerlordAgents.Battle
             internal Formation F;
             internal Barrel Of;
             internal StandingPoint At;
-            internal Vec3 Where;
+            internal double[] Spot;
             internal Told Under;
             internal float Till, Look;
         }
@@ -100,7 +103,9 @@ namespace BannerlordAgents.Battle
             internal float Since;
             internal List<Barrel> Barrels;
             internal List<SupplyBarrel> Places;
-            internal readonly Dictionary<int, double> Ways = new Dictionary<int, double>();
+            /// <summary>For a man and a barrel, by their numbers: the way on foot and to which spot; and how many spots he has asked for already.</summary>
+            internal readonly Dictionary<int, KeyValuePair<double, int>> Ways = new Dictionary<int, KeyValuePair<double, int>>();
+            internal readonly Dictionary<int, int> Tried = new Dictionary<int, int>();
         }
 
         private readonly List<Pile> _piles = new List<Pile>();
@@ -113,6 +118,7 @@ namespace BannerlordAgents.Battle
         private readonly Dictionary<BattleSideEnum, bool> _served = new Dictionary<BattleSideEnum, bool>();
         private readonly Stopwatch _clock = new Stopwatch();
         private Quivers _look;
+        private ShapedScene _ground;
         private AmmoSupplyLogic _supply;
         private BattleAgent _agent;
         private BattleMine _lieutenant;
@@ -227,6 +233,7 @@ namespace BannerlordAgents.Battle
             }
             foreach (ArrowBarrel b in Mission.ActiveMissionObjects.FindAllWithType<ArrowBarrel>()) _barrels.Add(new Barrel { It = b, At = b.GameEntity.GlobalPosition });
             if (Mission.IsNavalBattle) { Gone(); return false; }
+            _ground = new ShapedScene(Mission);
             _supply = Mission.GetMissionBehavior<AmmoSupplyLogic>();
             _agent = Mission.GetMissionBehavior<BattleAgent>();
             _lieutenant = Mission.GetMissionBehavior<BattleMine>();
@@ -457,7 +464,7 @@ namespace BannerlordAgents.Battle
         private void Begin(Formation f, float now)
         {
             if (!Stands(f)) return;
-            var l = new Quivers { F = f, Since = now, Barrels = _barrels.Where(b => !Paused(b.Not, f, now) && Usable(b) && b.It.StandingPoints.Any(Open)).ToList() };
+            var l = new Quivers { F = f, Since = now, Barrels = _barrels.Where(b => b.Spots?.Count != 0 && !Paused(b.Not, f, now) && Usable(b) && b.It.StandingPoints.Any(Open)).ToList() };
             if (l.Barrels.Count == 0) return;
             var men = new List<Agent>(f.CountOfUnits);
             f.ApplyActionOnEachUnit(men.Add);
@@ -485,7 +492,7 @@ namespace BannerlordAgents.Battle
             List<int[]> go = ShapedSupply.Barrels(l.Rows, l.Places, _trips.Count(t => t.F == l.F), (m, b) => Way(l, m, b, now));
             if (_open) return;   // not all ways that count are known yet: the next frame goes on
             _look = null;
-            foreach (int[] g in go) Send(l, l.Men[g[0]], l.Barrels[g[1]], now);
+            foreach (int[] g in go) Send(l, l.Men[g[0]], l.Barrels[g[1]], l.Ways[Key(l, g[0], g[1])].Value, now);
         }
 
         /// <summary>A man as the choice wants to know him. Of those with arrows left, or without a bow, nothing else is asked: they are only counted.</summary>
@@ -512,33 +519,72 @@ namespace BannerlordAgents.Battle
             return r;
         }
 
-        /// <summary>The way on foot from a man to a barrel, by the game's own question for men and machines. In a frame at least one is asked, and more while there is time.</summary>
-        private double Way(Quivers l, int m, int b, float now)
+        private static int Key(Quivers l, int m, int b) => m * l.Barrels.Count + b;
+
+        /// <summary>In a frame at least one question is asked, and more while there is time; else the look goes on in the next.</summary>
+        private bool Time()
         {
-            int key = m * l.Barrels.Count + b;
-            if (l.Ways.TryGetValue(key, out double way)) return way;
-            if (now - l.Since > LookMost) return double.NaN;   // enough: whoever is known by now goes
-            if (_open || _asked > 0 && _clock.Elapsed.TotalMilliseconds > FrameMost) { _open = true; return double.NaN; }
+            if (_open || _asked > 0 && _clock.Elapsed.TotalMilliseconds > FrameMost) { _open = true; return false; }
             _asked++;
-            Agent a = l.Men[m];
-            StandingPoint s = a == null ? null : Place(l.Barrels[b], a);
-            return l.Ways[key] = s == null ? double.NaN : -s.GetUsageScoreForAgent(a);
+            return true;
         }
 
         /// <summary>
-        /// A free place at this barrel that takes this man; null for none. A barrel takes nobody whose quivers aren't there, are full, or who sits on a horse. And the game sends nobody to a
-        /// thing that doesn't lie on walking ground.
+        /// The way on foot from a man to the nearest spot beside a barrel that he can get to, by the question the game asks for its places at machines (StandingPoint.GetPathDistance). NaN:
+        /// there is none, or it isn't known yet and the look is still open.
         /// </summary>
-        private static StandingPoint Place(Barrel b, Agent a) => b.It.StandingPoints.FirstOrDefault(s => Open(s) && !s.IsDisabledForAgent(a) && s.GameEntityWithWorldPosition.GetNavMesh() != UIntPtr.Zero);
-
-        /// <summary>He sets out as the game sends a man to a quiver on the ground (HumanAIComponent.RequestMoveToItem): without a detachment, so that he keeps his place in the line.</summary>
-        private void Send(Quivers l, Agent a, Barrel b, float now)
+        private double Way(Quivers l, int m, int b, float now)
         {
-            if (a == null || !a.IsActive() || a.Formation != l.F || !Free(a) || !(Place(b, a) is StandingPoint s)) return;
+            int key = Key(l, m, b);
+            if (l.Ways.TryGetValue(key, out KeyValuePair<double, int> known)) return known.Key;
+            if (now - l.Since > LookMost) return double.NaN;   // enough: whoever is known by now goes
+            Barrel of = l.Barrels[b];
+            Agent a = l.Men[m];
+            SupplyMan at = l.Rows[m];
+            if (a == null || Place(of, a) == null || of.NoWay.Exists(n => now < n.Key && Math.Abs(n.Value.z - at.Z) <= High && n.Value.AsVec2.Distance(new Vec2((float)at.X, (float)at.Y)) <= Beside)) return None(l, key);
+            if (of.Spots == null)
+            {
+                if (!Time()) return double.NaN;
+                _ground.For(l.F.Team, false);
+                of.Spots = ShapedSupply.Spots(of.At.x, of.At.y, of.At.z, _ground);
+                of.Ground = of.Spots.Select(q => _ground.Of(new ShapedPlace { X = q[0], Y = q[1], Z = q[2] })).ToArray();
+            }
+            List<int> asks = ShapedSupply.Asks(of.Spots, at.X, at.Y, at.Z);
+            for (int k = l.Tried.TryGetValue(key, out int tried) ? tried : 0; k < asks.Count; k++)
+            {
+                if (!Time()) { l.Tried[key] = k; return double.NaN; }
+                WorldPosition to = of.Ground[asks[k]], from = a.GetWorldPosition();
+                if (!Mission.Scene.GetPathDistanceBetweenPositions(ref to, ref from, a.Monster.BodyCapsuleRadius, out float way)) continue;
+                l.Ways[key] = new KeyValuePair<double, int>(way, asks[k]);
+                return way;
+            }
+            of.NoWay.RemoveAll(n => now >= n.Key);
+            if (asks.Count > 0) of.NoWay.Add(new KeyValuePair<float, Vec3>(now + Pause, new Vec3((float)at.X, (float)at.Y, (float)at.Z)));
+            return None(l, key);
+        }
+
+        private static double None(Quivers l, int key) { l.Ways[key] = new KeyValuePair<double, int>(double.NaN, -1); return double.NaN; }
+
+        /// <summary>A free place at this barrel that takes this man; null for none. A barrel takes nobody whose quivers aren't there, are full, or who sits on a horse.</summary>
+        private static StandingPoint Place(Barrel b, Agent a) => b.It.StandingPoints.FirstOrDefault(s => Open(s) && !s.IsDisabledForAgent(a));
+
+        /// <summary>
+        /// He sets out as the game sends a man to a quiver on the ground (HumanAIComponent.RequestMoveToItem): without a detachment, so that he keeps his place in the line. That call leads him
+        /// to the barrel's middle; so he is led to the spot beside it at once, his face to the barrel, as the game leads a man anew whose place at a machine has moved (UsableMachineAIBase).
+        ///
+        /// Whoever uses a place whose users are locked to it is pulled into its middle, here into the barrel. The barrel itself unlocks its places when the placing of men is over
+        /// (AmmoBarrelBase.OnDeploymentFinished), but in my battles nobody tells it that. Unlocked, a man fills up from where he stands and is neither moved nor turned.
+        /// </summary>
+        private void Send(Quivers l, Agent a, Barrel b, int spot, float now)
+        {
+            if (a == null || spot < 0 || !a.IsActive() || a.Formation != l.F || !Free(a) || !(Place(b, a) is StandingPoint s)) return;
             if (_sent++ == 0) _firstArrows = now;
-            _trips.Add(new Trip { Man = a, F = l.F, Of = b, At = s, Where = s.GameEntity.GlobalPosition, Under = Told.Of(l.F), Till = now + AwayMost });
+            _trips.Add(new Trip { Man = a, F = l.F, Of = b, At = s, Spot = b.Spots[spot], Under = Told.Of(l.F), Till = now + AwayMost });
             Bare();
+            s.LockUserFrames = false;
             a.AIMoveToGameObjectEnable(s, null);
+            WorldPosition to = b.Ground[spot];
+            a.SetScriptedPositionAndDirection(ref to, (b.At.AsVec2 - to.AsVec2).RotationInRadians, false, Agent.AIScriptedFrameFlags.NoAttack);
         }
 
         // ---------------------------------------------------------------- arrows: on the way, at the barrel, and back
@@ -576,7 +622,7 @@ namespace BannerlordAgents.Battle
             Agent a = t.Man;
             a.HumanAIComponent.AdjustSpeedLimit(a, -1f, false);
             Vec3 p = a.Position;
-            if (p.AsVec2.Distance(t.Where.AsVec2) > Arm || Math.Abs(p.z - t.Where.z) > High || a.IsPaused || t.At.HasUser || !a.CanUseObject(t.At)) return;
+            if (!ShapedSupply.There(p.x, p.y, p.z, t.Spot, t.Of.At.x, t.Of.At.y) || a.IsPaused || t.At.HasUser || !a.CanUseObject(t.At)) return;
             if (a.GetCurrentAction(1) == ActionIndexCache.act_none) a.UseGameObject(t.At);
         }
 
