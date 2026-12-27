@@ -74,7 +74,7 @@ namespace ShapedBench
                     if (ax < half[0] + 0.4 && ay < half[1] + 0.4) return new double[0];
                     return Math.Max(ax, ay) < 14 ? new double[] { 8 } : Math.Max(ax, ay) > 14.6 ? new double[] { 0 } : new double[0];
                 }
-                var c = new MadeCastle(60, Floors, (x, y) => Math.Max(Math.Abs(x), Math.Abs(y)) < 14.3, new double[0][], null, null, new[] { new[] { 12.0, 0, 8, 1, 0 } });
+                var c = new MadeCastle(60, Floors, (x, y) => Math.Max(Math.Abs(x), Math.Abs(y)) < 14.3, new double[0][], null, new[] { new[] { 12.0, 0, 8, 1, 0 } });
                 List<double[]> over = Of<Dictionary<long, List<int[]>>>(c.Castle, "_inside").Values.SelectMany(l => l).Distinct().Select(l => c.Castle.Place(l[0])).ToList();
                 int beside = over.Count(p => p[0] > half[0] && p[0] < half[0] + 1.8 && Math.Abs(p[1]) < half[1]);
                 Check.That("a court of " + 2 * half[0] + " by " + 2 * half[1] + " m inside a building keeps the places at its edge", beside >= half[1], beside + " along one side of it");
