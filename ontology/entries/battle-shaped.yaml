@@ -303,7 +303,7 @@
   note: Settled in the command center's chat on Dec 27, 2026, after the blind checks.
 - id: battle-shaped.stair-opening
   kind: rule
-  says: "An opening in a floor for a stair is no edge of it: nobody on a tower's top looks across it as if the field or the yard began there. A yard between two walls is an edge, however narrow."
+  says: "An opening in a floor for a stair is no edge of it: nobody looks across it as if the field or the yard began there, and no archer gets a place beside it, in a line or scattered. A court or a yard between two walls is an edge, however narrow."
   uses: [battle-shaped.nearer-edge]
   note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks.
 - id: battle-shaped.nearer-edge
