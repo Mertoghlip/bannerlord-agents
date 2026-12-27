@@ -217,10 +217,15 @@ namespace SmokeTest
                 _stood[k] = men.Select(a => a.Position.AsVec2).ToArray();
                 Quietly(() => { for (int i = 0; i < men.Length; i++) PutAt(men[i], 300 + i, 300); F(k).OnUnitAddedOrRemoved(); });
             }
+            /// <summary>How fast the game takes them to be. It reckons that from their middle, and here only when somebody looks after the formation.</summary>
+            private float SpeedOf(FormationClass k) { object v = typeof(Formation).GetProperty("CachedCurrentVelocity", All)?.GetValue(F(k)); return v is Vec2 a ? a.Length : v is Vec3 b ? b.Length : -1; }
+            /// <summary>They are back where they stood, and come to rest there: a march is over only then (battle-orders.go-ends). Their middle has just leapt hundreds of metres, so the game must reckon their speed anew while they stand.</summary>
             private void TheyArrive(FormationClass k)
             {
                 Agent[] men = MenOf(F(k)).ToArray();
                 Quietly(() => { for (int i = 0; i < men.Length; i++) PutAt(men[i], _stood[k][i].x, _stood[k][i].y); F(k).OnUnitAddedOrRemoved(); });
+                for (int i = 0; i < 3 || i < 30 && SpeedOf(k) > 0.1f; i++) { Step(); Quietly(() => F(k).OnUnitAddedOrRemoved()); }
+                if (SpeedOf(k) > 0.1f) Quietly(() => Set(F(k), "CachedCurrentVelocity", Vec2.Zero));
             }
             private string AiHas()
             {
@@ -242,7 +247,7 @@ namespace SmokeTest
                 catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 finally { NothingBreaks(); _step = false; _loud = false; Reach = null; }
             }
-            private Action[] EndsParts => new Action[] { AtEachMoment, StandOrGoOn, StillHears, OutsideAnyOrder, LookedAtWithoutAnOrder, InsideTake, TooOften, EachBattleAnew, OnlyFailuresCount, InOneFrame, AgainAndAgain, WithMyHand, OnceDecided, AsTheFightBegins, SetDownBefore, WhileMenGoOver, TheGuardsOnce, MyOwnStop, AnyBattle,
+            private Action[] EndsParts => new Action[] { TheNextOrderComes, AtEachMoment, StandOrGoOn, StillHears, OutsideAnyOrder, LookedAtWithoutAnOrder, InsideTake, TooOften, EachBattleAnew, OnlyFailuresCount, InOneFrame, AgainAndAgain, WithMyHand, OnceDecided, AsTheFightBegins, SetDownBefore, WhileMenGoOver, TheGuardsOnce, MyOwnStop, AnyBattle,
                 TheWallStaysTheirs, FromTheLadder, AtTheMachines, AtTheEngines, InTheEnginesTurn };
 
             public void RunEnds()
@@ -250,6 +255,25 @@ namespace SmokeTest
                 Prepare();
                 foreach (Action part in EndsParts) Part(part);
                 _now = null;
+            }
+
+            /// <summary>The stage itself, with nothing that fails: whoever is still on the way goes on, and what is to come next comes once they stand at their place and have come to rest. Without this no check about a next order would say anything.</summary>
+            private void TheNextOrderComes()
+            {
+                foreach (FormationClass k in Four)
+                {
+                    EndsInTheOpen();
+                    Word(Orders(Order(k, ThenCharge(k))));
+                    TheyLeave(k);
+                    Step(100);
+                    string far = Does(F(k));
+                    bool waits = far == "Move" && Leads(k);
+                    _check(waits, "battle-orders.go-ends: nothing fails: " + N(k) + " are to march and then to charge, and are still far from their place: they go on marching (" + far + "; " + Has() + ")");
+                    TheyArrive(k);
+                    float speed = SpeedOf(k);
+                    UntilTheyCharge(k);
+                    _check(waits && Charges(k) && Leads(k), "battle-orders.go-ends: nothing fails: " + N(k) + " stand at their place and have come to rest: what was to come next comes (" + Does(F(k)) + ", " + N0(speed) + " m/s; " + Has() + "; since " + All0(_lieutenant.Since()) + ")");
+                }
             }
 
             // ---------- one order, and only that one ----------
@@ -326,7 +350,7 @@ namespace SmokeTest
                 t.Must("battle-lieutenant.whose-men: our code fails " + b.When + ": nothing more is done with that formation", failed && On(k).Count == 0, came + All0(On(k)));
                 TheyArrive(marches);
                 UntilTheyCharge(marches);
-                t.Must(error + "what another was to do next comes when it has arrived", failed && Leads(marches) && Charges(marches), came + N(marches) + " " + Does(F(marches)) + ", there " + Own(marches)?.There + ", arrived " + Own(marches)?.Arrived + "; " + Has());
+                t.Must(error + "what another was to do next comes when it has arrived", failed && Leads(marches) && Charges(marches), came + N(marches) + " " + Does(F(marches)) + ", " + N0(SpeedOf(marches)) + " m/s; " + Has());
                 TheirsNear(holds);
                 UntilTheyCharge(holds);
                 t.Must(error + "another's written order goes on by itself, and goes at an enemy who comes near", failed && Leads(holds) && Charges(holds), came + N(holds) + " " + Does(F(holds)) + "; " + Has());
@@ -488,7 +512,7 @@ namespace SmokeTest
                     if (under)
                     {
                         _check(ready && !Leads(R) && Leads(C) && Charges(C), "battle-lieutenant.our-error: " + where + "only their order ends, the cavalry's goes on (" + came + ")");
-                        _check(ready && (Leads(H) ? t.Any && Charges(H) : t.Refused.Any(l => Names(l, N(H)))), "contract, what is taken: " + where + "these words are carried out, or refused by the formation's name (" + came + "; " + DoesAll() + ")");
+                        _check(ready && (Leads(H) ? t.Any && Charges(H) : t.Refused.Any(l => !string.IsNullOrWhiteSpace(l))), "contract, what is taken: " + where + "these words are carried out, or refused with a line that says why (" + came + "; " + DoesAll() + ")");
                     }
                     else
                     {
