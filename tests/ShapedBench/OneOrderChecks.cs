@@ -27,12 +27,13 @@ namespace ShapedBench
         {
             var h = new Harmony("one.order.bench");
             h.Patch(typeof(BattleHands).GetMethod("Ways", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Giving), Any)));
+            h.Patch(typeof(BattleField).GetMethod("Moved", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Going), Any)));
             h.Patch(typeof(BattleHands).GetMethod("Apply", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Again), Any)));
             h.Patch(typeof(BattleField).GetMethod("Row", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Looking), Any)));
             h.Patch(typeof(Formation).GetMethod("OnMassUnitTransferStart", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Sending), Any)));
             h.Patch(typeof(BattleField).GetMethod("Moment", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Reading), Any)));
             h.Patch(typeof(BattleHands).GetMethod("Turn", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Watching), Any)));
-            try { AsGiven(); AsLookedAfter(); Guards(); Third(); Unreadable(); Taking(); LookedAt(); CalledBack(); Moved(); Fallen(); Before(); Said(); }
+            try { AsGiven(); AsLookedAfter(); Guards(); Third(); Unreadable(); Taking(); LookedAt(); CalledBack(); Moved(); Halfway(); NotKnown(); Fallen(); Before(); Said(); }
             finally { h.UnpatchAll("one.order.bench"); _given = _watched = _looked = _sending = _again = null; _field = false; MadeBattle.Over(); }
         }
 
@@ -176,6 +177,51 @@ namespace ShapedBench
             p.Guard(() => p.B.Now());
             _looked = null;
             Check.That("one under no order can't be looked at: that is outside any order, and all end", p.Free(0) && p.Free(1) && p.Errors == 1, p.State(0, 1, 5));
+        }
+
+        private static int _till;
+        private static void Going() { if (_till > 0 && --_till == 0) throw new InvalidOperationException(Ours); }
+
+        /// <summary>A move of eight men fails at the third: he and those before him have gone over and stay there, and I am told how many.</summary>
+        private static void Halfway()
+        {
+            var p = new Part();
+            p.Guard(() => p.B.Say(p.Go(0, 60), p.Go(1, 60)));
+            p.Told();
+            int[] men = { p.B.Of(0).CountOfUnits, p.B.Of(1).CountOfUnits };
+            var heard = new List<Formation>();
+            Action<Team, Formation> ear = (t, f) => heard.Add(f);
+            p.B.Field.Own.OnFormationsChanged += ear;
+            _till = 3;
+            p.Guard(() =>
+            {
+                MyPart m = p.B.Book.Take(BattleAnswers.Read("{\"men\": [{\"from\": \"" + p.B.Name(0) + "\", \"to\": \"" + p.B.Name(1) + "\", \"men\": 8}]}", true), p.B.Mission.CurrentTime, p.B.Now());
+                p.B.Hands.TakeMine(m, p.B.Now, p.B.Ground);
+                p.B.Hands.Work(true);
+            });
+            _till = 0;
+            p.B.Field.Own.OnFormationsChanged -= ear;
+            int went = p.B.Of(1).CountOfUnits - men[1];
+            string told = string.Join(" | ", p.Told().Where(t => t.Kind == "broken").Select(t => t.Text));
+            Check.That("a move of men that fails at the third: three have gone over, both formations keep their orders", went == 3 && p.B.Of(0).CountOfUnits == men[0] - 3 && p.Has(0) && p.Has(1) && p.Errors == 1, went + " went, " + p.State(0, 1));
+            Check.That("and the line says how many", told.Contains("3 men had gone over") && told.Contains("keep their orders"), told);
+            Check.That("and the game is told that both formations have changed", heard.Contains(p.B.Of(0)) && heard.Contains(p.B.Of(1)), heard.Count + " times");
+        }
+
+        /// <summary>A formation that couldn't be looked at just now isn't gone: what I asked to be told of then waits.</summary>
+        private static void NotKnown()
+        {
+            var p = new Part();
+            p.Guard(() => p.B.Say(p.Go(0, 60), p.Go(1, 60)));
+            var w = new BattleWatch();
+            BattleAnswer a = BattleAnswers.Read("{\"tell\": [{\"when\": \"gone('" + p.B.Name(1) + "')\", \"say\": \"it is gone\"}]}", true);
+            if (a.Tell.Count != 1) { Check.That("tell me when it is gone: the words are taken", false, string.Join("; ", a.Faults)); return; }
+            w.Add(a.Tell[0], p.B.Mission.CurrentTime);
+            _looked = p.B.Of(1);
+            BattleMoment now = p.B.Now();
+            _looked = null;
+            Check.That("a formation that can't be looked at just now isn't gone", now.OwnBy(p.B.Name(1)) == null && w.Look(now).Count == 0, now.OwnBy(p.B.Name(1)) == null ? "told that it is gone" : "it was read");
+            Check.That("one that isn't there is", w.Look(new BattleMoment { T = now.T }).Count == 1);
         }
 
         private static Formation _again;

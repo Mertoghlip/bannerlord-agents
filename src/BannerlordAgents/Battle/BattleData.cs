@@ -104,6 +104,10 @@ namespace BannerlordAgents.Battle
         [Newtonsoft.Json.JsonIgnore] public List<BattleCastleSide> Sides;
         [Newtonsoft.Json.JsonIgnore] public Dictionary<string, bool> Works;
 
+        /// <summary>Formations of its own that couldn't be looked at just now, by name; null when there are none. They are neither there nor gone.</summary>
+        [Newtonsoft.Json.JsonIgnore] public HashSet<string> Unread;
+        internal bool NotRead(object name) => Unread != null && name is string s && Unread.Contains(s.Trim());
+
         /// <summary>Gone: not there, or no man left. A number that isn't known (-1) is not gone.</summary>
         internal static bool Gone(BattleFormation f) => f == null || f.Men == 0;
         internal BattleFormation OwnBy(string name) => Own?.FirstOrDefault(f => BattleText.Same(f.Name, name));

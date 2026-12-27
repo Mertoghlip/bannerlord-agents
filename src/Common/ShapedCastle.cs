@@ -815,13 +815,27 @@ namespace BannerlordAgents.Battle
         // ---------------------------------------------------------------- sight lines
 
         private readonly Queue<int[]> _wanted = new Queue<int[]>();
-        private readonly HashSet<int[]> _asked = new HashSet<int[]>();
+        private readonly HashSet<int[]> _asked = new HashSet<int[]>(), _looked = new HashSet<int[]>();
 
         /// <summary>
         /// A line is being drawn here. The stations over the yard are asked for only beside such lines: a castle has more edges inside than walls, and nobody ever
-        /// stands on most of them. True when all beside this line are looked through.
+        /// stands on most of them. True when all beside this line are looked through; for no line at all, when nobody waits for any.
         /// </summary>
         internal bool Want(IList<double[]> line)
+        {
+            if (line.Count == 0) return _wanted.Count == 0;
+            bool all = true;
+            foreach (int[] i in Yard(line))
+            {
+                if (_looked.Contains(i)) continue;
+                all = false;
+                if (_asked.Add(i)) _wanted.Enqueue(i);
+            }
+            return all;
+        }
+
+        /// <summary>The cells beside a line from which one might look into the yard, those for one man together.</summary>
+        private IEnumerable<int[]> Yard(IList<double[]> line)
         {
             for (int n = 0; n < line.Count; n++)
             {
@@ -831,18 +845,22 @@ namespace BannerlordAgents.Battle
                 {
                     double x = a[0] + (length > 0 ? (b[0] - a[0]) * t / length : 0), y = a[1] + (length > 0 ? (b[1] - a[1]) * t / length : 0);
                     if (!_inside.TryGetValue(Key(x, y), out List<int[]> l)) continue;
-                    foreach (int[] i in l) if (_asked.Add(i)) _wanted.Enqueue(i);
+                    foreach (int[] i in l) yield return i;
                 }
             }
-            return _wanted.Count == 0;
         }
 
-        /// <summary>The same, and looked for at once: whoever plans a line has the places over the yard beside it, also when nobody has asked for them before.</summary>
+        /// <summary>
+        /// The same, and looked for at once: whoever plans a line has the places over the yard beside it, also when nobody has asked for them before. Only those beside this line: what is wanted for others
+        /// keeps its turn, for each is looked at once in a battle, and by somebody who gets a true answer.
+        /// </summary>
         internal void Yard(IList<double[]> line, IShapedGround ground)
         {
-            if (Want(line)) return;
+            List<int[]> now = null;
+            foreach (int[] i in Yard(line)) if (!_looked.Contains(i)) (now = now ?? new List<int[]>()).Add(i);
+            if (now == null) return;
             _stations = new List<Station>(_stations);          // whoever goes through them now goes on through those he had: the new ones come after them, and no number changes
-            while (_wanted.Count > 0) Look(_wanted.Dequeue(), 1, ground);
+            foreach (int[] i in now) if (_looked.Add(i)) Look(i, 1, ground);
         }
 
         /// <summary>
@@ -853,7 +871,8 @@ namespace BannerlordAgents.Battle
             while (_wanted.Count > 0)
             {
                 if (!time()) return false;
-                Look(_wanted.Dequeue(), 1, ground);
+                int[] i = _wanted.Dequeue();
+                if (_looked.Add(i)) Look(i, 1, ground);
             }
             while (_next < _offered.Count)
             {

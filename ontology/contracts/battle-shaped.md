@@ -58,24 +58,49 @@ internal sealed class ShapedResult
 internal sealed class ShapedCastle   // the castle's shooting stations, worked out once a battle
 {
     internal static ShapedCastle Read(string folder, string levels, ICollection<int> closed, out string fault);   // from the map's files, beside the game
-    internal bool Work(IShapedGround ground, Func<bool> time);   // sight lines, while time() says so; true when all are done
+    internal bool Work(IShapedGround ground, Func<bool> time);   // sight lines, while time() says so; true when all are done: every place over the field, and those over the yard that somebody wants
     internal bool Ready;
+    internal bool Want(IList<double[]> line);                    // the places over the yard beside this line are wanted: Work looks at them first. true: they are known already
 }
-internal static class ShapedLine    { internal static ShapedResult Plan(ShapedAsk ask, IShapedGround ground, ShapedCastle castle); }     // castle: null in the open
+internal static class ShapedLine
+{
+    /// castle: null in the open. Everything at once: it has no time of its own; whoever has little gives it a ShapedMemory as ground.
+    internal static ShapedResult Plan(ShapedAsk ask, IShapedGround ground, ShapedCastle castle);
+    /// Which way the men look all along a line, before several share it: hand what comes out to each share as ShapedAsk.Side. castle: the same here and in Plan, or null in both; else Plan settles it anew. null: there is no line.
+    internal static ShapedSide Settle(ShapedAsk whole, ShapedCastle castle);
+    /// The line along the edge somebody named ("inner", "outer"); Plan does this itself unless the ask says Stays.
+    internal static List<double[]> Laid(List<double[]> line, string edge, ShapedCastle castle);
+}
+internal sealed class ShapedSide { }  // what Settle found, only to be handed on: nothing of it is to be looked into
+internal sealed class ShapedMemory : IShapedGround   // the ground while a line is worked out over several turns: each question is asked once
+{
+    internal ShapedMemory(IShapedGround ground);
+    internal void Turn(Func<bool> time);   // the next turn begins; null: as long as it takes. In each some new questions are asked, however late it is
+    internal bool Short { get; }           // the time ran out in this turn: what Plan gave isn't whole, and is to be thrown away. Turn, and Plan again
+}
+internal static class ShapedFiles     // Lay and At serve the game's part: files and ranks as the game counts them
+{
+    /// A line shared side by side: for each as much of it as it asks for (metres), with a gap between two. null for one that gets less than a man.
+    internal static List<List<double[]>> Share(List<double[]> line, IList<double> asks, double gap);
+}
 internal static class ShapedScatter
 {
     /// Places for the shooters only, all in row 0. taken: places other formations hold; null: none. toward: what the men were told to face; null: nothing.
-    internal static ShapedResult Plan(double x, double y, double z, int men, int shooters, double reach, IShapedGround ground, ShapedCastle castle, IList<ShapedPlace> taken = null, ShapedToward toward = null);
+    internal static ShapedResult Plan(double x, double y, double z, int men, int shooters, double reach, IShapedGround ground, ShapedCastle castle, IList<ShapedPlace> taken = null, ShapedToward toward = null, Func<bool> time = null);
+    /// With toward and time: when time() says no before all lines to the enemy are asked for, Places is empty and Why is Later. Call again with the same toward: it knows what it has asked. time null: all at once.
+    internal const string Later = "who sees the enemy is still being looked at";
 }
 internal sealed class ShapedToward   // told to face the enemy, or a direction: one of the two is null
 {
-    internal ShapedToward(IList<double[]> foes, double[] way);   // foes: x, y of each enemy who stands at that moment; way: x, y
+    internal ShapedToward(IList<double[]> foes, double[] way);   // foes: x, y of each enemy who stands at that moment, and z when it is known; way: x, y
 }
-internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlace> places, IList<double[]> men, IList<bool> shoots); }   // for each man the number of his place, -1 for none
+internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlace> places, IList<double[]> men, IList<bool> shoots, ShapedCastle castle = null); }   // for each man the number of his place, -1 for none. castle: its ways on foot say where the men come up; without it that is told from where they stand
 internal static class ShapedSeats    // on walls: each man his own place
 {
     /// has: for each man the number of the place he has, -1 for none. men: x, y, z of each; shoots: he has something to shoot. Gives the same list with what changes in one look.
     internal static int[] Keep(IList<ShapedPlace> places, IList<double[]> men, IList<bool> shoots, IList<int> has);
+    /// The same while the ground of some places is gone (their numbers): nobody is sent there, and whoever has one gets another.
+    internal static int[] KeepOn(ICollection<int> gone, IList<ShapedPlace> places, IList<double[]> men, IList<bool> shoots, IList<int> has);
     /// The line laid anew. had: for each man his number in the old places, -1 for none. Gives his number in the new ones: the same station, or a place without one less than 1 m from
     /// his old one and less than 1.5 m higher or lower; else -1.
     internal static int[] Carry(IList<ShapedPlace> old, IList<ShapedPlace> places, IList<int> had);
