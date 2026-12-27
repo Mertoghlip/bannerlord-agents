@@ -1379,7 +1379,7 @@ namespace BannerlordAgents.Battle
                 close.Clear();
                 castle.Around(p.X, p.Y, p.Z, Beside, 1.0, p.Kind == Kind.Inner, close);
                 // with the same kind of ground on both sides only those over the edge his piece looks over (battle-shaped.one-side); round a corner some look aside
-                close.RemoveAll(s => s.Gate <= 0 && castle.Over(s, p.Nx, p.Ny) < -0.5);
+                close.RemoveAll(s => s.Gate <= 0 && castle.Outward(s, p.Nx, p.Ny) < -0.5);
                 if (p.Kind == Kind.Inner)
                 {
                     // round the opening above a gate both sides are the castle's own
@@ -1456,7 +1456,7 @@ namespace BannerlordAgents.Battle
                 foreach (ShapedCastle.Station s in close)
                 {
                     double dx = s.X - p.X, dy = s.Y - p.Y;
-                    if (inner && (s.Floor != floor || castle.Over(s, p.Nx, p.Ny) < 0.5)) continue;
+                    if (inner && (s.Floor != floor || castle.Outward(s, p.Nx, p.Ny) < 0.5)) continue;
                     if (along.ContainsKey(s) && !away.ContainsKey(s) || dx * p.Nx + dy * p.Ny <= 0 || Math.Abs(dx * p.Ux + dy * p.Uy) > 1) continue;
                     Nearer(s, p, away, along);
                 }

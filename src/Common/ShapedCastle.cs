@@ -1213,7 +1213,7 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>How far the edge this station looks over lies to this side: 1: straight that way, 0: square to it, -1: on the other side.</summary>
-        internal double Over(Station s, double x, double y) { return Dx[s.Out] * x + Dy[s.Out] * y; }
+        internal double Outward(Station s, double x, double y) { return Dx[s.Out] * x + Dy[s.Out] * y; }
 
         /// <summary>
         /// It lies at the edge it looks over, no farther from it than a station may lie: 1.3 m, and one step of a cell more for the ground's own edge. A place the map marks lies where the map has it, and an
