@@ -869,7 +869,7 @@
   note: "A steep hill would tear holes into a line otherwise. Settled by the battle agent's chat on Dec 27, 2026."
 - id: battle-shaped.roof
   kind: rule
-  says: Where I point at a roof nobody can get onto, the walk or floor under it is meant, for a line and for scatter, also when nobody gets to that floor on foot either.
+  says: "Where I point at a roof nobody can get onto, the walk under it is meant, for a line and for scatter. On a floor nobody gets to on foot nobody has a place: that part of a line is left out, and when nothing is left the result says so."
   uses: [battle-shaped.floor, battle-shaped.scatter]
   note: Found on Dec 27, 2026, on the covered walk at Ashúrz.
 - id: battle-shaped.face-enemy

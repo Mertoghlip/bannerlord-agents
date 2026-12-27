@@ -591,7 +591,10 @@ namespace BannerlordAgents.Battle
             foreach (int[] f in _c.Inside) if (_part[f[0]] == _yard) home.Add(f[1]);
             foreach (int[] f in _c.Inside) if (home.Contains(f[1])) _reached.Add(_part[f[0]]);
             foreach (double[] k in _c.Marks) { int i = Near(k[0], k[1], k[2], 1.2); if (i >= 0 && _floor[i] != 0) _reached.Add(_part[i]); }
+            for (int i = 0; i < _c.N; i++) if (_field[i]) for (int d = 0; d < 8; d++) { int j = _c.Link[8 * i + d]; if (j >= 0 && !_field[j]) _outside.Add(_part[j]); }
         }
+
+        private readonly HashSet<int> _outside = new HashSet<int>();        // the pieces of ground one steps onto from the field: an outwork with a stair of its own outside
 
         private bool Reached(int i) { return _yard == 0 || _reached.Contains(_part[i]); }
 
@@ -1407,8 +1410,8 @@ namespace BannerlordAgents.Battle
         /// <summary>Why a line or a scatter on a floor without a way to it gives nobody a place.</summary>
         internal const string NoWay = "nobody gets there on foot";
 
-        /// <summary>A wall, a tower or a roof to which nobody gets on foot, neither from the yard nor to a place the map marks: nobody gets a place there (battle-shaped.roof). Without a known yard nothing is known of ways, and it is none.</summary>
-        internal bool Unreached(int cell) { return cell >= 0 && _floor[cell] != 0 && !_field[cell] && !Reached(cell); }
+        /// <summary>A wall, a tower or a roof to which nobody gets on foot, neither from the yard nor from the field nor to a place the map marks: nobody gets a place there (battle-shaped.roof). Without a known yard nothing is known of ways, and it is none.</summary>
+        internal bool Unreached(int cell) { return cell >= 0 && _floor[cell] != 0 && !_field[cell] && !Reached(cell) && !_outside.Contains(_part[cell]); }
         internal bool Unreached(double x, double y, double z) { return Unreached(Foot(x, y, z)); }
 
         /// <summary>

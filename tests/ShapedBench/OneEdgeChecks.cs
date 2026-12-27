@@ -135,6 +135,10 @@ namespace ShapedBench
                 no = Wrong(On(unknown, shooters, Line(8, 2.2, 8, 2.2, 24)), 4, p => Math.Abs(p.Z - 8) < 1);
                 Check.That("a castle whose yard isn't known: they stand where I point" + who, no == null, no);
             }
+            // the same stair on the other side: from the yard nobody gets up there, but from the field one does
+            var outwork = new MadeCastle(56, (x, y) => y > -38 && y < -21 && x > -1.6 && x < 0 ? new double[] { 0 } : y > -38 && y < -21 && x > 3.2 && x < 4.8 ? Ground(3.2, 3.2 - x, y) : Ground(3.2, x, y), (x, y) => x < 3.2, new double[0][], null, null);
+            string stormed = Wrong(On(outwork, 0, Line(8, 2.2, 8, 2.2, 24)), 4, p => Math.Abs(p.Z - 8) < 1);
+            Check.That("a wall one gets up to only from the field: whoever storms can stand on it", stormed == null, stormed);
             string at = Wrong(ShapedScatter.Plan(1.6, 0, 12, 8, 8, 12, over, over.Castle), 6, p => Math.Abs(p.Z - 8) < 1);
             Check.That("scattered at a roof no way leads to: they go to the shooting places on the walk", at == null, at);
             foreach (KeyValuePair<string, ShapedResult> r in new Dictionary<string, ShapedResult>
