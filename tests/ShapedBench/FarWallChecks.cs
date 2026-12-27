@@ -37,6 +37,20 @@ namespace ShapedBench
             return folder;
         }
 
+        /// <summary>How high this face of the map lies at a point; NaN: the point isn't on it.</summary>
+        private static double High(float[] v, int[] face, double x, double y)
+        {
+            for (int t = 1; t + 1 < face.Length; t++)
+            {
+                int a = 3 * face[0], b = 3 * face[t], d = 3 * face[t + 1];
+                double area = (v[b] - v[a]) * (double)(v[d + 1] - v[a + 1]) - (v[b + 1] - v[a + 1]) * (double)(v[d] - v[a]);
+                if (Math.Abs(area) < 1e-9) continue;
+                double p = ((v[b] - x) * (v[d + 1] - y) - (v[b + 1] - y) * (v[d] - x)) / area, q = ((v[d] - x) * (v[a + 1] - y) - (v[d + 1] - y) * (v[a] - x)) / area, r = 1 - p - q;
+                if (p >= 0 && q >= 0 && r >= 0) return p * v[a + 2] + q * v[b + 2] + r * v[d + 2];
+            }
+            return double.NaN;
+        }
+
         /// <summary>A real map's ground with nothing on it that hides the view.</summary>
         private sealed class Bare : IShapedGround
         {
@@ -79,17 +93,11 @@ namespace ShapedBench
             bool On(double x, double y, double below)
             {
                 if (!at.TryGetValue(Key(x, y), out List<int> l)) return false;
-                foreach (int i in l)
-                    for (int t = 1; t + 1 < faces[i].Length; t++)
-                    {
-                        int a = 3 * faces[i][0], b = 3 * faces[i][t], d = 3 * faces[i][t + 1];
-                        double area = (v[b] - v[a]) * (double)(v[d + 1] - v[a + 1]) - (v[b + 1] - v[a + 1]) * (double)(v[d] - v[a]);
-                        if (Math.Abs(area) < 1e-9) continue;
-                        double p = ((v[b] - x) * (v[d + 1] - y) - (v[b + 1] - y) * (v[d] - x)) / area, q = ((v[d] - x) * (v[a + 1] - y) - (v[d + 1] - y) * (v[a] - x)) / area, r = 1 - p - q;
-                        if (p >= 0 && q >= 0 && r >= 0 && p * v[a + 2] + q * v[b + 2] + r * v[d + 2] <= below) return true;
-                    }
+                foreach (int i in l) if (High(v, faces[i], x, y) <= below) return true;
                 return false;
             }
+            // the castle keeps its field in squares of 4 m, so a point counts when there is field within 2 m of it
+            bool About(double x, double y, double below) => On(x, y, below) || On(x + 2, y, below) || On(x - 2, y, below) || On(x, y + 2, below) || On(x, y - 2, below);
             var mains = Of<List<double[]>>(ground, "_mains");
             byte[] ahead = Of<byte[][]>(c, "_side")[0];
             int near = 0, far = 0, poor = 0;
@@ -102,7 +110,7 @@ namespace ShapedBench
                 if (away > 40 && away < 90) continue;
                 int right = 0;
                 for (int n = -5; n <= 5; n++)
-                    foreach (double reach in new double[] { 15, 30, 50, 80 }) { double turn = (ahead[s.Cell] + n) * Math.PI / 12; if (On(s.X + Math.Cos(turn) * reach, s.Y + Math.Sin(turn) * reach, s.Z + 6)) right++; }
+                    foreach (double reach in new double[] { 15, 30, 50, 80 }) { double turn = (ahead[s.Cell] + n) * Math.PI / 12; if (About(s.X + Math.Cos(turn) * reach, s.Y + Math.Sin(turn) * reach, s.Z + 6)) right++; }
                 if (right < 4) continue;
                 if (away <= 40) { near++; gotNear += s.Field; rightNear += right; continue; }
                 far++; gotFar += s.Field; rightFar += right;
@@ -203,7 +211,7 @@ namespace ShapedBench
                 var c = new MadeCastle(40, (x, y) => { double h = Floor(x, y); return double.IsNaN(h) ? new double[0] : new[] { h }; }, (x, y) => x < 19.6 && y > -14, blocks,
                     gate ? new[] { new double[] { 8, -12, 0, 0, -1 } } : null, gate ? null : new[] { new double[] { 4, 0, 0, 1, 0 } });
                 int places = c.Castle.Stations.Count(s => !s.Inside && s.X > 16);
-                Check.That("two courts, and " + (gate ? "the gate leads" : "an archer's place lies") + " into the smaller: that one is the yard, and from it one gets onto its wall", places > 10 && c.Castle.Below(18, 0, 6) != null, places + " places on the wall");
+                Check.That("two courts, and " + (gate ? "the gate leads into" : "an archer's place lies in") + " the smaller: that one is the yard, and from it one gets onto its wall", places > 10 && c.Castle.Below(18, 0, 6) != null, places + " places on the wall");
             }
         }
 
@@ -215,7 +223,10 @@ namespace ShapedBench
             var ground = new CastleGround(folder, "level_3 siege", new int[0], null, null, 60);
             CastleCells c = ground.Ground();
             var mains = Of<List<double[]>>(ground, "_mains");
-            List<double[]> far = c.Marks.Where(k => mains.All(m => Math.Sqrt((m[0] - k[0]) * (m[0] - k[0]) + (m[1] - k[1]) * (m[1] - k[1])) > 130)).ToList();
+            var faces = Of<List<int[]>>(ground, "_faces");
+            var v = Of<float[]>(ground, "_v");
+            // some marks have no walking ground at all under them
+            List<double[]> far = c.Marks.Where(k => mains.All(m => Math.Sqrt((m[0] - k[0]) * (m[0] - k[0]) + (m[1] - k[1]) * (m[1] - k[1])) > 130) && faces.Any(f => Math.Abs(High(v, f, k[0], k[1]) - k[2]) < 1)).ToList();
             bool Read(double x, double y, double z)
             {
                 int ix = (int)((x - c.X0) / CastleCells.Size), iy = (int)((y - c.Y0) / CastleCells.Size);
@@ -224,7 +235,7 @@ namespace ShapedBench
                 return false;
             }
             int read = far.Count(k => Read(k[0], k[1], k[2]));
-            Check.That("Osgiliath: the archers' places far from every gate and wall section have their ground", far.Count >= 10 && read * 10 >= far.Count * 9, read + " of " + far.Count);
+            Check.That("Osgiliath: the archers' places far from every gate and wall section have their ground", far.Count >= 10 && read == far.Count, read + " of " + far.Count);
         }
     }
 }
