@@ -203,7 +203,23 @@ namespace ShapedBench
             Check.That("a place the map marks for an archer above a gate is a shooting place at its own point", s != null && Math.Abs(s.Z - 8) < 0.01, with.Castle.Stations.Count + " places, " + without.Castle.Stations.Count + " without the mark; " + (with.Castle.Below(0.55, 1.25, 8) == null ? "no way leads there" : "one gets there on foot"));
             Check.That("from there he sees the ground before the gate through the opening in the floor", s != null && s.Gate > 0, s == null ? "no place" : s.Gate.ToString("0.000"));
             ShapedResult r = ShapedScatter.Plan(0, 1, 8, 1, 1, 80, with, with.Castle);
-            Check.That("a scatter given above the gate sends a man there", s != null && r.Places.Count == 1 && r.Places[0].Station == s.Number, r.Why ?? r.Places.Count + " places");
+            ShapedCastle.Station got = r.Places.Count == 1 ? with.Castle.Stations.First(q => q.Number == r.Places[0].Station) : null;
+            // another place at the opening may see as much of the gate's ground as the marked one, or more
+            Check.That("a scatter given above the gate sends its first man where he sees the ground before it", s != null && got != null && got.Gate >= s.Gate && got.Gate > 0,
+                r.Why ?? string.Join(", ", with.Castle.Stations.Select(q => (q == got ? "sent to " : "") + q.X.ToString("0.0") + " " + q.Y.ToString("0.0") + " " + q.Z.ToString("0.0") + " gate " + q.Gate.ToString("0.000") + " view " + (q.Sees.Count / (double)q.Field).ToString("0.00"))));
+            // two men one behind the other at the opening: the first hides the gate's ground from the second, and then a good view elsewhere comes before him
+            ShapedCastle.Station At(double x, double y, double[][] ahead, int bits)
+            {
+                var q = new ShapedCastle.Station { X = x, Y = y, Z = 8, Fx = 1, Field = 40, Low = 0, Ahead = ahead, Gate = ahead == null ? 0 : 0.125 };
+                for (int b = 0; b < bits; b++) q.Sees.Set(b);
+                return q;
+            }
+            var ground = new[] { new[] { 6.0, 0, 0 } };
+            ShapedCastle.Station first = At(0, 0, ground, 2), behind = At(-0.8, 0, ground, 2), aside = At(0, 1.5, ground, 0), wall = At(20, 20, null, 16);
+            var fill = new ShapedFill(0.7, null) { AtGate = true };
+            fill.Take(new[] { wall, behind, first, aside }, 3, q => ReferenceEquals(q, behind) ? -0.01 : 0, null, 0);
+            Check.That("at a gate: who sees its ground comes first, but not from behind another", fill.Chosen.Count == 3 && ReferenceEquals(fill.Chosen[0].At, first) && ReferenceEquals(fill.Chosen[1].At, aside) && ReferenceEquals(fill.Chosen[2].At, wall),
+                string.Join(", ", fill.Chosen.Select(m => ReferenceEquals(m.At, first) ? "first" : ReferenceEquals(m.At, behind) ? "behind" : ReferenceEquals(m.At, aside) ? "aside" : "wall")));
             // the enemy right under him: he counts for the man at the opening, and for nobody at a parapet
             var under = new ShapedToward(new List<double[]> { new[] { 4.0, 1 } }, null);
             Check.That("told to face the enemy: one who stands under the opening counts for the man above it", s != null && under.Counts(s) == 1 && under.Looks(s) != null && under.Looks(s)[0] > 0.9);

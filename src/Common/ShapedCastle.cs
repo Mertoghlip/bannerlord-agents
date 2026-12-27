@@ -79,6 +79,7 @@ namespace BannerlordAgents.Battle
             internal double Low;                       // the field's height before him, for the slope of his look
             internal Sight Sees;
             internal int Field;                        // how many bits have field at all, seen or not
+            internal double[][] Ahead;                 // of the points in and before that gateway those he sees; null: none
             internal double Gate;                      // 0 to 1: how much he sees of the ground in and before a gateway
             internal bool Slit;                        // the opening before him is too narrow for two men
         }
@@ -910,13 +911,16 @@ namespace BannerlordAgents.Battle
             {
                 double dx = g[0] - s.X, dy = g[1] - s.Y;
                 if (dx * dx + dy * dy > GateNear * GateNear || g[2] > s.Z - 1.5) continue;
-                int seen = 0;
+                var seen = new List<double[]>();
                 foreach (double[] p in Before(g))
                 {
                     Lines++;
-                    if (ground.Free(s.X, s.Y, s.Z + Eye, p[0], p[1], p[2] + Breast)) seen++;
+                    if (ground.Free(s.X, s.Y, s.Z + Eye, p[0], p[1], p[2] + Breast)) seen.Add(p);
                 }
-                best = Math.Max(best, seen / (double)Before(g).Length);
+                double share = seen.Count / (double)Before(g).Length;
+                if (share <= best) continue;
+                best = share;
+                s.Ahead = seen.ToArray();
             }
             return best;
         }

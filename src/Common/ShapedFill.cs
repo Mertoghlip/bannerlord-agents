@@ -27,6 +27,29 @@ namespace BannerlordAgents.Battle
         private readonly List<Man> _beside = new List<Man>();
         private readonly List<Man> _all = new List<Man>();
         internal readonly List<Man> Chosen = new List<Man>();
+        /// <summary>The order was given at a gate: whoever sees its ground past his own men comes before every other place (battle-shaped.gate-first).</summary>
+        internal bool AtGate;
+
+        /// <summary>1 and how much of the gate's ground he sees past those who stand beside him already; 0: nothing of it.</summary>
+        private double GateLeft(ShapedCastle.Station s)
+        {
+            if (!AtGate || s.Ahead == null) return 0;
+            int left = 0;
+            foreach (double[] p in s.Ahead)
+            {
+                double dx = p[0] - s.X, dy = p[1] - s.Y, far = Math.Sqrt(dx * dx + dy * dy), eye = s.Z + ShapedCastle.Eye;
+                bool hidden = false;
+                foreach (Man m in _beside)
+                {
+                    double rx = m.X - s.X, ry = m.Y - s.Y, along = far < 0.1 ? 0 : (rx * dx + ry * dy) / far;
+                    if (along < 0.35 || along > far || Math.Abs(rx * dy - ry * dx) / far > 0.45) continue;
+                    double line = eye + (p[2] + ShapedCastle.Breast - eye) * along / far;
+                    if (line > m.Z && line < m.Z + ShapedCastle.Tall) { hidden = true; break; }
+                }
+                if (!hidden) left++;
+            }
+            return left == 0 ? 0 : 1 + s.Gate * left / s.Ahead.Length;
+        }
         /// <summary>Another formation holds places somewhere.</summary>
         internal readonly bool Others;
 
@@ -128,7 +151,7 @@ namespace BannerlordAgents.Battle
             for (int i = 0; i < offered.Count; i++)
             {
                 extra[i] = worth == null ? 0 : worth(offered[i]);
-                heap.Push(i, offered[i].Sees.Count / (double)offered[i].Field + extra[i]);
+                heap.Push(i, offered[i].Sees.Count / (double)offered[i].Field + extra[i] + (AtGate && offered[i].Ahead != null ? 1 + offered[i].Gate : 0));
             }
             int taken = 0;
             while (taken < men && heap.Pop(out int i, out double _))
@@ -144,8 +167,8 @@ namespace BannerlordAgents.Battle
                     sees = sees.Without(ShapedCastle.Hides(s, m.X, m.Y, m.Z));
                     if (m.At != null) lost += ShapedCastle.Hides(m.At, s.X, s.Y, s.Z).Both(m.Now).Count / (double)m.At.Field;
                 }
-                double view = sees.Count / (double)s.Field, adds = view - lost, weight = adds + extra[i];
-                if (adds + Math.Max(0, extra[i]) < Least) continue;
+                double view = sees.Count / (double)s.Field, adds = view - lost, gate = GateLeft(s), weight = adds + extra[i] + gate;
+                if (adds + Math.Max(0, extra[i]) + gate < Least) continue;
                 if (heap.Count > 0 && heap.Top > weight + 1e-9) { heap.Push(i, weight); continue; }
                 var man = new Man { At = s, X = s.X, Y = s.Y, Z = s.Z, View = Math.Max(0, adds), Now = sees };
                 foreach (Man m in _beside) if (m.At != null) m.Now = m.Now.Without(ShapedCastle.Hides(m.At, s.X, s.Y, s.Z));
