@@ -37,7 +37,7 @@ namespace BannerlordAgents.Battle
             free.Sort((a, b) => places[a].View != places[b].View ? places[b].View.CompareTo(places[a].View) : a.CompareTo(b));
             foreach (int p in free)
             {
-                int m = Nearest(places[p], men, i => shoots[i] && (now[i] < 0 || moved < Most && !Shooting(places[now[i]])), i => Stairs(places, now[i], p));
+                int m = Nearest(places[p], men, null, i => shoots[i] && (now[i] < 0 || moved < Most && !Shooting(places[now[i]])), i => Stairs(places, now[i], p));
                 if (m < 0) break;
                 if (now[m] >= 0) { who[now[m]] = -1; moved++; }
                 now[m] = p;
@@ -48,7 +48,7 @@ namespace BannerlordAgents.Battle
             {
                 int had = who[p];
                 if (had < 0 || !Shooting(places[p]) || shoots[had]) continue;
-                int m = Nearest(places[p], men, i => shoots[i] && (now[i] < 0 || !Shooting(places[now[i]])), i => Stairs(places, now[i], p));
+                int m = Nearest(places[p], men, null, i => shoots[i] && (now[i] < 0 || !Shooting(places[now[i]])), i => Stairs(places, now[i], p));
                 if (m < 0) break;
                 int from = now[m];
                 now[m] = p; who[p] = m;
@@ -60,6 +60,7 @@ namespace BannerlordAgents.Battle
             var shields = new HashSet<int>();          // the floors on which men with nothing to shoot stand in a rank behind the front
             void Seat()
             {
+                if (Array.IndexOf(now, -1) < 0) return;
                 shields.Clear();
                 for (int m = 0; m < now.Length; m++) if (!shoots[m] && now[m] >= 0 && spots[now[m]] == ShapedOrder.Spot.Rank && places[now[m]].Row > 0) shields.Add(places[now[m]].Floor);
                 for (int turn = 0; turn < 2; turn++)
@@ -91,11 +92,15 @@ namespace BannerlordAgents.Battle
             for (int p = 0; p < places.Count; p++) if (who[p] < 0 && spots[p] == ShapedOrder.Spot.Rank) gaps.Add(p);
             gaps.Sort((a, b) => places[a].Row != places[b].Row ? places[a].Row.CompareTo(places[b].Row) : a.CompareTo(b));
             int before = moved;
+            Dictionary<int, int> back = Last();
+            var ranks = new List<int>();               // only these can step up: with many gaps it would take too long to ask all men for each
+            if (gaps.Count > 0) for (int m = 0; m < now.Length; m++) if (now[m] >= 0 && spots[now[m]] == ShapedOrder.Spot.Rank && places[now[m]].Row > 0) ranks.Add(m);
             foreach (int p in gaps)
             {
                 if (moved >= Most) break;
                 ShapedPlace gap = places[p];
-                int m = Nearest(gap, men, i => now[i] >= 0 && spots[now[i]] == ShapedOrder.Spot.Rank && places[now[i]].Floor == gap.Floor && places[now[i]].Row > gap.Row, i => gap.Row == 0 && shoots[i]);
+                if (!back.TryGetValue(gap.Floor, out int deepest) || deepest <= gap.Row) continue;
+                int m = Nearest(gap, men, ranks, i => now[i] >= 0 && spots[now[i]] == ShapedOrder.Spot.Rank && places[now[i]].Floor == gap.Floor && places[now[i]].Row > gap.Row, i => gap.Row == 0 && shoots[i]);
                 if (m < 0) continue;
                 who[now[m]] = -1;
                 now[m] = p;
@@ -103,13 +108,14 @@ namespace BannerlordAgents.Battle
                 moved++;
             }
             if (moved > before) Seat();                // whoever found nothing but the front goes where that man stood
-            var back = new Dictionary<int, int>();     // for each floor the last rank in which somebody stands
-            for (int p = 0; p < places.Count; p++) if (who[p] >= 0 && spots[p] == ShapedOrder.Spot.Rank && !(back.TryGetValue(places[p].Floor, out int row) && row >= places[p].Row)) back[places[p].Floor] = places[p].Row;
+            back = Last();
+            var waits = new List<int>();
+            for (int m = 0; m < now.Length; m++) if (now[m] >= 0 && places[now[m]].Waits) waits.Add(m);
             // and who waits comes up into the rows behind the shooters, into the farther ones only men with nothing to shoot, and into the ranks nobody stands behind
-            for (int p = 0; p < places.Count && moved < Most; p++)
+            for (int p = 0; p < places.Count && moved < Most && waits.Count > 0; p++)
             {
                 if (who[p] >= 0 || places[p].Waits || Shooting(places[p]) || spots[p] == ShapedOrder.Spot.Rank && back.TryGetValue(places[p].Floor, out int last) && places[p].Row < last) continue;
-                int m = Nearest(places[p], men, i => now[i] >= 0 && places[now[i]].Waits && !(shoots[i] && spots[p] == ShapedOrder.Spot.Deep), null);
+                int m = Nearest(places[p], men, waits, i => now[i] >= 0 && places[now[i]].Waits && !(shoots[i] && spots[p] == ShapedOrder.Spot.Deep), null);
                 if (m < 0) continue;
                 who[now[m]] = -1;
                 now[m] = p;
@@ -117,6 +123,14 @@ namespace BannerlordAgents.Battle
                 moved++;
             }
             return now;
+
+            // for each floor the last rank in which somebody stands
+            Dictionary<int, int> Last()
+            {
+                var last = new Dictionary<int, int>();
+                for (int p = 0; p < places.Count; p++) if (who[p] >= 0 && spots[p] == ShapedOrder.Spot.Rank && !(last.TryGetValue(places[p].Floor, out int row) && row >= places[p].Row)) last[places[p].Floor] = places[p].Row;
+                return last;
+            }
         }
 
         /// <summary>The same line laid anew: whoever stood at a shooting place that is one again, or where a place still is, keeps it. had: the numbers in the old places, -1 for none.</summary>
@@ -170,13 +184,15 @@ namespace BannerlordAgents.Battle
             return a.Floor != b.Floor || Math.Abs(a.Z - b.Z) > ShapedOrder.Apart;
         }
 
-        private static int Nearest(ShapedPlace to, IList<double[]> men, Func<int, bool> may, Func<int, bool> last)
+        /// <summary>The nearest man who may come. of: the numbers of those who are asked at all; null: everybody.</summary>
+        private static int Nearest(ShapedPlace to, IList<double[]> men, List<int> of, Func<int, bool> may, Func<int, bool> last)
         {
             int best = -1;
             bool late = false;
             double least = double.MaxValue;
-            for (int m = 0; m < men.Count; m++)
+            for (int n = 0; n < (of == null ? men.Count : of.Count); n++)
             {
+                int m = of == null ? n : of[n];
                 if (!may(m)) continue;
                 bool after = last != null && last(m);
                 double d = ShapedOrder.Far(to, men[m]);

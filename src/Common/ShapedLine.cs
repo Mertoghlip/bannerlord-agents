@@ -1184,7 +1184,7 @@ namespace BannerlordAgents.Battle
             for (int i = 0; i < ok.Count; i++)
             {
                 double x = ok[i].X - mid.X, y = ok[i].Y - mid.Y;
-                int u = (int)Math.Round((x * mid.Ux + y * mid.Uy) / squares.Step), v = (int)Math.Round(-(x * mid.Nx + y * mid.Ny) / squares.Step);
+                int u = (int)Math.Round((x * squares.Sx + y * squares.Sy) / squares.Step), v = (int)Math.Round(-(x * mid.Nx + y * mid.Ny) / squares.Step);
                 Offer((int)Math.Round(u / (double)jump) * jump, (int)Math.Round(v / (double)jump) * jump, u, v, ok[i].Z);
             }
             for (int tries = 0; tries < 8000 && room.Count < men && heap.Pop(out int i, out double _); tries++)
@@ -1217,10 +1217,19 @@ namespace BannerlordAgents.Battle
             private readonly Dictionary<long, double> _known = new Dictionary<long, double>();       // its height; not a number where nobody can stand
             internal readonly double Step;
 
-            internal Squares(IShapedGround ground, Point mid, double step) { _ground = ground; _mid = mid; Step = step; }
+            /// <summary>To the side: along the line. Where it runs straight at a wall's edge the men look along it, and to the side is across it; else all squares would lie in one row.</summary>
+            internal readonly double Sx, Sy;
 
-            internal double X(int u, int v) { return _mid.X + (_mid.Ux * u - _mid.Nx * v) * Step; }
-            internal double Y(int u, int v) { return _mid.Y + (_mid.Uy * u - _mid.Ny * v) * Step; }
+            internal Squares(IShapedGround ground, Point mid, double step)
+            {
+                _ground = ground; _mid = mid; Step = step;
+                bool at = Math.Abs(mid.Ux * mid.Nx + mid.Uy * mid.Ny) > 0.7;
+                Sx = at ? mid.Ny : mid.Ux;
+                Sy = at ? -mid.Nx : mid.Uy;
+            }
+
+            internal double X(int u, int v) { return _mid.X + (Sx * u - _mid.Nx * v) * Step; }
+            internal double Y(int u, int v) { return _mid.Y + (Sy * u - _mid.Ny * v) * Step; }
 
             private bool Stand(int u, int v, double near, out double z)
             {
