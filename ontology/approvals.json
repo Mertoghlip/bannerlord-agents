@@ -2254,6 +2254,11 @@
   "on": "2026-12-27",
   "text": "90206f55a62b3f1f"
  },
+ "battle-shaped.behind-a-bend": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "9873eca408c40444"
+ },
  "battle-shaped.best-view": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2557,7 +2562,7 @@
  "battle-shaped.no-room": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "326e9a3e605b03a9"
+  "text": "a093da20739f793d"
  },
  "battle-shaped.no-slope-is-stair": {
   "by": "battle-agent",
