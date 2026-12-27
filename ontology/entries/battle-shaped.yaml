@@ -787,6 +787,29 @@
   where: the solid shapes and the walking ground in the files of twelve maps
   version: 1.4.8
   note: "Found on Dec 27, 2026, on twelve maps with some three thousand solid things: half the gaps at fences were narrower than about a metre. Not looked at in the game itself."
+- id: battle-shaped.what-is-stair
+  kind: rule
+  says: A stair is ground that is built, no bare earth, and rises as steeply as one. Its first and last steps belong to it. Nobody gets a place on it, neither in a line nor behind it nor to wait.
+  uses: [battle-shaped.left-out]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks.
+- id: battle-shaped.stair-steep
+  kind: setting
+  says: How much built ground must rise within about two steps of a man to count as a stair.
+  uses: [battle-shaped.what-is-stair]
+  value: 0.7
+  min: 0.4
+  max: 1.5
+  unit: m
+  note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks.
+- id: battle-shaped.stair-ends
+  kind: setting
+  says: How far on from a stair its first and last steps still belong to it, as long as the ground beside them goes on both up and down.
+  uses: [battle-shaped.what-is-stair]
+  value: 2
+  min: 0
+  max: 4
+  unit: m
+  note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks.
 - id: battle-shaped.no-slope-is-stair
   kind: rule
   says: "On open ground no slope counts as a stair: where a man can stand, a line goes on. Only stairs a castle's own map knows are left out."
