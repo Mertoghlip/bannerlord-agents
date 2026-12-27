@@ -36,6 +36,7 @@ namespace BannerlordAgents.Battle
                         case "whom": lost = o.Whom == null; break;
                         case "thing": lost = o.Thing == null; break;
                         case "along": if (o.Do != "shape") faults.Add(at + ": \"along\" means nothing for \"" + o.Do + "\" and is left out"); break;
+                        case "edge": if (o.Do != "shape") faults.Add(at + ": \"edge\" means nothing for \"" + o.Do + "\" and is left out"); break;
                         case "settings": if (o.Do != "rules") faults.Add(at + ": \"settings\" mean nothing for \"" + o.Do + "\" and are left out"); break;
                     }
                     if (lost) faults.Add(at + ": its \"" + p.Name + "\" can't be read and is left out");

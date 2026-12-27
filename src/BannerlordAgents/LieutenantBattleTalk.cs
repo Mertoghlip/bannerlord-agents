@@ -200,7 +200,7 @@ namespace BannerlordAgents
             List<Sent> before = _sent.ToList();
             List<string> earlier = before.SelectMany(s => s.All).Concat(_unsent.Take(_unsent.Count - 1)).Select(s => s.Me).ToList();
             string words = _unsent[_unsent.Count - 1].Me;
-            _last.InsertRange(0, _side.Since() ?? new List<string>());
+            News();
             var w = new LieutenantWake
             {
                 Kind = "words", Asks = "answer", T = _side.T, Why = new List<string> { "I wrote to you" }, About = _side.About, Frame = _side.Frame, Ground = _side.Ground, Moment = _side.Moment(true),
@@ -231,8 +231,12 @@ namespace BannerlordAgents
         /// <summary>"archers to the hill" and "no, to the wood"; shorter when there are many, so that the line keeps its end in the game's chat.</summary>
         private static string Named(List<Said> words) => string.Join(" and ", words.Select(w => "\"" + Short(w.Me, words.Count > 2 ? 30 : 60) + "\""));
 
+        /// <summary>What has become of its orders since the last look, behind what is older: it always reads oldest first, else it takes an old state for the new one.</summary>
+        private void News() => _last.AddRange(_side.Since() ?? new List<string>());
+
         private void Unanswered(List<Said> all, string why)
         {
+            News();
             foreach (Said s in all)
             {
                 s.Why = why.Length > 0 ? why : "no answer came";
@@ -241,8 +245,8 @@ namespace BannerlordAgents
             }
         }
 
-        /// <summary>These messages are given up: what stood in them of its orders goes with my next words.</summary>
-        private void NeverRead(List<Sent> given) => _last.InsertRange(0, given.SelectMany(s => s.Last));
+        /// <summary>These messages are given up and wait no more: what stood in them of its orders goes with my next words, before all that is newer, also before what stands in those that still wait.</summary>
+        private void NeverRead(List<Sent> given) => (_sent.Count > 0 ? _sent[0].Last : _last).InsertRange(0, given.SelectMany(s => s.Last));
 
         /// <summary>
         /// Its program makes no further call in this battle: whatever I write from now on is told so at once. An answer that had come before counts and is read first. Gives what is said of
@@ -303,9 +307,10 @@ namespace BannerlordAgents
         private void GiveAllUp(string why)
         {
             List<Said> words = Waited();
-            NeverRead(_sent);
+            List<Sent> given = _sent.ToList();
             _sent.Clear();
             _unsent.Clear();
+            NeverRead(given);
             None(words, why);
         }
 
@@ -355,6 +360,7 @@ namespace BannerlordAgents
             {
                 Add("told", "That took " + N(age) + " seconds of the battle, so nothing of it was carried out. Say it again if you still want it.", true);
                 mine.Refused.Add("nothing was carried out: the answer came after " + N(age) + " s of battle");
+                News();
                 _last.Add("your last answer came " + N(age) + " s of battle after my words, and nothing of it was carried out");
             }
             // on my screen with my numbers; the report and the next message keep the names of the tables

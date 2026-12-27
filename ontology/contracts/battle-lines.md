@@ -48,7 +48,9 @@ The battle room's fifth tool, for both agents: `check_line`.
 | `shape` | `shield wall` or `line`; left out: as in the order |
 | `width`, `face`, `edge` | as in the order |
 
-It counts as one of the questions for spots (`spots_most`), before the fight too. One that can't be asked costs nothing. The answer is in words, never with a picture.
+It counts as one of the questions for spots (`spots_most`), before the fight too. One that can't be asked costs nothing, nor does one that goes wrong or that the game doesn't answer in time (`battle-spots.own-trouble`). The answer is in words, never with a picture.
+
+A number that is missing in the answer is told as not known, never as none: `archers 3 along left wall: it has room for 82 men. Not known: how many men it has, how many could shoot from there, ...`. That nobody would have a place is said only when it is known. What the enemy holds of the line is told without its length, too.
 
 `look-<id>.json`: `{"id": "a4", "what": "line", "order": {"formation": "archers 3", "do": "shape", "along": ["left wall"], "shape": "line"}}`.
 

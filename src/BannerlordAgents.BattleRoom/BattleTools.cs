@@ -182,7 +182,7 @@ namespace BannerlordAgents.BattleRoom
             catch (Exception e) { _log?.Invoke((one ? CheckSpot : FindSpots) + " failed: " + e.Message); return "It could not be looked at (" + e.Message + ")."; }
         }
 
-        /// <summary>The question for a line; it counts with those for spots, and one that can't be asked costs nothing.</summary>
+        /// <summary>The question for a line; it counts with those for spots. One that can't be asked costs nothing, nor does one the game doesn't answer in time (battle-spots.own-trouble).</summary>
         internal string Line(JObject args)
         {
             try
@@ -192,7 +192,7 @@ namespace BannerlordAgents.BattleRoom
                 if (q == null) return "That can't be asked: " + fault + ".";
                 if (_spots >= _c.SpotsMost) return "You have asked for spots and lines " + _c.SpotsMost + " times for this answer, and no further question is possible before the next wake. Write your answer.";
                 JObject told = Look(q, SpotSeconds);
-                if (Js.Str(told?["why"]) == null) { _spots++; Asked++; }
+                if (told != null && Js.Str(told["why"]) == null) { _spots++; Asked++; }
                 return LineAsk.Words(q, told);
             }
             catch (Exception e) { _log?.Invoke(CheckLine + " failed: " + e.Message); return "It could not be looked at (" + e.Message + ")."; }
