@@ -91,6 +91,7 @@ namespace BannerlordAgents.Common
         internal Dictionary<int, List<int>> Bridge;      // ways over a breach's rubble
         internal readonly List<double[]> Gates = new List<double[]>();   // x, y, z, and which way it faces: out to the field
         internal readonly List<double[]> Gear = new List<double[]>();    // where the attackers' ladders, towers and ram stand
+        internal readonly List<double[]> Marks = new List<double[]>();   // x, y, z of the places the map marks for a single archer of the garrison, and which way he looks there
 
         internal static CastleCells Read(string folder, string levels, ICollection<int> closed, double seconds, out string fault)
         {
@@ -180,6 +181,7 @@ namespace BannerlordAgents.Common
             for (int i = 0; i < _n; i++) { c.Digit[i] = (byte)Digit(_group[i]); c.Bare[i] = _ground[Metre(X(i), Y(i))]; }
             foreach (Thing g in _gates) c.Gates.Add(new[] { g.X, g.Y, g.Z, -Math.Sin(g.Yaw), Math.Cos(g.Yaw) });
             c.Gear.AddRange(_gear);
+            c.Marks.AddRange(_marks);
             return c;
         }
 
@@ -239,6 +241,7 @@ namespace BannerlordAgents.Common
 
         private readonly List<Thing> _gates = new List<Thing>();
         private readonly List<double[]> _gear = new List<double[]>();
+        private readonly List<double[]> _marks = new List<double[]>();
         private readonly List<Section> _sections = new List<Section>();
         private readonly Dictionary<int, int> _becomes = new Dictionary<int, int>();   // the group a breach's ground gets when the game joins it to the ground beside it
 
@@ -361,6 +364,7 @@ namespace BannerlordAgents.Common
             if (own != null && inForce.Count > 0) foreach (string l in inForce) if (!own.Contains(l)) return;
             if (t.Gate != null || t.Prefab.IndexOf("castle_gate_", StringComparison.OrdinalIgnoreCase) >= 0) _gates.Add(t);
             if (t.Gear) _gear.Add(new[] { x, y, z });
+            if (t.Prefab == "strategic_archer_point") _marks.Add(new[] { x, y, z, -Math.Sin(turn), Math.Cos(turn) });
             if (t.Wall == null) return;
             string side = t.Wall.TryGetValue("SideTag", out string tag) && tag.Length > 0 ? tag : t.Tags.Contains("wall_segment_left") ? "left" : t.Tags.Contains("wall_segment_right") ? "right" : null;
             if (side == null) return;

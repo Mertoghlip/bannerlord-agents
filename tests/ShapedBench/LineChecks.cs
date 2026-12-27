@@ -49,6 +49,7 @@ namespace ShapedBench
             Seats();
             WhoChecks.All();
             MapChecks.All();
+            MadeChecks.All();
             Faces();
             Directions();
             OpenChecks.All();

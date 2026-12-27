@@ -350,7 +350,7 @@
   unit: seconds
 - id: battle-shaped.reached
   kind: setting
-  says: The share of its places that must be taken for a line to count as reached. Whoever waits doesn't count.
+  says: The share of its places that must be taken for a line to count as reached. Whoever waits doesn't count, and a line in which everybody only waits isn't reached.
   uses: [battle-shaped.told-numbers]
   value: 0.7
   min: 0.5
@@ -600,6 +600,25 @@
   says: Told to stop on their way to a line, men stop where they are, and the line is over, as it is for scattered men.
   uses: [battle-shaped.ends, battle-shaped.reached]
   note: Settled by the command center on Dec 27, 2026.
+- id: battle-shaped.files-close
+  kind: rule
+  says: "In a line wholly on open ground the game's own files close a gap: the man behind comes, with a shield or without. Where each man has a place of his own, the nearest with a shield comes to the front."
+  uses: [battle-shaped.shields-in-front, battle-shaped.gap-closes, battle-shaped.own-place]
+  note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.stay-together
+  kind: rule
+  says: Behind a bend the ranks don't spread farther than about twice the usual gap from man to man, as long as all of them find room that way.
+  uses: [battle-shaped.ring, battle-shaped.no-room]
+  note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.looks-most
+  kind: setting
+  says: How often one line may ask the ground at most. Whoever has no place by then counts as finding no room.
+  uses: [battle-shaped.frame-time, battle-shaped.no-room]
+  value: 8000
+  min: 3000
+  max: 30000
+  unit: times
+  note: A thousand men on foot need up to 6,300 on a tight bend.
 - id: battle-shaped.at-gate
   kind: setting
   says: From how near to a gate an order to scatter means the gate.
@@ -650,7 +669,7 @@
   note: Until Dec 27, 2026, all of them got the middle of the line.
 - id: battle-shaped.taken-line
   kind: rule
-  says: Where other men hold places on a line already, mine get the stretches that are left, a stretch being room for at least two of them side by side. They never go in between the others; whoever finds no room waits.
+  says: Where other men hold places on a line already, mine get the stretches that are left, each with room for at least two side by side. They never go in between the others. Only free shooting places between another formation's archers may be taken.
   uses: [battle-shaped.same-line]
   note: Settled by the battle agent's chat on Dec 27, 2026.
 - id: battle-shaped.first-obstacle

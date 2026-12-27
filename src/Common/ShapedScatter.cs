@@ -10,7 +10,7 @@ namespace BannerlordAgents.Battle
     internal sealed class ShapedToward
     {
         private const double Far = 120;                // beyond this nobody is shot at from a wall (metres)
-        private const double Under = 7.5;              // nearer than this he stands right under the wall, and the parapet hides him (metres)
+        private const double Under = 7.5;              // nearer than this he stands right under the wall, and the parapet hides him, but for a man who sees the ground at a gate (metres)
         private const int Most = 150;                  // so many of the enemies are asked at most
         private static readonly double[] Turns = { Math.Tan(Math.PI / 24), Math.Tan(Math.PI / 8), Math.Tan(5 * Math.PI / 24) };
         internal readonly List<double[]> Foes;         // x, y of each; null: a direction
@@ -48,7 +48,7 @@ namespace BannerlordAgents.Battle
                 foreach (double[] f in Foes)
                 {
                     double dx = f[0] - s.X, dy = f[1] - s.Y, d = Math.Sqrt(dx * dx + dy * dy);
-                    if (d < least && Sees(s, f)) { least = d; best = new[] { dx / d, dy / d }; }
+                    if (d < least && d > 0.5 && Sees(s, f)) { least = d; best = new[] { dx / d, dy / d }; }
                 }
             return best;
         }
@@ -69,7 +69,8 @@ namespace BannerlordAgents.Battle
         private static bool Sees(ShapedCastle.Station s, double[] f)
         {
             double dx = f[0] - s.X, dy = f[1] - s.Y, d = dx * dx + dy * dy;
-            if (d > Far * Far || d < Under * Under) return false;
+            if (d > Far * Far) return false;
+            if (d < Under * Under) return s.Gate > 0;
             int band = 0;
             while (band + 1 < ShapedCastle.Bands && d > Half(band) * Half(band)) band++;
             return s.Sees.Has(Direction(dx, dy) * ShapedCastle.Bands + band);
@@ -109,7 +110,8 @@ namespace BannerlordAgents.Battle
             var counts = new Dictionary<ShapedCastle.Station, double>();
             if (toward != null) foreach (ShapedCastle.Station s in offered) counts[s] = toward.Counts(s);
             var fill = new ShapedFill(0.7, taken, castle);
-            fill.Take(offered, Math.Min(men, shooters), s => (gate ? s.Gate : 0.1 * s.Gate) - Metre * far[s] + (counts.TryGetValue(s, out double w) ? w : 0), null, 0);
+            fill.AtGate = gate;
+            fill.Take(offered, Math.Min(men, shooters), s => -Metre * far[s] + (counts.TryGetValue(s, out double w) ? w : 0), null, 0);
             foreach (ShapedFill.Man m in fill.Chosen)
             {
                 double[] looks = toward == null ? null : toward.Looks(m.At);

@@ -63,6 +63,10 @@ namespace ShapedBench
                     if (m.Castle.Floor(p[0], p[1], p[2]) != 0) floor++;
                 }
             Check.That("a bare hillside is no floor", floor * 5 < on, floor + " of " + on + " points");
+            int marks = m.Cells.Marks.Count, own = 0;
+            m.Castle.Work(m, () => true);
+            foreach (double[] k in m.Cells.Marks) if (m.Castle.Stations.Any(s => Math.Abs(s.X - k[0]) < 0.01 && Math.Abs(s.Y - k[1]) < 0.01)) own++;
+            Check.That("sturgia_castle_siege_001: places the map marks for archers are shooting places at their own points", marks > 0 && own > 0, own + " of " + marks);
             Rooms(m, "sturgia_castle_siege_001");
             Way(m, "sturgia_castle_siege_001");
         }
@@ -105,7 +109,8 @@ namespace ShapedBench
                 close += room.Concat(others).Count(p => (p[0] - foot[0]) * (p[0] - foot[0]) + (p[1] - foot[1]) * (p[1] - foot[1]) < 8.9);
                 found += room.Count;
             }
-            Console.WriteLine("        " + name + ": of the walls asked " + none + " lead nowhere on foot and " + outside + " down to ground that isn't inside");
+            foreach (ShapedCastle.Station s in all) if (m.Castle.Below(s.X, s.Y, s.Z) == null) none++;
+            Check.That(name + ": from every shooting place one comes down to ground inside", none == 0 && outside == 0, none + " lead nowhere, " + outside + " to other ground");
             Check.That(name + ": the search for room to wait asks the ground no more than 400 times for 100 men", asks <= 400 && twice <= 0, asks + " times");
             Check.That(name + ": the foot of the way up stays free, and there is room beside others who wait", close == 0 && found > 0, close + " too close, room for " + found);
         }

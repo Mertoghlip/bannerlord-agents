@@ -33,11 +33,13 @@ namespace ShapedBench
             Roofs();
             Corners();
             Rooms();
+            Many();
             var watch = Stopwatch.StartNew();
             Shapes();
             Console.WriteLine("        shapes on every ground: " + watch.Elapsed.TotalSeconds.ToString("0.0") + " s");
             watch.Restart();
             WallLineChecks.All();
+            Check.That("no plan asks the ground more than " + Limit + " times", _most <= Limit, _most + " at most: " + _mostOf);
             Console.WriteLine("        lines on a castle's walls: " + watch.Elapsed.TotalSeconds.ToString("0.0") + " s");
         }
 
@@ -48,10 +50,17 @@ namespace ShapedBench
         private static ShapedAsk Ask(int men, List<double[]> line, double across = Tight, double deep = 0, double lookX = 0, double lookY = 1)
             => new ShapedAsk { Line = line, Men = men, Across = across, Deep = deep > 0 ? deep : across == Loose ? Row : across, Look = new[] { lookX, lookY } };
 
+        /// <summary>So often one plan may ask the ground: in the game each question costs time, and I draw while it is worked out.</summary>
+        internal const int Limit = 8000;
+        private static int _most;
+        private static string _mostOf;
+        internal static void Looked(string what, int asked) { if (asked > _most) { _most = asked; _mostOf = what; } }
+
         private static ShapedResult Plan(string what, ShapedAsk ask, Field g)
         {
             g.Asked = 0;
             ShapedResult r = ShapedLine.Plan(ask, g, null);
+            Looked(what, g.Asked);
             Seen?.Invoke(what, ask, g, r);
             return r;
         }
@@ -466,6 +475,43 @@ namespace ShapedBench
             r = Plan("hill", ask, hill);
             Check.That("a steep hillside: no slope counts as a stair, the ranks go up it", r.Waiting == 0 && r.NoRoom == 0 && InRow(r, 5) == InRow(r, 0), Rows(r));
             Holds("a steep hillside", ask, hill, r);
+        }
+
+        /// <summary>A thousand men on foot, on lines as I would draw them: all of them get their places before the ground has been asked too often.</summary>
+        private static void Many()
+        {
+            var lines = new Dictionary<string, List<double[]>>
+            {
+                ["a straight line of 40 m"] = Line(0, 0, 40, 0),
+                ["a straight line of 100 m"] = Line(0, 0, 100, 0),
+                ["a straight line of 250 m"] = Line(0, 0, 250, 0),
+                ["an arc of 180 degrees, 60 m"] = Arc(60, 0, 180),
+                ["an arc of 90 degrees, 60 m"] = Arc(60, 45, 135),
+                ["waves over 150 m"] = Enumerable.Range(0, 301).Select(i => new[] { i * 0.5, 5 * Math.Sin(i * 0.5 / 15), 0 }).ToList()
+            };
+            foreach (KeyValuePair<string, List<double[]>> l in lines)
+            {
+                var told = new List<string>();
+                bool good = true;
+                foreach (double across in new[] { Tight, Loose })
+                    foreach (int look in new[] { 1, -1 })
+                    {
+                        var g = new Field();
+                        ShapedResult r = Plan("1000 men, " + l.Key, Ask(1000, l.Value, across, 0, 0, look), g);
+                        told.Add(g.Asked.ToString());
+                        good &= r.Why == null && r.NoRoom == 0 && r.Places.Count == 1000 && g.Asked < Limit;
+                    }
+                Check.That("a thousand men along " + l.Key + ": a place for each", good, "the ground asked " + string.Join(", ", told) + " times");
+            }
+            // few beside each other and very deep behind a bulge: they stay together
+            {
+                var g = new Field();
+                ShapedAsk ask = Ask(200, Arc(5, 75, 105), 2.4, 3.1, 0, -1);
+                ask.Mounted = true;
+                ShapedResult r = Plan("200 riders, two beside each other", ask, g);
+                List<double> gaps = r.Places.Where(p => !p.Waits).GroupBy(p => p.Row).Where(q => q.Count() == 2).Select(q => Way(q.First().X, q.First().Y, q.Last().X, q.Last().Y)).ToList();
+                Check.That("two riders beside each other and a hundred deep: no pair stands farther apart than two and a half places", r.NoRoom == 0 && gaps.Count > 50 && gaps.Max() < 2.5 * 2.4 + 0.1, (gaps.Count == 0 ? 0 : gaps.Max()).ToString("0.0") + " m; the ground asked " + g.Asked + " times; " + r.NoRoom + " without");
+            }
         }
 
         /// <summary>Lines of every kind, in both spacings and for riders.</summary>

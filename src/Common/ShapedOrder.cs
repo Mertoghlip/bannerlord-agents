@@ -13,22 +13,47 @@ namespace BannerlordAgents.Battle
         /// <summary>Whoever stands so much higher or lower than a place stands on another floor (metres): his whole way there counts double, for it leads over stairs.</summary>
         internal const double Apart = 1.5;
         /// <summary>As near as this to a place a man stands on the walk already; and two places as near as Link on one floor are neighbours on it (metres).</summary>
-        private const double Along = 3, Link = 6;
+        private const double There = 3, Link = 6;
+        /// <summary>In a row of no more men than this each is held against each when their ways are made short.</summary>
+        private const int Short = 160;
         /// <summary>So far the ways on foot over the castle's ground are followed (metres).</summary>
         private const double OnFoot = 250;
 
-        /// <summary>What a place is: a shooting place, the row close behind the shooters, the rows behind that one, a place in a rank, a place to wait at.</summary>
+        /// <summary>What a place is: a shooting place, the row close behind the shooters, the rows behind that one, a place in a rank before which nobody shoots, a place to wait at.</summary>
         internal enum Spot { Shooting, Close, Deep, Rank, Wait }
 
+        /// <summary>
+        /// On open ground all stand in ranks. On a wall it goes by the front, the nearest place of the first row on the same floor: where that is a shooting place, the rows behind it wait for it;
+        /// where nobody can shoot, the men stand in ranks like on the ground.
+        /// </summary>
         internal static Spot[] Spots(IList<ShapedPlace> places)
         {
-            bool shooters = false, front = false;      // a line can run over a wall and over open ground: there its ranks stand as on any ground
-            foreach (ShapedPlace p in places) { shooters |= p.Station >= 0; front |= p.Row == 0 && p.Station < 0; }
+            var fronts = new Dictionary<int, List<ShapedPlace>>();
+            var kinds = new Dictionary<int, int>();        // for each floor whether its front has shooting places (1), others (2), or both (3)
+            foreach (ShapedPlace p in places)
+            {
+                if (p.Row != 0 || p.Waits || p.Floor == 0) continue;
+                if (!fronts.TryGetValue(p.Floor, out List<ShapedPlace> l)) { fronts[p.Floor] = l = new List<ShapedPlace>(); kinds[p.Floor] = 0; }
+                l.Add(p);
+                kinds[p.Floor] |= p.Station >= 0 ? 1 : 2;
+            }
             var s = new Spot[places.Count];
             for (int i = 0; i < s.Length; i++)
             {
                 ShapedPlace p = places[i];
-                s[i] = p.Station >= 0 ? Spot.Shooting : p.Waits ? Spot.Wait : !shooters || p.Floor == 0 && front ? Spot.Rank : p.Row > 1 ? Spot.Deep : Spot.Close;
+                if (p.Station >= 0) { s[i] = Spot.Shooting; continue; }
+                if (p.Waits) { s[i] = Spot.Wait; continue; }
+                bool rank = p.Floor == 0 || p.Row == 0 || !kinds.TryGetValue(p.Floor, out int kind) || kind == 2;
+                if (!rank && kinds[p.Floor] == 3)
+                {
+                    double least = double.MaxValue;
+                    foreach (ShapedPlace q in fronts[p.Floor])
+                    {
+                        double d = (p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y) + (p.Z - q.Z) * (p.Z - q.Z);
+                        if (d < least) { least = d; rank = q.Station < 0; }
+                    }
+                }
+                s[i] = rank ? Spot.Rank : p.Row > 1 ? Spot.Deep : Spot.Close;
             }
             return s;
         }
@@ -40,11 +65,11 @@ namespace BannerlordAgents.Battle
             bool walls = Array.IndexOf(spots, Spot.Shooting) >= 0;
             List<int> archers = new List<int>(), foot = new List<int>();
             for (int i = 0; i < men.Count; i++) (shoots[i] ? archers : foot).Add(i);
-            // the shooting places before all others, then row by row, and last where one waits
+            // the shooting places before all others, then row by row, those on open ground, on a wall and behind shooters each by themselves, and last where one waits
             var rows = new SortedDictionary<int, List<int>>();
             for (int i = 0; i < places.Count; i++)
             {
-                int row = spots[i] == Spot.Shooting ? -1 : 2 * places[i].Row + (spots[i] == Spot.Wait ? 1000000 : spots[i] == Spot.Rank ? 0 : 1);
+                int row = spots[i] == Spot.Shooting ? -1 : 3 * places[i].Row + (spots[i] == Spot.Wait ? 1000000 : spots[i] != Spot.Rank ? 2 : places[i].Floor != 0 ? 1 : 0);
                 if (!rows.TryGetValue(row, out List<int> l)) rows[row] = l = new List<int>();
                 l.Add(i);
             }
@@ -111,17 +136,18 @@ namespace BannerlordAgents.Battle
                 var come = new List<int>();
                 Take(at, wall, first, come);
                 if (second != null) Take(at, wall, second, come);
-                if (wall) Enter(at, come);             // before places are left out: a walk ends where it ends, also when nobody stands there
+                List<int> all = at;
+                if (wall) Enter(at, come);
                 if (at.Count > come.Count)             // more places than men: the best views, else the middle ones
                 {
+                    at = new List<int>(at);
                     at.Sort((a, b) => _places[b].View != _places[a].View ? _places[b].View.CompareTo(_places[a].View) : a.CompareTo(b));
                     if (_places[at[0]].View > 0) at = at.GetRange(0, come.Count);
                     else { at.Sort(Right); at = at.GetRange((at.Count - come.Count) / 2, come.Count); }
                     at.Sort(Right);
-                    if (wall) Squares(at);
-                    Nearest(at, wall, come);
+                    if (!wall) Nearest(at, wall, come);
                 }
-                if (wall) Farthest(at, come); else Beside(come, at);
+                if (wall) Farthest(all, new HashSet<int>(at), come); else Beside(come, at);
                 foreach (int m in come) _taken[Place[m]] = true;
             }
 
@@ -175,24 +201,52 @@ namespace BannerlordAgents.Battle
                     if (d == 0) d = right[a].CompareTo(right[b]);
                     return d != 0 ? d : a.CompareTo(b);
                 });
-                for (int i = 0; i < come.Count; i++) Place[come[i]] = at[i];
-                // two men change places whenever their two ways together get shorter; ways that cross always do
-                for (int turn = 0; turn < 12; turn++)
+                // two men change places whenever their two ways together get shorter; ways that cross always do. In a short row each is held against each. In a long one that would take too long:
+                // there first men far apart, for a crowd at one side of a ring or an arc begins wrong by half a row, and then neighbours
+                int n = come.Count, beside = n <= Short ? n : 40;
+                double[] x = new double[n], y = new double[n], px = new double[n], py = new double[n], way = new double[n];
+                for (int i = 0; i < n; i++)
                 {
-                    int changed = 0;
-                    for (int i = 0; i < come.Count; i++)
-                        for (int k = i + 1; k < come.Count; k++)
-                        {
-                            int a = come[i], b = come[k];
-                            double now = Way(_men[a], _places[Place[a]]) + Way(_men[b], _places[Place[b]]), other = Way(_men[a], _places[Place[b]]) + Way(_men[b], _places[Place[a]]);
-                            if (other >= now - 0.01) continue;
-                            int p = Place[a];
-                            Place[a] = Place[b];
-                            Place[b] = p;
-                            changed++;
-                        }
-                    if (changed == 0) break;
+                    x[i] = _men[come[i]][0]; y[i] = _men[come[i]][1]; px[i] = _places[at[i]].X; py[i] = _places[at[i]].Y;
+                    way[i] = Math.Sqrt((x[i] - px[i]) * (x[i] - px[i]) + (y[i] - py[i]) * (y[i] - py[i]));
                 }
+                bool ring = n > 2 && (px[0] - px[n - 1]) * (px[0] - px[n - 1]) + (py[0] - py[n - 1]) * (py[0] - py[n - 1]) < Link * Link;      // its ends meet: the last is the first one's neighbour
+                bool Change(int i, int k)
+                {
+                    double a = Math.Sqrt((x[i] - px[k]) * (x[i] - px[k]) + (y[i] - py[k]) * (y[i] - py[k])), b = Math.Sqrt((x[k] - px[i]) * (x[k] - px[i]) + (y[k] - py[i]) * (y[k] - py[i]));
+                    if (a + b >= way[i] + way[k] - 1e-4) return false;
+                    double t = x[i]; x[i] = x[k]; x[k] = t;
+                    t = y[i]; y[i] = y[k]; y[k] = t;
+                    int m = come[i]; come[i] = come[k]; come[k] = m;
+                    way[i] = b; way[k] = a;
+                    return true;
+                }
+                for (int round = 0; round < 3; round++)
+                {
+                    bool any = false;
+                    for (int far = n / 2; far > beside; far = far * 4 / 5)
+                        for (int i = 0; i < (ring ? n : n - far); i++) any |= Change(i, (i + far) % n);
+                    var moved = new bool[n];
+                    for (int i = 0; i < n; i++) moved[i] = true;
+                    for (int turn = 0; turn < 12; turn++)
+                    {
+                        var next = new bool[n];        // only who has another place since the last turn, and his neighbours, need another look
+                        bool some = false;
+                        for (int i = 0; i < n; i++)
+                            for (int s = 1; s <= beside && s < n; s++)
+                            {
+                                int k = i + s;
+                                if (k >= n) { if (!ring) break; k -= n; }
+                                if (!moved[i] && !moved[k] || !Change(i, k)) continue;
+                                moved[i] = moved[k] = next[i] = next[k] = some = true;
+                            }
+                        moved = next;
+                        any |= some;
+                        if (!some) break;
+                    }
+                    if (!any || n <= beside) break;
+                }
+                for (int i = 0; i < n; i++) Place[come[i]] = at[i];
             }
 
             // ---------------------------------------------------------------- on walls
@@ -240,8 +294,9 @@ namespace BannerlordAgents.Battle
             /// <summary>
             /// The places hang together like branches from the way in. From the farthest inwards: the men who stand on a branch take its farthest places in their order; whoever is too many
             /// there comes back in; and what stays free is filled from outside, the farthest place by the first who comes. So nobody ever has to pass a man who stands already.
+            /// at: all places of the row. Those nobody takes still tell how the walk goes on, round a corner for instance. filled: the ones that get a man.
             /// </summary>
-            private void Farthest(List<int> at, List<int> come)
+            private void Farthest(List<int> at, HashSet<int> filled, List<int> come)
             {
                 _metres = new double[Root + 1];
                 _cost = new double[Root + 1];
@@ -255,6 +310,8 @@ namespace BannerlordAgents.Battle
                 {
                     int first = Nearest(at, true, _door);
                     foreach (int p in at) if (p == first || _places[p].Floor == _places[first].Floor && Math.Abs(_places[p].Z - _door[2]) <= Apart && Way(_door, _places[p]) <= Link) Step(Root, p, heap);
+                    // a place right at the stair's top: whoever stands there has the others farther on behind it, and goes on past them
+                    if (Way(_door, _places[first]) < 0.5) foreach (int p in at) if (_cost[p] < double.MaxValue && _metres[p] > _metres[first]) _back[p] = first;
                 }
                 Spread(at, heap);
                 var who = new ShapedHeap[Root + 1];
@@ -263,7 +320,7 @@ namespace BannerlordAgents.Battle
                     int by = _near[m];
                     double way = Math.Sqrt(Far(_places[by], _men[m]));
                     // seen from where the most come from he stands behind that place: he comes along the walk, too
-                    bool there = known ? OnWalk(m) && way <= Along || _toMan[m] > _metres[by] + Along : OnWalk(m);
+                    bool there = known ? OnWalk(m) && way <= There || _toMan[m] > _metres[by] + There : OnWalk(m);
                     if (there) way += _metres[by];
                     else { by = Root; way = known ? _away[m] : Math.Sqrt(Far(_top[0], _top[1], _top[2], _men[m])); }
                     if (who[by] == null) who[by] = new ShapedHeap();
@@ -274,7 +331,7 @@ namespace BannerlordAgents.Battle
                 var open = new ShapedHeap[Root + 1];
                 foreach (int p in at)
                 {
-                    if (p != Root) { if (open[p] == null) open[p] = new ShapedHeap(); open[p].Push(p, _metres[p]); }
+                    if (filled.Contains(p)) { if (open[p] == null) open[p] = new ShapedHeap(); open[p].Push(p, _metres[p]); }
                     // of too many men the last who get here stay, of too many places the farthest are filled
                     int n = who[p] == null || open[p] == null ? 0 : Math.Min(who[p].Count, open[p].Count);
                     int[] last = new int[n], far = new int[n];
@@ -305,22 +362,38 @@ namespace BannerlordAgents.Battle
                     while (heap.Pop(out int p, out double _))
                         if (done.Add(p)) foreach (int q in Neighbours(p)) if (!done.Contains(q)) Step(p, q, heap);
                     if (done.Count == at.Count) return;
-                    // a gap in the walk, or another floor: over it where it is narrowest
+                    // a gap in the walk, or another floor: over it where the whole way is shortest, so that places far apart round a court are reached from both sides
                     int from = -1, to = -1;
                     double least = double.MaxValue;
                     foreach (int q in at)
                     {
                         if (done.Contains(q)) continue;
                         double[] there = Of(_places[q]);
-                        foreach (int p in done) { double d = Far(_places[p], there); if (d < least) { least = d; from = p; to = q; } }
+                        foreach (int p in done)
+                        {
+                            double cost = _cost[p] + Cost(p, q, Math.Sqrt(Far(_places[p], there)));
+                            if (cost < least) { least = cost; from = p; to = q; }
+                        }
                     }
                     Step(from, to, heap);
                 }
             }
 
+            private double Cost(int p, int q, double way) { return way * Math.Sqrt(way) * (p != Root && Across(_places[p], _places[q]) ? 4 : 1); }
+
+            /// <summary>
+            /// Both men look along the line between them: the one place lies before the other, over the court or on the other edge of the wall, and the walk doesn't lead there. Round a corner only one of the
+            /// two looks that way.
+            /// </summary>
+            private static bool Across(ShapedPlace a, ShapedPlace b)
+            {
+                double dx = b.X - a.X, dy = b.Y - a.Y;
+                return Math.Min(Math.Abs(dx * a.Fx + dy * a.Fy), Math.Abs(dx * b.Fx + dy * b.Fy)) > 0.75 * Math.Sqrt(dx * dx + dy * dy);
+            }
+
             private void Step(int p, int q, ShapedHeap heap)
             {
-                double way = Math.Max(0.01, Math.Sqrt(Far(_places[q], p == Root ? _door : Of(_places[p])))), cost = _cost[p] + way * Math.Sqrt(way);
+                double way = Math.Max(0.01, Math.Sqrt(Far(_places[q], p == Root ? _door : Of(_places[p])))), cost = _cost[p] + Cost(p, q, way);
                 if (cost >= _cost[q]) return;
                 _cost[q] = cost;
                 _metres[q] = _metres[p] + way;
@@ -363,7 +436,7 @@ namespace BannerlordAgents.Battle
                 for (int p = 0; p < place.Length; p++) place[p] = _places[p].Floor == 0 ? -1 : _castle.Near(_places[p].X, _places[p].Y, _places[p].Z, 1.2);
                 double[] way = Metres(_castle.Metres(place, OnFoot), man);
                 var come = new List<int>();
-                for (int m = 0; m < man.Length; m++) if (way[m] > Along) come.Add(m);
+                for (int m = 0; m < man.Length; m++) if (way[m] > There) come.Add(m);
                 if (come.Count == 0) for (int m = 0; m < man.Length; m++) if (!double.IsNaN(way[m])) come.Add(m);
                 if (come.Count == 0) return;
                 come.Sort((a, b) => way[a] != way[b] ? way[a].CompareTo(way[b]) : a.CompareTo(b));
@@ -435,7 +508,7 @@ namespace BannerlordAgents.Battle
                 {
                     x += _men[m][0] / below.Count;
                     y += _men[m][1] / below.Count;
-                    if (End(_near[m])) ends.Add(_near[m]);
+                    if (End(at, _near[m])) ends.Add(_near[m]);
                 }
                 _top = OnTo(at, new[] { x, y, _places[_near[below[0]]].Z });
                 foreach (int end in ends) if (ends.Count == 1) _top = Of(_places[end]);
@@ -452,8 +525,7 @@ namespace BannerlordAgents.Battle
                 {
                     ShapedPlace b = _places[q];
                     double dx = b.X - a.X, dy = b.Y - a.Y, l = Math.Sqrt(dx * dx + dy * dy);
-                    // straight ahead of either lies the field, straight behind him perhaps the other side of a court: only what lies to the side goes on along the walk
-                    if (l < 0.01 || l > 2 * Link || a.Floor != b.Floor || Math.Abs(a.Z - b.Z) > Apart || Math.Abs(dx * a.Fx + dy * a.Fy) > 0.8 * l || Math.Abs(dx * b.Fx + dy * b.Fy) > 0.8 * l) continue;
+                    if (!Along(a, b, l)) continue;
                     double t = Math.Max(0, Math.Min(1, ((to[0] - a.X) * dx + (to[1] - a.Y) * dy) / (l * l)));
                     double[] on = { a.X + dx * t, a.Y + dy * t, a.Z + (b.Z - a.Z) * t };
                     double way = Math.Sqrt((to[0] - on[0]) * (to[0] - on[0]) + (to[1] - on[1]) * (to[1] - on[1]));
@@ -467,14 +539,18 @@ namespace BannerlordAgents.Battle
             /// <summary>How far below or above the walk he stands.</summary>
             private double Deep(int m) { return Math.Abs(_places[_near[m]].Z - _men[m][2]); }
 
-            /// <summary>All its neighbours lie to one side of this place: here the walk ends.</summary>
-            private bool End(int p)
+            /// <summary>The walk goes on from the one place to the other, which lies so many metres off.</summary>
+            private static bool Along(ShapedPlace a, ShapedPlace b, double way) { return way >= 0.01 && way <= 2 * Link && a.Floor == b.Floor && Math.Abs(a.Z - b.Z) <= Apart && !Across(a, b); }
+
+            /// <summary>All places to which the walk goes on from this one lie to one side: here it ends.</summary>
+            private bool End(List<int> at, int p)
             {
                 double x = 0, y = 0;
                 int n = 0;
-                foreach (int q in Neighbours(p))
+                foreach (int q in at)
                 {
-                    double way = Math.Max(0.01, Way(Of(_places[q]), _places[p]));
+                    double way = Way(Of(_places[q]), _places[p]);
+                    if (!Along(_places[p], _places[q], way)) continue;
                     x += (_places[q].X - _places[p].X) / way;
                     y += (_places[q].Y - _places[p].Y) / way;
                     n++;

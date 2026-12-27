@@ -19,6 +19,7 @@ namespace ShapedBench
             Kinds();
             Kept();
             Rests();
+            Open();
             Times();
         }
 
@@ -126,7 +127,7 @@ namespace ShapedBench
             var straight = new Walk(false, new double[] { 0, 0 }, new double[] { 40, 0 });
             var bent = new Walk(false, new double[] { 0, 0 }, new double[] { 30, 0 }, new double[] { 30, -14 }, new double[] { 8, -14 });
             var court = new Walk(true, new double[] { 0, 0 }, new double[] { 0, 18 }, new double[] { 26, 18 }, new double[] { 26, 0 });
-            foreach (var what in new[] { new { W = straight, Name = "a walk", Doors = new double[] { 0, 40, 20, 13 } }, new { W = bent, Name = "a walk with corners", Doors = new double[] { 0, 66, 30, 40 } }, new { W = court, Name = "a ring round a court", Doors = new double[] { 0, 31, 70 } } })
+            foreach (var what in new[] { new { W = straight, Name = "a walk", Doors = new double[] { 0, 40, 20, 13, 31.4 } }, new { W = bent, Name = "a walk with corners", Doors = new double[] { 0, 66, 30, 40, 50 } }, new { W = court, Name = "a ring round a court", Doors = new double[] { 0, 31, 70, 9, 83 } } })
                 foreach (double door in what.Doors)
                 {
                     what.W.Door = door;
@@ -211,13 +212,13 @@ namespace ShapedBench
 
             int Count(int[] w, List<bool> b, bool bow, Func<ShapedPlace, bool> of, List<ShapedPlace> p) => Enumerable.Range(0, w.Length).Count(m => w[m] >= 0 && b[m] == bow && of(p[w[m]]));
             Func<ShapedPlace, bool> shooting = p => p.Station >= 0, deep = p => !p.Waits && p.Row > 1, close = p => !p.Waits && p.Row == 1, waits = p => p.Waits;
-            foreach (int floor in new[] { 0, 2 })
+            foreach (int floor in new[] { 1, 2 })
             {
                 // ten shooting places, three rows behind them, and room to wait
                 List<ShapedPlace> wall = Rows(10, 4, 0, floor, 6, true);
                 wall.AddRange(Yard(24, 4));
                 List<double[]> Crowd(int n) => Enumerable.Range(0, n).Select(i => new[] { i % 8 * 0.9, -14 - i / 8 * 0.9, 0.0 }).ToList();
-                string with = floor == 0 ? "" : ", floors numbered";
+                string with = ", floor " + floor;
                 var few = Enumerable.Range(0, 30).Select(i => i % 5 == 0).ToList();
                 Both("on a wall with 6 archers and 24 others: no other gets a shooting place" + with, wall, Crowd(30), few, w => Count(w, few, true, shooting, wall) == 6 && Count(w, few, false, shooting, wall) == 0 && w.All(p => p >= 0));
                 var many = Enumerable.Range(0, 40).Select(i => i % 5 != 0).ToList();
@@ -227,6 +228,14 @@ namespace ShapedBench
                 var most = Enumerable.Range(0, 64).Select(i => true).ToList();
                 Both("on a wall with archers for every place: only when nothing else is left they stand deeper" + with, wall, Crowd(64), most, w => Count(w, most, true, waits, wall) == 24 && Count(w, most, true, deep, wall) == 20 && w.Distinct().Count() == 64);
             }
+
+            // a stretch of wall from which nobody can shoot, beside one with shooting places: the ranks there have their shields in front
+            List<ShapedPlace> bare = Rows(8, 2, 0, 5, 6, true);
+            foreach (ShapedPlace p in Rows(8, 2, 0, 5, 6, false)) { p.X += 20; p.Along += 20; bare.Add(p); }
+            bare = bare.OrderBy(p => p.Row).ThenBy(p => p.Along).ToList();
+            var half = Enumerable.Range(0, 32).Select(i => i % 4 != 0).ToList();
+            int[] by = ShapedOrder.Who(bare, Enumerable.Range(0, 32).Select(i => new[] { 10 + i % 8 * 0.9, -14 - i / 8 * 0.9, 0.0 }).ToList(), half);
+            Check.That("a stretch of wall from which nobody can shoot: shields in front there, archers at the shooting places beside it", Count(by, half, true, shooting, bare) == 8 && Count(by, half, false, p => p.Row == 0 && p.Station < 0, bare) == 8);
 
             // a line from the yard onto a wall: shields before the archers below, archers at the shooting places above
             List<ShapedPlace> both = Rows(8, 2, 0, 5, 6, true);
@@ -281,6 +290,30 @@ namespace ShapedBench
             Check.That("a line from the yard onto a wall: a gap below is closed by the man behind it, and his in the next look", looks[0][behind] == Below(0) && !looks[0].Contains(Below(1)) && looks[1][last] == Below(1), string.Join(" ", looks[0]) + ", then " + string.Join(" ", looks[1]));
             Check.That("a line from the yard onto a wall: at the end one who waited stands in the last rank, and all is quiet", looks[7].SequenceEqual(looks[6]) && looks[7].Contains(Below(2)) && looks[7].Count(p => both[p].Waits) == 3);
 
+            // the front of a rank stays with the shields: past a nearer archer comes the nearest man without a bow who stands behind, an archer only when there is none. On open ground, and on a
+            // stretch of wall from which nobody can shoot, whose number is another one or the same as that of the shooting places beside it
+            foreach (int floor in new[] { 0, 9, 5 })
+            {
+                string on = floor == 0 ? "on open ground" : floor == 9 ? "on a wall nobody can shoot from" : "on a stretch of wall nobody can shoot from";
+                List<ShapedPlace> line = Rows(6, 2, 0, 5, 6, true);
+                foreach (ShapedPlace p in Rows(6, 3, 0, floor, floor == 0 ? 0 : 6, false)) { p.X += 21; p.Along += 21; line.Add(p); }
+                int In(int row, double x) => line.FindIndex(p => p.X == x && p.Row == row);
+                int gone = In(0, 24);
+                List<int> have = Enumerable.Range(0, line.Count).Where(i => i != gone).ToList();
+                List<double[]> spot = have.Select(i => new[] { line[i].X, line[i].Y, line[i].Z }).ToList();
+                bool Only(int[] w, int from, int to) => w[have.IndexOf(from)] == to && Enumerable.Range(0, have.Count).Count(m => w[m] != have[m]) == 1;
+                now = ShapedSeats.Keep(line, spot, have.Select(i => i < 12 || line[i].Row == 1).ToList(), have);
+                Check.That(on + ": into a gap in the front comes the shield behind, past an archer who stands nearer", Only(now, In(2, 24), gone), string.Join(" ", now));
+                now = ShapedSeats.Keep(line, spot, have.Select(i => i < 12 || line[i].Row > 0).ToList(), have);
+                Check.That(on + ": with archers only behind the gap, the nearest of them comes", Only(now, In(1, 24), gone), string.Join(" ", now));
+                // an archer joins: the front isn't for him while a shield stands behind it
+                var joins = new List<double[]>(spot) { new[] { 24.0, 3, line[gone].Z } };
+                now = ShapedSeats.Keep(line, joins, have.Select(i => i < 12).Concat(new[] { true }).ToList(), have.Concat(new[] { -1 }).ToList());
+                Check.That(on + ": an archer who joins goes behind, and the shield steps up", now[have.IndexOf(In(1, 24))] == gone && now[have.Count] == In(1, 24), string.Join(" ", now));
+                now = ShapedSeats.Keep(line, joins, have.Select(i => true).Concat(new[] { true }).ToList(), have.Concat(new[] { -1 }).ToList());
+                Check.That(on + ": an archer who joins takes the front when there are no shields behind it", now[have.Count] == gone, string.Join(" ", now));
+            }
+
             // a full wall, and each man in turn falls
             List<ShapedPlace> wall = Rows(10, 4, 0, 2, 6, true);
             wall.AddRange(Yard(12, 4));
@@ -309,7 +342,7 @@ namespace ShapedBench
             foreach (double share in new[] { 0, 0.1, 0.5, 0.9, 1 })
                 for (int run = 0; run < 40; run++, runs++)
                 {
-                    List<ShapedPlace> places = Rows(18, 1 + chance.Next(4), 0, chance.Next(2) * 2, 6, true);
+                    List<ShapedPlace> places = Rows(18, 1 + chance.Next(4), 0, chance.Next(2) * 2, 6, chance.Next(4) > 0);
                     places.AddRange(Rows(5, 2, 0, 7, 6, true).Select(p => { p.Y += 9; if (p.Station >= 0) p.Station += 50; return p; }));
                     places.AddRange(Yard(chance.Next(40), 5));
                     int n = chance.Next(1, places.Count + 12);
@@ -337,6 +370,43 @@ namespace ShapedBench
             Check.That("on a wall: no more than six leave a place in one look, whoever changes places with one counted once", most <= 12, most + " at most");
         }
 
+        /// <summary>
+        /// On open ground no two men have a shorter way by changing places, so none of their ways cross either, but for some that run nearly side by side. In rows of more than 160 men there is no time to
+        /// hold each against each: there two of them may be left who would save 3 m together, on ways of 30 to 130 m each.
+        /// </summary>
+        private static void Open()
+        {
+            foreach (int n in new[] { 60, 150, 300 })
+                foreach (double degrees in new double[] { 0, 180, 360 })
+                {
+                    double r = degrees == 0 ? 0 : 0.76 * n / (degrees * Math.PI / 180);
+                    var row = new List<ShapedPlace>();
+                    for (int i = 0; i < n; i++)
+                    {
+                        double a = degrees * Math.PI / 180 * ((degrees < 360 ? i / (n - 1.0) : i / (double)n) - 0.5);
+                        row.Add(degrees == 0 ? new ShapedPlace { X = 0.76 * (i - n / 2.0), Fy = 1, Along = 0.76 * i } : new ShapedPlace { X = r * Math.Sin(a), Y = r * Math.Cos(a), Fx = Math.Sin(a), Fy = Math.Cos(a), Along = 0.76 * i });
+                    }
+                    foreach (double[] from in new[] { new double[] { 0, -30 }, new[] { -0.4 * n, -25 }, new[] { 0.5, 0.1 * r } })
+                    {
+                        var chance = new Random(5);
+                        var men = Enumerable.Range(0, n).Select(i => new[] { from[0] + (i % 15 - 7) * 1.5 + 0.1 * chance.NextDouble(), from[1] - i / 15 * 1.5 + 0.1 * chance.NextDouble(), 0.0 }).ToList();
+                        int[] who = ShapedOrder.Who(row, men, men.Select(m => false).ToList());
+                        double Way(int m, int p) => Math.Sqrt((men[m][0] - row[p].X) * (men[m][0] - row[p].X) + (men[m][1] - row[p].Y) * (men[m][1] - row[p].Y));
+                        double most = 0;
+                        for (int i = 0; i < n; i++) for (int k = 0; k < i; k++) most = Math.Max(most, Way(i, who[i]) + Way(k, who[k]) - Way(i, who[k]) - Way(k, who[i]));
+                        Check.That(n + " men into " + (degrees == 0 ? "a line" : "an arc of " + degrees + " degrees") + " from " + from[0].ToString("0") + "," + from[1].ToString("0") + ": no two of them would gain by changing places", who.Distinct().Count() == n && most < (n <= 160 ? 0.01 : 3), most.ToString("0.000") + " m at most");
+                    }
+                }
+        }
+
+        /// <summary>The shortest of so many tries: what else runs on the laptop doesn't count.</summary>
+        private static double Shortest(int tries, Action a)
+        {
+            double least = double.MaxValue;
+            for (int i = 0; i < tries; i++) { var t = Stopwatch.StartNew(); a(); least = Math.Min(least, t.Elapsed.TotalMilliseconds); }
+            return least;
+        }
+
         private static void Times()
         {
             var court = new Walk(true, new double[] { 0, 0 }, new double[] { 0, 60 }, new double[] { 90, 60 }, new double[] { 90, 0 });
@@ -345,15 +415,13 @@ namespace ShapedBench
                 List<ShapedPlace> p = court.Places(n, false);
                 List<double[]> men = Come(court, n, "across");
                 var bows = men.Select(m => true).ToList();
-                var t = Stopwatch.StartNew();
-                for (int i = 0; i < 20; i++) ShapedOrder.Who(p, men, bows);
-                Console.WriteLine("        " + n + " men onto a wall shared out in " + (t.Elapsed.TotalMilliseconds / 20).ToString("0.00") + " ms");
+                double wall = Shortest(20, () => ShapedOrder.Who(p, men, bows));
+                Check.That(n + " men onto a wall are shared out in time", wall < 2, wall.ToString("0.00") + " ms");
                 List<ShapedPlace> ground = Rows(n, 3, 0, 0, 0, false);
                 var line = Enumerable.Range(0, 3 * n).Select(i => new[] { i % 25 * 1.5, -30 - i / 25 * 1.5, 0.0 }).ToList();
                 var none = line.Select(m => false).ToList();
-                t.Restart();
-                for (int i = 0; i < 5; i++) ShapedOrder.Who(ground, line, none);
-                Console.WriteLine("        " + 3 * n + " men along an open line shared out in " + (t.Elapsed.TotalMilliseconds / 5).ToString("0.00") + " ms");
+                double open = Shortest(10, () => ShapedOrder.Who(ground, line, none));
+                Check.That(3 * n + " men along an open line are shared out in time", open < (n == 100 ? 4 : 10), open.ToString("0.00") + " ms");
             }
         }
     }

@@ -79,6 +79,7 @@ namespace BannerlordAgents.Battle
             internal double Low;                       // the field's height before him, for the slope of his look
             internal Sight Sees;
             internal int Field;                        // how many bits have field at all, seen or not
+            internal double[][] Ahead;                 // of the points in and before that gateway those he sees; null: none
             internal double Gate;                      // 0 to 1: how much he sees of the ground in and before a gateway
             internal bool Slit;                        // the opening before him is too narrow for two men
         }
@@ -96,6 +97,7 @@ namespace BannerlordAgents.Battle
         private int _fx, _fy;
         private List<int[]> _offered;                  // for each man's room the cells he could stand on, the best guess first
         private int _next;
+        private readonly Dictionary<int[], double[]> _marked = new Dictionary<int[], double[]>();      // for a man's room the place in it that the map marks for an archer
         private readonly Dictionary<long, List<int[]>> _inside = new Dictionary<long, List<int[]>>();   // the same over the yard, by squares of 2 m
         private readonly List<Station> _stations = new List<Station>();
         private readonly Dictionary<long, List<Station>> _at = new Dictionary<long, List<Station>>();
@@ -457,23 +459,48 @@ namespace BannerlordAgents.Battle
             return id;
         }
 
-        /// <summary>From every open place of the yard on foot over the whole castle: each cell learns where one comes down from it.</summary>
+        private int _yard;                             // the ground that hangs together with the castle's yard; 0: there is no yard, and nothing is known of ways to it
+
+        /// <summary>
+        /// From the castle's yard on foot over all that hangs together with it, over a breach's rubble too: each cell learns where one comes down from it. The yard is the open ground inside; where
+        /// it falls apart, the largest of its pieces: nobody gets into a court that is cut off. Ground outside that isn't the field is none either.
+        /// </summary>
         private void Down()
         {
             _down = new int[_c.N];
-            var now = new Queue<int>();
+            var size = new Dictionary<int, int>();
+            int most = 0;
             for (int i = 0; i < _c.N; i++)
             {
-                bool yard = !_field[i] && !_up[i] && !_stair[i] && _c.Clear[i] > 1.5f;
-                _down[i] = yard ? i : -1;
-                if (yard) now.Enqueue(i);
+                _down[i] = -1;
+                if (!Yard(i)) continue;
+                size.TryGetValue(_part[i], out int had);
+                size[_part[i]] = had + 1;
+                if (had + 1 <= most) continue;
+                most = had + 1;
+                _yard = _part[i];
             }
+            var now = new Queue<int>();
+            for (int i = 0; i < _c.N; i++) if (_part[i] == _yard && Yard(i)) { _down[i] = i; now.Enqueue(i); }
             while (now.Count > 0)
             {
                 int k = now.Dequeue();
-                for (int d = 0; d < 8; d++) { int j = _c.Link[8 * k + d]; if (j >= 0 && _down[j] < 0 && !_field[j]) { _down[j] = _down[k]; now.Enqueue(j); } }
+                for (int d = 0; d < 8; d++) Lead(k, _c.Link[8 * k + d], now);
+                if (_c.Bridge.TryGetValue(k, out List<int> over)) foreach (int j in over) Lead(k, j, now);
             }
         }
+
+        private bool Yard(int i) { return _c.Digit[i] == 1 && !_field[i] && !_up[i] && !_stair[i] && _c.Clear[i] > 1.5f; }
+
+        private void Lead(int from, int to, Queue<int> now)
+        {
+            if (to < 0 || _down[to] >= 0 || _field[to]) return;
+            _down[to] = _down[from];
+            now.Enqueue(to);
+        }
+
+        /// <summary>From the castle's inside one gets here on foot.</summary>
+        private bool Reached(int i) { return _yard == 0 || _part[i] == _yard; }
 
         /// <summary>For each floor cell near an edge the direction in which the ground falls away and the field, or the yard, lies beyond.</summary>
         private void Sides()
@@ -503,6 +530,8 @@ namespace BannerlordAgents.Battle
                     }
                     if (least >= 99) continue;
                     double most = double.MinValue;
+                    if (sx * sx + sy * sy < 0.25)      // it falls away alike to two opposite sides, on a wall no wider than a man: the middle of one of them
+                        for (int k = 0; k < Ways; k++) if (falls[k] >= 0 && falls[k] <= least + 0.01 && Beyond(i, k, side, falls[k])) { sx = Dx[k]; sy = Dy[k]; Middle(falls, least, k, ref sx, ref sy); break; }
                     for (int k = 0; k < Ways; k++)
                     {
                         double lean = Dx[k] * sx + Dy[k] * sy;
@@ -513,6 +542,13 @@ namespace BannerlordAgents.Battle
                     _fall[side][i] = (float)least;
                 }
             }
+        }
+
+        /// <summary>The middle of the directions beside this one in which the ground falls away as soon.</summary>
+        private static void Middle(double[] falls, double least, int k, ref double sx, ref double sy)
+        {
+            foreach (int turn in new[] { 1, Ways - 1 })
+                for (int n = (k + turn) % Ways, had = 1; had < Ways / 2 && falls[n] >= 0 && falls[n] <= least + 0.01; n = (n + turn) % Ways, had++) { sx += Dx[n]; sy += Dy[n]; }
         }
 
         /// <summary>How far in this direction the ground ends and nothing on its height follows within 3 m behind that; -1: it goes on for 7 m.</summary>
@@ -632,24 +668,28 @@ namespace BannerlordAgents.Battle
             return d;
         }
 
-        /// <summary>The cells near an edge, by squares of the mesh and by floors: each square can hold one man, and one of its cells looks out best.</summary>
+        /// <summary>
+        /// The cells near an edge, by squares of the mesh and by floors: each square can hold one man, and one of its cells looks out best. Only on floors one gets to on foot from the inside.
+        /// </summary>
         private void Offer()
         {
+            long Of(int i) { return ((long)((X(i) - _x0) / Mesh) << 40) | ((long)((Y(i) - _y0) / Mesh) << 20) | (long)_floor[i]; }
             var squares = new Dictionary<long, List<int>>();
             for (int i = 0; i < _c.N; i++)
             {
-                if (_floor[i] == 0 || _scrap[_floor[i]] || _c.Clear[i] < 0.3f || _c.Clear[i] > Rim || _side[0][i] == None && _side[1][i] == None) continue;
-                long key = ((long)((X(i) - _x0) / Mesh) << 40) | ((long)((Y(i) - _y0) / Mesh) << 20) | (long)_floor[i];
+                if (_floor[i] == 0 || _scrap[_floor[i]] || !Reached(i) || _c.Clear[i] < 0.3f || _c.Clear[i] > Rim || _side[0][i] == None && _side[1][i] == None) continue;
+                long key = Of(i);
                 if (!squares.TryGetValue(key, out List<int> l)) squares[key] = l = new List<int>();
                 l.Add(i);
             }
             _offered = new List<int[]>();
+            var rooms = new Dictionary<long, int[]>();
             foreach (List<int> l in squares.Values)
             {
                 // nearest the edge first, with room for a man before him
                 l.Sort((a, b) => { int d = Math.Abs(_c.Clear[a] - 0.45f).CompareTo(Math.Abs(_c.Clear[b] - 0.45f)); return d != 0 ? d : a.CompareTo(b); });
                 int[] outer = l.FindAll(i => _side[0][i] != None).ToArray(), inner = l.FindAll(i => _side[1][i] != None).ToArray();
-                if (outer.Length > 0) _offered.Add(outer);
+                if (outer.Length > 0) { _offered.Add(outer); rooms[Of(outer[0])] = outer; }
                 if (inner.Length == 0) continue;
                 // wanted from a line up to 2 m off
                 for (int u = -1; u <= 1; u++)
@@ -659,6 +699,14 @@ namespace BannerlordAgents.Battle
                         if (!_inside.TryGetValue(key, out List<int[]> beside)) _inside[key] = beside = new List<int[]>();
                         beside.Add(inner);
                     }
+            }
+            // what the map marks for an archer, at its own exact point: a hand's breadth beside it one can miss a slit, and at the rim of an opening in the floor nothing else shows that one sees out
+            foreach (double[] k in _c.Marks)
+            {
+                int i = Near(k[0], k[1], k[2], 1.2);
+                if (i < 0 || _floor[i] == 0 || _scrap[_floor[i]] || !Reached(i)) continue;
+                if (!rooms.TryGetValue(Of(i), out int[] room) || _marked.ContainsKey(room)) _offered.Add(room = new[] { i });
+                _marked[room] = k;
             }
             _offered.Sort((a, b) => a[0].CompareTo(b[0]));
         }
@@ -709,6 +757,9 @@ namespace BannerlordAgents.Battle
         /// <summary>Of the cells in one man's room the one with a free line straight ahead: a gap in the teeth is hardly wider than two men.</summary>
         private void Look(int[] cells, int side, IShapedGround ground)
         {
+            if (side == 0 && _marked.TryGetValue(cells, out double[] mark) && ground.Stand(mark[0], mark[1], mark[2], out double at)
+                && Look(Near(mark[0], mark[1], mark[2], 1.2), mark[0], mark[1], at, side, ShapedToward.Direction(mark[3], mark[4]), true, ground)) return;
+            if (_side[side][cells[0]] == None) return;
             int first = -1;
             double z = 0;
             foreach (int i in cells)
@@ -723,17 +774,17 @@ namespace BannerlordAgents.Battle
                 z = on;
                 break;
             }
-            if (first >= 0) Look(first, X(first), Y(first), z, side, ground);
+            if (first >= 0) Look(first, X(first), Y(first), z, side, _side[side][first], false, ground);
         }
 
-        private void Look(int i, double x, double y, double z, int side, IShapedGround ground)
+        /// <summary>Asks what a man sees there who looks this way. True: it is a station. marked: the map marks it for an archer.</summary>
+        private bool Look(int i, double x, double y, double z, int side, int ahead, bool marked, IShapedGround ground)
         {
             float[] ends = _far[side];
             var s = new Station { Cell = i, Floor = _floor[i], X = x, Y = y, Z = z, Inside = side == 1 };
             double eye = z + Eye, sum = 0, fx = 0, fy = 0, below = side == 0 ? z + 6 : z - Above;
             int with = 0;
             var there = new Sight();
-            int ahead = _side[side][i];
             for (int n = -Wide; n <= Wide; n++)
                 for (int b = 0; b < Bands; b++)
                 {
@@ -744,7 +795,7 @@ namespace BannerlordAgents.Battle
                     sum += ends[q];
                     with++;
                 }
-            if (with < 2) return;
+            if (with < 2) return false;
             s.Field = with;
             s.Low = sum / with;
             // is the place open at all: every other direction, to the farthest ground. A man behind a tooth is told from one in a gap by that alone. When all are shut one
@@ -762,7 +813,8 @@ namespace BannerlordAgents.Battle
                 }
                 if (any || turn > 0) continue;
                 Lines++;
-                if (!ground.Free(x, y, eye, x + Dx[ahead] * 2.6, y + Dy[ahead] * 2.6, eye + (s.Low + Breast - eye) / Reach[Bands - 1] * 2.6)) return;
+                if (ground.Free(x, y, eye, x + Dx[ahead] * 2.6, y + Dy[ahead] * 2.6, eye + (s.Low + Breast - eye) / Reach[Bands - 1] * 2.6)) continue;
+                if (!marked || GateView(s, ground) <= 0) return false;      // a marked place at an opening in the floor has a wall before it, and the gate below
             }
             for (int n = -Wide; n <= Wide; n++)
             {
@@ -779,16 +831,16 @@ namespace BannerlordAgents.Battle
                 }
             }
             if (side == 0) s.Gate = GateView(s, ground);
-            if (s.Gate < 0.25) Seams(s, ends, ground);
-            if (s.Sees.Count < 2 && s.Gate < 0.25) return;
+            if (s.Gate <= 0) Seams(s, ends, ground);
+            if (s.Sees.Count < 2 && s.Gate <= 0) return false;
             for (int k = 0; k < Ways; k++) for (int b = 0; b < Bands; b++) if (s.Sees.Has(k * Bands + b)) { fx += Dx[k]; fy += Dy[k]; }     // where he looks: what is left to see, seams not counted
             double l = Math.Sqrt(fx * fx + fy * fy);
             if (l > 0.3) { s.Fx = fx / l; s.Fy = fy / l; }
             else { s.Fx = Dx[ahead]; s.Fy = Dy[ahead]; }
-            if (s.Gate < 0.25 && Narrow(s, ends, ground))
+            if (s.Gate <= 0 && Narrow(s, ends, ground))
             {
                 // a slit gives a view only to the man right at it
-                if (_fall[side][i] > AtSlit) return;
+                if (!marked && _fall[side][i] > AtSlit) return false;
                 s.Slit = true;
             }
             s.Number = _stations.Count;
@@ -796,6 +848,7 @@ namespace BannerlordAgents.Battle
             long key = Key(x, y);
             if (!_at.TryGetValue(key, out List<Station> beside)) _at[key] = beside = new List<Station>();
             beside.Add(s);
+            return true;
         }
 
         /// <summary>In how many directions he sees out.</summary>
@@ -828,11 +881,12 @@ namespace BannerlordAgents.Battle
         private bool Narrow(Station s, float[] ends, IShapedGround ground)
         {
             if (Open(s) > Few) return false;
-            int best = -1;
+            // two directions can lie equally near to where he looks: it is a slit when it is one for each of them, whichever way the wall is turned
             double most = -2;
+            for (int k = 0; k < Ways; k++) if (Farthest(s.Sees, k, Bands - 1) >= 0) most = Math.Max(most, Dx[k] * s.Fx + Dy[k] * s.Fy);
             for (int k = 0; k < Ways; k++)
-                if (Farthest(s.Sees, k, Bands - 1) >= 0 && Dx[k] * s.Fx + Dy[k] * s.Fy > most) { most = Dx[k] * s.Fx + Dy[k] * s.Fy; best = k; }
-            return best >= 0 && !Shifted(s, best, 0.35, ends, ground) && !Shifted(s, best, -0.35, ends, ground);
+                if (Farthest(s.Sees, k, Bands - 1) >= 0 && Dx[k] * s.Fx + Dy[k] * s.Fy > most - 0.01 && (Shifted(s, k, 0.35, ends, ground) || Shifted(s, k, -0.35, ends, ground))) return false;
+            return most > -2;
         }
 
         /// <summary>The farthest distance at which there is ground this way, no farther than from; -1: none.</summary>
@@ -849,7 +903,7 @@ namespace BannerlordAgents.Battle
             return ground.Free(x, y, eye, tx, ty, ends[Square(tx, ty)] + Breast);
         }
 
-        /// <summary>How much he sees of the gateway and the ground before it: 0, or a quarter for each of four points.</summary>
+        /// <summary>How much he sees of the gateway and the ground before it: 0, or an eighth for each of eight points.</summary>
         private double GateView(Station s, IShapedGround ground)
         {
             double best = 0;
@@ -857,20 +911,26 @@ namespace BannerlordAgents.Battle
             {
                 double dx = g[0] - s.X, dy = g[1] - s.Y;
                 if (dx * dx + dy * dy > GateNear * GateNear || g[2] > s.Z - 1.5) continue;
-                int seen = 0;
+                var seen = new List<double[]>();
                 foreach (double[] p in Before(g))
                 {
                     Lines++;
-                    if (ground.Free(s.X, s.Y, s.Z + Eye, p[0], p[1], p[2] + Breast)) seen++;
+                    if (ground.Free(s.X, s.Y, s.Z + Eye, p[0], p[1], p[2] + Breast)) seen.Add(p);
                 }
-                best = Math.Max(best, seen / 4.0);
+                double share = seen.Count / (double)Before(g).Length;
+                if (share <= best) continue;
+                best = share;
+                s.Ahead = seen.ToArray();
             }
             return best;
         }
 
         private readonly Dictionary<double[], double[][]> _before = new Dictionary<double[], double[][]>();
 
-        /// <summary>Four points from the gateway 15 m out to the field.</summary>
+        /// <summary>
+        /// Eight points from the gateway 15 m out to the field, by turns to the left and to the right of its middle, as far aside as the gateway is wide: through an opening in the floor above one
+        /// sees only a piece of the passage, and whoever storms fills its width.
+        /// </summary>
         private double[][] Before(double[] g)
         {
             if (_before.TryGetValue(g, out double[][] p)) return p;
@@ -884,14 +944,23 @@ namespace BannerlordAgents.Battle
                 if (k >= 0 && _field[k]) back++;
             }
             if (ahead == 0 && back > 0) { dx = -dx; dy = -dy; }
-            p = new double[4][];
-            for (int n = 0; n < 4; n++)
+            double left = Aside(g, dx, dy, -dy, dx), right = Aside(g, dx, dy, dy, -dx);
+            p = new double[8][];
+            for (int n = 0; n < p.Length; n++)
             {
-                double t = n * GateAhead / 3, x = g[0] + dx * t, y = g[1] + dy * t;
+                double t = n * GateAhead / (p.Length - 1), off = 0.6 * (n % 2 == 0 ? left : -right), x = g[0] + dx * t - dy * off, y = g[1] + dy * t + dx * off;
                 int j = Near(x, y, g[2], 4);
                 p[n] = new[] { x, y, j >= 0 ? _c.Z[j] : g[2] };
             }
             return _before[g] = p;
+        }
+
+        /// <summary>So many metres to this side of a gateway's middle one can walk, a step before the gate; 4 at most.</summary>
+        private double Aside(double[] g, double dx, double dy, double nx, double ny)
+        {
+            double far = 0.4;
+            for (double t = 0.4; t <= 4 && Near(g[0] + dx + nx * t, g[1] + dy + ny * t, g[2], 1.2) >= 0; t += 0.4) far = t;
+            return far;
         }
 
         private long Key(double x, double y) { return ((long)Math.Floor((x - _x0) / 2) << 32) ^ (uint)(int)Math.Floor((y - _y0) / 2); }
@@ -953,12 +1022,32 @@ namespace BannerlordAgents.Battle
             return best;
         }
 
-        /// <summary>What a point under the cursor means: the ground right there, else what lies under it, else what lies beside it. -1: nothing.</summary>
+        /// <summary>
+        /// What the point of a scatter means: the floor right there or under it; from the yard the nearest wall walk or tower's floor within 6 m, straight, that is reached on foot from there;
+        /// else the ground itself, and where there is none what lies beside it. -1: nothing.
+        /// </summary>
         internal int Meant(double x, double y, double z)
         {
             int i = Near(x, y, z, 1.2);
             if (i < 0) i = Under(x, y, z);
-            return i >= 0 && !_field[i] ? i : Start(x, y, z);
+            if (i < 0 || _field[i]) return Start(x, y, z);
+            if (_floor[i] != 0) return i;
+            const double within = 6;
+            double least = within * within + 1e-6;
+            int best = i;
+            for (double u = -within; u <= within; u += CastleCells.Size)
+                for (double v = -within; v <= within; v += CastleCells.Size)
+                {
+                    int ix = (int)((x + u - _x0) / CastleCells.Size), iy = (int)((y + v - _y0) / CastleCells.Size);
+                    if (x + u < _x0 || y + v < _y0 || ix >= _c.Nx || iy >= _c.Ny) continue;
+                    for (int j = _c.First[iy * _c.Nx + ix]; j < _c.First[iy * _c.Nx + ix + 1]; j++)
+                    {
+                        if (_floor[j] == 0 || _scrap[_floor[j]] || _part[j] != _part[i]) continue;
+                        double d = (X(j) - x) * (X(j) - x) + (Y(j) - y) * (Y(j) - y) + (_c.Z[j] - z) * (_c.Z[j] - z);
+                        if (d < least) { least = d; best = j; }
+                    }
+                }
+            return best;
         }
 
         /// <summary>The castle's ground nearest a place, within 6 m of it; -1: none.</summary>

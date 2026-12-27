@@ -2384,6 +2384,11 @@
   "on": "2026-12-27",
   "text": "daa543799c4430f4"
  },
+ "battle-shaped.files-close": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "904605b57f867b25"
+ },
  "battle-shaped.first-goes-farthest": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2483,6 +2488,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "dbdc88b8fc7f49c0"
+ },
+ "battle-shaped.looks-most": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "af4c11ee31c0a4af"
  },
  "battle-shaped.looks-out": {
   "by": "battle-agent",
@@ -2591,8 +2601,8 @@
  },
  "battle-shaped.reached": {
   "by": "battle-agent",
-  "on": "2026-12-26",
-  "text": "f15196fcb45af75d"
+  "on": "2026-12-27",
+  "text": "aba66d201258064a"
  },
  "battle-shaped.ring": {
   "by": "battle-agent",
@@ -2669,6 +2679,11 @@
   "on": "2026-12-26",
   "text": "b13d7e7ecdb1f951"
  },
+ "battle-shaped.stay-together": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "bb5bf780cd1c0022"
+ },
  "battle-shaped.stones": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2717,7 +2732,7 @@
  "battle-shaped.taken-line": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "4d7588dd1717492a"
+  "text": "a7539fb54c1eb0d4"
  },
  "battle-shaped.thin-from": {
   "by": "battle-agent",

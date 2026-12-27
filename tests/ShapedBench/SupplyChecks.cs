@@ -11,6 +11,17 @@ using Shape = TaleWorlds.MountAndBlade.ArrangementOrder.ArrangementOrderEnum;
 
 namespace ShapedBench
 {
+    /// <summary>Ground round a barrel at 0, 0: where one can stand and at what height, and what is solid.</summary>
+    internal sealed class Yard : IShapedGround
+    {
+        /// <summary>The height of the ground there; NaN where there is none.</summary>
+        internal Func<double, double, double> Height = (x, y) => 0;
+        internal Func<double, double, double, double, bool> Wall = (ax, ay, bx, by) => false;
+        public bool Stand(double x, double y, double near, out double z) { z = Height(x, y); return Math.Abs(z - near) <= 1.2; }
+        public bool Free(double ax, double ay, double az, double bx, double by, double bz) => !Wall(ax, ay, bx, by);
+        public bool Held(double x, double y, double z) => false;
+    }
+
     /// <summary>Stones and arrow barrels (contract battle-shaped, section 8): who sets out, and whether the game still does what that part counts on.</summary>
     internal static class SupplyChecks
     {
@@ -22,6 +33,7 @@ namespace ShapedBench
             Who();
             Near();
             Greedy();
+            Beside();
             Stones();
             Foes();
             Setting();
@@ -134,6 +146,43 @@ namespace ShapedBench
             Console.WriteLine("        the slowest choice: " + worst.ToString("0.000") + " ms");
         }
 
+        /// <summary>Beside a barrel: three in four stand where the maps' walking ground is cut out, so nobody could ever get to their middle.</summary>
+        private static void Beside()
+        {
+            double Flat(double[] p) => Math.Sqrt(p[0] * p[0] + p[1] * p[1]);
+            List<double[]> Round(Func<double, double, double> height, Func<double, double, double, double, bool> wall = null)
+            {
+                var y = new Yard { Height = height };
+                if (wall != null) y.Wall = wall;
+                return ShapedSupply.Spots(0, 0, 0, y);
+            }
+            double R(double x, double y) => Math.Sqrt(x * x + y * y);
+            List<double[]> all = Round((x, y) => 0);
+            Check.That("beside a barrel: on open ground a man can come from every side, a metre from its middle", all.Count == 16 && all.All(p => Math.Abs(Flat(p) - 1) < 1e-9), all.Count + " spots");
+            List<double[]> cut = Round((x, y) => R(x, y) < 0.75 ? double.NaN : 0);
+            Check.That("beside a barrel whose ground is cut out under it there are spots all the same", cut.Count == 16);
+            List<double[]> wide = Round((x, y) => R(x, y) < 1.1 ? double.NaN : 0), narrow = Round((x, y) => R(x, y) > 0.9 ? double.NaN : 0);
+            Check.That("where a metre is too near or too far, a little more or less is tried", wide.Count == 16 && wide.All(p => Math.Abs(Flat(p) - 1.2) < 1e-9) && narrow.Count == 16 && narrow.All(p => Math.Abs(Flat(p) - 0.8) < 1e-9));
+            Check.That("with no ground within reach there is no spot, and nobody is sent", Round((x, y) => R(x, y) < 1.3 ? double.NaN : 0).Count == 0);
+            List<double[]> ledge = Round((x, y) => x > 0.3 ? -4 : 0.3 * Math.Sign(-x));
+            Check.That("not down on the yard beside a wall's walk, and with the ground's own height", ledge.Count > 0 && ledge.All(p => p[0] <= 0.3 && Math.Abs(p[2]) <= 0.3), ledge.Count + " spots");
+            List<double[]> behind = Round((x, y) => 0, (ax, ay, bx, by) => ax > 0.5 != bx > 0.5);
+            Check.That("not behind the wall it leans on", behind.Count > 0 && behind.Count < 16 && behind.All(p => p[0] <= 0.5), behind.Count + " spots");
+
+            List<int> asks = ShapedSupply.Asks(all, 10, 0, 0);
+            Check.That("he asks for the spot nearest to him first", all[asks[0]][0] > 0.99, asks.Count + " asked");
+            bool apart = true;
+            for (int i = 0; i < asks.Count; i++) for (int k = 0; k < i; k++) apart &= R(all[asks[i]][0] - all[asks[k]][0], all[asks[i]][1] - all[asks[k]][1]) >= 1.2;
+            Check.That("then for others on other sides, three at most", asks.Count == 3 && apart);
+            Check.That("a single spot is asked for once, and none not at all", ShapedSupply.Asks(new List<double[]> { new double[] { 1, 0, 0 } }, 5, 5, 0).Count == 1 && ShapedSupply.Asks(new List<double[]>(), 5, 5, 0).Count == 0);
+
+            var spot = new double[] { 1, 0, 0 };
+            Check.That("at his spot he reaches into it", ShapedSupply.There(1, 0, 0, spot, 0, 0));
+            Check.That("with another man on his spot he reaches into it from close behind or beside him", ShapedSupply.There(1.45, 0, 0, spot, 0, 0) && ShapedSupply.There(1, 0.75, 0, spot, 0, 0));
+            Check.That("but not from farther off, from the barrel's other side, or from the floor below", !ShapedSupply.There(1.6, 0, 0, spot, 0, 0) && !ShapedSupply.There(-1, 0, 0, spot, 0, 0) && !ShapedSupply.There(1, 0, -3, spot, 0, 0));
+            Check.That("every spot itself is near enough", all.Concat(wide).Concat(narrow).All(p => ShapedSupply.There(p[0], p[1], p[2], p, 0, 0)));
+        }
+
         /// <summary>battle-shaped.stones, stones-near</summary>
         private static void Stones()
         {
@@ -183,7 +232,10 @@ namespace ShapedBench
             Does(typeof(AmmoBarrelBase), "TickAux", "a barrel fills the quivers and lets its man go", "SetWeaponAmountInSlot", "StopUsingGameObject");
             Does(typeof(HumanAIComponent), "RequestMoveToItem", "the game sends a man to a quiver on the ground by the same call", "MoveToUsableGameObject");
             Does(typeof(HumanAIComponent), "MoveToUsableGameObject", "that call notes him there and leads him to it", "OnAIMoveToUse", "SetScriptedPositionAndDirection");
-            Does(typeof(UsableMachineAIBase), "OnTick", "at the game's machines a man uses what he has reached by the same questions", "CanReachAndUseObject", "UseGameObject");
+            Does(typeof(UsableMachineAIBase), "OnTick", "at the game's machines a man on his way is led anew by the same call, and uses what he has reached", "SetScriptedPositionAndDirection", "UseGameObject");
+            Does(typeof(StandingPoint), "GetPathDistance", "the game asks for the way to a place at a machine by the same question", "GetPathDistanceBetweenPositions");
+            Does(typeof(AmmoBarrelBase), nameof(AmmoBarrelBase.OnDeploymentFinished), "a barrel itself unlocks its places when the placing is over", "set_LockUserFrames");
+            Does(typeof(StandingPoint), "OnUse", "only at a locked place a man is moved and turned", "get_LockUserFrames", "SetTargetPositionAndDirection");
             Does(typeof(Agent), "StopUsingGameObjectAux", "whoever is let go of is led nowhere any more", "AIMoveToGameObjectDisable", "DisableScriptedMovement");
             Does(typeof(Agent), "OnRemove", "who falls is cleared from what he was at", "StopUsingGameObjectMT");
             Does(typeof(UsableMachine), nameof(UsableMachine.OnMissionEnded), "at the end nobody is left at one", "StopUsingGameObject", "set_IsDeactivated");
