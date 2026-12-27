@@ -81,32 +81,50 @@ namespace ShapedBench
         }
 
         /// <summary>
-        /// Minas Tirith, a wall high over its terraces: the first yard on the way down from the line's middle lies more than 100 m off on foot, and a nearer one 68 m. Nobody is sent farther to wait than 75 m and
-        /// what a block of ranks takes from there (battle-shaped.wait-reach).
+        /// Walls high over their terraces: the first yard on the way down lies more than 75 m off on foot, or straight beside a near one lies another terrace with a long way to it. Nobody is sent that
+        /// far to wait: he finds room within 75 m of the line's nearest point, or stays on the walk (battle-shaped.wait-reach).
         /// </summary>
         private static void Terraces()
         {
-            string game = Environment.GetEnvironmentVariable("BANNERLORD_DIR") ?? @"C:\Program Files (x86)\Steam\steamapps\common\Mount & Blade II Bannerlord", folder = Path.Combine(game, "Modules", "TAOM_Map", "SceneObj", "taom_gondor_town_minas_tirith_forceatmo");
-            if (!Directory.Exists(folder)) { Console.WriteLine("        no map of Minas Tirith here: left out"); return; }
-            ShapedCastle c = ShapedCastle.Read(folder, "level_2 siege", new int[0], out string fault);
-            if (c == null) { Check.That("Minas Tirith can be read", false, fault); return; }
-            var g = new WallLineChecks.Walls { C = c };
-            c.Work(g, () => true);
-            foreach (double[] l in new[] { new[] { 771.06, 512.85, 25.53, 759.73, 524.15, 25.53, 60, 0.71, 0.71 }, new[] { 541.19, 572.8, double.NaN, 525.92, 568.02, double.NaN, 110, 0, 1 } })
+            string game = Environment.GetEnvironmentVariable("BANNERLORD_DIR") ?? @"C:\Program Files (x86)\Steam\steamapps\common\Mount & Blade II Bannerlord";
+            foreach (var map in new[]
             {
-                var line = new List<double[]>();
-                for (int k = 0; k <= 32; k++)
+                new { Name = "taom_gondor_town_minas_tirith_forceatmo", In = "TAOM_Map", Level = "level_2 siege", Lines = new[] { new[] { 771.06, 512.85, 759.73, 524.15, 26, 0.71, 0.71 }, new[] { 541.19, 572.8, 525.92, 568.02, 26, 0.3, -0.95 } } },
+                new { Name = "battania_castle_c", In = "SandBoxCore", Level = "level_1 siege", Lines = new[] { new[] { 721.19, 824.04 } } }
+            })
+            {
+                string folder = Path.Combine(game, "Modules", map.In, "SceneObj", map.Name);
+                if (!Directory.Exists(folder)) { Console.WriteLine("        no map " + map.Name + " here: left out"); continue; }
+                ShapedCastle c = ShapedCastle.Read(folder, map.Level, new int[0], out string fault);
+                if (c == null) { Check.That(map.Name + " can be read", false, fault); continue; }
+                var g = new WallLineChecks.Walls { C = c };
+                c.Work(g, () => true);
+                foreach (double[] l in map.Lines)
+                foreach (double across in new[] { 0.76, 1.52 })
                 {
-                    double x = l[0] + (l[3] - l[0]) * k / 32, y = l[1] + (l[4] - l[1]) * k / 32;
-                    double[] on = double.IsNaN(l[2]) ? g.Under(x, y) : new[] { x, y, l[2] };
-                    if (on != null) line.Add(on);
+                    // two ends, or a place on a walk: then 16 m along it
+                    double[] at = l, look = l.Length > 5 ? new[] { l[5], l[6] } : null;
+                    if (look == null)
+                    {
+                        ShapedCastle.Station s = c.Stations.Where(q => !q.Inside).OrderBy(q => Off(new[] { q.X, q.Y }, l)).First();
+                        double turn = s.Out * 2 * Math.PI / ShapedCastle.Ways, ux = Math.Cos(turn), uy = Math.Sin(turn);
+                        at = new[] { l[0] - uy * 8, l[1] + ux * 8, l[0] + uy * 8, l[1] - ux * 8, s.Z };
+                        look = new[] { ux, uy };
+                    }
+                    var line = new List<double[]>();
+                    for (int k = 0; k <= 32; k++)
+                    {
+                        double x = at[0] + (at[2] - at[0]) * k / 32, y = at[1] + (at[3] - at[1]) * k / 32;
+                        int cell = c.Near(x, y, at[4], 4);
+                        if (cell >= 0) line.Add(new[] { x, y, c.Place(cell)[2] });
+                    }
+                    ShapedResult r = ShapedLine.Plan(new ShapedAsk { Line = line, Men = across < 1 ? 110 : 60, Shooters = across < 1 ? 110 : 60, Across = across, Deep = across, Look = look }, g, c);
+                    List<ShapedPlace> wait = r.Places.Where(p => p.Waits).ToList();
+                    Dictionary<int, float> metres = c.Metres(line.Select(p => c.Near(p[0], p[1], p[2], 1.2)).ToList(), 400);
+                    List<float> below = wait.Where(p => !c.IsFloor(c.Near(p.X, p.Y, p.Z, 1.2))).Select(p => { int i = c.Near(p.X, p.Y, p.Z, 1.2); return i >= 0 && metres.TryGetValue(c.Knot(i), out float d) ? d : 400; }).OrderBy(d => d).ToList();
+                    Check.That(map.Name + ", a line at " + l[0].ToString("0") + "," + l[1].ToString("0") + " with " + across + " m from man to man: nobody goes farther to wait than 75 m on foot", r.Why == null && wait.Count > 10 && (below.Count == 0 || below[below.Count - 1] <= 78),
+                        r.Why ?? wait.Count + " wait, " + (wait.Count - below.Count) + " of them up on a floor" + (below.Count == 0 ? "" : ", the others " + below[0].ToString("0") + " to " + below[below.Count - 1].ToString("0") + " m off") + ", " + r.NoRoom + " without a place");
                 }
-                ShapedResult r = ShapedLine.Plan(new ShapedAsk { Line = line, Men = (int)l[6], Shooters = (int)l[6], Across = 0.76, Deep = 0.76, Look = new[] { l[7], l[8] } }, g, c);
-                List<ShapedPlace> wait = r.Places.Where(p => p.Waits).ToList();
-                Dictionary<int, float> metres = c.Metres(line.Select(p => c.Near(p[0], p[1], p[2], 1.2)).ToList(), 400);
-                List<float> far = wait.Select(p => { int i = c.Near(p.X, p.Y, p.Z, 1.2); return i >= 0 && metres.TryGetValue(c.Knot(i), out float d) ? d : 400; }).OrderBy(d => d).ToList();
-                Check.That("Minas Tirith, a line at " + l[0].ToString("0") + "," + l[1].ToString("0") + ": nobody goes farther to wait than the yard within 75 m on foot", r.Why == null && far.Count > 10 && far[far.Count - 1] < 95,
-                    r.Why ?? far.Count + " wait, " + (far.Count == 0 ? "" : far[0].ToString("0") + " to " + far[far.Count - 1].ToString("0") + " m off, ") + wait.Count(p => c.IsFloor(c.Near(p.X, p.Y, p.Z, 1.2))) + " of them up on a floor, " + r.NoRoom + " without a place");
             }
         }
 

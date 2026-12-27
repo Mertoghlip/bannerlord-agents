@@ -1539,7 +1539,7 @@ namespace BannerlordAgents.Battle
             {
                 void At(double[] foot)
                 {
-                    foreach (double[] q in castle.Room(foot, left - room.Count, ask.Across, p => Room(fill, ground, p[0], p[1], p[2], out double _)))
+                    foreach (double[] q in castle.Room(foot, left - room.Count, ask.Across, p => Room(fill, ground, p[0], p[1], p[2], out double _), near))
                         if (Room(fill, ground, q[0], q[1], q[2], out double z)) { fill.Stand(q[0], q[1], z); room.Add(new[] { q[0], q[1], z }); }
                 }
                 var from = new List<int>();

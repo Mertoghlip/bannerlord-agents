@@ -1570,9 +1570,9 @@ namespace BannerlordAgents.Battle
         /// Room for men who wait: a block of ranks on open ground of the yard, its front to the foot of the way up and 3 m off, so that the way itself stays free. The
         /// nearest place where all of them fit; the front rank first. Where no block takes them all, in a lane for instance, one block after the other, as long as there is room within 40 m: nobody
         /// is sent back onto the walk while the yard has a spot for him. free: nobody else stands there. That costs far more than all the rest, so each spot is asked for once, and only for
-        /// the block that is best by the map.
+        /// the block that is best by the map. near: only where these metres on foot lead; straight on lies another terrace, and the way there can be long.
         /// </summary>
-        internal List<double[]> Room(double[] foot, int men, double apart, Func<double[], bool> free)
+        internal List<double[]> Room(double[] foot, int men, double apart, Func<double[], bool> free, Dictionary<int, float> near = null)
         {
             var best = new List<double[]>();
             if (foot == null || men <= 0) return best;
@@ -1589,7 +1589,7 @@ namespace BannerlordAgents.Battle
                     {
                         double dx = (u - half) * step, dy = (v - half) * step;
                         int j = Near(foot[0] + dx, foot[1] + dy, foot[2], 1 + Math.Sqrt(dx * dx + dy * dy) * 0.15);
-                        if (j < 0 || _field[j] || _up[j] || _steps[j] || _c.Clear[j] < 0.6f || _part[j] != part) continue;
+                        if (j < 0 || _field[j] || _up[j] || _steps[j] || _c.Clear[j] < 0.6f || _part[j] != part || near != null && !near.ContainsKey(_knot[j])) continue;
                         spot[v * across + u] = 1;
                         at[v * across + u] = new[] { foot[0] + dx, foot[1] + dy, (double)_c.Z[j] };
                     }
