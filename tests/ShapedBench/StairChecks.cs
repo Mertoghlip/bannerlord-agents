@@ -1,0 +1,86 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using BannerlordAgents.Battle;
+
+namespace ShapedBench
+{
+    /// <summary>Few archers on a long piece of wall (battle-shaped.fewer, best-view), and lines over a castle's stairs (battle-shaped.left-out).</summary>
+    internal static class StairChecks
+    {
+        internal static void All()
+        {
+            Few();
+            Stairs();
+        }
+
+        private static ShapedResult Plan(MadeCastle c, List<double[]> line, int men, int shooters) => ShapedLine.Plan(new ShapedAsk { Line = line, Men = men, Shooters = shooters, Across = 1.52, Deep = 1.56, Look = new double[] { 1, 0 } }, c, c.Castle);
+
+        /// <summary>Straight over the ground, a point every half metre, each on the ground it hits from above.</summary>
+        private static List<double[]> Line(MadeCastle c, double ax, double ay, double bx, double by, double high = 12)
+        {
+            var l = new List<double[]>();
+            int n = Math.Max(1, (int)Math.Round(Math.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)) / 0.5));
+            for (int i = 0; i <= n; i++)
+            {
+                double x = ax + (bx - ax) * i / n, y = ay + (by - ay) * i / n;
+                for (double z = high; z > -3; z -= 1) { int at = c.Castle.Near(x, y, z, 1.2); if (at < 0) continue; l.Add(new[] { x, y, c.Castle.Place(at)[2] }); break; }
+            }
+            return l;
+        }
+
+        /// <summary>
+        /// A yard with a stair at each of its four walls, 12 m long and 6 m high. Along a stair nobody has a place and all of it is left out; and whatever line runs over it, nobody stands on it, neither in
+        /// the front nor behind it nor to wait. A quarter of a metre above the yard or below the walk is no longer the stair.
+        /// </summary>
+        private static void Stairs()
+        {
+            MadeCastle c = MadeCastle.Square(6);
+            c.Castle.Work(c, () => true);
+            bool On(double x, double y, double z) => Enumerable.Range(0, 4).Any(q => { double[] p = MadeCastle.Turned(x, y, q); return p[0] > 14.4 && p[0] < 16 && p[1] > -8 && p[1] < 4; }) && z > 0.25 && z < 5.75;
+            ShapedResult r = Plan(c, Line(c, 15.2, -8, 15.2, 4), 8, 0);
+            Check.That("a line up a stair of 12 m: all of it is left out, and nobody stands on it", r.LeftOut > 11 && !r.Places.Any(p => On(p.X, p.Y, p.Z)), r.LeftOut.ToString("0.0") + " of " + r.Length.ToString("0.0") + " m; " + r.Places.Count(p => On(p.X, p.Y, p.Z)) + " on it");
+            var chance = new Random(5);
+            int lines = 0, over = 0, on = 0, men = 0, less = 0;
+            string first = null, short1 = null;
+            for (int n = 0; n < 400; n++)
+            {
+                double x = 36 * chance.NextDouble() - 18, y = 36 * chance.NextDouble() - 18, way = 6.3 * chance.NextDouble();
+                int many = n % 3 == 0 ? 8 : n % 3 == 1 ? 25 : 60;
+                List<double[]> line = Line(c, x, y, x + 12 * Math.Cos(way), y + 12 * Math.Sin(way));
+                if (line.Any(p => Math.Max(Math.Abs(p[0]), Math.Abs(p[1])) > 19)) continue;
+                r = Plan(c, line, many, n % 2 == 0 ? many : many / 2);
+                if (r.Why != null) continue;
+                lines++;
+                men += r.Places.Count;
+                double steps = 0.5 * line.Count(p => On(p[0], p[1], p[2]));
+                if (steps > 0) over++;
+                string where = x.ToString("0.0") + " " + y.ToString("0.0") + " to " + line[line.Count - 1][0].ToString("0.0") + " " + line[line.Count - 1][1].ToString("0.0");
+                if (r.Places.Any(p => On(p.X, p.Y, p.Z))) { on++; first = first ?? where + ": " + string.Join(", ", r.Places.Where(p => On(p.X, p.Y, p.Z)).Take(3).Select(p => p.X.ToString("0.0") + " " + p.Y.ToString("0.0") + " " + p.Z.ToString("0.0") + (p.Waits ? " waits" : " row " + p.Row))); }
+                if (r.LeftOut < steps - 1) { less++; short1 = short1 ?? where + ": " + r.LeftOut.ToString("0.0") + " of " + steps.ToString("0.0") + " m"; }
+            }
+            Check.That(lines + " lines over yard, stairs and walls, " + over + " of them over a stair: nobody of " + men + " men stands on one", on == 0 && over > 30, on + " lines with somebody on a stair" + (first == null ? "" : ", so " + first));
+            Check.That(over + " lines over a stair: its metres count as left out", less == 0, less + " tell less" + (short1 == null ? "" : ", so " + short1));
+        }
+
+        /// <summary>Two to twelve archers on 24 m of a straight wall that has a gap in its teeth every two metres: each has his own piece of the line.</summary>
+        private static void Few()
+        {
+            MadeCastle c = MadeCastle.TwoGates(false);
+            c.Castle.Work(c, () => true);
+            var bad = new List<string>();
+            string three = "";
+            foreach (double from in new[] { -52.0, -45, -20, -11.3, 2, 9.6 })
+                for (int men = 2; men <= 12; men++)
+                {
+                    ShapedResult r = Plan(c, Line(c, 7, from, 7, from + 24), men, men);
+                    List<double> at = r.Places.Where(p => p.Station >= 0).Select(p => p.Y - from).OrderBy(y => y).ToList();
+                    int[] thirds = Enumerable.Range(0, 3).Select(k => at.Count(y => y > 8 * k - 0.5 && y < 8 * k + 8.5)).ToArray();       // a gap can lie right between two thirds: then it counts in both
+                    double piece = 24.0 / men, widest = at.Count == 0 ? 24 : Math.Max(at[0], Math.Max(24 - at[at.Count - 1], Enumerable.Range(1, at.Count - 1).Select(i => at[i] - at[i - 1]).DefaultIfEmpty(0).Max()));
+                    if (men == 3 && from == -20) three = string.Join(", ", thirds);
+                    if (at.Count != men || widest > 1.5 * piece + 1 || thirds.Any(t => t < men / 3)) bad.Add(men + " from " + from + ": " + string.Join(", ", thirds) + " in the thirds, at " + string.Join(" ", at.Select(y => y.ToString("0.0"))));
+                }
+            Check.That("two to twelve archers on 24 m of wall stand evenly from end to end", bad.Count == 0, bad.Count == 0 ? "three: " + three : bad.Count + ", so " + string.Join(" | ", bad.Take(4)));
+        }
+    }
+}

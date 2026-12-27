@@ -35,6 +35,9 @@ namespace BannerlordAgents.Battle
         private const double Bastion = 4000;
         /// <summary>Ground that rises more than this within 1.6 m is as steep as a stair (metres); and what lies this much above another floor lies over it.</summary>
         private const float Steep = 0.7f;
+        /// <summary>So many cells of 0.4 m on from a stair its first and last steps still belong to it, as long as there is lower and higher ground beside them, by more than this (metres).</summary>
+        private const int Onward = 5;
+        private const float Rise = 0.1f;
         private const double Over = 2;
         /// <summary>Two floors no more than so many cells of 0.4 m apart, at heights that differ by less than this, are one walk: a threshold, a step, a tower's door (metres).</summary>
         private const int Threshold = 7;
@@ -95,6 +98,7 @@ namespace BannerlordAgents.Battle
         private readonly CastleCells _c;
         private readonly double _x0, _y0;
         private bool[] _field, _stair, _up, _built;
+        private bool[] _steps;                         // what stays free as a stair: with its first and last steps, which part no floors
         private float[] _climb;                        // how much the ground rises about each cell, 0.8 m to each side
         private readonly byte[][] _side = new byte[2][];        // for floors: the direction in which the ground falls away, 0 towards the field, 1 towards the yard
         private readonly float[][] _fall = new float[2][];      // and how far off that edge is (metres)
@@ -289,6 +293,7 @@ namespace BannerlordAgents.Battle
                 if (_up[i] && !_built[i]) _up[i] = AtDrop(i, (a, b) => low[Metre(a, b)], (a, b) => outside[Metre(a, b)]);
             }
             Platforms();
+            Steps();
             _fx = (int)(_c.Nx * CastleCells.Size / Coarse) + 2;
             _fy = (int)(_c.Ny * CastleCells.Size / Coarse) + 2;
             for (int side = 0; side < 2; side++)
@@ -302,6 +307,43 @@ namespace BannerlordAgents.Battle
                 float[] far = _far[_field[i] ? 0 : 1];
                 int s = Square(X(i), Y(i));
                 if (float.IsNaN(far[s]) || _c.Z[i] < far[s]) far[s] = _c.Z[i];
+            }
+        }
+
+        /// <summary>
+        /// A stair's lowest steps lie so close over the bare ground that they don't count as built, and its first and last ones are hardly as steep, with the level ground so near. They belong to it all the
+        /// same, and who stands there stands in the way up (battle-shaped.left-out).
+        /// </summary>
+        private void Steps()
+        {
+            _steps = (bool[])_stair.Clone();
+            var now = new List<int>();
+            for (int i = 0; i < _stair.Length; i++) if (_stair[i]) now.Add(i);
+            bool Between(int i)
+            {
+                bool lower = false, higher = false;
+                for (int d = 0; d < 8; d++)
+                {
+                    int j = _c.Link[8 * i + d];
+                    if (j < 0) continue;
+                    if (_c.Link[8 * j + d] >= 0) j = _c.Link[8 * j + d];
+                    lower |= _c.Z[j] < _c.Z[i] - Rise;
+                    higher |= _c.Z[j] > _c.Z[i] + Rise;
+                }
+                return lower && higher;
+            }
+            for (int n = 0; n < Onward; n++)
+            {
+                var next = new List<int>();
+                foreach (int i in now)
+                    for (int d = 0; d < 8; d++)
+                    {
+                        int j = _c.Link[8 * i + d];
+                        if (j < 0 || _steps[j] || !Between(j)) continue;
+                        _steps[j] = true;
+                        next.Add(j);
+                    }
+                now = next;
             }
         }
 
@@ -1017,7 +1059,7 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>A stair or a ramp of the castle lies here: it stays free.</summary>
-        internal bool Stair(double x, double y, double z) { int i = Near(x, y, z, 1.2); return i >= 0 && _stair[i]; }
+        internal bool Stair(double x, double y, double z) { int i = Cell(x, y, z); return i >= 0 && _steps[i]; }
 
         internal int Floor(double x, double y, double z) { int i = Foot(x, y, z); return i < 0 ? 0 : _floor[i]; }
 
@@ -1043,10 +1085,15 @@ namespace BannerlordAgents.Battle
         /// </summary>
         internal bool Known(double x, double y, double near, out double z)
         {
-            int i = Near(x, y, near, 1.2);
-            if (i < 0 && Near(x, y, near, 1000) < 0) i = Foot(x, y, near);
+            int i = Cell(x, y, near);
             z = i < 0 ? near : _c.Z[i];
             return i >= 0;
+        }
+
+        private int Cell(double x, double y, double near)
+        {
+            int i = Near(x, y, near, 1.2);
+            return i < 0 && Near(x, y, near, 1000) < 0 ? Foot(x, y, near) : i;
         }
 
         /// <summary>
@@ -1205,7 +1252,7 @@ namespace BannerlordAgents.Battle
                     {
                         double dx = (u - half) * step, dy = (v - half) * step;
                         int j = Near(foot[0] + dx, foot[1] + dy, foot[2], 1 + Math.Sqrt(dx * dx + dy * dy) * 0.15);
-                        if (j < 0 || _field[j] || _up[j] || _stair[j] || _c.Clear[j] < 0.6f || _part[j] != part) continue;
+                        if (j < 0 || _field[j] || _up[j] || _steps[j] || _c.Clear[j] < 0.6f || _part[j] != part) continue;
                         spot[v * across + u] = 1;
                         at[v * across + u] = new[] { foot[0] + dx, foot[1] + dy, (double)_c.Z[j] };
                     }

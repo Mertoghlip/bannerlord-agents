@@ -51,6 +51,7 @@ namespace ShapedBench
             Group("stones and barrels", SupplyChecks.All);
             Group("marching past a pile, and late in a frame", PassingChecks.All);
             Group("the walk stays free", WalkFreeChecks.All);
+            Group("few archers on a wall, and stairs", StairChecks.All);
             Console.WriteLine(Check.Passed + " passed, " + Check.Failed + " failed");
             Console.Out.Flush();
             // some of the game's objects made here have nothing behind them: their clean-up at the end must not run
