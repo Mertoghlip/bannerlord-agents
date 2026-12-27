@@ -23,6 +23,8 @@ namespace BannerlordAgents.Battle
         private const double Mesh = 0.8, Rim = 1.3;
         /// <summary>A man at a slit stands no farther than this from the floor's edge (metres).</summary>
         private const double AtSlit = 1.7;
+        /// <summary>Whoever sees out in few directions, and only over more of his own floor than this, stands farther back in a room: the opening belongs to the man right behind it (metres).</summary>
+        private const double Back = 2.5;
         /// <summary>Whoever sees out in no more directions than this may stand at a slit.</summary>
         private const int Few = 3;
         /// <summary>A floor is one that lies this much above ground beside it (metres).</summary>
@@ -972,12 +974,16 @@ namespace BannerlordAgents.Battle
             double l = Math.Sqrt(fx * fx + fy * fy);
             if (l > 0.3) { s.Fx = fx / l; s.Fy = fy / l; }
             else { s.Fx = Dx[ahead]; s.Fy = Dy[ahead]; }
+            // his own wall can be close beside him, and the opening he looks through in another one, at the far end of the room
+            double wall = side == 0 && s.Gate <= 0 && Open(s) <= Few ? OwnFloor(i, x, y, s.Fx, s.Fy) : 0;
+            if (!marked && wall > Back) return false;
             if (s.Gate <= 0 && Narrow(s, ends, ground))
             {
                 // a slit gives a view only to the man right at it
                 if (!marked && _fall[side][i] > AtSlit) return false;
                 s.Slit = true;
                 double off = (_c.Clear[i] + 0.2) / Math.Max(0.4, s.Fx * Dx[ahead] + s.Fy * Dy[ahead]);
+                if (wall > off + 0.6) off = wall + 0.2;
                 s.Slot = new[] { x + s.Fx * off, y + s.Fy * off };
             }
             else if (s.Sees.Count < 2 && s.Gate <= 0) return false;       // a single far line past a tooth is no place; through a slit it is one
@@ -987,6 +993,20 @@ namespace BannerlordAgents.Battle
             if (!_at.TryGetValue(key, out List<Station> beside)) _at[key] = beside = new List<Station>();
             beside.Add(s);
             return true;
+        }
+
+        /// <summary>So far his own floor goes on this way, seen from above (metres, 8 at most): there the wall stands through which he looks. A hole wider than two steps ends it as well.</summary>
+        private double OwnFloor(int i, double x, double y, double fx, double fy)
+        {
+            double last = 0, z = _c.Z[i];
+            for (double t = 0.2; t <= 8 && t - last < 1; t += 0.2)
+            {
+                int j = Near(x + fx * t, y + fy * t, z, 0.6);
+                if (j < 0 || _floor[j] != _floor[i]) continue;
+                last = t;
+                z = _c.Z[j];
+            }
+            return last;
         }
 
         /// <summary>In how many directions he sees out.</summary>
