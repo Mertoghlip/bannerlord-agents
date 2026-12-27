@@ -273,7 +273,7 @@ internal sealed class BattleSupplies : MissionLogic
 
 - `battle.txt`: `battle_shaped = on|off`, `battle_scatter = on|off`, `scatter_reach = 80` (20 to 200), `battle_supplies = on|off` for stones and barrels. The other settings of this area are fixed in the code; their entries say what they are.
 - A line whose turn to be laid anew was put off, because the picture's time was used up, is laid in one of the next pictures, one formation in each, also when others have used the time by then (battle-shaped.put-off).
-- The way along the walls between two named places is looked for over several pictures, and so is the ground near metres on a wall: until both are known the order waits, and a question gets its answer later (battle-shaped.way-in-steps).
+- The way along the walls between two named places is looked for over several pictures, and so are the edge of a wall or a tower named alone and the ground near metres on a wall, also for a `then` and for the steps of a written order. Until they are known the order waits, the formation goes on with what it does, and a question gets its answer later (battle-shaped.way-in-steps).
 - One line asks the ground no more than 8,000 times (battle-shaped.looks-most); the front is filled first, then rank by rank, then those who wait, and whoever has no place by then counts in `NoRoom`.
 - An error in stones or barrels ends only these two for the battle, and one line on the screen says so (battle-shaped.supplies-switch).
 - Any other error in ours ends ours for this battle, stones and barrels excepted: every formation goes back to the game's own places at once, its own drag and scatter work as if ours weren't there, and one line on the screen says so.

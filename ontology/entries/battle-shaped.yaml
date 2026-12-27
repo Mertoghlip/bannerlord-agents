@@ -498,7 +498,7 @@
   note: "Settled by the battle agent's chat on Dec 27, 2026: two of five maps looked at had lost a wall with marked places."
 - id: battle-shaped.way-in-steps
   kind: rule
-  says: The way along the walls between two named places is looked for a little in each picture. Until it is found the order waits, and the battle goes on without a stop.
+  says: What a line needs to know of the castle, the way from wall to wall or the edge of one named alone, is looked for a little in each picture, also for an order that follows another. Until then the formation goes on with what it does.
   uses: [battle-shaped.frame-time]
   note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
 - id: battle-shaped.castle-later
