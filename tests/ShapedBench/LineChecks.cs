@@ -48,6 +48,7 @@ namespace ShapedBench
             Files();
             Seats();
             WhoChecks.All();
+            FarthestChecks.All();
             MapChecks.All();
             MadeChecks.All();
             Faces();
