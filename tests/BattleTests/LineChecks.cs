@@ -77,10 +77,19 @@ namespace BattleTests
             try { Program.Part(what, checks); } finally { _now = null; }
         }
 
+        private const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        /// <summary>How long the room waits for the game: for spots and lines it has a time of its own beside the common one. Field or property, wherever in the room it stands.</summary>
+        private static readonly (Func<double> get, Action<double> set)[] Times = new[] { "WaitSeconds", "SpotSeconds" }.SelectMany(n => typeof(BattleTools).Assembly.GetTypes().SelectMany(t => t.GetMember(n, Any))).Select(m =>
+            m is System.Reflection.FieldInfo f && !f.IsLiteral && !f.IsInitOnly ? (() => Convert.ToDouble(f.GetValue(null)), v => f.SetValue(null, Convert.ChangeType(v, f.FieldType, CultureInfo.InvariantCulture)))
+            : m is System.Reflection.PropertyInfo p && p.CanRead && p.CanWrite ? (() => Convert.ToDouble(p.GetValue(null)), v => p.SetValue(null, Convert.ChangeType(v, p.PropertyType, CultureInfo.InvariantCulture)))
+            : ((Func<double>)null, (Action<double>)null)).Where(x => x.Item1 != null).ToArray();
+        private static readonly double[] AsTheyAre = Times.Select(x => x.get()).ToArray();
+        /// <summary>Sets both. Without seconds: as they are, times so much.</summary>
+        private static void Waits(double? seconds, double times = 1) { for (int i = 0; i < Times.Length; i++) Times[i].set(seconds ?? AsTheyAre[i] * times); }
+
         /// <summary>Each group once more with a fault in its way: at least one check that passes without it has to fail. The finished program isn't tried so.</summary>
         private static void Noticed()
         {
-            double wait = BattleTools.WaitSeconds;
             foreach ((string fault, string what, Action[] groups) in new (string, string, Action[])[]
             {
                 ("not offered", "check_line isn't among the tools", new Action[] { Offered }), ("not taught", "nothing of it stands in what they are taught", new Action[] { Taught }), ("another order", "the question goes out as another order, its places turned round", new Action[] { GoesOut }),
@@ -95,9 +104,9 @@ namespace BattleTests
                     string threw = null;
                     _now = new List<bool>();
                     _fault = fault;
-                    if (fault == "half") BattleTools.WaitSeconds = wait / 2;
+                    if (fault == "half") Waits(null, 0.5);
                     List<bool> now = _now, was = _found[group.Method.Name];
-                    try { group(); } catch (Exception e) { threw = e.GetType().Name; } finally { _fault = null; _now = null; BattleTools.WaitSeconds = wait; }
+                    try { group(); } catch (Exception e) { threw = e.GetType().Name; } finally { _fault = null; _now = null; Waits(null); }
                     int noticed = now.Where((ok, i) => i < was.Count && was[i] && !ok).Count();
                     Program.Check(noticed > 0, "contract: these checks notice a fault: " + what + ": " + noticed + " of the " + was.Count + " checks in " + group.Method.Name + " fail that pass without it" + (threw == null ? "" : " (it threw " + threw + ")"));
                 }
@@ -498,15 +507,14 @@ namespace BattleTests
                 Check(s > 5 && s < 8 && text.Trim().Length > 0 && !text.Contains("82") && d.Error == null && d.Pictures == 0, "contract, the question: after six seconds without an answer nobody waits any more, and the agent is told so (" + s.ToString("0.0", CultureInfo.InvariantCulture) + " s; " + (d.Error ?? text) + ")");
                 Check(Regex.IsMatch(text, @"answer|repl", RegexOptions.IgnoreCase) && Clean(text) == null, "battle-spots.own-trouble: as what it is: the game didn't answer (" + text + ")");
             }
-            double wait = BattleTools.WaitSeconds;
             try
             {
                 foreach (int silent in new[] { 1, 6 })
                     using (var d = new Desk { Silent = true })
                     {
-                        BattleTools.WaitSeconds = 0.15;
+                        Waits(0.15);
                         string[] said = Enumerable.Range(0, silent).Select(i => d.Ask("check_line", Good)).ToArray();
-                        BattleTools.WaitSeconds = wait;
+                        Waits(null);
                         d.Silent = false;
                         string first = null;
                         int lines = 0;
@@ -514,7 +522,7 @@ namespace BattleTests
                         Check(lines == 6 && said.All(t => t.Trim().Length > 0), "battle-spots.own-trouble: a question the game didn't answer doesn't count: after " + silent + " of them six are answered, and no seventh (" + lines + "; " + Short(first) + ")");
                     }
             }
-            finally { BattleTools.WaitSeconds = wait; }
+            finally { Waits(null); }
         }
 
         private static void ComesLate()
@@ -527,15 +535,14 @@ namespace BattleTests
                 Check(text.Contains("82"), "contract, the question: an answer that takes a second and a half is waited for (" + sw.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s; " + Short(text) + ")");
             }
             // too late: it isn't taken for the answer to the next question
-            double wait = BattleTools.WaitSeconds;
             try
             {
                 using (var d = new Desk { Silent = true })
                 {
-                    BattleTools.WaitSeconds = 0.2;
+                    Waits(0.2);
                     d.Ask("check_line", Good);
                     JObject first = d.Lines().FirstOrDefault(), late = With("places", 77);
-                    BattleTools.WaitSeconds = wait;
+                    Waits(null);
                     if (first == null) { Check(false, "contract, the question: it went to the game"); return; }
                     late["id"] = first["id"];
                     File.WriteAllText(Path.Combine(d.Folder, "look-" + first["id"] + ".out.json"), late.ToString());
@@ -544,12 +551,11 @@ namespace BattleTests
                     Check(text.Contains("82") && !text.Contains("77"), "contract, the question: an answer that comes too late isn't taken for that to the next question (" + Short(text) + ")");
                 }
             }
-            finally { BattleTools.WaitSeconds = wait; }
+            finally { Waits(null); }
         }
 
         private static void Broken()
         {
-            double wait = BattleTools.WaitSeconds;
             try
             {
                 foreach ((string what, string answer) in new[]
@@ -559,16 +565,16 @@ namespace BattleTests
                 })
                     using (var d = new Desk { Says = q => answer.Replace("\"a1\"", "\"" + q["id"] + "\"") })
                     {
-                        BattleTools.WaitSeconds = 0.4;
+                        Waits(0.4);
                         string text = d.Ask("check_line", Good);
                         Check(text.Trim().Length > 0 && d.Error == null && d.Pictures == 0 && !Regex.IsMatch(text, @"\bnull\b|\bNaN\b|Exception|Newtonsoft"), "battle-spots.own-trouble: a broken answer from the game (" + what + ") is told, and throws nothing (" + (d.Error ?? Short(text)) + ")");
                         Check(!Regex.IsMatch(text, @"\b(nobody|none|no one|no man|0)\b[^.]{0,40}\bplace", RegexOptions.IgnoreCase), "battle-shaped.told-numbers: and it isn't taken for a line on which nobody has a place (" + what + ": " + Short(text) + ")");
-                        BattleTools.WaitSeconds = wait;
+                        Waits(null);
                         d.Says = null;
                         Check(d.Ask("check_line", Good).Contains("82"), "battle-spots.own-trouble: after it (" + what + ") the next question is answered");
                     }
             }
-            finally { BattleTools.WaitSeconds = wait; }
+            finally { Waits(null); }
         }
 
         // ---------------------------------------------------------------- the finished program
