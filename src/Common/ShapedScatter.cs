@@ -109,7 +109,7 @@ namespace BannerlordAgents.Battle
             var counts = new Dictionary<ShapedCastle.Station, double>();
             if (toward != null) foreach (ShapedCastle.Station s in offered) counts[s] = toward.Counts(s);
             var fill = new ShapedFill(0.7, taken, castle);
-            fill.Take(offered, Math.Min(men, shooters), s => (gate ? s.Gate : 0.1 * s.Gate) - Metre * far[s] + (counts.TryGetValue(s, out double w) ? w : 0), null, 0);
+            fill.Take(offered, Math.Min(men, shooters), s => (gate ? s.Gate : 0) - Metre * far[s] + (counts.TryGetValue(s, out double w) ? w : 0), null, 0);
             foreach (ShapedFill.Man m in fill.Chosen)
             {
                 double[] looks = toward == null ? null : toward.Looks(m.At);

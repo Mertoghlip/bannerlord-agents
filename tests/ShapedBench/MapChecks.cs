@@ -105,7 +105,8 @@ namespace ShapedBench
                 close += room.Concat(others).Count(p => (p[0] - foot[0]) * (p[0] - foot[0]) + (p[1] - foot[1]) * (p[1] - foot[1]) < 8.9);
                 found += room.Count;
             }
-            Console.WriteLine("        " + name + ": of the walls asked " + none + " lead nowhere on foot and " + outside + " down to ground that isn't inside");
+            foreach (ShapedCastle.Station s in all) if (m.Castle.Below(s.X, s.Y, s.Z) == null) none++;
+            Check.That(name + ": from every shooting place one comes down to ground inside", none == 0 && outside == 0, none + " lead nowhere, " + outside + " to other ground");
             Check.That(name + ": the search for room to wait asks the ground no more than 400 times for 100 men", asks <= 400 && twice <= 0, asks + " times");
             Check.That(name + ": the foot of the way up stays free, and there is room beside others who wait", close == 0 && found > 0, close + " too close, room for " + found);
         }
