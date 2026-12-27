@@ -68,6 +68,7 @@ namespace BannerlordAgents.Battle
             internal int No;                              // its number along the line
             internal bool Ok, Cut;                        // Cut: the line doesn't go on here from the point before, my hand began anew
             internal bool Added;                          // not drawn: up to a wall or a tree close to the line's end
+            internal bool Away;                           // on a floor to which nobody gets on foot
             internal Kind Kind;
             internal double[] Edges;                      // on a wall: how far off its edge over the field is and the way there, x and y, then the same of the one over the yard; null: not on a wall
             internal List<Point> Piece;                   // what was drawn in one go
@@ -104,7 +105,7 @@ namespace BannerlordAgents.Battle
             Ends(way, ground, castle, r);
             for (int i = 0; i < way.Count; i++) { way[i].No = i; way[i].Low = way[i].Z; }
             List<Point> ok = way.FindAll(p => p.Ok);
-            if (ok.Count == 0) { r.Why = r.Held > r.LeftOut ? "the enemy holds all of it" : "nobody can stand along it"; return r; }
+            if (ok.Count == 0) { r.Why = r.Held > r.LeftOut ? "the enemy holds all of it" : 2 * way.FindAll(p => p.Away).Count >= way.Count ? ShapedCastle.NoWay : "nobody can stand along it"; return r; }
             Sides(ask, castle, way);
             var fill = new ShapedFill(0.9 * Math.Min(ask.Across, ask.Deep), ask.Taken, castle) { Firm = s => ground.Stand(s.X, s.Y, s.Z, out double _) };
             if (!Mixed(ask, ground, castle, way, ok, fill, r)) Ranks(ask, ask.Men, ask.Men - ask.Shooters, ground, castle, way, ok, fill, r);
@@ -221,7 +222,8 @@ namespace BannerlordAgents.Battle
                     && !Aside(p, stood ? now : p.Drawn, stood ? 1 : 2, ground, castle, out z) && !Under(p, ground, castle, out z) && !Aside(p, stood ? now : p.Drawn, 2, ground, castle, out z) && !Down(p, ground, out z)) { r.LeftOut += p.Metres; continue; }
                 p.Z = now = z;
                 stood = true;
-                if (castle != null && (castle.Stair(p.X, p.Y, z) || ask.Mounted && castle.Floor(p.X, p.Y, z) != 0)) r.LeftOut += p.Metres;
+                p.Away = castle != null && castle.Unreached(p.X, p.Y, z);
+                if (p.Away || castle != null && (castle.Stair(p.X, p.Y, z) || ask.Mounted && castle.Floor(p.X, p.Y, z) != 0)) r.LeftOut += p.Metres;
                 else if (ground.Held(p.X, p.Y, z)) r.Held += p.Metres;
                 else { p.Ok = true; r.Stands += p.Metres; }
             }

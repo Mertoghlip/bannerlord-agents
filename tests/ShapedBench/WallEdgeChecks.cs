@@ -81,10 +81,14 @@ namespace ShapedBench
 
         // ---------------------------------------------------------------- the nearer edge
 
+        /// <summary>A castle of one height for each point, in which the map marks a place for an archer here: so one gets up to that wall (battle-shaped.roof).</summary>
+        private static MadeCastle Marked(double half, Func<double, double, double> floor, Func<double, double, bool> inside, double x, double y, double z)
+            => new MadeCastle(half, (u, v) => { double h = floor(u, v); return double.IsNaN(h) ? new double[0] : new[] { h }; }, inside, new double[0][], null, new[] { new[] { x, y, z, 1, 0 } });
+
         /// <summary>A walk 3.2 m wide: less than half a metre nearer my look decides, from half a metre on the edge.</summary>
         private static void Nearer()
         {
-            var c = new MadeCastle(48, (x, y) => Math.Abs(y) < 30 && x > 0 && x < 3.2 ? 8 : x < -0.4 || x > 3.6 || Math.Abs(y) > 30.4 ? 0 : double.NaN, (x, y) => x < 3.4, new double[0][]);
+            MadeCastle c = Marked(48, (x, y) => Math.Abs(y) < 30 && x > 0 && x < 3.2 ? 8 : x < -0.4 || x > 3.6 || Math.Abs(y) > 30.4 ? 0 : double.NaN, (x, y) => x < 3.4, 1.4, -25, 8);
             // so far from the middle of the walk towards the field: the one edge is twice that nearer than the other
             foreach (double off in new[] { 0.45, 0.3, 0.2, 0.1, -0.1, -0.2, -0.3, -0.45 })
                 foreach (int look in new[] { 1, -1 })
@@ -113,7 +117,7 @@ namespace ShapedBench
                 Check.That("on a tower before the stair's opening, I look " + (look[1] < 0 ? "to the parapet" : "over the opening") + ": they look over the parapet", no == null, no);
             }
             // two walls that hang together at their ends, and between them a yard only 5 m wide: that is no opening
-            c = new MadeCastle(56, (x, y) => Math.Abs(x) < 2.4 && Math.Abs(y) < 12 ? 0 : Math.Abs(x) < 2.8 && Math.Abs(y) < 12.4 ? double.NaN : Math.Abs(x) < 6 && Math.Abs(y) < 16 ? 8 : Math.Abs(x) > 6.6 || Math.Abs(y) > 16.6 ? 0 : double.NaN, (x, y) => Math.Abs(x) < 6.2 && Math.Abs(y) < 16.2, new double[0][]);
+            c = Marked(56, (x, y) => Math.Abs(x) < 2.4 && Math.Abs(y) < 12 ? 0 : Math.Abs(x) < 2.8 && Math.Abs(y) < 12.4 ? double.NaN : Math.Abs(x) < 6 && Math.Abs(y) < 16 ? 8 : Math.Abs(x) > 6.6 || Math.Abs(y) > 16.6 ? 0 : double.NaN, (x, y) => Math.Abs(x) < 6.2 && Math.Abs(y) < 16.2, 4.2, 14, 8);
             string over = Wrong(ShapedLine.Plan(Ask(6, Line(8, 3.4, -5, 3.4, 5), new double[] { 1, 0 }), c, c.Castle), p => p.Fx < -0.7);
             Check.That("at the edge of a yard 5 m wide with the same walk beyond it: they look into the yard", over == null, over);
         }
@@ -127,8 +131,7 @@ namespace ShapedBench
             foreach (int shooters in new[] { 0, 4 })
                 foreach (bool back in new[] { false, true })
                 {
-                    // archers on the walls its stairs lead up to: only there are shooting places
-                    int high = shooters > 0 ? 6 : 8;
+                    const int high = 6;                        // its stairs lead up to walls of this height
                     MadeCastle c = MadeCastle.Square(high);
                     string who = (shooters > 0 ? "archers" : "foot soldiers") + (back ? ", drawn from the other end" : "");
                     List<double[]> Way(params double[] way) { List<double[]> l = Line(high, way); if (back) l.Reverse(); return l; }
@@ -151,7 +154,7 @@ namespace ShapedBench
         // ---------------------------------------------------------------- by an order
 
         /// <summary>A battle in a square castle whose walls have been looked through.</summary>
-        internal static MadeBattle InCastle(double high = 8)
+        internal static MadeBattle InCastle(double high = 6)
         {
             MadeCastle c = MadeCastle.Square(high);
             var b = new MadeBattle();
@@ -190,7 +193,7 @@ namespace ShapedBench
         {
             MadeBattle b = InCastle();
             Formation f = b.Of(4);
-            b.Shaped.Give(b.Shaped.Work(new List<Formation> { f }, Line(8, 16.5, 6, 16.5, 15.9), Shape.Line, new double[] { 1, 0 }, null, null), Shape.Line);
+            b.Shaped.Give(b.Shaped.Work(new List<Formation> { f }, Line(6, 16.5, 6, 16.5, 15.9), Shape.Line, new double[] { 1, 0 }, null, null), Shape.Line);
             string no = Wrong(BattleShaped.On(f)?.Plan ?? new ShapedResult { Why = "they stand along no line" }, p => p.Row > 0 || p.X < 17 && p.Fx < -0.7);
             Check.That("a line I drew at the inner edge: they stand there and look into the yard", no == null, no);
             b.Shaped.Faces(f, new Vec2(1, 0));

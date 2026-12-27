@@ -7,8 +7,8 @@ namespace ShapedBench
 {
     /// <summary>
     /// Over which edge the archers of a line stand (contract battle-shaped, section 2): on a wall between two courts all over the same one, along the middle of a wide walk where I look, and always at the edge,
-    /// never behind it. And a roof no way leads to, where it is wider than the wall, or the walk under it is cut off as well. The castles are made as a real map has them (section 1): the yard, the walk and the
-    /// stair up to it carry the mark of the inside, the field doesn't.
+    /// never behind it. And floors no way leads to: a roof means the walk under it, and where nobody gets to on foot nobody has a place. The castles are made as a real map has them (section 1): the yard, the walk
+    /// and the stair up to it carry the mark of the inside, the field doesn't.
     /// </summary>
     internal static class OneEdgeChecks
     {
@@ -94,38 +94,55 @@ namespace ShapedBench
             }
         }
 
-        // ---------------------------------------------------------------- roofs
+        // ---------------------------------------------------------------- roofs, and walls nobody gets up to
+
+        /// <summary>
+        /// The walk of Ground, 3.2 m wide, and over ten metres of it a roof 4 m higher. from: how far west that reaches. up: the stair is there. cut: the walk breaks off for two metres north of the roof, and
+        /// behind that nothing leads up. yard: the inside carries its mark.
+        /// </summary>
+        private static MadeCastle Roofed(double from = 0, bool up = true, bool cut = false, bool yard = true)
+        {
+            double[] Floors(double x, double y)
+            {
+                if (cut && x > -0.4 && x < 3.6 && y > 6 && y < 8) return new double[0];
+                double[] on = !up && x > -1.6 && x < 0 && y > -38 && y < -21 ? new double[] { 0 } : Ground(3.2, x, y);
+                return Math.Abs(y) < 5 && x > from && x < 3.2 ? on.Concat(new double[] { 12 }).ToArray() : on;
+            }
+            return new MadeCastle(56, Floors, (x, y) => yard && x < 3.4, new double[0][], null, null);
+        }
+
+        private static ShapedResult On(MadeCastle c, int shooters, List<double[]> line, int men = 6) => ShapedLine.Plan(Ask(men, shooters, line, new double[] { 1, 0 }), c, c.Castle);
 
         private static void Roofs()
         {
-            // over ten metres of the walk a roof 4 m higher; from: how far west it reaches; up: the stair is there
-            MadeCastle Roofed(double from, bool up)
+            const string why = "nobody gets there on foot";
+            MadeCastle over = Roofed(), wide = Roofed(-2.8), alone = Roofed(0, false), half = Roofed(cut: true), unknown = Roofed(yard: false);
+            foreach (int shooters in new[] { 0, 6 })
             {
-                double[] Floors(double x, double y)
+                string who = shooters > 0 ? ", archers" : ", foot soldiers";
+                string no = Wrong(On(over, shooters, Line(12, 2.2, -4.5, 2.2, 4.5)), 4, p => Math.Abs(p.Z - 8) < 1);
+                Check.That("a line on a roof no way leads to: they stand on the walk under it" + who, no == null, no);
+                foreach (KeyValuePair<string, ShapedResult> r in new Dictionary<string, ShapedResult>
                 {
-                    double[] on = !up && x > -1.6 && x < 0 && y > -38 && y < -21 ? new double[] { 0 } : Ground(3.2, x, y);
-                    return Math.Abs(y) < 5 && x > from && x < 3.2 ? on.Concat(new double[] { 12 }).ToArray() : on;
-                }
-                return new MadeCastle(56, Floors, (x, y) => x < 3.4, new double[0][], null, null);
+                    ["on a wall no way leads up to"] = On(alone, shooters, Line(8, 2.2, 8, 2.2, 24)),
+                    ["on a roof over such a wall"] = On(alone, shooters, Line(12, 2.2, -4.5, 2.2, 4.5)),
+                    ["on a roof where it reaches out over the yard"] = On(wide, shooters, Line(12, -1.2, -4.5, -1.2, 4.5))
+                })
+                    Check.That("a line " + r.Key + ": nobody has a place, and the result says why" + who, r.Value.Places.Count == 0 && r.Value.NoRoom == 6 && r.Value.Why == why, r.Value.Places.Count + " places; " + (r.Value.Why ?? "no word why"));
+                ShapedResult part = On(half, shooters, Line(8, 2.2, -8, 2.2, 24), 8);
+                Check.That("a line along a wall that is cut off from its middle on: that part is left out, the rest holds" + who, part.Why == null && part.Places.Count > 0 && part.Places.All(p => p.Y < 6.1) && part.LeftOut > 15 && part.Stands > 12,
+                    part.Why ?? part.Places.Count + " places, " + part.Places.Count(p => p.Y >= 6.1) + " of them on the part cut off; " + part.LeftOut.ToString("0.0") + " m left out, " + part.Stands.ToString("0.0") + " to stand on");
+                no = Wrong(On(unknown, shooters, Line(8, 2.2, 8, 2.2, 24)), 4, p => Math.Abs(p.Z - 8) < 1);
+                Check.That("a castle whose yard isn't known: they stand where I point" + who, no == null, no);
             }
-            void On(string what, MadeCastle c, double x)
+            string at = Wrong(ShapedScatter.Plan(1.6, 0, 12, 8, 8, 12, over, over.Castle), 6, p => Math.Abs(p.Z - 8) < 1);
+            Check.That("scattered at a roof no way leads to: they go to the shooting places on the walk", at == null, at);
+            foreach (KeyValuePair<string, ShapedResult> r in new Dictionary<string, ShapedResult>
             {
-                foreach (int shooters in new[] { 0, 6 })
-                {
-                    string no = Wrong(ShapedLine.Plan(Ask(6, shooters, Line(12, x, -4.5, x, 4.5), new double[] { 1, 0 }), c, c.Castle), 4, p => Math.Abs(p.Z - 8) < 1 && p.X > -0.1);
-                    Check.That("a line on a roof no way leads to, " + what + ", " + (shooters > 0 ? "archers" : "foot soldiers") + ": they stand on the walk under it", no == null, no);
-                }
-            }
-            On("right over the walk", Roofed(0, true), 2.2);
-            MadeCastle over = Roofed(-2.8, true);
-            On("where it reaches out over the yard", over, -1.2);
-            On("the walk cut off as well", Roofed(0, false), 2.2);
-            string at = Wrong(ShapedScatter.Plan(-1.2, 0, 12, 8, 8, 12, over, over.Castle), 6, p => Math.Abs(p.Z - 8) < 1);
-            Check.That("scattered there: they go to the shooting places on the walk", at == null, at);
-            // a wall without any way up, and no roof there: whoever points at it means it
-            MadeCastle alone = Roofed(0, false);
-            string stays = Wrong(ShapedLine.Plan(Ask(6, 0, Line(8, 2.2, 8, 2.2, 24), new double[] { 1, 0 }), alone, alone.Castle), 4, p => Math.Abs(p.Z - 8) < 1);
-            Check.That("a wall is no roof: they stand on it", stays == null, stays);
+                ["on a wall no way leads up to"] = ShapedScatter.Plan(1.6, 15, 8, 8, 8, 12, alone, alone.Castle),
+                ["at a roof where it reaches out over the yard"] = ShapedScatter.Plan(-1.6, 0, 12, 8, 8, 12, wide, wide.Castle)
+            })
+                Check.That("scattered " + r.Key + ": nobody has a place, and the result says why", r.Value.Places.Count == 0 && r.Value.Why == why, r.Value.Places.Count + " places; " + (r.Value.Why ?? "no word why"));
         }
     }
 }

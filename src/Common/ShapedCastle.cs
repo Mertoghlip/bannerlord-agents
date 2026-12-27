@@ -532,7 +532,6 @@ namespace BannerlordAgents.Battle
 
         private int _yard;                             // the ground that hangs together with the castle's yard; 0: there is no yard, and nothing is known of ways to it
         private readonly HashSet<int> _reached = new HashSet<int>();        // the pieces of ground to which men of the garrison get on foot
-        private readonly HashSet<int> _aloft = new HashSet<int>();          // those that hang in the air, roofs among them
 
         /// <summary>
         /// From the castle's yard on foot over all that hangs together with it, over a breach's rubble too: each cell learns where one comes down from it. The yard is the open ground inside; where
@@ -592,18 +591,6 @@ namespace BannerlordAgents.Battle
             foreach (int[] f in _c.Inside) if (_part[f[0]] == _yard) home.Add(f[1]);
             foreach (int[] f in _c.Inside) if (home.Contains(f[1])) _reached.Add(_part[f[0]]);
             foreach (double[] k in _c.Marks) { int i = Near(k[0], k[1], k[2], 1.2); if (i >= 0 && _floor[i] != 0) _reached.Add(_part[i]); }
-            // what hangs in the air: hardly any open ground belongs to it, and it touches none of the field
-            var size = new Dictionary<int, int>();
-            var low = new Dictionary<int, int>();
-            for (int i = 0; i < _c.N; i++)
-            {
-                if (_field[i]) continue;
-                int id = _part[i], lies = _up[i] ? 0 : 1;
-                for (int d = 0; d < 8; d++) if (_c.Link[8 * i + d] >= 0 && _field[_c.Link[8 * i + d]]) lies = 1 << 24;
-                size[id] = (size.TryGetValue(id, out int had) ? had : 0) + 1;
-                low[id] = Math.Min(1 << 24, (low.TryGetValue(id, out had) ? had : 0) + lies);
-            }
-            foreach (KeyValuePair<int, int> p in size) if (4L * low[p.Key] < p.Value) _aloft.Add(p.Key);
         }
 
         private bool Reached(int i) { return _yard == 0 || _reached.Contains(_part[i]); }
@@ -1408,38 +1395,21 @@ namespace BannerlordAgents.Battle
             return best;
         }
 
-        /// <summary>
-        /// Pointed at a roof nobody can get onto, the floor under it is meant, up to 6 m down (battle-shaped.roof): its height. Else, or where there is none, the height itself. A roof hangs in the air, and no
-        /// way leads from it to the yard, to the field or to any open ground; whether one gets to the floor under it doesn't matter then. Where it reaches out over the wall the floor under the rest of it counts.
-        /// </summary>
+        /// <summary>Pointed at a roof nobody can get onto, the floor under it is meant, up to 6 m down (battle-shaped.roof): its height. Else, or where there is none one gets to, the height itself.</summary>
         internal double UnderRoof(double x, double y, double z)
         {
             int i = Foot(x, y, z);
-            if (i < 0 || _field[i] || Gets(i)) return z;
-            bool aloft = _aloft.Contains(_part[i]);
-            for (double r = 0; r < 2.01; r += 0.4)
-                for (int k = 0; k < (r == 0 ? 1 : Ways); k += 3)
-                {
-                    int over = r == 0 ? i : Near(X(i) + Dx[k] * r, Y(i) + Dy[k] * r, _c.Z[i], 1.2), under = over < 0 || _part[over] != _part[i] ? -1 : Beneath(over);
-                    if (under >= 0 && (aloft || Gets(under))) return _c.Z[under];
-                }
-            return z;
+            if (i < 0 || _field[i] || Reached(i)) return z;
+            i = Under(X(i), Y(i), _c.Z[i]);
+            return i >= 0 && Reached(i) ? _c.Z[i] : z;
         }
 
-        /// <summary>One really gets there on foot from the castle's inside. Where there is no yard nothing is known of ways, and nobody does.</summary>
-        private bool Gets(int i) { return _yard != 0 && _reached.Contains(_part[i]); }
+        /// <summary>Why a line or a scatter on a floor without a way to it gives nobody a place.</summary>
+        internal const string NoWay = "nobody gets there on foot";
 
-        /// <summary>The next floor of another piece of ground right under this cell, up to 6 m down; one to which one gets comes first. -1: none.</summary>
-        private int Beneath(int i)
-        {
-            int best = -1;
-            for (int j = _c.First[_c.Cell[i]]; j < _c.First[_c.Cell[i] + 1]; j++)
-            {
-                if (_c.Z[j] > _c.Z[i] - 1.8f || _c.Z[j] <= _c.Z[i] - 6 || _field[j] || _part[j] == _part[i]) continue;
-                if (best < 0 || Gets(j) && !Gets(best) || Gets(j) == Gets(best) && _c.Z[j] > _c.Z[best]) best = j;
-            }
-            return best;
-        }
+        /// <summary>A wall, a tower or a roof to which nobody gets on foot, neither from the yard nor to a place the map marks: nobody gets a place there (battle-shaped.roof). Without a known yard nothing is known of ways, and it is none.</summary>
+        internal bool Unreached(int cell) { return cell >= 0 && _floor[cell] != 0 && !_field[cell] && !Reached(cell); }
+        internal bool Unreached(double x, double y, double z) { return Unreached(Foot(x, y, z)); }
 
         /// <summary>
         /// What the point of a scatter means: the floor right there or under it; from the yard the nearest wall walk or tower's floor within 6 m, straight, that is reached on foot from there;
