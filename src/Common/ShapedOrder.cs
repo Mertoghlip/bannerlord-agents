@@ -66,9 +66,11 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>How far, squared. For whoever stands on another floor the whole way counts double.</summary>
-        internal static double Far(ShapedPlace p, double[] at)
+        internal static double Far(ShapedPlace p, double[] at) { return Far(p.X, p.Y, p.Z, at); }
+
+        private static double Far(double x, double y, double z, double[] at)
         {
-            double dx = p.X - at[0], dy = p.Y - at[1], dz = p.Z - at[2], d = dx * dx + dy * dy + dz * dz;
+            double dx = x - at[0], dy = y - at[1], dz = z - at[2], d = dx * dx + dy * dy + dz * dz;
             return Math.Abs(dz) > Apart ? 4 * d : d;
         }
 
@@ -109,6 +111,7 @@ namespace BannerlordAgents.Battle
                 var come = new List<int>();
                 Take(at, wall, first, come);
                 if (second != null) Take(at, wall, second, come);
+                if (wall) Enter(at, come);             // before places are left out: a walk ends where it ends, also when nobody stands there
                 if (at.Count > come.Count)             // more places than men: the best views, else the middle ones
                 {
                     at.Sort((a, b) => _places[b].View != _places[a].View ? _places[b].View.CompareTo(_places[a].View) : a.CompareTo(b));
@@ -223,11 +226,11 @@ namespace BannerlordAgents.Battle
                 return best;
             }
 
-            /// <summary>He stands on the walk already, or comes along it: on its height, but for a walk's own slope. Whoever stands lower or higher is on a stair or in the yard.</summary>
+            /// <summary>He stands on the walk already, or comes along it: on its height, but for a walk's own gentle slope. Whoever stands lower or higher is on a stair or in the yard.</summary>
             private bool OnWalk(int m)
             {
                 ShapedPlace p = _places[_near[m]];
-                return Math.Abs(p.Z - _men[m][2]) <= Math.Min(Apart, 0.3 + 0.2 * Way(_men[m], p));
+                return Math.Abs(p.Z - _men[m][2]) <= Math.Min(Apart, 0.3 + 0.1 * Way(_men[m], p));
             }
 
             private double[] _metres, _cost;           // for each place how far it is on foot from the way in
@@ -244,11 +247,16 @@ namespace BannerlordAgents.Battle
                 _cost = new double[Root + 1];
                 _back = new int[Root + 1];
                 foreach (int p in at) _cost[p] = double.MaxValue;
+                var heap = new ShapedHeap();
                 List<int> doors = Doors(at);
                 bool known = doors.Count > 0;
-                if (!known) { doors.Add(Door(at, come)); _metres[doors[0]] = 0; }
-                foreach (int p in doors) { _cost[p] = _metres[p]; _back[p] = Root; }
-                Spread(at, doors);
+                foreach (int p in doors) { _cost[p] = _metres[p]; _back[p] = Root; heap.Push(p, -_cost[p]); }
+                if (!known)                            // the way in lies between two places as a rule: from there it goes on to both sides
+                {
+                    int first = Nearest(at, true, _door);
+                    foreach (int p in at) if (p == first || _places[p].Floor == _places[first].Floor && Math.Abs(_places[p].Z - _door[2]) <= Apart && Way(_door, _places[p]) <= Link) Step(Root, p, heap);
+                }
+                Spread(at, heap);
                 var who = new ShapedHeap[Root + 1];
                 foreach (int m in come)
                 {
@@ -257,8 +265,7 @@ namespace BannerlordAgents.Battle
                     // seen from where the most come from he stands behind that place: he comes along the walk, too
                     bool there = known ? OnWalk(m) && way <= Along || _toMan[m] > _metres[by] + Along : OnWalk(m);
                     if (there) way += _metres[by];
-                    else if (known) { by = Root; way = _away[m]; }
-                    else { by = doors[0]; way = Math.Sqrt(Far(_places[by], _men[m])); }
+                    else { by = Root; way = known ? _away[m] : Math.Sqrt(Far(_top[0], _top[1], _top[2], _men[m])); }
                     if (who[by] == null) who[by] = new ShapedHeap();
                     who[by].Push(m, way);
                 }
@@ -290,11 +297,9 @@ namespace BannerlordAgents.Battle
             }
 
             /// <summary>From the ways in along the walks to every place, from neighbour to neighbour: a long step costs more than two short ones, so the way leads past everybody who stands on it.</summary>
-            private void Spread(List<int> at, List<int> doors)
+            private void Spread(List<int> at, ShapedHeap heap)
             {
-                var heap = new ShapedHeap();
                 var done = new HashSet<int>();
-                foreach (int p in doors) heap.Push(p, -_cost[p]);
                 while (true)
                 {
                     while (heap.Pop(out int p, out double _))
@@ -315,7 +320,7 @@ namespace BannerlordAgents.Battle
 
             private void Step(int p, int q, ShapedHeap heap)
             {
-                double way = Math.Max(0.01, Math.Sqrt(Far(_places[p], Of(_places[q])))), cost = _cost[p] + way * Math.Sqrt(way);
+                double way = Math.Max(0.01, Math.Sqrt(Far(_places[q], p == Root ? _door : Of(_places[p])))), cost = _cost[p] + way * Math.Sqrt(way);
                 if (cost >= _cost[q]) return;
                 _cost[q] = cost;
                 _metres[q] = _metres[p] + way;
@@ -391,11 +396,13 @@ namespace BannerlordAgents.Battle
                 return doors;
             }
 
+            private double[] _top, _door;              // without the castle's ways: the point at which the men come up, and the point of the walk they come to there
+
             /// <summary>
-            /// Without the castle: of men on the walk's own height the place most of them come to. A file on a stair points to the stair's top. Of men in the yard the middle counts, or the walk's
-            /// end when that lies above them.
+            /// Without the castle: men on the walk's own height come along it, to the place most of them are nearest to. A file on a stair points to the stair's top. Of men in the yard the middle
+            /// counts, or the walk's end when that lies above them.
             /// </summary>
-            private int Door(List<int> at, List<int> come)
+            private void Enter(List<int> at, List<int> come)
             {
                 var below = come.FindAll(m => !OnWalk(m));
                 if (below.Count == 0)
@@ -403,7 +410,8 @@ namespace BannerlordAgents.Battle
                     var many = new Dictionary<int, int>();
                     int most = _near[come[0]];
                     foreach (int m in come) { many.TryGetValue(_near[m], out int n); many[_near[m]] = n + 1; if (n + 1 > many[most]) most = _near[m]; }
-                    return most;
+                    _top = _door = Of(_places[most]);
+                    return;
                 }
                 int top = -1, next = -1;
                 foreach (int m in come) if (Deep(m) > 0.3 && (top < 0 || Deep(m) < Deep(top))) top = m;
@@ -418,7 +426,9 @@ namespace BannerlordAgents.Battle
                 if (next >= 0)
                 {
                     double up = Deep(top) / (Deep(next) - Deep(top));
-                    return Nearest(at, true, new[] { _men[top][0] + (_men[top][0] - _men[next][0]) * up, _men[top][1] + (_men[top][1] - _men[next][1]) * up, _places[_near[top]].Z });
+                    _top = new[] { _men[top][0] + (_men[top][0] - _men[next][0]) * up, _men[top][1] + (_men[top][1] - _men[next][1]) * up, _places[_near[top]].Z };
+                    _door = OnTo(at, _top);
+                    return;
                 }
                 var ends = new HashSet<int>();
                 foreach (int m in below)
@@ -427,8 +437,31 @@ namespace BannerlordAgents.Battle
                     y += _men[m][1] / below.Count;
                     if (End(_near[m])) ends.Add(_near[m]);
                 }
-                foreach (int end in ends) if (ends.Count == 1) return end;
-                return Nearest(at, true, new[] { x, y, _places[_near[below[0]]].Z });
+                _top = OnTo(at, new[] { x, y, _places[_near[below[0]]].Z });
+                foreach (int end in ends) if (ends.Count == 1) _top = Of(_places[end]);
+                _door = _top;
+            }
+
+            /// <summary>The point of the walk nearest to this one: a place, or a point between it and one that lies beside it along the walk.</summary>
+            private double[] OnTo(List<int> at, double[] to)
+            {
+                ShapedPlace a = _places[Nearest(at, true, to)];
+                double[] best = Of(a);
+                double least = Way(to, a);
+                foreach (int q in at)
+                {
+                    ShapedPlace b = _places[q];
+                    double dx = b.X - a.X, dy = b.Y - a.Y, l = Math.Sqrt(dx * dx + dy * dy);
+                    // straight ahead of either lies the field, straight behind him perhaps the other side of a court: only what lies to the side goes on along the walk
+                    if (l < 0.01 || l > 2 * Link || a.Floor != b.Floor || Math.Abs(a.Z - b.Z) > Apart || Math.Abs(dx * a.Fx + dy * a.Fy) > 0.8 * l || Math.Abs(dx * b.Fx + dy * b.Fy) > 0.8 * l) continue;
+                    double t = Math.Max(0, Math.Min(1, ((to[0] - a.X) * dx + (to[1] - a.Y) * dy) / (l * l)));
+                    double[] on = { a.X + dx * t, a.Y + dy * t, a.Z + (b.Z - a.Z) * t };
+                    double way = Math.Sqrt((to[0] - on[0]) * (to[0] - on[0]) + (to[1] - on[1]) * (to[1] - on[1]));
+                    if (way >= least - 1e-9) continue;
+                    least = way;
+                    best = on;
+                }
+                return best;
             }
 
             /// <summary>How far below or above the walk he stands.</summary>

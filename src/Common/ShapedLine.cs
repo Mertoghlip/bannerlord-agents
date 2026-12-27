@@ -28,7 +28,8 @@ namespace BannerlordAgents.Battle
         private const double Roof = 6;                 // so far under a roof the floor is meant
         private const double Column = 0.8;             // the ground behind the front is asked in files this far apart (metres)
         private const double Sample = 0.55;            // and at least this often on the way back: no ditch lies unseen between two ranks
-        private const double Loose = 0.6;              // corners are rounded: only what lies nearer by more than this counts as another part of the line
+        private const double Loose = 0.6;              // corners are rounded: only what lies nearer by more than this, close behind the front by three tenths of the way, counts as another part of the line
+        private const double Fan = 1.2;                // behind a bulge files spread: farther apart than this another one is asked between them
         private const double Wide = 1.5;               // whoever waits keeps this far from the men of other formations
         private const double Farthest = 60;            // no farther from the line's middle anybody waits
 
@@ -485,6 +486,7 @@ namespace BannerlordAgents.Battle
             private readonly IShapedGround _ground;
             private readonly ShapedCastle _castle;
             private readonly ShapedFill _fill;
+            private readonly List<Point> _line = new List<Point>();      // the whole line, every so manieth point of it
 
             internal Block(ShapedAsk ask, IShapedGround ground, ShapedCastle castle, ShapedFill fill) { _ask = ask; _ground = ground; _castle = castle; _fill = fill; }
 
@@ -495,7 +497,8 @@ namespace BannerlordAgents.Battle
                 List<Point> rank = Lay(front, men, false);
                 int wide = rank.Count, left = men - wide;
                 Put(r, rank, 0);
-                List<List<Point>> files = left > 0 ? front.ConvertAll(s => Files(s, ok)) : null;
+                for (int i = 0, some = Math.Max(1, way.Count / 120); i < way.Count; i += some) _line.Add(way[i]);
+                List<List<Point>> files = left > 0 ? front.ConvertAll(Files) : null;
                 for (int row = 1; left > 0 && row < 200; row++)
                 {
                     var now = new List<Stretch>();
@@ -581,8 +584,8 @@ namespace BannerlordAgents.Battle
                 return left;
             }
 
-            /// <summary>The files behind a piece of the front, and how far back each may go: never past the centre of a bend, nor among the ranks behind another part of the line.</summary>
-            private static List<Point> Files(Stretch front, List<Point> ok)
+            /// <summary>The files behind a piece of the front, and how far back each may go: never past the centre of a bend.</summary>
+            private static List<Point> Files(Stretch front)
             {
                 var files = new List<Point>();
                 double last = 0;
@@ -592,7 +595,6 @@ namespace BannerlordAgents.Battle
                     files.Add(front.At[i]);
                     last = front.Far[i];
                 }
-                int some = Math.Max(1, ok.Count / 120);
                 for (int i = 0; i < files.Count; i++)
                 {
                     Point p = files[i], a = p, b = p;
@@ -600,24 +602,25 @@ namespace BannerlordAgents.Battle
                     for (int k = i; k < files.Count && files[k].S - p.S < 1.7; k++) b = files[k];
                     double turn = b.S - a.S < 0.1 ? 0 : ((b.Nx - a.Nx) * p.Ux + (b.Ny - a.Ny) * p.Uy) / (b.S - a.S);
                     p.Most = turn > 0.001 ? 1 / turn : 1000;
-                    for (int k = 0; k < ok.Count; k += some)
-                    {
-                        // a circle through his place at the front with its centre in his file: as soon as another part of the line lies well within it, he comes nearer to that than to his own
-                        double x = p.X - ok[k].X, y = p.Y - ok[k].Y, behind = x * p.Nx + y * p.Ny - Loose;
-                        if (behind > 0) p.Most = Math.Min(p.Most, (x * x + y * y - Loose * Loose) / (2 * behind));
-                    }
                 }
                 return files;
+            }
+
+            /// <summary>So far back this file comes nearer to another part of the line than to its own: there other files stand.</summary>
+            private bool Strays(Point p, double back)
+            {
+                double x = p.X - p.Nx * back, y = p.Y - p.Ny * back, near = back - Math.Min(Loose, 0.3 * back);
+                foreach (Point q in _line) if ((q.X - x) * (q.X - x) + (q.Y - y) * (q.Y - y) < near * near) return true;
+                return false;
             }
 
             /// <summary>The next rank, so far behind the front: a file ends for good where a man can't go on.</summary>
             private void Deeper(List<Point> files, double back, List<Stretch> into)
             {
-                files.RemoveAll(p => p.Most < back);
                 foreach (Point p in files) Go(p, back - _ask.Deep, back);
-                // between a file that goes on and one that ends the ground ends somewhere: look closer
+                // between a file that goes on and one that ends the ground ends somewhere, and between two that have spread far apart something may lie: look closer
                 for (int i = 0; i + 1 < files.Count; i++)
-                    while (files[i].Shut != files[i + 1].Shut && files[i + 1].S - files[i].S > 0.15 && files[i + 1].S - files[i].S < 1.5 * Column)
+                    while (Closer(files[i], files[i + 1], back))
                     {
                         Point m = files[i].To(files[i + 1], 0.5);
                         m.Low = m.Z;
@@ -629,16 +632,24 @@ namespace BannerlordAgents.Battle
                 {
                     if (!p.Shut)
                     {
-                        if (last == null || last.Nx * p.Nx + last.Ny * p.Ny < 0 || Way(last.X - last.Nx * back, last.Y - last.Ny * back, p.X - p.Nx * back, p.Y - p.Ny * back) > 1.5 + back) into.Add(new Stretch());
+                        if (last == null || last.Nx * p.Nx + last.Ny * p.Ny < 0) into.Add(new Stretch());
                         into[into.Count - 1].Add(p, back);
                     }
                     last = p.Shut ? null : p;
                 }
             }
 
-            /// <summary>One file goes on from so far behind the front to so far: never over a wall, down an edge or through water, and up no stair.</summary>
+            private static bool Closer(Point a, Point b, double back)
+            {
+                double along = b.S - a.S;
+                if (a.Shut && b.Shut || along < 0.02 || a.Nx * b.Nx + a.Ny * b.Ny < 0) return false;
+                return a.Shut != b.Shut ? along > 0.15 : Way(a.X - a.Nx * back, a.Y - a.Ny * back, b.X - b.Nx * back, b.Y - b.Ny * back) > Fan;
+            }
+
+            /// <summary>One file goes on from so far behind the front to so far: never over a wall, down an edge or through water, up no stair, and not in among other files.</summary>
             private void Go(Point p, double from, double to)
             {
+                if (!p.Shut && (p.Most < to || Strays(p, to))) p.Shut = true;
                 int steps = (int)Math.Ceiling((to - from) / Sample);
                 for (int n = 1; n <= steps && !p.Shut; n++)
                 {
