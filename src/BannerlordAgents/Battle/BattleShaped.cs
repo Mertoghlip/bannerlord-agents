@@ -650,11 +650,14 @@ namespace BannerlordAgents.Battle
             if (h.Scatter || h.Plan.Places.Count == 0) return;
             var now = new Dictionary<Agent, TaleWorlds.Engine.WorldPosition>();
             var fresh = new List<Agent>();
+            // where there was no ground behind the last rank some may be free by now: whoever stands in somebody's place is asked for again every few seconds
+            bool again = joined && Mission.CurrentTime > h.ShutTill;
+            if (again) { h.Shut.Clear(); h.ShutTill = Mission.CurrentTime + 5; }
             foreach (Agent a in Men(h))
             {
                 if (a.IsDetachedFromFormation || h.At(a) >= 0) continue;
                 // a line laid anew may run where he stood until now
-                if (had != null && had.TryGetValue(a, out TaleWorlds.Engine.WorldPosition at) && (joined || !InTheWay(h, at.X, at.Y, at.GetNavMeshZ()))) now[a] = at;
+                if (had != null && had.TryGetValue(a, out TaleWorlds.Engine.WorldPosition at) && (joined && !again || !InTheWay(h, at.X, at.Y, at.GetNavMeshZ()))) now[a] = at;
                 else fresh.Add(a);
             }
             if (fresh.Count == 0 && now.Count == h.Apart.Count) return;
@@ -669,7 +672,7 @@ namespace BannerlordAgents.Battle
                 if (found++ >= 4 && _clock.Elapsed.TotalMilliseconds > FrameMost) continue;
                 // on a wall whoever joins stays below meanwhile: the walk behind the last rank is kept free (battle-shaped.too-many)
                 ShapedPlace near = Nearest(h.Last, p), free = stays && near.Floor != 0 ? null : Behind(h, near, now.Values);
-                now[a] = free == null ? a.GetWorldPosition() : _scene.Of(free);
+                now[a] = free != null ? _scene.Of(free) : joined && had != null && had.TryGetValue(a, out TaleWorlds.Engine.WorldPosition was) ? was : a.GetWorldPosition();
             }
             h.Apart = now;
         }

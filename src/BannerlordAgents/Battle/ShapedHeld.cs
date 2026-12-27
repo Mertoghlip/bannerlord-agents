@@ -210,6 +210,8 @@ namespace BannerlordAgents.Battle
         internal List<ShapedPlace> Last => _last ?? (_last = Plan.Places.FindAll(p => p.Row == Plan.Places[Plan.Places.Count - 1].Row));
         private List<ShapedPlace> _last;
         internal readonly HashSet<ShapedPlace> Shut = new HashSet<ShapedPlace>();
+        /// <summary>From then on they are asked for once more: some ground may be free again (seconds of the battle).</summary>
+        internal float ShutTill;
 
         /// <summary>
         /// The ground between the men of its front, a spot in each metre: few men stand evenly from one end of a line to the other, and all of it is theirs, so that nobody of another formation goes in between
