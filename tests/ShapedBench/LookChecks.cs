@@ -232,6 +232,10 @@ namespace ShapedBench
 
         // ---------------------------------------------------------------- the strip beside a castle's cells
 
+        /// <summary>A castle of one height for each point, in which the map marks a place for an archer here: so one gets up to that wall (battle-shaped.roof).</summary>
+        private static MadeCastle Marked(double half, Func<double, double, double> floor, Func<double, double, bool> inside, double x, double y, double z)
+            => new MadeCastle(half, (u, v) => { double h = floor(u, v); return double.IsNaN(h) ? new double[0] : new[] { h }; }, inside, new double[0][], null, new[] { new[] { x, y, z, 1, 0 } });
+
         /// <summary>
         /// A walk from south to north, 8 m up, the yard to its west and the field to its east. Its ground ends at x = 2.95 and y = 29.75 either way, a little before the middle of the last cells: there the castle
         /// knows no ground, and the game lets men stand.
@@ -239,7 +243,7 @@ namespace ShapedBench
         private sealed class Walk : IShapedGround
         {
             private const double High = 8, East = 2.95, North = 29.75;
-            internal readonly MadeCastle Made = new MadeCastle(48, (x, y) => Math.Abs(y) < North && x > 0 && x < East ? High : x < -0.4 || x > 3.4 || Math.Abs(y) > 30.4 ? 0 : double.NaN, (x, y) => x < 3.2, new double[0][]);
+            internal readonly MadeCastle Made = Marked(48, (x, y) => Math.Abs(y) < North && x > 0 && x < East ? High : x < -0.4 || x > 3.4 || Math.Abs(y) > 30.4 ? 0 : double.NaN, (x, y) => x < 3.2, 1.4, -25, High);
             public bool Stand(double x, double y, double near, out double z)
             {
                 if (x < 0 || x > East || Math.Abs(y) > North) return Made.Stand(x, y, near, out z);
@@ -281,7 +285,7 @@ namespace ShapedBench
         private static void BetweenYards()
         {
             // a walk 3.2 m wide, 8 m up, from south to north; the field begins far off
-            var made = new MadeCastle(64, (x, y) => Math.Abs(y) < 30 && x > 0 && x < 3.1 ? 8 : x < -0.4 || x > 3.6 || Math.Abs(y) > 30.4 ? 0 : double.NaN, (x, y) => Math.Abs(x) < 52 && Math.Abs(y) < 52, new double[0][]);
+            MadeCastle made = Marked(64, (x, y) => Math.Abs(y) < 30 && x > 0 && x < 3.1 ? 8 : x < -0.4 || x > 3.6 || Math.Abs(y) > 30.4 ? 0 : double.NaN, (x, y) => Math.Abs(x) < 52 && Math.Abs(y) < 52, 1.4, -25, 8);
             double[][] looks = { new[] { 1, 0.2 }, new[] { -1, 0.2 } };
             double[] AsILook(ShapedPlace p, double[] look) => new double[] { Math.Sign(look[0]), 0 };
             List<double[]> Wave(double wide, double length)
@@ -304,9 +308,9 @@ namespace ShapedBench
         /// </summary>
         private static void Aslant()
         {
-            MadeCastle c = MadeCastle.Square(8);
-            Both("a line slantwise along a wall, five metres of it nearer to the yard: all look into the yard, the last man too", c, c.Castle, Up(Line(16.3, -5.9, 17.9, -11.4), 8), 8, new[] { new[] { 1, 0.03 }, new double[] { -1, 0 } }, (p, look) => new[] { -1, -0.3 });
-            Both("in the middle of the walk, right beside a corner of the yard: all look over the field when I do", c, c.Castle, Up(Line(17.8, -4, 17.8, -15), 8), 14, new[] { new[] { 1, 0.03 } }, (p, look) => new double[] { 1, 0 });
+            MadeCastle c = MadeCastle.Square(6);       // its stairs lead up to walls of this height
+            Both("a line slantwise along a wall, five metres of it nearer to the yard: all look into the yard, the last man too", c, c.Castle, Up(Line(16.3, -5.9, 17.9, -11.4), 6), 8, new[] { new[] { 1, 0.03 }, new double[] { -1, 0 } }, (p, look) => new[] { -1, -0.3 });
+            Both("in the middle of the walk, right beside a corner of the yard: all look over the field when I do", c, c.Castle, Up(Line(17.8, -4, 17.8, -15), 6), 14, new[] { new[] { 1, 0.03 } }, (p, look) => new double[] { 1, 0 });
         }
 
         /// <summary>Few men who look back between others close beside them: whoever stands so was turned about man by man, and not with his piece of the line. How many there are.</summary>
@@ -327,7 +331,7 @@ namespace ShapedBench
         /// <summary>Lines over yard, stairs and walls of a square castle, each drawn from either end.</summary>
         private static void OverWalls()
         {
-            MadeCastle c = MadeCastle.Square(8);
+            MadeCastle c = MadeCastle.Square(6);       // its stairs lead up to walls of this height
             double[] At(double x, double y) { for (double z = 12; z > -3; z -= 2) { int i = c.Castle.Near(x, y, z, 1.2); if (i >= 0) return new[] { x, y, c.Castle.Place(i)[2] }; } return null; }
             var chance = new Random(21);
             int men = 0, wrong = 0, lines = 0, turned = 0;

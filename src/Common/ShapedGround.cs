@@ -98,7 +98,7 @@ namespace BannerlordAgents.Battle
     {
         /// <summary>Row by row, and in a row from left to right as the men see it: at least Men - NoRoom of them. No row has more places than row 0.</summary>
         public List<ShapedPlace> Places = new List<ShapedPlace>();
-        public double Length, Stands, LeftOut, Held;   // metres drawn, to stand on, with no ground or stairs, held by the enemy
+        public double Length, Stands, LeftOut, Held;   // metres drawn, to stand on, with no ground, stairs or no way there on foot, held by the enemy
         public int NoRoom;                             // men for whom there is no ground at all, not even to wait: they get no place
         public int Waiting, OtherFloors, CanShoot;     // men who wait below; shooters on other floors of what the line passes; shooters at a place with a free line out
         public string Why;                             // null, or why there are no places

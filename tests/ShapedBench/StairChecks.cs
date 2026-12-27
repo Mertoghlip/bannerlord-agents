@@ -148,12 +148,12 @@ namespace ShapedBench
         }
 
         /// <summary>
-        /// Through the yard, up onto a wall 8 m high and along it: 53 m as seen from above. What it takes to climb doesn't count, neither in the whole nor in the parts that can be stood on and are left out, and
+        /// Through the yard, up onto a wall 6 m high and along it: 53 m as seen from above. What it takes to climb doesn't count, neither in the whole nor in the parts that can be stood on and are left out, and
         /// the men's places along the line go by the same metres.
         /// </summary>
         private static void Length()
         {
-            MadeCastle c = MadeCastle.Square(8);
+            MadeCastle c = MadeCastle.Square(6);          // its stairs lead up to walls of this height
             c.Castle.Work(c, () => true);
             List<double[]> line = Line(c, -12, -10, 12, -10);
             line.AddRange(Line(c, 12.5, -10, 19, -10));
