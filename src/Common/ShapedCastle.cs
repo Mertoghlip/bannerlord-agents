@@ -1348,12 +1348,30 @@ namespace BannerlordAgents.Battle
                 Begin(_from);
             }
 
+            /// <summary>
+            /// Beside a stair's head a piece of the walk itself counts as stair and has no front edge. There the way goes on along the edge, and doesn't step back to the stair: where this piece is no longer than 8
+            /// cells, with an edge before and behind it at one height, the number of the first cell behind it; else n.
+            /// </summary>
+            private int Past(List<int> cells, int n)
+            {
+                byte[] side = _castle._side[0];
+                int on = n;
+                while (on < cells.Count && on - n <= 8 && side[cells[on]] == None) on++;
+                return on > n && on - n <= 8 && n > 0 && on < cells.Count && Math.Abs(_castle._c.Z[cells[n - 1]] - _castle._c.Z[cells[on]]) < 0.5 ? on : n;
+            }
+
             private void Finish(double metres)
             {
                 var cells = new List<int>();
                 for (int k = _to; k >= 0; k = _reach[k].Back) cells.Add(k);
+                cells.Reverse();
                 Way = new List<double[]>();
-                for (int n = cells.Count - 1; n >= 0; n--) Add(Way, _castle.Forward(cells[n]), 1.0);
+                for (int n = 0; n < cells.Count; n++)
+                {
+                    int on = Past(cells, n);
+                    if (on > n) { n = on - 1; continue; }
+                    Add(Way, _castle.Forward(cells[n]), 1.0);
+                }
                 Metres = metres;
                 Ready = true;
             }
@@ -1389,6 +1407,7 @@ namespace BannerlordAgents.Battle
             foreach (KeyValuePair<int, float> w in near.All)
                 if (_floor[w.Key] == _floor[here] && _side[0][w.Key] != None && _fall[0][w.Key] < 1.7f && _c.Clear[w.Key] >= 0.35f && _c.Clear[w.Key] < 0.95f) rim.Add(w.Key);
             if (rim.Count < 3) return null;
+            if (Ring(rim) is List<double[]> ring) return ring;
             // the longest of all shortest ways along the rim is its length; a second one beside it means that it goes round
             int first = -1;
             float least = float.MaxValue;
@@ -1411,6 +1430,30 @@ namespace BannerlordAgents.Battle
             var l = new List<double[]>();
             for (int n = one.Count - 1; n >= 0; n--) Add(l, Place(one[n]), 1.0);
             if (two != null) for (int n = 0; n < two.Count; n++) Add(l, Place(two[n]), 1.0);
+            return l;
+        }
+
+        /// <summary>
+        /// The edge of a small tower, no more than 10 m across: once round its middle, direction by direction, and back to where it began. Null: it is larger, or its edge doesn't go all the way round.
+        /// </summary>
+        private List<double[]> Ring(HashSet<int> rim)
+        {
+            double cx = 0, cy = 0, far = 0;
+            foreach (int i in rim) { cx += X(i) / rim.Count; cy += Y(i) / rim.Count; }
+            double Off(int i) { return Math.Sqrt((X(i) - cx) * (X(i) - cx) + (Y(i) - cy) * (Y(i) - cy)); }
+            foreach (int i in rim) far = Math.Max(far, Off(i));
+            if (far > 5) return null;
+            var at = new int[Math.Max(8, (int)(2 * Math.PI * far))];      // about a metre of the edge each: of the cells there the outermost
+            for (int k = 0; k < at.Length; k++) at[k] = -1;
+            foreach (int i in rim)
+            {
+                int k = (int)((Math.Atan2(Y(i) - cy, X(i) - cx) / (2 * Math.PI) + 1) % 1 * at.Length) % at.Length;
+                if (at[k] < 0 || Off(i) > Off(at[k]) + 1e-6) at[k] = i;
+            }
+            var l = new List<double[]>();
+            foreach (int i in at) if (i >= 0) l.Add(Place(i));
+            l.Add(l[0]);
+            for (int n = 1; n < l.Count; n++) if ((l[n][0] - l[n - 1][0]) * (l[n][0] - l[n - 1][0]) + (l[n][1] - l[n - 1][1]) * (l[n][1] - l[n - 1][1]) > 1.9 * 1.9) return null;
             return l;
         }
 

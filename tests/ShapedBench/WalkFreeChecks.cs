@@ -111,8 +111,11 @@ namespace ShapedBench
             {
                 double[] a = pair[0], b = pair[1];
                 List<double[]> way = c.Castle.Walk(a, b);
-                Check.That("from wall to wall: the way goes along the walk from the one to the other", way != null && way.Count > 5 && Off(way[0], a) < 2.5 && Off(way[way.Count - 1], b) < 2.5 && way.All(p => c.Castle.Floor(p[0], p[1], p[2]) != 0)
-                    && Enumerable.Range(1, way.Count - 1).All(i => Off(way[i], way[i - 1]) < 6), way == null ? "none" : way.Count + " points");
+                int off = way == null ? 0 : way.Count(p => c.Castle.Floor(p[0], p[1], p[2]) == 0);
+                double leap = way == null ? 0 : Enumerable.Range(1, way.Count - 1).Select(i => Off(way[i], way[i - 1])).DefaultIfEmpty(0).Max();
+                Check.That("from wall to wall: the way goes along the walk from the one to the other", way != null && way.Count > 5 && Off(way[0], a) < 2.5 && Off(way[way.Count - 1], b) < 2.5 && off == 0 && leap < 6,
+                    way == null ? "none" : way.Count + " points, " + off + " off the walk, the longest step " + leap.ToString("0.0") + " m, " + Off(way[0], a).ToString("0.0") + " and " + Off(way[way.Count - 1], b).ToString("0.0") + " m from the two names; "
+                    + string.Join(" ", way.Where(p => c.Castle.Floor(p[0], p[1], p[2]) == 0).Take(6).Select(p => p[0].ToString("0.0") + "," + p[1].ToString("0.0"))));
                 object route = Begin(c.Castle, a, b);
                 if (route == null) { Check.That("from wall to wall: the way can be looked for a little in each picture", false, "there is no such search"); continue; }
                 // no time at all: it still goes on by a few steps each time it is called
@@ -192,14 +195,18 @@ namespace ShapedBench
             }
         }
 
-        /// <summary>A line straight across a walk nobody gets down from: behind it there is the walk, and not only one row of squares.</summary>
+        /// <summary>
+        /// A platform 16 m square nobody gets down from, and a line that runs from its edge straight inwards, so that the men look along it. Behind it the ground lies to both sides, not only in one row. Beside
+        /// the front and before it nobody waits: across a walk there is nothing else, and then men have no place.
+        /// </summary>
         private static void Across()
         {
-            MadeCastle c = MadeCastle.Square(6, true);
+            var c = new MadeCastle(50, (x, y) => Math.Abs(x) < 8 && Math.Abs(y) < 8 ? 6 : Math.Abs(x) > 8.4 || Math.Abs(y) > 8.4 ? 0 : double.NaN, (x, y) => Math.Abs(x) < 8.2 && Math.Abs(y) < 8.2, new[] { new[] { -8.0, -8, 0, 8, 8, 5.95 } });
             var line = new List<double[]>();
-            for (double y = -16.4; y > -19.3; y -= 0.4) line.Add(new[] { 0, y, 6 });
+            for (double y = -7.6; y < -4.4; y += 0.4) line.Add(new[] { 0.2, y, 6 });
             ShapedResult r = ShapedLine.Plan(new ShapedAsk { Line = line, Men = 40, Shooters = 0, Across = 1.52, Deep = 1.56, Look = new double[] { 0, -1 } }, c, c.Castle);
-            Check.That("a line straight across a walk: whoever has no place along it finds ground beside it", r.Why == null && r.NoRoom <= 10, r.Why ?? r.Places.Count + " places for 40, " + r.NoRoom + " without ground");
+            int aside = r.Places.Count(p => Math.Abs(p.X) > 3);
+            Check.That("a line from a platform's edge straight inwards: whoever has no place along it finds ground behind it, to both sides", r.Why == null && r.NoRoom == 0 && r.Places.Count >= 40 && aside > 5, r.Why ?? r.Places.Count + " places for 40, " + r.NoRoom + " without ground, " + aside + " more than 3 m aside");
         }
 
         /// <summary>A line from a wall over open ground, a thousand men, and three hundred of them fallen.</summary>
