@@ -33,6 +33,8 @@ namespace ShapedBench
             Roofs();
             Corners();
             Rooms();
+            River();
+            Bends();
             Many();
             var watch = Stopwatch.StartNew();
             Shapes();
@@ -115,7 +117,43 @@ namespace ShapedBench
                     if (!g.Here(x, y) && !g.Here(x + 0.16, y) && !g.Here(x - 0.16, y) && !g.Here(x, y + 0.16) && !g.Here(x, y - 0.16)) return "a man of row " + p.Row + " stands behind ground nobody can cross";
                 }
             }
+            if (Before(ask, r) is string before) return before;
             return Reached(g, ask.Line, r.Places.Where(p => p.Waits).ToList()) ? null : "one waits where no way leads";
+        }
+
+        /// <summary>
+        /// Somebody waits before the front, or right beside it: by the look of the man at the nearest point of the line. Whoever lies farther out beyond one of its ends than behind the man there is judged
+        /// by the look of the whole line; a ring that is closed looks nowhere.
+        /// </summary>
+        private static string Before(ShapedAsk ask, ShapedResult r)
+        {
+            List<ShapedPlace> front = r.Places.Where(p => p.Row == 0 && !p.Waits).ToList();
+            if (front.Count == 0) return null;
+            double fx = front.Average(p => p.Fx), fy = front.Average(p => p.Fy), l = Math.Sqrt(fx * fx + fy * fy);
+            int last = ask.Line.Count - 1;
+            foreach (ShapedPlace p in r.Places.Where(p => p.Waits))
+            {
+                double[] at = null, on = null;           // the nearest point of the line; where it is an end: which way the line would go on
+                double least = 1e9;
+                for (int i = 0; i < last; i++)
+                {
+                    double[] a = ask.Line[i], b = ask.Line[i + 1];
+                    double dx = b[0] - a[0], dy = b[1] - a[1], q = dx * dx + dy * dy, t = q < 1e-12 ? 0 : Math.Max(0, Math.Min(1, ((p.X - a[0]) * dx + (p.Y - a[1]) * dy) / q)), d = Way(a[0] + dx * t, a[1] + dy * t, p.X, p.Y);
+                    if (d >= least) continue;
+                    least = d;
+                    at = new[] { a[0] + dx * t, a[1] + dy * t };
+                    on = i == 0 && t < 1e-6 ? new[] { -dx / Math.Sqrt(q), -dy / Math.Sqrt(q) } : i == last - 1 && t > 1 - 1e-6 ? new[] { dx / Math.Sqrt(q), dy / Math.Sqrt(q) } : null;
+                }
+                ShapedPlace man = front.OrderBy(q => Way(q.X, q.Y, at[0], at[1])).First();
+                double back = -((p.X - at[0]) * man.Fx + (p.Y - at[1]) * man.Fy);
+                if (on != null && (p.X - at[0]) * on[0] + (p.Y - at[1]) * on[1] >= back)
+                {
+                    if (l < 0.1) continue;
+                    back = -((p.X - at[0]) * fx + (p.Y - at[1]) * fy) / l;
+                }
+                if (back < 0.3) return "one waits " + (back < 0 ? (-back).ToString("0.0") + " m before the front" : "beside the front") + " at " + p.X.ToString("0.0") + " " + p.Y.ToString("0.0");
+            }
+            return null;
         }
 
         private static double Off(List<double[]> line, double x, double y)
@@ -475,6 +513,55 @@ namespace ShapedBench
             r = Plan("hill", ask, hill);
             Check.That("a steep hillside: no slope counts as a stair, the ranks go up it", r.Waiting == 0 && r.NoRoom == 0 && InRow(r, 5) == InRow(r, 0), Rows(r));
             Holds("a steep hillside", ask, hill, r);
+        }
+
+        /// <summary>A river close behind the whole front: whoever can't get behind it on foot gets no place, and nobody waits beside the front or before it (battle-shaped.no-room).</summary>
+        private static void River()
+        {
+            foreach (double wide in new[] { 6.0, 20 })
+                foreach (double near in new[] { 0.3, 0.5, 0.7 })
+                    foreach (double beyond in new[] { 1000.0, 5 })
+                    {
+                        var g = new Field { Here = (x, y) => !(y < -near && y > -near - wide && x > -beyond && x < 46 + beyond) };
+                        ShapedAsk ask = Ask(100, Line(0, 0, 46, 0));
+                        ShapedResult r = Plan("river-" + wide + "-" + near + "-" + beyond, ask, g);
+                        string what = "a river " + wide + " m wide, " + near + " m behind the front, " + (beyond > 100 ? "without an end" : "that ends 5 m beside it");
+                        bool good = beyond > 100 ? r.Waiting == 0 && r.NoRoom == 100 - InRow(r, 0) : r.NoRoom == 0 && r.Waiting == 100 - InRow(r, 0) && r.Places.Where(p => p.Waits).All(p => p.Y < -near - wide);
+                        Check.That(what + ": " + (beyond > 100 ? "the others get no place" : "the others wait behind it"), good && Before(ask, r) == null, Rows(r) + (Before(ask, r) is string no ? "; " + no : ""));
+                    }
+        }
+
+        /// <summary>On ground without an end everybody has a place or room to wait, however the line is bent, as long as it isn't a ring (battle-shaped.no-room).</summary>
+        private static void Bends()
+        {
+            var lines = new Dictionary<string, List<double[]>>
+            {
+                ["two corners, 25 m each way"] = Line(0, 0, 0, 25, 25, 25, 25, 0),
+                ["two corners, 10 m each way"] = Line(0, 0, 0, 10, 10, 10, 10, 0),
+                ["two corners, 25 m deep and 10 m wide"] = Line(0, 0, 0, 25, 10, 25, 10, 0),
+                ["two corners, 10 m deep and 25 m wide"] = Line(0, 0, 0, 10, 25, 10, 25, 0),
+                ["two corners, one to each side"] = Line(0, 0, 20, 0, 20, 25, 40, 25),
+                ["two blunt corners"] = Line(0, 0, 14, 14, 24, 14, 38, 0),
+                ["a half ring of 9 m"] = Arc(9, 180, 0),
+                ["three quarters of a ring of 9 m"] = Arc(9, 225, -45)
+            };
+            foreach (KeyValuePair<string, List<double[]>> l in lines)
+            {
+                var bad = new List<string>();
+                int most = 0;
+                foreach (double[] apart in new[] { new[] { 2.2, 3.0 }, new[] { Tight, Tight }, new[] { Loose, Row } })
+                    foreach (int look in new[] { 1, -1 })
+                    {
+                        var g = new Field();
+                        ShapedAsk ask = Ask(250, l.Value, apart[0], apart[1], 0, look);
+                        ask.From = new double[] { 5, 5, 0 };
+                        ShapedResult r = Plan("250 men round " + l.Key, ask, g);
+                        most = Math.Max(most, g.Asked);
+                        string wrong = r.NoRoom > 0 ? r.NoRoom + " without a place" : Wrong(ask, g, r);
+                        if (wrong != null) bad.Add(apart[0] + " m apart" + (look > 0 ? "" : ", the other way") + ": " + wrong + " (" + Rows(r) + ")");
+                    }
+                Check.That("250 men round " + l.Key + ", on ground without an end: everybody has a place or room to wait", bad.Count == 0, "the ground asked " + most + " times at most" + string.Concat(bad.Select(x => "; " + x)));
+            }
         }
 
         /// <summary>A thousand men on foot, on lines as I would draw them: all of them get their places before the ground has been asked too often.</summary>
