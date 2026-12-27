@@ -62,11 +62,27 @@ namespace SmokeTest
 
                 private static readonly Dictionary<(Ground, double, double, double, double), Way> Ways = new Dictionary<(Ground, double, double, double, double), Way>();
                 public static void Forget() => Ways.Clear();
-                /// <summary>Metres on foot from the order's point.</summary>
+                /// <summary>
+                /// From where the way on foot counts: from the order's own point on a walk, a floor or a stair; for a point on the bare ground beside a wall from the place on the walk that is meant, the nearest within 6 m,
+                /// the height counted.
+                /// </summary>
+                public double[] Start()
+                {
+                    Ground g = G.Itself; var own = new[] { X, Y, Z };
+                    if (Math.Abs(Z - g.Bare(X, Y)) > 0.1) return own;
+                    double best = 6; double[] meant = own; int ci = (int)Math.Round(X * 2), cj = (int)Math.Round(Y * 2);
+                    for (int dj = -12; dj <= 12; dj++) for (int di = -12; di <= 12; di++) foreach (double z in g.Heights(ci + di, cj + dj))
+                    {
+                        double x = (ci + di) / 2.0, y = (cj + dj) / 2.0, d = Math.Sqrt((x - X) * (x - X) + (y - Y) * (y - Y) + (z - Z) * (z - Z));
+                        if (d < best && z > g.Bare(x, y) + 2.5 && !OnAStair(g, new ShapedPlace { X = x, Y = y, Z = z })) { best = d; meant = new[] { x, y, z }; }
+                    }
+                    return meant;
+                }
+                /// <summary>Metres on foot from where the way counts.</summary>
                 public Way OnFoot()
                 {
-                    Ground g = G.Itself; double most = Math.Max(Reach + 25, g.Whole);
-                    if (!Ways.TryGetValue((g, X, Y, Z, most), out Way w)) { if (Ways.Count >= 24) Ways.Clear(); Ways[(g, X, Y, Z, most)] = w = g.From(X, Y, Z, most); }
+                    Ground g = G.Itself; double most = Math.Max(Reach + 25, g.Whole); double[] p = Start();
+                    if (!Ways.TryGetValue((g, p[0], p[1], p[2], most), out Way w)) { if (Ways.Count >= 24) Ways.Clear(); Ways[(g, p[0], p[1], p[2], most)] = w = g.From(p[0], p[1], p[2], most); }
                     return w;
                 }
             }
@@ -413,7 +429,7 @@ namespace SmokeTest
             private const string Stage = "level_1 siege";
             private Ask On(string where, double x, double y, double z = 8, int men = 60, double reach = 80) => new Ask { G = _keep, C = _castle, Where = where, X = x, Y = y, Z = z, Men = men, Reach = reach };
 
-            private IEnumerable<Action> Parts() => new Action[] { Reading, OnMyWalls, ByChance, WayOnFoot, TheGate, GapsAndSlits, WhatOthersSee, EveryWall, FarAndWideAndGone, TheStairsOpening, HowMany, WhereTheOrderIs, OrdersOnAStair, AHillInTheYard, OtherFormations, SameAgain, FacingTheEnemy, FacingAWay, Bites, RealMaps };
+            private IEnumerable<Action> Parts() => new Action[] { Reading, OnMyWalls, ByChance, WayOnFoot, TheGate, GapsAndSlits, WhatOthersSee, EveryWall, FarAndWideAndGone, TheStairsOpening, HowMany, WhereTheOrderIs, OrdersOnAStair, OrdersInTheYard, AHillInTheYard, OtherFormations, SameAgain, FacingTheEnemy, FacingAWay, Bites, RealMaps };
 
             private void Reading()
             {
@@ -479,7 +495,7 @@ namespace SmokeTest
                 var walks = new List<double[]>();
                 for (double x = 150; x <= 252; x += 0.7) for (double y = 148; y <= 250; y += 0.7) foreach (double z in _keep.Floors(x, y)) if (z > 3) walks.Add(new[] { x, y, z });
                 // up to 400 and 100 of them, as far as 40 and 15 seconds go
-                var free = new Tally(Always); Ask last = null; var t = Stopwatch.StartNew();
+                string none = null; var free = new Tally(Always); Ask last = null; var t = Stopwatch.StartNew();
                 for (int i = 0; i < 400 && t.ElapsedMilliseconds < 40000; i++)
                 {
                     double[] at = walks[chance.Next(walks.Count)];
@@ -501,6 +517,26 @@ namespace SmokeTest
                     held.Add(a, a.Plan());
                 }
                 held.Tell("with enemies on the walls, in cases by chance");
+                // about a wall of 3.2 m: on its walk, on its stair, and in the yard within 6 m of the walk; not where two walls or the stair's head are about equally near
+                var low = new Keep(3.2, 5); ShapedCastle seen = Looked(low, low.Write(Path.Combine(_dir, "chance")), Stage, null, out string fault); var spots = new List<double[]>();
+                if (seen == null) { Check(false, "battle-shaped.any-ground: my castle with walls of 3.2 m is read (" + fault + ")"); return; }
+                for (double x = 150.3; x <= 252; x += 0.7) for (double y = 148.3; y <= 250; y += 0.7) foreach (double z in low.Floors(x, y))
+                {
+                    if (z > 0.4) { spots.Add(new[] { x, y, z }); continue; }
+                    if (z > 0.01 || low.Field(x, y, out _) || x < 160 && y > 165 && y < 192) continue;
+                    double[] meant = new Ask { G = low, X = x, Y = y, Z = z }.Start();
+                    if (meant[2] > 3 && low.OnStraightWall(meant[0], meant[1]) && Math.Sqrt(Math.Pow(meant[0] - x, 2) + Math.Pow(meant[1] - y, 2) + Math.Pow(meant[2], 2)) < 5.7) spots.Add(new[] { x, y, z });
+                }
+                var about = new Tally(Always); int yard = 0; t.Restart();
+                for (int i = 0; i < 120 && t.ElapsedMilliseconds < 10000; i++)
+                {
+                    // every other one in the yard
+                    bool below = i % 2 == 0; List<double[]> half = spots.Where(q => (q[2] < 0.01) == below).ToList(); double[] at = half[chance.Next(half.Count)]; if (at[2] < 0.01) yard++;
+                    var a = new Ask { G = low, C = seen, Where = "by chance " + i + " at " + At(at), X = at[0], Y = at[1], Z = at[2], Men = 1 + chance.Next(300), Reach = 20 + chance.Next(61) }; ShapedResult r = a.Plan();
+                    about.Add(a, r); if (at[2] < 0.01 && Of(r).Count == 0) none = none ?? a + ": " + r?.Why;
+                }
+                about.Tell("about a wall of 3.2 m, in cases by chance on its walk, on its stair and in the yard beside it");
+                Check(yard > 0 && none == null, "contract 4: an order in the yard within 6 m of a walk brings places, wherever it lies (" + (none ?? yard + " orders") + ")");
                 Console.WriteLine("        " + free.Orders + " cases by chance, and " + held.Orders + " with enemies on the walls");
             }
 
@@ -899,6 +935,20 @@ namespace SmokeTest
                     ShapedPlace least = Of(r).OrderByDescending(Short).First(), most = Of(r).OrderBy(Short).First();
                     string Told(ShapedPlace p) => At(p) + " told as " + N(p.Along) + " m, I count " + N(w.To(p.X, p.Y, p.Z));
                     Check(Short(least) <= 3 && Short(most) >= -8, "battle-shaped.from-the-stair: for an order " + where + " the way counts from there, up and down (shortest against mine: " + Told(least) + "; longest: " + Told(most) + ")");
+                }
+            }
+
+            /// <summary>An order in the yard beside a wall: the way counts from the place on the walk that is meant. Counted from the yard it would lead round by the stair on the castle's other side, some 300 m.</summary>
+            private void OrdersInTheYard()
+            {
+                var low = new Keep(3.2, 5); ShapedCastle c = Looked(low, low.Write(Path.Combine(_dir, "yard")), Stage, null, out string fault);
+                if (c == null) { Check(false, "battle-shaped.any-ground: a castle with walls 3.2 m high is read (" + fault + ")"); return; }
+                foreach (double off in new[] { 2.0, 5 })
+                {
+                    var a = new Ask { G = low, C = c, Where = "in the yard " + N(off) + " m from the edge of the east wall's walk", X = Keep.I2 - off, Y = 225, Z = 0, Men = 3000, Reach = 40 }; ShapedResult r = a.Plan();
+                    double way = low.From(a.X, a.Y, 0, 400).To(248.4, 225, 3.2); string far = OnFoot(a, r), gap = EveryGap(a, r);
+                    Check(way > 65 && Of(r).Count > 0 && far == null, "battle-shaped.scatter-reach: an order " + a.Where + " brings places, none farther on foot from the walk beside it than 40 m; from the yard itself it is " + N(way) + " m to that walk (" + (far ?? Of(r).Count + " places" + (r.Why == null ? "" : ", " + r.Why)) + ")");
+                    Check(gap == null, "battle-shaped.scatter-reach: and every gap within the reach from there has its man (" + (gap ?? "all") + ")");
                 }
             }
 
