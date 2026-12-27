@@ -463,6 +463,34 @@
   uses: [battle-shaped.drawn]
   because: [battle-game.taom-mixed]
   note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
+- id: battle-shaped.ground-read
+  kind: rule
+  says: "For the shooting places the ground is read within a fixed distance of every gate and wall section, and within a shorter one of each place the map marks for an archer: on wide castles some of those lie far from any gate."
+  uses: [battle-shaped.garrison-reaches]
+  note: "Settled by the battle agent's chat on Dec 27, 2026: of the maps' marked places 16 of 72 in the west of Osgiliath and 27 of 77 in its east lay beyond."
+- id: battle-shaped.ground-out
+  kind: setting
+  says: How far from a gate or a wall section the ground is read.
+  uses: [battle-shaped.ground-read]
+  value: 130
+  min: 60
+  max: 250
+  unit: m
+  note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.ground-marks
+  kind: setting
+  says: How far from a place the map marks for an archer the ground is read.
+  uses: [battle-shaped.ground-read]
+  value: 60
+  min: 20
+  max: 130
+  unit: m
+  note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.which-yard
+  kind: rule
+  says: Where the ground inside a castle falls apart, the yard is the court to which most gates and marked archers' places belong, not simply the largest. Only among equals, or where none belongs to any, does size decide.
+  uses: [battle-shaped.garrison-reaches]
+  note: "Settled by the battle agent's chat on Dec 27, 2026: at Isengard a court nobody gets to had counted as the yard, and no shooting place had a way down."
 - id: battle-shaped.garrison-reaches
   kind: rule
   says: "Shooting places lie where the garrison gets to on foot: whatever hangs together with the yard, also over ground farther out than we look, and every wall on which the map itself marks a place for an archer."

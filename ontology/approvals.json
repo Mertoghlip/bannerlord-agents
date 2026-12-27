@@ -2504,6 +2504,21 @@
   "on": "2026-12-27",
   "text": "9f2ce3f566d8b99e"
  },
+ "battle-shaped.ground-marks": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "22ae2e35c56ef5f7"
+ },
+ "battle-shaped.ground-out": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "508bfeb1f017f6d0"
+ },
+ "battle-shaped.ground-read": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "df5813c80cce107c"
+ },
  "battle-shaped.guards-line": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2893,6 +2908,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "0c7d9826a25ff531"
+ },
+ "battle-shaped.which-yard": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "7ab8f16d99c2a637"
  },
  "battle-shaped.who-waits-comes": {
   "by": "battle-agent",
