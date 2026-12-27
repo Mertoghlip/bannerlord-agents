@@ -62,7 +62,7 @@
   note: Settled by the battle agent's chat on Dec 26, 2026.
 - id: battle-shaped.fewer
   kind: rule
-  says: With fewer men than the line holds they spread evenly from end to end, and I am told when it gets thin.
+  says: With fewer men than the line holds they spread evenly from end to end, and I am told when it gets thin. On a wall each archer has a piece of the line for himself and the best view in it, but none goes where far less is seen than elsewhere.
   uses: [battle-shaped.drawn]
 - id: battle-shaped.too-many
   kind: rule
