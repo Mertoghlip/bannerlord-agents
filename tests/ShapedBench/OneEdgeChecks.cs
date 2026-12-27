@@ -7,7 +7,8 @@ namespace ShapedBench
 {
     /// <summary>
     /// Over which edge the archers of a line stand (contract battle-shaped, section 2): on a wall between two courts all over the same one, along the middle of a wide walk where I look, and always at the edge,
-    /// never behind it. And a roof no way leads to, where the floor under it is cut off as well, or the roof is wider than the wall, or the castle has no yard.
+    /// never behind it. And a roof no way leads to, where it is wider than the wall, or the walk under it is cut off as well. The castles are made as a real map has them (section 1): the yard, the walk and the
+    /// stair up to it carry the mark of the inside, the field doesn't.
     /// </summary>
     internal static class OneEdgeChecks
     {
@@ -26,11 +27,15 @@ namespace ShapedBench
             return l;
         }
 
-        /// <summary>A walk from south to north, 40 m long, 8 m up and so wide, its west edge at 0; the map marks a place for an archer at its south end, so men get up to it.</summary>
-        private static MadeCastle Walk(double wide, Func<double, double, bool> inside, double half = 48)
+        /// <summary>A walk from south to north, 80 m long, 8 m up and so wide, its west edge at 0. At its south end, along its west side, a stair leads up to it from the yard.</summary>
+        private static MadeCastle Walk(double wide, Func<double, double, bool> inside, double half = 56) => new MadeCastle(half, (x, y) => Ground(wide, x, y), inside, new double[0][], null, null);
+
+        /// <summary>The heights of the ground there: the walk, the stair beside it, else yard and field with a strip of wall between them and the walk. The stair climbs half a metre on each.</summary>
+        private static double[] Ground(double wide, double x, double y)
         {
-            double[] Floors(double x, double y) => Math.Abs(y) < 20 && x > 0 && x < wide ? new double[] { 8 } : x < -0.4 || x > wide + 0.4 || Math.Abs(y) > 20.4 ? new double[] { 0 } : new double[0];
-            return new MadeCastle(half, Floors, inside, new double[0][], null, new[] { new[] { wide / 2, -18, 8, 1, 0 } });
+            if (Math.Abs(y) < 40 && x > 0 && x < wide) return new double[] { 8 };
+            if (x > -1.6 && x < 0 && y > -38 && y < -21) return new[] { Math.Min(8, (y + 38) * 0.5) };
+            return x < -0.4 || x > wide + 0.4 || Math.Abs(y) > 40.4 ? new double[] { 0 } : new double[0];
         }
 
         private static ShapedAsk Ask(int men, int shooters, List<double[]> line, double[] look, string edge = null) => new ShapedAsk { Line = line, Men = men, Shooters = shooters, Across = 1.52, Deep = 1.56, Look = look, Edge = edge };
@@ -93,17 +98,15 @@ namespace ShapedBench
 
         private static void Roofs()
         {
-            // over ten metres of the walk a roof 4 m higher; from: how far west it reaches
-            MadeCastle Roofed(double from, Func<double, double, bool> inside, bool up)
+            // over ten metres of the walk a roof 4 m higher; from: how far west it reaches; up: the stair is there
+            MadeCastle Roofed(double from, bool up)
             {
                 double[] Floors(double x, double y)
                 {
-                    var l = new List<double>();
-                    if (Math.Abs(y) < 20 && x > 0 && x < 3.2) l.Add(8); else if (x < -0.4 || x > 3.6 || Math.Abs(y) > 20.4) l.Add(0);
-                    if (Math.Abs(y) < 5 && x > from && x < 3.2) l.Add(12);
-                    return l.ToArray();
+                    double[] on = !up && x > -1.6 && x < 0 && y > -38 && y < -21 ? new double[] { 0 } : Ground(3.2, x, y);
+                    return Math.Abs(y) < 5 && x > from && x < 3.2 ? on.Concat(new double[] { 12 }).ToArray() : on;
                 }
-                return new MadeCastle(48, Floors, inside, new double[0][], null, up ? new[] { new[] { 1.6, -12, 8, 1, 0 } } : null);
+                return new MadeCastle(56, Floors, (x, y) => x < 3.4, new double[0][], null, null);
             }
             void On(string what, MadeCastle c, double x)
             {
@@ -113,15 +116,15 @@ namespace ShapedBench
                     Check.That("a line on a roof no way leads to, " + what + ", " + (shooters > 0 ? "archers" : "foot soldiers") + ": they stand on the walk under it", no == null, no);
                 }
             }
-            On("the walk cut off as well", Roofed(0, (x, y) => x < 3.4, false), 2.2);
-            On("in a castle without a yard", Roofed(0, (x, y) => false, false), 2.2);
-            MadeCastle over = Roofed(-2.8, (x, y) => x < 3.4, true);
+            On("right over the walk", Roofed(0, true), 2.2);
+            MadeCastle over = Roofed(-2.8, true);
             On("where it reaches out over the yard", over, -1.2);
+            On("the walk cut off as well", Roofed(0, false), 2.2);
             string at = Wrong(ShapedScatter.Plan(-1.2, 0, 12, 8, 8, 12, over, over.Castle), 6, p => Math.Abs(p.Z - 8) < 1);
             Check.That("scattered there: they go to the shooting places on the walk", at == null, at);
-            // a wall without any way up, and no roof over it: whoever points at it means it
-            var alone = new MadeCastle(48, (x, y) => Math.Abs(y) < 20 && x > 0 && x < 3.2 ? 8 : x < -0.4 || x > 3.6 || Math.Abs(y) > 20.4 ? 0 : double.NaN, (x, y) => x < 3.4, new double[0][]);
-            string stays = Wrong(ShapedLine.Plan(Ask(6, 0, Line(8, 2.2, -10, 2.2, 10), new double[] { 1, 0 }), alone, alone.Castle), 4, p => Math.Abs(p.Z - 8) < 1);
+            // a wall without any way up, and no roof there: whoever points at it means it
+            MadeCastle alone = Roofed(0, false);
+            string stays = Wrong(ShapedLine.Plan(Ask(6, 0, Line(8, 2.2, 8, 2.2, 24), new double[] { 1, 0 }), alone, alone.Castle), 4, p => Math.Abs(p.Z - 8) < 1);
             Check.That("a wall is no roof: they stand on it", stays == null, stays);
         }
     }
