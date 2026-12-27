@@ -172,7 +172,9 @@ namespace BannerlordAgents.Battle
             Look(f, null, o.Ride, o.Shoot, null, null);
             if (cant != null) Tell(o.Said + ": to turn it that way can't be done, " + cant + "; it stands and looks as before");
             d.Order = o;
-            d.Since = _mission.CurrentTime;   // whoever gets the same line in this answer shares it
+            // whoever gets the same line in this answer shares it, in the order of their orders
+            d.Since = _mission.CurrentTime;
+            d.No = ++_ordered;
             var h = new Held { Order = o, Key = key, Move = MovementOrder.MovementOrderEnum.Move, Drawn = d };
             Stands(f, h, BattleShaped.On(f));
             Over(f, was, h);
