@@ -15,6 +15,8 @@ namespace BannerlordAgents.Battle
         public bool Busy;
         /// <summary>An enemy stands within 15 m of him.</summary>
         public bool Enemy;
+        /// <summary>His own place, by his formation's order, lies farther from the stone pile than from where men are sent there: he is only passing by, or on his way off (battle-shaped.stones-passing).</summary>
+        public bool Leaves;
     }
 
     internal sealed class SupplyBarrel
@@ -39,19 +41,11 @@ namespace BannerlordAgents.Battle
         /// <summary>Of so many men with a bow or crossbow one may be away at the same time, and always at least one (battle-shaped.barrels-few).</summary>
         internal const int Few = 10;
 
-        private sealed class Pair { public int Man, Barrel; public double Straight, Way; }
+        internal sealed class Pair { public int Man, Barrel; public double Straight, Way; }
 
-        /// <summary>
-        /// Who sets out now: pairs of a man's and a barrel's number, the nearest first. men: all of the formation, those away at a barrel too, as Busy: one in ten is reckoned from all with a
-        /// bow or crossbow. away: how many of this formation are at a barrel or on their way already. way: metres on foot from man to barrel, NaN when there is none.
-        /// </summary>
-        internal static List<int[]> Barrels(IList<SupplyMan> men, IList<SupplyBarrel> barrels, int away, Func<int, int, double> way)
+        /// <summary>Who could set out for which barrel, the nearest as the crow flies first. men: all of the formation.</summary>
+        internal static List<Pair> Pairs(IList<SupplyMan> men, IList<SupplyBarrel> barrels)
         {
-            var go = new List<int[]>();
-            int bows = 0;
-            foreach (SupplyMan m in men) if (m.Bow) bows++;
-            int most = Math.Max(1, bows / Few) - away;
-            if (most <= 0) return go;
             var pairs = new List<Pair>();
             for (int m = 0; m < men.Count; m++)
             {
@@ -65,6 +59,22 @@ namespace BannerlordAgents.Battle
                 }
             }
             pairs.Sort((p, q) => p.Straight != q.Straight ? p.Straight.CompareTo(q.Straight) : p.Man != q.Man ? p.Man.CompareTo(q.Man) : p.Barrel.CompareTo(q.Barrel));
+            return pairs;
+        }
+
+        /// <summary>
+        /// Who sets out now: pairs of a man's and a barrel's number, the nearest first. men: all of the formation, those away at a barrel too, as Busy: one in ten is reckoned from all with a
+        /// bow or crossbow. away: how many of this formation are at a barrel or on their way already. way: metres on foot from man to barrel, NaN when there is none.
+        /// pairs: what Pairs gave for these men and barrels, when the choice is made in several goes. enough: asked after each way; true ends this go, and what it gives then counts for nothing.
+        /// </summary>
+        internal static List<int[]> Barrels(IList<SupplyMan> men, IList<SupplyBarrel> barrels, int away, Func<int, int, double> way, List<Pair> pairs = null, Func<bool> enough = null)
+        {
+            var go = new List<int[]>();
+            int bows = 0;
+            foreach (SupplyMan m in men) if (m.Bow) bows++;
+            int most = Math.Max(1, bows / Few) - away;
+            if (most <= 0) return go;
+            if (pairs == null) pairs = Pairs(men, barrels);
             var gone = new bool[men.Count];
             var free = new int[barrels.Count];
             for (int b = 0; b < free.Length; b++) free[b] = barrels[b].Free;
@@ -80,6 +90,7 @@ namespace BannerlordAgents.Battle
                     Pair p = pairs[next];
                     if (gone[p.Man] || free[p.Barrel] <= 0) continue;
                     p.Way = way(p.Man, p.Barrel);
+                    if (enough != null && enough()) return go;
                     if (!(p.Way >= 0 && p.Way <= BarrelsNear)) continue;   // written so that NaN is no way either
                     known.Add(p);
                     if (best == null || Before(p, best)) best = p;
@@ -108,7 +119,7 @@ namespace BannerlordAgents.Battle
                 {
                     if (m.Busy) continue;
                     men++;
-                    near = Math.Min(near, Far(m, x, y, z));
+                    if (!m.Leaves) near = Math.Min(near, Far(m, x, y, z));
                 }
                 if (men < places || !(near <= least) || best >= 0 && near == least) continue;
                 best = f;

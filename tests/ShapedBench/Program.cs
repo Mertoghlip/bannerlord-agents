@@ -46,6 +46,7 @@ namespace ShapedBench
             Group("the readers' findings", MendChecks.All);
             Group("lines and places", LineChecks.All);
             Group("stones and barrels", SupplyChecks.All);
+            Group("marching past a pile, and late in a frame", PassingChecks.All);
             Group("the walk stays free", WalkFreeChecks.All);
             Console.WriteLine(Check.Passed + " passed, " + Check.Failed + " failed");
             Console.Out.Flush();

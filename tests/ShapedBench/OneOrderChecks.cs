@@ -27,12 +27,13 @@ namespace ShapedBench
         {
             var h = new Harmony("one.order.bench");
             h.Patch(typeof(BattleHands).GetMethod("Ways", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Giving), Any)));
+            h.Patch(typeof(BattleHands).GetMethod("Apply", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Again), Any)));
             h.Patch(typeof(BattleField).GetMethod("Row", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Looking), Any)));
             h.Patch(typeof(Formation).GetMethod("OnMassUnitTransferStart", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Sending), Any)));
             h.Patch(typeof(BattleField).GetMethod("Moment", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Reading), Any)));
             h.Patch(typeof(BattleHands).GetMethod("Turn", Any), new HarmonyMethod(typeof(OneOrderChecks).GetMethod(nameof(Watching), Any)));
-            try { AsGiven(); AsLookedAfter(); Guards(); Third(); Unreadable(); Taking(); LookedAt(); CalledBack(); Moved(); Said(); }
-            finally { h.UnpatchAll("one.order.bench"); _given = _watched = _looked = _sending = null; _field = false; MadeBattle.Over(); }
+            try { AsGiven(); AsLookedAfter(); Guards(); Third(); Unreadable(); Taking(); LookedAt(); CalledBack(); Moved(); Fallen(); Before(); Said(); }
+            finally { h.UnpatchAll("one.order.bench"); _given = _watched = _looked = _sending = _again = null; _field = false; MadeBattle.Over(); }
         }
 
         /// <summary>My lieutenant's part of that battle, as far as an error of ours goes through it.</summary>
@@ -152,7 +153,7 @@ namespace ShapedBench
         private static void Reading() { if (_field) throw new InvalidOperationException(Ours); }
 
         private static Formation _looked, _sending;
-        private static void Looking(Formation f) { if (f != null && f == _looked) throw new InvalidOperationException(Ours); }
+        private static void Looking(Formation f) { if (f == null || f != _looked) return; _looked = null; throw new InvalidOperationException(Ours); }   // once
         private static void Sending(Formation __instance) { if (__instance == _sending) throw new InvalidOperationException(Ours); }
 
         /// <summary>A formation can't even be looked at: under an order that is that order's failure, else nobody's, and then all end.</summary>
@@ -177,13 +178,49 @@ namespace ShapedBench
             Check.That("one under no order can't be looked at: that is outside any order, and all end", p.Free(0) && p.Free(1) && p.Errors == 1, p.State(0, 1, 5));
         }
 
+        private static Formation _again;
+        private static void Again(Formation f) { if (f != null && f == _again) throw new InvalidOperationException(Ours); }
+
+        /// <summary>I have fallen and the game's AI has them all: those with an order are taken back one by one, and a failure at one doesn't leave the others with it.</summary>
+        private static void Fallen()
+        {
+            var p = new Part();
+            p.Guard(() => p.B.Say(Three.Select(s => p.Go(s, 60)).ToArray()));
+            p.Told();
+            foreach (int s in Three) MadeBattle.Set(p.B.Of(s), "IsAIControlled", true);
+            _again = p.B.Of(1);
+            p.Guard(() => p.B.Hands.TakeBack(Three.Select(p.B.Name).ToList()));
+            _again = null;
+            Check.That("after my fall one formation can't be taken back: the others are, with their orders", p.Has(0) && p.Has(2) && p.Free(1) && !p.B.Of(0).IsAIControlled && !p.B.Of(2).IsAIControlled && p.Errors == 1, p.State(Three));
+        }
+
+        /// <summary>Words of before the failure come in after it: they are refused, and not as if I had ordered the formation myself.</summary>
+        private static void Before()
+        {
+            var p = new Part();
+            float then = p.B.Mission.CurrentTime;
+            _given = p.B.Of(1);
+            p.Guard(() => p.B.Say(p.Go(1, 60)));
+            _given = null;
+            List<string> no = p.B.Book.Take(BattleAnswers.Read("{\"orders\": [" + p.Go(1, 80) + "]}", true), then, p.B.Now()).Refused;
+            Check.That("words of before our failure: refused, for our failure and not for an order of mine", no.Count == 1 && no[0].Contains("our own code failed") && !no[0].Contains("yourself"), string.Join(" | ", no));
+            p.B.Book.Hand(new[] { p.B.Name(1) }, then + 1);
+            no = p.B.Book.Take(BattleAnswers.Read("{\"orders\": [" + p.Go(1, 80) + "]}", true), then, p.B.Now()).Refused;
+            Check.That("and after an order of my own hand it is that one again", no.Count == 1 && no[0].Contains("you ordered it yourself"), string.Join(" | ", no));
+            p.B.Book.Fight = false;
+            p.Told();
+            p.B.Book.Failed("left ballista", "left ballista at the gate tower", Broken.Engine, then + 2);
+            string told = string.Join(" | ", p.Told().Select(t => t.Text));
+            Check.That("an engine that couldn't be set before the siege: nothing is said of targets", told.Contains("our own code failed") && !told.Contains("targets"), told);
+        }
+
         /// <summary>My own hand takes three formations, and calling the men of the second back from their machine fails.</summary>
         private static void CalledBack()
         {
             var p = new Part();
             p.Guard(() => p.B.Say(p.Go(3, 60)));
             var done = new List<int>();
-            Type back = typeof(BattleHands).GetNestedType("Back", Any);
+            Type back = typeof(BattleHands).GetNestedType("CallBack", Any);
             var list = (System.Collections.IList)typeof(BattleHands).GetField("_back", Any).GetValue(p.B.Hands);
             for (int i = 0; i < 3; i++)
             {
@@ -220,6 +257,7 @@ namespace ShapedBench
         private static void Said()
         {
             var book = new BattleMyMen(MyLevel.Orders);
+            book.Fight = true;
             book.Failed("left ballista", "left ballista: aim at their tower", Broken.Engine, 10);
             MyTold t = book.Told().Single();
             Check.That("an engine's order that fails", t.Formation == null && t.Text == "left ballista: our own code failed at \"aim at their tower\", so that order is over and it chooses its own targets again. The others go on.", t.Text);

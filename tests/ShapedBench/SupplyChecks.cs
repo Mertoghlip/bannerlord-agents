@@ -109,7 +109,7 @@ namespace ShapedBench
         private static void Greedy()
         {
             var chance = new Random(11);
-            int wrong = 0, sent = 0;
+            int wrong = 0, sent = 0, otherwise = 0;
             double worst = 0;
             for (int n = 0; n < 400; n++)
             {
@@ -121,6 +121,18 @@ namespace ShapedBench
                 var t = Stopwatch.StartNew();
                 List<int[]> go = Go(men, barrels, away, (m, b) => ways[m, b]);
                 if (n > 5) worst = Math.Max(worst, t.Elapsed.TotalMilliseconds);
+                // in goes of a few ways each, as over several frames: what is known stays known, and the last go gives the same
+                var known = new HashSet<int>();
+                List<ShapedSupply.Pair> pairs = ShapedSupply.Pairs(men, barrels);
+                List<int[]> last = null;
+                for (int goes = 0; goes < 400; goes++)
+                {
+                    int left = 3;
+                    bool open = false;
+                    last = ShapedSupply.Barrels(men, barrels, away, (m, b) => known.Contains(m * 100 + b) ? ways[m, b] : (open = left-- <= 0) ? double.NaN : known.Add(m * 100 + b) ? ways[m, b] : 0, pairs, () => open);
+                    if (!open) break;
+                }
+                if (Told(last) != Told(go)) otherwise++;
                 // the same said plainly: of all pairs that may, always the one with the shortest way
                 var plain = new List<int[]>();
                 int[] free = barrels.Select(b => b.Free).ToArray();
@@ -143,6 +155,7 @@ namespace ShapedBench
                 if (Told(go) != Told(plain)) wrong++;
             }
             Check.That("barrels: 400 made-up fields, always the nearest pairs first", wrong == 0 && sent > 400, wrong + " otherwise, " + sent + " set out");
+            Check.That("barrels: made in many small goes, the choice is the same", otherwise == 0, otherwise + " otherwise");
             Console.WriteLine("        the slowest choice: " + worst.ToString("0.000") + " ms");
         }
 
@@ -192,6 +205,10 @@ namespace ShapedBench
             Check.That("stones: 25 m are near enough, more isn't", Sends(1, At(25, 5)) == 0 && Sends(1, At(25.1, 5)) == -1);
             Check.That("stones: height counts too", Sends(1, At(20, 5, false, 20)) == -1);
             Check.That("stones: one with fewer free men than places is passed over", Sends(2, At(3, 1), At(9, 2)) == 1 && Sends(2, At(3, 1)) == -1);
+            IList<SupplyMan> passes = At(3, 5), partly = At(3, 5);
+            foreach (SupplyMan m in passes) m.Leaves = true;
+            partly[0].Leaves = true;
+            Check.That("stones: who only passes by isn't near; whoever stays there is", Sends(1, passes, At(20, 5)) == 1 && Sends(1, passes) == -1 && Sends(5, partly) == 0);
             Check.That("stones: who is busy doesn't count, neither as the nearest nor as one of enough", Sends(1, At(3, 9, true), At(9, 2)) == 1);
             Check.That("stones: nobody there, or no place to throw from", Sends(1) == -1 && Sends(1, At(3, 0), null) == -1 && Sends(0, At(3, 5)) == -1);
         }

@@ -2524,6 +2524,11 @@
   "on": "2026-12-26",
   "text": "822d2b5a7705dd3c"
  },
+ "battle-shaped.no-place-yet": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "1d170822ccc34317"
+ },
  "battle-shaped.no-room": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2708,6 +2713,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "50b09b3e43a8da19"
+ },
+ "battle-shaped.stones-passing": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "9914853ec0d3ddd0"
  },
  "battle-shaped.stones-taken-off": {
   "by": "battle-agent",

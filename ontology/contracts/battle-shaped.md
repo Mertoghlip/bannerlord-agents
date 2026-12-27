@@ -131,6 +131,8 @@ internal static class ShapedSeats    // on walls: each man his own place
   4. Gaps in the ranks without shooting places, on open ground and on a stretch of wall alike, each on its own floor, the foremost first, whether a man fell there or stepped up from there: the nearest who stands in a rank farther back on that floor comes; the place he leaves is filled in the same way in the next look (battle-shaped.gap-closes). Into the front the nearest with nothing to shoot comes, though an archer stands nearer; an archer only when no such man stands behind (battle-shaped.shields-in-front). Two men never change places for it.
   5. Free places behind the shooters, and gaps in ranks nobody stands behind: the nearest of those who wait comes up.
 
+  A newcomer for whom the line has no free place waits behind the last rank until it is laid anew. Who finds no ground at all stays where he stands, or behind the last rank. Neither is ever sent to the order's point or into the front (battle-shaped.no-place-yet).
+
   A place in a rank on open ground is one with `Station` -1, `Floor` 0 and not `Waits`. On a wall it is one with `Station` -1 and not `Waits` whose front, the nearest place of row 0 on the same `Floor`, has no station either; else it lies behind the shooters.
 
   In 1, 2, 4 and 5 together no more than 6 men leave a place they have in one look; two who change places count once (battle-shaped.at-a-time). A man who had none doesn't count.
@@ -184,7 +186,7 @@ internal static class ShapedSeats    // on walls: each man his own place
 
 ## 8. Stones and arrow barrels
 
-Everywhere and by itself, no order needed, for every formation that stands at its place: mine by hand, my lieutenant's, and the enemy's while its agent leads. A formation stands at its place when its order is to go somewhere or to stop, not to charge, follow, advance, give way, flee or work at something. Looked at once a second.
+Everywhere and by itself, no order needed, for every formation that stands at its place: mine by hand, my lieutenant's, and the enemy's while its agent leads. A formation stands at its place when its order is to go somewhere or to stop, not to charge, follow, advance, give way, flee or work at something. For stones its place is where it was sent, not where its men are at that moment: only men whose own place, by the order that holds, lies within 25 m of the pile count as near to it. One that marches past a pile, or away from it, sends nobody there (battle-shaped.stones-passing). Looked at once a second.
 
 ```csharp
 internal sealed class SupplyMan
@@ -194,6 +196,7 @@ internal sealed class SupplyMan
     public int Arrows;      // what he has left for it
     public bool Busy;       // at a machine, on his way to one, running away, or my own character
     public bool Enemy;      // an enemy stands within 15 m of him
+    public bool Leaves;     // his own place lies farther than 25 m from the pile: he counts among the men, but not as near
 }
 internal sealed class SupplyBarrel
 {

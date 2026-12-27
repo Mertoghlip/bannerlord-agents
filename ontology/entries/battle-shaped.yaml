@@ -170,6 +170,11 @@
   says: Stones and barrels have one switch of their own. If anything in them fails, that ends both for this battle and nothing else, and one line on the screen says so.
   uses: [battle-shaped.stones, battle-shaped.barrels, battle-shaped.fails]
   note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.stones-passing
+  kind: rule
+  says: Only men whose own place, by the order that holds, is near a stone pile count as near to it. A formation that marches past a pile, or away from it, sends nobody there.
+  uses: [battle-shaped.stones-near, battle-shaped.stones-who]
+  note: "Settled in the command center's chat on Dec 27, 2026: a formation's place is where it was sent, not where its men are at that moment."
 - id: battle-shaped.stones-back
   kind: rule
   says: Told to go farther from the pile than from where it may send men, or to charge, follow or flee, a formation takes its throwers along at once.
@@ -662,6 +667,11 @@
   says: A slope or a raised yard is no wall. A floor is what is built above the bare ground, or bare ground right at a steep drop. Archers in a line on any other ground stand in ranks along it.
   uses: [battle-shaped.any-ground, battle-shaped.best-view]
   note: Found on Dec 27, 2026, by a fresh reader. On one map 125 of 128 men on a hillside went to wait, because it counted as a wall.
+- id: battle-shaped.no-place-yet
+  kind: rule
+  says: A newcomer for whom a line has no free place waits behind the last rank until it is laid anew. Who finds no ground at all stays where he stands, or waits there too. Neither is ever sent into the front.
+  uses: [battle-shaped.comes-behind, battle-shaped.too-many]
+  note: Settled in the command center's chat on Dec 27, 2026. Until then the game sent them to the order's point, the middle of the front.
 - id: battle-shaped.no-room
   kind: rule
   says: No two men get the same place, those who wait neither. For whoever finds no room to wait, ground farther back is looked for. Where there is none he gets no place, and I am told how many that are.
