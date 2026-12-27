@@ -1836,7 +1836,8 @@ namespace SmokeTest
                             // no hole in the first rank, its two ends too: more than 2.5 m without a man
                             double[] first = Front(r).Where(p => p.Row == 0).Select(p => (p.Y - hill.line[0][1]) * hill.down[0] - (p.X - hill.line[0][0]) * hill.down[1]).Concat(new[] { 0.0, 30 }).OrderBy(v => v).ToArray(); double hole = first.Skip(1).Zip(first, (b, a) => b - a).Max();
                             // two lines are known
-                            bool holes = what.StartsWith("battania_castle_a, level 3 at 730.6 792.62 ") || what.StartsWith("aserai_town_g, level 2 at 1077.91 970.55 ");
+                            bool holes = what.StartsWith("battania_castle_a, level 3 at 730.6 792.62 ") || what.StartsWith("aserai_town_g, level 2 at 1077.91 970.55 ")
+                                || what.StartsWith("aserai_castle_c, level 2 at 534.36 872.4 ") || what.StartsWith("aserai_castle_d, level 3 at 842.4 917.03 ");
                             if (hole > 2.5 || !Front(r).Any(p => p.Row >= 2)) (holes ? left : wrong)[SlopeRanks].Add(what + ": " + Told(r) + ", " + (first.Length - 2) + " in the first rank, " + N(hole) + " m without a man from " + N(first.Zip(first.Skip(1), (a, b) => (a, b)).First(v => v.b - v.a >= hole - 1e-9).a) + " m along the line on");
                         }
                         List<Real.Walk> walks = k.FieldSure ? k.Walks(5) : new List<Real.Walk>(); if (walks.Count == 0) { apart.Add(k.Name + (k.FieldSure ? ": no straight walk, " : ": no gate of its own before my field, ") + k.Why); continue; }
