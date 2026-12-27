@@ -380,6 +380,11 @@ namespace SmokeTest
                     o = BattleLines.Asked(JObject.Parse(Q(bad)), out why);
                     Check(o == null && !string.IsNullOrWhiteSpace(why), "contract, the question for a line: " + (bad.Length > 70 ? "thirteen places" : Q(bad)) + " can't be asked, and it is said why (" + (o == null ? why ?? "no reason" : o.Said) + ")");
                 }
+                foreach (var (part, name) in new[] { ("'face': 5", "fac"), ("'shape': ['line']", "shape") })
+                {
+                    BattleLines.Asked(JObject.Parse(Q("{'formation': 'archers 3', 'along': ['left wall'], " + part + "}")), out why);
+                    Check(Says(why, name), "contract 7.3: a question with " + Q(part) + " is refused in words that name it, not passed over (" + (why ?? "nothing said") + ")");
+                }
             }
 
             /// <summary>What these checks go by notices a line that is wrong.</summary>
@@ -436,6 +441,12 @@ namespace SmokeTest
             private static readonly Dictionary<Agent, int> Sights = new Dictionary<Agent, int>();   // the game's own count: how each man last saw his target
             private static bool Sight(Agent __instance, ref AITargetVisibilityState __result) { __result = (AITargetVisibilityState)(Sights.TryGetValue(__instance, out int s) ? s : 0); return false; }
 
+            private static bool _breaks;                       // our part breaks as soon as an order asks it for a line
+            private static void ShapedBreaks() { if (_breaks) throw new InvalidOperationException("made up"); }
+
+            /// <summary>The bench's men are bare: their file and rank would be 0 and 0, the first place of the front. In the game a new man has none, -1, until his formation gives him one.</summary>
+            private static void NoRankYet(Agent __instance) { if (__instance.Formation != null) return; var u = (IFormationUnit)__instance; u.FormationFileIndex = -1; u.FormationRankIndex = -1; }
+
             private void ForLines()
             {
                 var h = new Harmony("smoketest.shaped-orders");
@@ -445,6 +456,8 @@ namespace SmokeTest
                 foreach (MethodInfo m in typeof(TaleWorlds.Engine.WorldPosition).GetMethods(All).Where(m => m.ReturnType == typeof(UIntPtr) && m.Name.Contains("NavMesh"))) h.Patch(m, postfix: Mine("HoleMesh"));
                 foreach (MethodInfo m in typeof(TaleWorlds.Engine.Scene).GetMethods(All).Where(m => m.Name == "GetNavMeshFaceIndex")) h.Patch(m, postfix: Mine(m.GetParameters()[1].ParameterType == typeof(Vec2) ? "HoleFace2" : "HoleFace3"));
                 h.Patch(AccessTools.Method(typeof(Agent), "GetLastTargetVisibilityState"), prefix: Mine("Sight"));
+                h.Patch(AccessTools.Method(typeof(BattleShaped), "Work"), prefix: Mine("ShapedBreaks"));
+                h.Patch(AccessTools.PropertySetter(typeof(Agent), "Formation"), prefix: Mine("NoRankYet"));
                 var sizes = (float[])typeof(ManagedParameters).GetFields(All).First(f => f.FieldType == typeof(float[])).GetValue(ManagedParameters.Instance);   // how broad a man and a horse are
                 sizes[(int)ManagedParametersEnum.BipedalRadius] = 0.38f; sizes[(int)ManagedParametersEnum.QuadrupedalRadius] = 0.76f;
                 _check(ShapedDoors.Install() && string.IsNullOrEmpty(ShapedDoors.Fault), "contract 5: the game's own questions about a man's place are found and answered by us (" + (string.IsNullOrEmpty(ShapedDoors.Fault) ? "all" : ShapedDoors.Fault) + ")");
@@ -478,21 +491,42 @@ namespace SmokeTest
             }
 
             /// <summary>A battle on the open field with my lieutenant in it; theirs stand about 180 m ahead of mine.</summary>
+            private int _pictures = 10;                        // so many pictures an order gets before anybody looks; at a castle the way between its places is looked for over several (battle-shaped.way-in-steps)
+            /// <summary>
+            /// The game lets the men be placed: its own part for that is among the battle's, and the placing isn't finished. By this the build knows that the fight hasn't begun, and that theirs are hidden from me when I attack. The part
+            /// is bare; only that it is there counts.
+            /// </summary>
+            private void MenArePlaced()
+            {
+                bool castle = Of(typeof(Mission), "MissionTeamAIType").GetValue(_m).ToString() == "Siege";
+                string name = castle ? "SiegeDeploymentMissionController" : "BattleDeploymentMissionController";
+                Type[] known;
+                try { known = typeof(Mission).Assembly.GetTypes(); } catch (ReflectionTypeLoadException e) { known = e.Types; }
+                Type part = known.FirstOrDefault(t => t != null && t.Name == name) ?? throw new MissingMemberException("the game has no " + name);
+                var places = (MissionLogic)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(part);
+                Set(places, "Mission", _m);
+                ((System.Collections.IList)_m.MissionBehaviors).Add(places); ((System.Collections.IList)_m.MissionLogics).Add(places);
+            }
+
             private void InTheOpen(Action more = null, bool fight = true)
             {
+                _pictures = 10;
                 _hole = null; Sights.Clear(); Screen.Clear(); ShapedDoors.Clear();
                 Army(fight);
                 PartForLines();
+                if (!fight) MenArePlaced();
                 if (more != null) Quietly(more);
                 Frames(3);
                 _lieutenant.Since();
                 Calls.Clear(); _seen.Clear();
             }
-            private void AtTheCastle(bool storming)
+            private void AtTheCastle(bool storming, bool fight = true)
             {
+                _pictures = 60;
                 _hole = null; Sights.Clear(); Screen.Clear(); ShapedDoors.Clear();
-                Siege(storming);
+                Siege(storming, fight);
                 PartForLines();
+                if (!fight) MenArePlaced();
                 Frames(3);
                 _lieutenant.Since();
                 Calls.Clear(); _seen.Clear();
@@ -501,11 +535,11 @@ namespace SmokeTest
             private MySideTaken _taken;
             private string _said = "";                          // what became of it, in the words the lieutenant reads
             private ShapedHeld H1(FormationClass k) => ShapedDoors.Of(F(k));
-            private ShapedHeld Lay(FormationClass k, string rest, int frames = 10) { GiveAll("", Order(k, "'do': 'shape', " + rest)); if (frames > 10) Frames(frames - 10); return H1(k); }
+            private ShapedHeld Lay(FormationClass k, string rest, int frames = 10) { GiveAll("", Order(k, "'do': 'shape', " + rest)); if (frames > _pictures) Frames(frames - _pictures); return H1(k); }
             private void GiveAll(string more, params string[] orders)
             {
                 _taken = Give("{'say': 'yes', " + more + "'orders': [" + string.Join(", ", orders) + "]}");
-                Frames(10);
+                Frames(_pictures);
                 _said = Heard1();
             }
             private string Heard1() => All0((_taken?.Refused ?? new List<string>()).Concat(_lieutenant.Since()));
@@ -520,7 +554,7 @@ namespace SmokeTest
             private static string M(double[] p) => p == null ? "none" : "[" + string.Join(", ", p.Select(M)) + "]";
             private static string Line(params double[][] points) => "'along': [" + string.Join(", ", points.Select(p => "[" + string.Join(", ", p.Select(v => v.ToString("0.00", CultureInfo.InvariantCulture))) + "]")) + "]";
             private const string Forty = "'along': [[40, -20], [40, 20]]";
-            private string Row(FormationClass k) { BattleFormation f = Own(k); return f == null ? "no row" : f.Men + " men, places " + f.Places + ", there " + f.There + ", arrived " + f.Arrived + ", can shoot " + f.CanShoot + ", waiting " + f.Waiting + " at " + (f.WaitAt ?? "-") + ", other floors " + f.OtherFloors + ", length " + f.Length + ", held by them " + f.HeldBy + ", left out " + f.LeftOut + ", thin " + f.Thin + ", free shots " + (f.FreeShots?.ToString() ?? "-") + ", shape " + f.Shape + ", order " + f.Order; }
+            private string Row(FormationClass k) { BattleFormation f = Own(k); return f == null ? "no row" : f.Men + " men, places " + f.Places + ", there " + f.There + ", arrived " + f.Arrived + ", can shoot " + f.CanShoot + ", waiting " + f.Waiting + " at " + (f.WaitAt ?? "-") + ", without ground " + f.NoRoom + ", other floors " + f.OtherFloors + ", length " + f.Length + ", held by them " + f.HeldBy + ", left out " + f.LeftOut + ", thin " + f.Thin + ", free shots " + (f.FreeShots?.ToString() ?? "-") + ", shape " + f.Shape + ", order " + f.Order; }
             private static double Apart(double[] a, double[] b) => Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
 
             /// <summary>only: the parts to run, by name; null: all.</summary>
@@ -531,8 +565,8 @@ namespace SmokeTest
                 NoScripts();
                 Listen();
                 ForLines();
-                foreach (Action part in new Action[] { AsIfDrawn, AsIfDrawnByChance, WhichWay, WhichShape, HowWide, NamesInACastle, LooksInACastle, WhereNobodyStands, TheNumbers, WhoCanShoot, HeldByThem, WhatTheirAgentIsTold, ReachedAtSeven, ReachedWithSomeWaiting, ThereIsPlaces, ThenAtSeven, InAStep, Shared, SharedForHowLong, PartOfItTaken, NoGroundForSome, SharedByTheirs, NotShared, EachKind,
-                    MyGuards, MyGuardsAndTheOthers, TheirGeneralsOwn, BeforeTheFightMine, BeforeTheFightTheirs, WhatEndsIt, WhatDoesnt, MyHandEndsIt, OverTakesNoLine, DrawnByMyHand, OnlyAsked, GivenAgain, ScatterAndFace, AlongSpots, WhenOursFails, WhatTheseChecksNotice }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)))
+                foreach (Action part in new Action[] { AsIfDrawn, AsIfDrawnByChance, WhichWay, WhichShape, HowWide, NamesInACastle, LooksInACastle, WhereNobodyStands, FarFromAnyGround, TheNumbers, WhoCanShoot, HeldByThem, TheirsAreHidden, NothingOfThemBeforeTheFight, WhatTheirAgentIsTold, ReachedAtSeven, ReachedWithSomeWaiting, ThereIsPlaces, ThenAtSeven, InAStep, AfterSomethingElse, Shared, SharedForHowLong, WholeLineTaken, PartOfItTaken, NoGroundForSome, WhoHasNoPlace, NewcomersCountForNothing, SharedByTheirs, OneSideForAll, OneSideOfARing, OneSideByHand, OneSideForTheirs, OneSideByChance, StraightAlongTheLook, LaidAnewOnTheSameSide, FourLaidAnewAtOnce, NotShared, EachKind,
+                    MyGuards, MyGuardsAndTheOthers, TheirGeneralsOwn, BeforeTheFightMine, BeforeTheFightTheirs, LooksBeforeTheFight, WhatEndsIt, StopWithSomeThere, WhatDoesnt, OtherWords, MyHandEndsIt, MyHandStopsThem, OverTakesNoLine, DrawnByMyHand, OnlyAsked, GivenAgain, ScatterAndFace, AlongSpots, WhenOursFails, AnOrderMeetsAnError, WhatTheseChecksNotice }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)))
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _hole = null; _beat = null; _now = null;
@@ -646,7 +680,11 @@ namespace SmokeTest
                     _check(to > 0, id + ": told to look " + face + ": each man stands square to the line at his place, on the side to which that leans (" + (h == null ? "no line" : to > 0 ? "they do" : "they look the other way") + "; " + _said + ")");
                 }
                 InTheOpen();
-                _check(Lay(I, Forty + ", 'face': 'east tower'") == null && _said.Contains("east tower"), id + ": told to look at a place that doesn't exist: it isn't given, and the reason names it (" + _said + ")");
+                _check(Lay(I, Forty + ", 'face': 'east tower'") == null && _said.Contains("east tower"), "battle-shaped.face-known: in the field, told to look at a name nobody knows: it isn't given, and the reason names it (" + _said + ")");
+                InTheOpen(() => { double[] at = _lieutenant.Frame.ToMap(new[] { -60.0, 0 }); int i = 0; foreach (Agent a in MenOf(_theirs.GetFormation(R))) PutAt(a, (float)at[0], (float)at[1] + i++); _theirs.GetFormation(R).OnUnitAddedOrRemoved(); });
+                ShapedHeld seen = Lay(I, Forty + ", 'face': 'their archers'");
+                double[] rear = _lieutenant.Frame.ToMap(new[] { -60.0, 0 });
+                _check(seen != null && Towards(seen, rear[0], rear[1]) > 0, "battle-shaped.face-known: in the fight, told to look at a formation of theirs by its name, which stands behind the line: they do (" + (seen == null ? "no line" : Towards(seen, rear[0], rear[1]) > 0 ? "yes" : "they look away") + "; " + _said + ")");
                 ShapedHeld t = TheirLine(Forty);
                 Vec2 mine = F(I).CurrentPosition;
                 _check(t != null && Towards(t, mine.x, mine.y) > 0, id + ": the enemy's agent says nothing of where to look: its men look towards mine (" + (t == null ? "no line" : Towards(t, mine.x, mine.y) > 0 ? "they do" : "they look away") + ")");
@@ -738,7 +776,7 @@ namespace SmokeTest
                     {
                         AtTheCastle(storming);
                         ShapedHeld h = Lay(I, Line(a, b) + ", 'face': '" + nowhere + "'");
-                        _check(_said.Contains("\"" + nowhere + "\"") || _said.Contains("not given"), id + ": told to look at \"" + nowhere + "\", which the castle doesn't have, " + (storming ? "I storm" : "I hold the castle") + ": that name isn't passed over in silence (" + (h == null ? "no line" : "given; they look " + M(_lieutenant.Frame.TurnToMap(new[] { 1.0, 0 })) + ", asked to look " + M(h.Ask.Look)) + "; " + _said + ")");
+                        _check(h == null && _said.Contains("not given") && _said.Contains("\"" + nowhere + "\""), "battle-shaped.face-known: told to look at \"" + nowhere + "\", which the castle doesn't have, " + (storming ? "I storm" : "I hold the castle") + ": it isn't given, and the reason names it (" + (h == null ? "no line" : "given; they look " + M(_lieutenant.Frame.TurnToMap(new[] { 1.0, 0 })) + ", asked to look " + M(h.Ask.Look)) + "; " + _said + ")");
                     }
                 }
             }
@@ -756,19 +794,39 @@ namespace SmokeTest
                 {
                     if (mine) { InTheOpen(); _hole = p => Off(p)[1] > 14; h = Lay(I, Forty); f = Own(I); }
                     else { h = TheirLine(Forty, () => { BattleFrameOfReference at = FieldOf().Frame; _hole = p => Off(at, p.x, p.y)[1] > 14; }); f = h == null ? null : Now1("infantry"); }
-                    _check(h != null && f?.LeftOut > 4 && f.LeftOut < 8, "battle-shaped.as-points: a line whose last six metres lie where nobody can stand, given by " + (mine ? "my lieutenant" : "the enemy's agent") + ": drawn by hand the men stand along the rest, and so they do here (" + (h == null ? "no line; " + (mine ? _said : Texts(Last?["last"]) + Texts(Last?["changes"])) : "left out " + f?.LeftOut + " m of " + f?.Length) + ")");
+                    _check(h != null && f?.LeftOut > 4 && f.LeftOut < 8, "battle-shaped.end-without-ground: the last six metres lie where nobody can stand, given by " + (mine ? "my lieutenant" : "the enemy's agent") + ": only they are left out, and it is told how much (" + (h == null ? "no line; " + (mine ? _said : Texts(Last?["last"]) + Texts(Last?["changes"])) : "left out " + f?.LeftOut + " m of " + f?.Length) + ")");
                 }
+                InTheOpen();
+                _hole = p => Math.Abs(Off(p)[1]) > 4;
+                h = Lay(I, Forty);
+                f = Own(I);
+                _check(h != null && f.LeftOut > 29 && f.LeftOut < 35 && Stands(h).All(p => Math.Abs(p[1]) < 4.5), "battle-shaped.end-without-ground: both ends lie where nobody can stand, 8 m in the middle are good: the line stands there, and it is told how much is left out (" + (h == null ? "no line" : Row(I)) + "; " + _said + ")");
                 InTheOpen();
                 _hole = p => true;
                 h = Lay(I, Forty);
-                _check(h == null && _said.Contains("not given"), id + ": nobody can stand anywhere along it: no line, and it is said (" + _said + ")");
+                _check(h == null && _said.Contains("not given"), "battle-shaped.end-without-ground: nobody can stand anywhere along it: only then it isn't given, and it is said (" + _said + ")");
+                // At the bench's castle a strip 7 m wide stands for the ground under a wall. It has no map, so nobody can know that this lies inside a castle: the end may go to the nearest ground, as battle-siege.metres-inside says, or be
+                // left out as in the open. Either is right here, and either has to be told. That it must be the first can only be seen with a castle's map.
                 AtTheCastle(false);
-                double[] a = Off(new Vec2(130, 20)), b = Off(new Vec2(130, 50));
+                double[] a = Off(new Vec2(130, 50)), b = Off(new Vec2(118, 20));
                 _hole = p => p.x > 128 && p.x < 135;
                 h = Lay(I, Line(a, b));
-                bool march = false;
-                if (h == null) { string was = _said; GiveAll("", Order(R, "'do': 'go', 'at': " + "[" + a[0].ToString("0.0", CultureInfo.InvariantCulture) + ", " + a[1].ToString("0.0", CultureInfo.InvariantCulture) + "]")); march = Does(F(R)) == "Move"; _said = was + "; a march to its first point: " + _said; }
-                _check(h != null || !march, "battle-siege.metres-inside: metres inside a castle at which nobody can stand, with good ground two metres beside: the nearest ground is taken and told, as for a march (" + (h == null ? "no line" : "from " + M(Stands(h).First()) + " to " + M(Stands(h).Last())) + "; " + _said + ")");
+                string[] named = System.Text.RegularExpressions.Regex.Matches(_said, @"\[-?\d+, -?\d+\]").Cast<System.Text.RegularExpressions.Match>().Select(x => x.Value).Distinct().ToArray();
+                string[] ordered = new[] { a, b }.Select(p => "[" + Math.Round(p[0]).ToString("0", CultureInfo.InvariantCulture) + ", " + Math.Round(p[1]).ToString("0", CultureInfo.InvariantCulture) + "]").ToArray();
+                _check(h != null && h.Plan.Places.Where(p => !p.Waits).All(p => p.X < 128.5 || p.X > 134.5), "battle-shaped.end-without-ground: at the castle one end in metres lies where nobody can stand, good ground two metres beside: the line is given, and nobody is sent there (" + (h == null ? "no line" : "from " + M(Stands(h).First()) + " to " + M(Stands(h).Last())) + "; " + _said + ")");
+                _check(named.Except(ordered).Any() || Own(I)?.LeftOut > 1 && _said.Contains("left out"), "battle-shaped.end-without-ground: and it is told which ground was taken instead, or how much of the line is left out (" + _said + ")");
+                _hole = null;
+            }
+
+            /// <summary>In a castle an end in metres goes to ground within 15 m of it. Where there is none that near, that stretch is left out as in the open.</summary>
+            private void FarFromAnyGround()
+            {
+                AtTheCastle(false);
+                double[] a = Off(new Vec2(130, 20)), b = Off(new Vec2(130, 70));
+                _hole = p => p.x > 100 && p.y > 40;
+                ShapedHeld h = Lay(I, Line(a, b));
+                BattleFormation f = Own(I);
+                _check(h != null && f.LeftOut > 26 && f.LeftOut < 34 && h.Plan.Places.Where(p => !p.Waits).All(p => p.Y < 40.5), "battle-shaped.end-without-ground: in a castle one end lies 30 m from the nearest ground: that stretch of the line is left out, and it is told how much (" + (h == null ? "no line" : Row(I)) + "; " + _said + ")");
                 _hole = null;
             }
 
@@ -788,7 +846,7 @@ namespace SmokeTest
                     BattleFormation f = Own(I);
                     if (h == null) { _check(false, "battle-shaped.told-numbers: a line for " + men + " men stands (" + _said + ")"); continue; }
                     int front = h.Plan.Places.Count(p => p.Row == 0), ranks = h.Plan.Places.Max(p => p.Row) + 1;
-                    _check(f.Men == men && f.Waiting == 0 && Math.Abs((f.Length ?? -1) - metres) < 0.6 && f.LeftOut < 0.5 && f.HeldBy < 0.5 && f.OtherFloors == 0, "battle-shaped.told-numbers: " + men + " men along " + M(metres) + " m of open ground: all have a place, nothing is left out or held (" + Row(I) + ")");
+                    _check(f.Men == men && f.Waiting == 0 && f.NoRoom == 0 && Math.Abs((f.Length ?? -1) - metres) < 0.6 && f.LeftOut < 0.5 && f.HeldBy < 0.5 && f.OtherFloors == 0, "battle-shaped.told-numbers: " + men + " men along " + M(metres) + " m of open ground: all have a place, nothing is left out or held (" + Row(I) + ")");
                     _check(men < least ? f.Places >= least && f.Places <= most : front >= least && front <= most && f.Places == front * ranks && f.Places >= men, "contract 7.5: " + men + " men, " + M(h.Ask.Across) + " m from man to man on " + M(metres) + " m: there is room for " + (men < least ? least + " or " + most + ", also when they are fewer" : "a front of " + least + " or " + most + ", as many ranks deep as they make") + " (places " + f.Places + "; front " + front + ", ranks " + ranks + ")");
                     _check(h.Plan.Places.Count(p => !p.Waits) >= men && _said.Contains(men.ToString()), "battle-shaped.told-numbers: and with its result it is told how many have a place: " + men + " (" + _said + ")");
                 }
@@ -798,10 +856,20 @@ namespace SmokeTest
                 InTheOpen(() => { foreach (Agent a in MenOf(F(I)).Skip(4).ToList()) a.Formation = F(H); });
                 Lay(I, Forty + ", 'shape': 'shield wall'");
                 _check(!few && Own(I).Thin == true, "battle-shaped.fewer: twenty men on 40 m aren't thin, four in a shield wall, 13 m apart, are, and that is told (" + few + ", then " + Row(I) + ")");
+                foreach (string shape in new[] { "line", "shield wall" })
+                    foreach (double times in new[] { 1.9, 2.1 })
+                    {
+                        InTheOpen(() => More(I, 100));
+                        double usual = Lay(I, Forty + ", 'shape': '" + shape + "'")?.Ask.Across ?? 0, half = 99 * times * usual / 2;
+                        InTheOpen(() => More(I, 100));
+                        ShapedHeld h = Lay(I, Line(new[] { 40.0, -half }, new[] { 40.0, half }) + ", 'shape': '" + shape + "'");
+                        double gap = h == null ? 0 : (Stands(h).Max(p => p[1]) - Stands(h).Min(p => p[1])) / 99;
+                        _check(h != null && Own(I).Thin == times > 2, "battle-shaped.thin-from: a hundred men in one rank as a " + shape + ", " + times.ToString(CultureInfo.InvariantCulture) + " times the usual gap between two of them: " + (times > 2 ? "thin, just beyond twice" : "not thin yet, just within twice") + " (usual " + usual.ToString("0.00", CultureInfo.InvariantCulture) + " m, here " + gap.ToString("0.00", CultureInfo.InvariantCulture) + " m; thin " + Own(I)?.Thin + "; " + _said + ")");
+                    }
                 InTheOpen();
                 Frames(5);
                 BattleFormation none = Own(I);
-                _check(none.Places == null && none.CanShoot == null && none.Waiting == null && none.Length == null && none.HeldBy == null && none.LeftOut == null && none.Thin == null && none.OtherFloors == null && none.FreeShots == null, "contract, the numbers: a formation that stands along no line has none of them (" + Row(I) + ")");
+                _check(none.Places == null && none.CanShoot == null && none.Waiting == null && none.NoRoom == null && none.Length == null && none.HeldBy == null && none.LeftOut == null && none.Thin == null && none.OtherFloors == null && none.FreeShots == null, "contract, the numbers: a formation that stands along no line has none of them (" + Row(I) + ")");
             }
 
             private void WhoCanShoot()
@@ -826,6 +894,38 @@ namespace SmokeTest
                 foreach (Agent a in MenOf(F(R))) Sights[a] = 3;
                 Frames(20);
                 _check(H1(R) != null && Own(R)?.Places != null && Own(R).FreeShots == null, "contract 7.5: free shots are told in the fight, not while I place my men (" + Row(R) + ")");
+            }
+
+            /// <summary>The control for all that is asked before the fight: while I attack and place my men, my lieutenant's own picture doesn't say where any of theirs stand; when I defend, and once the fight has begun, it does.</summary>
+            private void TheirsAreHidden()
+            {
+                string Shown(out bool any) { List<BattleFormation> l = _lieutenant.Moment(true)?.Theirs ?? new List<BattleFormation>(); any = l.Any(f => f.At != null); return l.Count == 0 ? "none of theirs" : string.Join(", ", l.Select(f => f.Name + " at " + M(f.At))); }
+                foreach (var (what, start, hides) in new (string, Action, bool)[] { ("in the field, where I attack", () => InTheOpen(null, false), true), ("before a castle I storm", () => AtTheCastle(true, false), true), ("in a castle I hold", () => AtTheCastle(false, false), false) })
+                {
+                    start();
+                    string before = Shown(out bool any);
+                    _check(any != hides, "battle-lieutenant.hidden-enemy, the control: I place my men " + what + ": my lieutenant's own picture " + (hides ? "doesn't say where any of theirs stand" : "says where they stand, for the game hides them only from an attacker") + " (" + before + "; fight " + _lieutenant.Fight + ")");
+                    if (!hides) continue;
+                    TheFightBegins();
+                    Frames(20);
+                    string after = Shown(out any);
+                    _check(any, "battle-lieutenant.hidden-enemy, the control: " + what + ": once the fight has begun it says where they stand (" + after + "; fight " + _lieutenant.Fight + ")");
+                }
+            }
+
+            /// <summary>While men are still being placed it isn't told how much of a line they hold, though they stand on it: that would give away where they are.</summary>
+            private void NothingOfThemBeforeTheFight()
+            {
+                InTheOpen(() => { double[] at = _lieutenant.Frame.ToMap(new[] { 40.0, 10 }); TheirsTo((float)at[0] - 10, (float)at[1]); }, false);
+                DrawByHand(I, new[] { 40.0, -20 }, new[] { 40.0, 20 }, new[] { 1.0, 0 });
+                Frames(10);
+                BattleFormation f = Own(I);
+                _check(H1(I) != null && f?.Places != null && f.HeldBy == null, "contract 7.5: I place my men along a line on which some of theirs stand: how much of it they hold isn't told (" + Row(I) + ")");
+                BattleLineTold t = HandsNow().AskLine(BattleAnswers.Read(Orders(Order(R, "'do': 'shape', " + Forty)).Replace('\'', '"'), mine: true).Orders.Single());
+                _check(t != null && t.HeldBy == null, "contract 7.5: nor when my lieutenant only asks about such a line (" + (t == null ? "nothing came" : t.Why ?? t.Places + " places, held by them " + (t.HeldBy?.ToString() ?? "not told")) + ")");
+                TheFightBegins();
+                Frames(30);
+                _check(H1(I) != null && Own(I)?.HeldBy != null, "contract 7.5: once the fight has begun it is told (" + Row(I) + ")");
             }
 
             private void HeldByThem()
@@ -861,7 +961,7 @@ namespace SmokeTest
                 JObject inf = Own1(w, "infantry"), arc = Own1(w, "archers");
                 string last = Texts(w?["last"]);
                 _check(last.Contains("infantry") && last.Contains("given") && last.Contains("left wall") && last.Contains("not given"), "contract 7.5: the enemy's agent is told what became of each line: two given, one not, with its reason (" + last + ")");
-                string[] keys = { "men", "places", "can_shoot", "waiting", "other_floors", "length", "held_by", "left_out", "thin" };
+                string[] keys = { "men", "places", "can_shoot", "waiting", "no_room", "other_floors", "length", "held_by", "left_out", "thin" };
                 _check(inf != null && keys.All(k => inf[k] != null && inf[k].Type != JTokenType.Null), "contract 7.5: in the same message the formation's row has every number (missing: " + All0(keys.Where(k => inf?[k] == null || inf[k].Type == JTokenType.Null)) + ")");
                 _check((int?)inf?["men"] == 20 && (int?)inf["places"] >= 26 && (int?)inf["places"] <= 27 && (int?)inf["waiting"] == 0 && (double?)inf["length"] == 40 && (int?)inf["can_shoot"] == 0, "battle-shaped.told-numbers: twenty men on 40 m, with room for 26 or 27 (" + (inf == null ? "no row" : string.Join(", ", keys.Select(k => k + " " + inf[k]))) + ")");
                 _check((int?)arc?["can_shoot"] == 10, "battle-shaped.told-numbers: ten archers with arrows, and all can shoot out (" + (arc == null ? "no row" : string.Join(", ", keys.Select(k => k + " " + arc[k]))) + ")");
@@ -911,16 +1011,17 @@ namespace SmokeTest
                 foreach (bool enough in new[] { true, false })
                 {
                     InTheOpen();
-                    _hole = p => { double[] at = Off(p); return at[0] > 25 && (Math.Abs(at[0] - 40) > 0.6 || Math.Abs(at[1]) > 13); };   // a ledge one man deep, 26 m long, and the field well behind it
+                    // a ledge one man deep, 26 m long, the field well behind it, and at one end a way back to it
+                    _hole = p => { double[] at = Off(p); return at[0] > 25 && (Math.Abs(at[0] - 40) > 0.6 || Math.Abs(at[1]) > 13) && !(at[0] < 40.6 && Math.Abs(at[1] - 12.2) < 0.8); };
                     ShapedHeld h = Lay(I, "'along': [[40, -10], [40, 10]], 'shape': 'line'");
                     BattleFormation f = h == null ? null : Own(I);
                     if (h == null || !(f.Waiting > 0)) { _check(false, "contract 7.6: on a ledge for a dozen some of the twenty wait (" + (h == null ? "no line; " + _said : Row(I)) + ")"); return; }
-                    int places = f.Men - f.Waiting.Value, need = (int)Math.Ceiling(places * 0.7 - 1e-9), there = enough ? need : need - 1;
+                    int places = f.Men - f.Waiting.Value - (f.NoRoom ?? 0), need = (int)Math.Ceiling(places * 0.7 - 1e-9), there = enough ? need : need - 1;
                     if (enough) _check(!string.IsNullOrEmpty(f.WaitAt) && _said.Contains(f.Waiting.ToString()), "contract 7.5: where the others wait is told, a place's name or \"behind\" (" + (f.WaitAt ?? "not told") + "; " + _said + ")");
                     AtTheirPlaces(I, h, there);
                     Frames(6);
                     f = Own(I);
-                    _check(f.There == there && f.Arrived == enough && need < 14, "battle-shaped.reached: twenty men, " + places + " places and " + f.Waiting + " who wait: " + there + " places are taken: " + (enough ? "seven in ten of the places, so it is reached, and nobody who waits is missing" : "one too few") + " (" + Row(I) + ")");
+                    _check(f.There == there && f.Arrived == enough && f.Waiting > 0, "battle-shaped.reached: twenty men, " + places + " places and " + f.Waiting + " who wait: " + there + " places are taken: " + (enough ? "seven in ten of the places, so it is reached, and nobody who waits is missing" : "one too few") + " (" + Row(I) + ")");
                 }
                 _hole = null;
             }
@@ -973,6 +1074,32 @@ namespace SmokeTest
                     Frames(30);
                     _check(h.Shape == ArrangementOrder.ArrangementOrderEnum.ShieldWall && (there == 14) == Does(F(I)).StartsWith("Charge"), "contract 7.6: a step of a written order gives a line, " + there + " of twenty places are taken: " + (there == 14 ? "the step's order is done, and the next step comes" : "it isn't done yet") + " (" + Does(F(I)) + "; " + _said + ")");
                 }
+            }
+
+            /// <summary>At the castle a line comes as the next order, or as a step of a written one. What it needs to know of the walls may take some pictures; until then the men go on with what they do. The bench's castle has no map to search, so
+            /// the line may well come at once: seen is only that it comes, and that nobody is stopped or sent elsewhere before.</summary>
+            private void AfterSomethingElse()
+            {
+                foreach (string along in new[] { "'left wall'", "['left wall', 'outer gate']" })
+                    foreach (bool written in new[] { false, true })
+                    {
+                        AtTheCastle(false);
+                        string at = Here(R), line = "'do': 'shape', 'along': " + along + ", 'shape': 'line'";
+                        if (written) _taken = Give("{'say': 'yes', 'write': [{'name': 'to the wall', 'definition': {'name': 'to the wall', 'start': 'a', 'steps': {'a': {'order': {'do': 'go', 'at': " + at + "}, 'rules': [{'if': 'done or seconds_in_step > 20', 'go_on': 'b'}]}, 'b': {'order': {" + line + "}, 'rules': [{'if': 'seconds_in_step > 500', 'end': true}]}}}}], 'orders': [" + Order(R, "'do': 'rules', 'order': 'to the wall'") + "]}");
+                        else _taken = Give(Orders(Order(R, "'do': 'go', 'at': " + at + ", 'then': {" + line + "}")));
+                        for (int i = 0; i < 30 && Does(F(R)) != "Move"; i++) Frames(1);
+                        bool marched = Does(F(R)) == "Move";
+                        Vec2 to = F(R).OrderPosition;
+                        string between = null;
+                        int pictures = 0;
+                        for (; pictures < 900 && H1(R) == null; pictures++)
+                        {
+                            if (between == null && (Does(F(R)) != "Move" || F(R).OrderPosition.Distance(to) > 1)) between = "after " + pictures + " pictures: " + Does(F(R)) + ", " + M(F(R).OrderPosition.Distance(to)) + " m from where they were sent";
+                            Frames(1);
+                        }
+                        _said = Heard1();
+                        _check(marched && H1(R) != null && between == null, "battle-shaped.way-in-steps: the archers march, and " + (written ? "the next step of their written order" : "the order that follows") + " is a line along " + Q0(along) + ": it comes, and until then they go on with their march (" + (marched ? "" : "they never marched; ") + (H1(R) == null ? "no line" : "a line after " + pictures + " pictures") + "; " + (between ?? "nothing in between") + "; " + _said + ")");
+                    }
             }
 
             // ---------- the same line for several ----------
@@ -1039,20 +1166,67 @@ namespace SmokeTest
                     else
                     {
                         _check(side != null && a != null && Own(I).Length > 79, "battle-shaped.same-answer: the archers get the infantry's line " + M(tenths / 10.0) + " s after it: that is another answer, and the infantry keeps all of it (the infantry " + Row(I) + ")");
-                        WaitsForTheOthers("the archers get a line of 80 m along which twenty men stand already", Heard1());
+                        RefusedForTheOthers("my lieutenant gives the archers a line of 80 m along which twenty men stand already", Heard1());
                     }
                 }
             }
 
-            /// <summary>Another formation stands along the whole of it: nobody goes in between, and all twelve archers wait.</summary>
-            private void WaitsForTheOthers(string what, string said)
+            /// <summary>From its first man to its last the line is the infantry's own, however few they are. Nothing is left beside it, so an agent's order for the archers is refused, saying who stands there (contract 7.5 and 7.10).</summary>
+            private void RefusedForTheOthers(string what, string said)
             {
-                ShapedHeld b = H1(R);
-                int between = b == null ? 0 : Stands(b).Count;
-                _check(between == 0 && (b == null || Own(R).Waiting == 12), "battle-shaped.taken-line: " + what + ", four metres apart: nobody goes in between them, and all twelve wait (" + between + " of them get places on it; " + (b == null ? "no line" : Row(R)) + "; " + said + ")");
+                ShapedHeld h = H1(R);
+                bool named = System.Text.RegularExpressions.Regex.IsMatch(said, N(R) + ": [^|]*not given, [^|]*\\b" + N(I) + "\\b");
+                _check(h == null && named, "battle-shaped.taken-line: " + what + ": nothing of it is left, so the order is refused by the archers' name, saying that the infantry stands there (" + (h == null ? "no line" : Stands(h).Count + " of them get places on it; " + Row(R)) + "; " + said + ")");
+            }
+            /// <summary>The same, only asked about.</summary>
+            private void NoAnswerForTheOthers(string what, BattleLineTold t) =>
+                _check(t?.Why != null && t.Why.Contains("infantry") && t.Places == null, "battle-shaped.taken-line: " + what + " only asks about it for its archers: refused as well, saying that the infantry stands there (" + (t == null ? "nothing came" : t.Why ?? t.Places + " places") + ")");
+
+            /// <summary>The same by the enemy's agent; and by my own hand, where they aren't refused but wait behind the others.</summary>
+            private void WholeLineTaken()
+            {
+                foreach (string shape in new[] { "shield wall", "line" })
+                {
+                    // as a line it would share with the infantry in one answer, so that one comes 3.3 s later
+                    string second = "{'formation': 'archers', 'do': 'shape', 'along': [[40, -40], [40, 40]], 'shape': '" + shape + "', 'why': 'x'}";
+                    string[] first = { "{'formation': 'infantry', " + Eighty + ", 'why': 'x'}" };
+                    JObject w = TheirOrders(null, shape == "line" ? first : first.Concat(new[] { second }).ToArray());
+                    if (shape == "line") { Beats(33); Answers("{'wake': " + Last["n"] + ", 'orders': [" + second + "]}"); Until(() => ShapedDoors.Of(_theirs.GetFormation(R)) != null, 700); }
+                    ShapedHeld inf = ShapedDoors.Of(_theirs.GetFormation(I)), arc = ShapedDoors.Of(_theirs.GetFormation(R));
+                    string last = Texts(w?["last"]);
+                    if (shape == "line")
+                    {
+                        var hands = (BattleHands)typeof(BattleAgent).GetFields(All).First(x => x.FieldType == typeof(BattleHands)).GetValue(_agent);
+                        BattleOrder asks = BattleAnswers.Read(("{'orders': [" + second + "]}").Replace('\'', '"')).Orders.Single();
+                        BattleLineTold t = null;
+                        for (int i = 0; i < 60 && t == null; i++) { Beats(1); t = hands.AskLine(asks); }
+                        NoAnswerForTheOthers("the enemy's agent", t);
+                    }
+                    _check(inf != null && arc == null, "battle-shaped.taken-line: the enemy's agent gives its archers the infantry's line " + (shape == "line" ? "3.3 s later" : "in the same answer, but as a shield wall") + ": no place is left, so they get none (" + (inf == null ? "the infantry has no line; " : "") + (arc == null ? "no line" : Stands(arc, FieldOf().Frame).Count + " of them get places on it") + "; " + last + ")");
+                    if (shape != "line") _check(System.Text.RegularExpressions.Regex.IsMatch(last, "archers: [^/]*not given, [^/]*\\binfantry\\b"), "battle-shaped.taken-line: and it is told so by the archers' name, saying that the infantry stands there (" + last + ")");
+                }
+                // only four men, 27 m apart: all of it from the first to the last is still theirs
+                InTheOpen(() => { foreach (Agent a in MenOf(F(I)).Skip(4).ToList()) a.Formation = F(H); });
+                GiveAll("", Order(I, Eighty));
+                Frames(35);
+                GiveAll("", Order(R, Eighty));
+                RefusedForTheOthers("my lieutenant gives the archers a line of 80 m along which only four men of the infantry stand", _said);
+                BattleOrder about = BattleAnswers.Read(Orders(Order(R, Eighty)).Replace('\'', '"'), mine: true).Orders.Single();
+                BattleLineTold told = null;
+                for (int i = 0; i < 60 && told == null; i++) { Frames(1); told = HandsNow().AskLine(about); }
+                NoAnswerForTheOthers("my lieutenant", told);
+                InTheOpen();
+                GiveAll("", Order(I, Eighty));
+                Frames(35);
+                bool did = DrawByHand(R, new[] { 40.0, -40 }, new[] { 40.0, 40 }, new[] { 1.0, 0 });
+                Frames(10);
+                ShapedHeld mine = H1(R);
+                double[][] wait = mine == null ? new double[0][] : mine.Plan.Places.Where(p => p.Waits).Select(p => Off(_lieutenant.Frame, p.X, p.Y)).ToArray();
+                _check(did && mine != null && Stands(mine).Count == 0 && wait.Length == 12 && Own(R)?.Waiting == 12, "battle-shaped.taken-line: by my own hand I draw a line for the archers where the infantry stands along all of it: nobody goes in between, all twelve wait (" + (mine == null ? "no line" : Stands(mine).Count + " get places on it, " + wait.Length + " wait; " + Row(R)) + ")");
+                _check(wait.Length > 0 && wait.All(p => p[0] < 39.5), "battle-shaped.taken-line: and they wait behind the others, who look ahead (" + (wait.Length == 0 ? "nobody waits" : "from " + M(wait.Min(p => p[0])) + " to " + M(wait.Max(p => p[0])) + " ahead, the infantry at 40") + ")");
             }
 
-            /// <summary>Somebody stands along part of the line already: the others get the stretches that are left, and nothing else.</summary>
+            /// <summary>Somebody stands along part of the line already: from his first man to his last it is his own, and the others get what is left beside it, nothing else.</summary>
             private void PartOfItTaken()
             {
                 foreach (var (what, first, ends) in new[] { ("its first half", "'do': 'shape', 'along': [[40, -40], [40, 0]], 'shape': 'line'", 1), ("its second half", "'do': 'shape', 'along': [[40, 0], [40, 40]], 'shape': 'line'", 1), ("the middle 30 m", Eighty + ", 'width': 30", 2) })
@@ -1068,14 +1242,9 @@ namespace SmokeTest
                     _check(a != null && mine.Length == 12 && mine.All(p => p[1] < taken[0] - 1.3 || p[1] > taken[1] + 1.3), "battle-shaped.taken-line: the infantry stands along " + what + " of 80 m, and four seconds later the archers get all of it: they stand where nobody does, each of the twelve with a place (theirs from " + M(taken[0]) + " to " + M(taken[1]) + "; " + mine.Length + " archers from " + (mine.Length == 0 ? "-" : M(mine.Min(p => p[1])) + " to " + M(mine.Max(p => p[1]))) + ", the nearest two " + M(near) + " m apart; " + _said + ")");
                     if (mine.Length == 0) continue;
                     double[] row = mine.Where((p, i) => b.Plan.Places.Where(x => !x.Waits).ElementAt(i).Row == 0).Select(p => p[1]).OrderBy(y => y).ToArray();
-                    int alone = row.Where((y, i) => (i == 0 || y - row[i - 1] > 12) && (i == row.Length - 1 || row[i + 1] - y > 12)).Count();
                     _check(ends == 1 || row.First() < taken[0] && row.Last() > taken[1], "battle-shaped.taken-line: with " + what + " taken both ends are left, and both are used (" + string.Join(", ", row.Select(M)) + ")");
-                    _check(alone == 0, "battle-shaped.taken-line: a stretch that is left is room for at least two side by side: none of them stands alone (" + string.Join(", ", row.Select(M)) + ")");
                 }
             }
-
-            /// <summary>A field of ShapedResult that the contract names and that may not be built yet; null when there is none.</summary>
-            private static int? NoRoomOf(ShapedHeld h) { FieldInfo f = typeof(ShapedResult).GetField("NoRoom", All); return f == null || h == null ? (int?)null : Convert.ToInt32(f.GetValue(h.Plan)); }
 
             /// <summary>A ledge for a dozen, and nothing to stand on anywhere else.</summary>
             private void NoGroundForSome()
@@ -1096,12 +1265,252 @@ namespace SmokeTest
                     string who = mine ? "my lieutenant" : "the enemy's agent";
                     if (h == null) { _check(false, "battle-shaped.no-room: a line on a ledge for a dozen, given by " + who + ", stands (" + said + ")"); continue; }
                     int stand = h.Plan.Places.Count(p => !p.Waits), left = 20 - stand;
-                    int? told = NoRoomOf(h);
-                    _check(told == left && left > 3 && h.Plan.Places.Count == stand, "battle-shaped.no-room: twenty men, a ledge one man deep, and no other ground at all, given by " + who + ": whoever finds no ground gets no place, and they are counted (" + stand + " places, " + h.Plan.Places.Count(p => p.Waits) + " who wait, without ground " + (told?.ToString() ?? "not built yet") + ")");
-                    bool answer = System.Text.RegularExpressions.Regex.IsMatch(said, @"(?<![\d.\[-])" + left + @"(?![\d.\]])") || row != null && row.Properties().Any(p => p.Name.Contains("room") && p.Name != "room" && (int?)p.Value == left);
-                    _check(answer && !said.Contains(" wait"), "battle-shaped.no-room: and " + who + " is told how many that are: " + left + ", not that they wait (" + said + (row == null ? "" : "; its row: " + string.Join(", ", row.Properties().Where(p => p.Name.Contains("room") || p.Name == "waiting").Select(p => p.Name + " " + p.Value))) + ")");
+                    int none = h.Plan.NoRoom;
+                    _check(none == left && left > 3 && h.Plan.Places.Count == stand, "battle-shaped.no-room: twenty men, a ledge one man deep, and no other ground at all, given by " + who + ": whoever finds no ground gets no place, and nobody shares one (" + stand + " places, " + h.Plan.Places.Count(p => p.Waits) + " who wait, without ground " + none + ")");
+                    int? wait = mine ? Own(I)?.Waiting : (int?)row?["waiting"], room = mine ? Own(I)?.NoRoom : (int?)row?["no_room"];
+                    _check(room == left && wait == 0, "battle-shaped.told-numbers: in the numbers " + who + " gets they have one of their own, and nobody waits: " + left + " without any ground (no ground " + room + ", waiting " + wait + "; " + said + ")");
+                    if (mine) _check(said.Contains(stand + " of 20 men") && said.Contains(left + " find no ground there") && !said.Contains(" wait"), "battle-shaped.no-room: and in words: " + stand + " of 20 have a place, " + left + " find no ground there, and nobody is said to wait (" + said + ")");
+                    if (!mine) continue;
+                    ShapedResult plan = h.Plan;
+                    Frames(100);
+                    _check(H1(I) != null && ReferenceEquals(H1(I).Plan, plan), "contract 2, no room: ten seconds later the line hasn't been laid anew because of them (" + (H1(I) == null ? "no line" : "the plan is " + (ReferenceEquals(H1(I).Plan, plan) ? "the same" : "another one")) + ")");
+                    // whoever finds no ground isn't missing when the line is reached
+                    foreach (int there in new[] { (int)Math.Ceiling(stand * 0.7 - 1e-9) - 1, (int)Math.Ceiling(stand * 0.7 - 1e-9) })
+                    {
+                        AtTheirPlaces(I, h, there);
+                        Frames(6);
+                        bool enough = there >= stand * 0.7 - 1e-9;
+                        _check(Own(I)?.There == there && Own(I).Arrived == enough, "battle-shaped.reached: " + there + " of the " + stand + " places are taken, and " + left + " men have no ground: " + (enough ? "reached" : "not reached") + " (" + Row(I) + ")");
+                    }
+                    BattleLineTold asked = HandsNow().AskLine(BattleAnswers.Read(Orders(Order(I, "'do': 'shape', 'along': [[40, -10], [40, 10]], 'shape': 'line'")).Replace('\'', '"'), mine: true).Orders.Single());
+                    _check(asked != null && asked.Waiting == 0 && asked.NoRoom == left, "contract 7.9: the same line only asked about: the answer has that number too (" + (asked == null ? "nothing came" : asked.Why ?? "no ground " + asked.NoRoom + ", waiting " + asked.Waiting) + ")");
                 }
                 _hole = null;
+            }
+
+            // ---------- whoever has no place on it ----------
+
+            /// <summary>Where the game sends him, by its own answer: it asks the table of his formation, and for whoever isn't in it gives the order's point. Null, with the reason, when that is no position.</summary>
+            private static double[] SentTo(Formation f, Agent a, out string odd)
+            {
+                odd = null;
+                try
+                {
+                    Vec2 to = f.GetOrderPositionOfUnit(a).AsVec2;
+                    if (!float.IsNaN(to.x) && !float.IsNaN(to.y) && !float.IsInfinity(to.x) && !float.IsInfinity(to.y)) return new double[] { to.x, to.y };
+                    odd = "an invalid position";
+                }
+                catch (Exception e) { odd = e.GetType().Name + ": " + e.Message; }
+                return null;
+            }
+
+            private static double FarFrom(double[] at, ShapedPlace p) => Apart(at, new[] { p.X, p.Y });
+
+            /// <summary>He is sent into the front: to the order's point, which is its middle, or onto a place of the first row. Null when he isn't.</summary>
+            private static string IntoTheFront(double[] sent, double[] order, IEnumerable<ShapedPlace> places)
+            {
+                if (Apart(sent, order) < 0.45) return "the order's point, the middle of the front";
+                ShapedPlace at = places.Where(p => p.Row == 0 && !p.Waits).OrderBy(p => FarFrom(sent, p)).FirstOrDefault();
+                return at != null && FarFrom(sent, at) < 0.45 ? "a place of the front" : null;
+            }
+
+            /// <summary>What there is for whoever has no place: ground behind the line, none at all, or a wall, whose walk has to stay free.</summary>
+            private enum GroundFor { Behind, Nobody, Wall }
+
+            /// <summary>With ground behind the line he waits behind the last rank, farther back than it. Without any he stays where he stands, and leaves only when he is in the way of a place. On a wall he stays where he stands;
+            /// the bench's wall may be open ground to the build, for its castle has no map, so there behind the last rank is right too. Null when he does as he should.</summary>
+            private static string NotBehind(double[] sent, double[] stands, IList<ShapedPlace> places, GroundFor ground)
+            {
+                if (Apart(sent, stands) <= 1) return ground == GroundFor.Behind ? "where he stands already" : null;
+                if (ground == GroundFor.Nobody && places.Where(p => !p.Waits).All(p => FarFrom(stands, p) > 2)) return "away from where he stands, though he is in nobody's way";
+                ShapedPlace[] ranks = places.Where(p => !p.Waits).ToArray();
+                if (ranks.Length == 0) return "nowhere, for there is no rank";
+                int last = ranks.Max(p => p.Row);
+                ShapedPlace near = ranks.Where(p => p.Row == last).OrderBy(p => FarFrom(sent, p)).First();
+                double back = -((sent[0] - near.X) * near.Fx + (sent[1] - near.Y) * near.Fy);
+                return back > 0.3 ? null : back < -0.3 ? M(-back) + " m before the last rank" : "the last rank's own line";
+            }
+
+            /// <summary>Two men who are sent to one spot; two who both stay where they stand don't count. Null when there are none.</summary>
+            private static string Sharing(IList<(double[] sent, double[] stands)> men)
+            {
+                for (int i = 0; i < men.Count; i++)
+                    for (int j = i + 1; j < men.Count; j++)
+                        if (Apart(men[i].sent, men[j].sent) < 0.4 && (Apart(men[i].sent, men[i].stands) > 1 || Apart(men[j].sent, men[j].stands) > 1)) return "two men sent " + Apart(men[i].sent, men[j].sent).ToString("0.00", CultureInfo.InvariantCulture) + " m apart, to " + M(men[i].sent);
+                return null;
+            }
+
+            /// <summary>What was seen over many looks of those who have no place.</summary>
+            private sealed class NoPlaceSeen
+            {
+                public int Looks, First, Most, Left, Twice;                                        // Twice: men who are told a place that another man has
+                public readonly List<string> Front = new List<string>(), Back = new List<string>(), Shared = new List<string>(), Moved = new List<string>();
+                public readonly Dictionary<Agent, double[]> Point = new Dictionary<Agent, double[]>();
+            }
+
+            /// <summary>The men along a line are looked after every half second (contract, section 5). Until then a newcomer may still stand where he joined; from the first picture after it on he has to be sent behind the last rank.</summary>
+            private static bool NotLookedAfterYet(GroundFor ground, int picture, double[] sent, double[] stands) => ground == GroundFor.Behind && picture <= 5 && Apart(sent, stands) <= 1;
+
+            /// <summary>One look at each man of the formation. Whoever has a place by now may go there, also when the line has been laid anew. picture: how many tenths of a second after he joined.</summary>
+            private void SeeNoPlace(NoPlaceSeen n, Formation f, GroundFor ground, int picture)
+            {
+                string when = picture == 0 ? "at once" : M(picture / 10.0) + " s later";
+                n.Looks++;
+                ShapedHeld h = ShapedDoors.Of(f);
+                if (h == null) { n.Front.Add(when + ": there is no line any more"); return; }
+                double[] order = { f.OrderPosition.x, f.OrderPosition.y };
+                var men = new List<(double[] sent, double[] stands)>();
+                int without = 0;
+                var owner = new HashSet<int>();
+                foreach (Agent a in MenOf(f))                                                                // whoever has been there longer comes first
+                {
+                    double[] stands = { a.Position.x, a.Position.y };
+                    double[] sent = SentTo(f, a, out string odd);
+                    int place = h.At(a);
+                    bool own = place >= 0 && owner.Add(place), stays = !own && ground == GroundFor.Nobody && sent != null && Apart(sent, stands) <= 1;   // without any ground he stays, also on somebody's place
+                    if (sent != null && !stays) men.Add((sent, stands));
+                    if (own) { n.Point.Remove(a); continue; }
+                    without++;
+                    if (place >= 0) n.Twice++;
+                    string who = when + ", man " + a.Index + " who stands at " + M(stands) + (place < 0 ? "" : ", told place " + place + ", which another man has") + ": sent to ";
+                    if (sent == null) { n.Back.Add(who + odd); continue; }
+                    string front = stays ? null : IntoTheFront(sent, order, h.Plan.Places), back = NotLookedAfterYet(ground, picture, sent, stands) ? null : NotBehind(sent, stands, h.Plan.Places, ground);
+                    if (front != null) n.Front.Add(who + M(sent) + ", " + front);
+                    if (back != null) n.Back.Add(who + M(sent) + ", " + back);
+                    // the one change from where he joined to behind the last rank, at the first look after him, is right
+                    if (n.Point.TryGetValue(a, out double[] was) && Apart(was, sent) > 0.3 && !NotLookedAfterYet(ground, picture - 1, was, stands)) n.Moved.Add(who + M(sent) + ", before that to " + M(was));
+                    n.Point[a] = sent;
+                }
+                string two = Sharing(men);
+                if (two != null) n.Shared.Add(when + ": " + two);
+                if (n.Looks == 1) n.First = without;
+                n.Most = Math.Max(n.Most, without);
+                n.Left = without;
+            }
+
+            /// <summary>So many of them have no place of their own: none at all, or one that another man has.</summary>
+            private int WithoutPlace(FormationClass k, ShapedHeld h) { List<Agent> l = MenOf(F(k)); return h == null ? l.Count : l.Count - l.Select(a => h.At(a)).Where(p => p >= 0).Distinct().Count(); }
+
+            private static string Times(List<string> l) => l.Count == 0 ? "never seen" : l.Count + " times: " + string.Join(" | ", l.Take(3));
+            private void TellNoPlace(NoPlaceSeen n, string what, GroundFor ground)
+            {
+                string seen = n.Looks + " looks; without a place " + n.First + " at first, " + n.Most + " at most, " + n.Left + " at the end" + (n.Twice == 0 ? "" : "; " + n.Twice + " times a man was told a place that another has");
+                _check(n.Front.Count == 0 && (ground != GroundFor.Nobody || n.Most > 0), "battle-shaped.no-place-yet: " + what + ": whoever has no place is never sent into the front, neither to the order's point nor onto a place of the first rank (" + Times(n.Front) + "; " + seen + ")");
+                _check(n.Back.Count == 0, "battle-shaped.no-place-yet: " + what + ": he " + (ground == GroundFor.Nobody ? "stays where he stands, also on somebody's place, because there is no ground for him" : ground == GroundFor.Wall ? "stays where he stands, so that the walk stays free" : "waits behind the last rank, farther back than it, from half a second on until the line is laid anew") + " (" + Times(n.Back) + "; " + seen + ")");
+                _check(n.Shared.Count == 0, "battle-shaped.no-room: " + what + ": no two men are sent to one spot (" + Times(n.Shared) + "; " + seen + ")");
+                _check(n.Moved.Count == 0, "battle-shaped.no-place-yet: " + what + ": as long as he has no place he keeps the point he has (" + Times(n.Moved) + "; " + seen + ")");
+            }
+            /// <summary>Looked at now, and in each of the next sixty frames.</summary>
+            private NoPlaceSeen WatchNoPlace(Formation f, GroundFor ground, bool mine = true)
+            {
+                var n = new NoPlaceSeen();
+                for (int i = 0; i <= 60; i++)
+                {
+                    if (i > 0) { if (mine) Frames(1); else Beats(1); }
+                    SeeNoPlace(n, f, ground, i);
+                }
+                return n;
+            }
+
+            /// <summary>Everything but a ledge one man deep and 26 m long, 40 m ahead.</summary>
+            private static bool OffTheLedge(BattleFrameOfReference f, Vec2 p) { double[] at = Off(f, p.x, p.y); return Math.Abs(at[0] - 40) > 0.6 || Math.Abs(at[1]) > 13; }
+
+            /// <summary>
+            /// Whoever joins without a free place for him waits behind the last rank until the line is laid anew, on a wall where he stands; whoever finds no ground at all stays where he stands, and goes behind the last rank only when he
+            /// is in the way of a place; neither ever gets the order's point or a place in the front, and each keeps the point he has (battle-shaped.no-place-yet). What counts is where the game itself sends each man, for there he walks.
+            /// </summary>
+            private void WhoHasNoPlace()
+            {
+                const string inOneRank = "'along': [[40, -40], [40, 40]], 'shape': 'line'", tenWide = "'along': [[40, -5], [40, 5]], 'shape': 'shield wall'", ledge = "'along': [[40, -10], [40, 10]], 'shape': 'line'", wall = "'along': ['left wall']";
+                // first of all: can this bench tell where the game sends a man? Whoever has a place must be sent there, or the rest says nothing
+                bool answers = false;
+                foreach (var (what, men, rest) in new[] { ("twenty men in one rank along 80 m", 20, inOneRank), ("forty men in a shield wall of several ranks on 10 m", 40, tenWide), ("twelve archers on the castle's left wall", 0, wall) })
+                {
+                    FormationClass k = men == 0 ? R : I;
+                    if (men == 0) AtTheCastle(false); else InTheOpen(() => More(I, men));
+                    ShapedHeld h = Lay(k, rest);
+                    if (h == null) { _check(false, "contract 5, the control: " + what + " have a line (" + _said + ")"); continue; }
+                    double worst = 0;
+                    int with = 0, zeros = 0;
+                    string odd = null;
+                    foreach (Agent a in MenOf(F(k)))
+                    {
+                        int at = h.At(a);
+                        if (at < 0) continue;
+                        with++;
+                        double[] sent = SentTo(F(k), a, out string none);
+                        if (sent == null) { odd = odd ?? none; continue; }
+                        if (sent[0] == 0 && sent[1] == 0) zeros++; else answers = true;
+                        worst = Math.Max(worst, FarFrom(sent, h.Plan.Places[at]));
+                    }
+                    _check(with > 0 && odd == null && worst < 0.3, "contract 5, the control: " + what + ": the game sends each man who has a place to that place (" + with + " men with a place, at most " + worst.ToString("0.00", CultureInfo.InvariantCulture) + " m off; " + zeros + " sent to 0, 0; " + (odd ?? "no odd answer") + (answers ? "" : "; the bench can't answer this question, so nothing more is asked of whoever has none") + ")");
+                }
+                if (!answers) return;
+
+                // no ground at all for some of twenty
+                foreach (bool mine in new[] { true, false })
+                {
+                    ShapedHeld h;
+                    if (mine) { InTheOpen(); _hole = p => OffTheLedge(_lieutenant.Frame, p); h = Lay(I, ledge); }
+                    else h = TheirLine(ledge, () => { BattleFrameOfReference f = FieldOf().Frame; _hole = p => OffTheLedge(f, p); });
+                    string what = "twenty men on a ledge for a dozen, given by " + (mine ? "my lieutenant" : "the enemy's agent");
+                    if (h == null) { _check(false, "battle-shaped.no-room: " + what + ": a line stands (" + (mine ? _said : Texts(Last?["last"])) + ")"); continue; }
+                    TellNoPlace(WatchNoPlace(mine ? F(I) : _theirs.GetFormation(I), GroundFor.Nobody, mine), what, GroundFor.Nobody);
+                }
+
+                // somebody joins a line that has ground behind it
+                foreach (var (what, men, rest, join) in new[] { ("twenty men stand in one rank along 80 m, and three more join", 20, inOneRank, 3), ("twenty men stand in one rank along 80 m, and one joins alone", 20, inOneRank, 1), ("forty men stand in a shield wall of several ranks on 10 m, and three more join", 40, tenWide, 3), ("forty men stand in a shield wall of several ranks on 10 m, and one joins alone", 40, tenWide, 1) })
+                {
+                    InTheOpen(() => More(I, men));
+                    ShapedHeld h = Lay(I, rest);
+                    if (h == null) { _check(false, "battle-shaped.comes-behind: " + what + ": a line stands (" + _said + ")"); continue; }
+                    AtTheirPlaces(I, h, men);
+                    Frames(6);
+                    Quietly(() => More(I, men + join));
+                    TellNoPlace(WatchNoPlace(F(I), GroundFor.Behind), what, GroundFor.Behind);
+                }
+
+                // somebody joins on the ledge, where there is ground for nobody else
+                InTheOpen();
+                _hole = p => OffTheLedge(_lieutenant.Frame, p);
+                int full = Lay(I, ledge)?.Plan.Places.Count(p => !p.Waits) ?? 0;
+                foreach (var (what, men, join) in new[] { ("just as many men as the ledge has places for, and one joins", full, 1), ("just as many men as the ledge has places for, and three join", full, 3), ("twenty men, more than the ledge has places for, and one joins", 20, 1) })
+                {
+                    if (men == 0) { _check(false, "battle-shaped.no-room: " + what + ": the ledge has places (" + _said + ")"); continue; }
+                    InTheOpen(() => { foreach (Agent a in MenOf(F(I)).Skip(men).ToList()) a.Formation = F(H); });
+                    _hole = p => OffTheLedge(_lieutenant.Frame, p);
+                    ShapedHeld h = Lay(I, ledge);
+                    if (h == null) { _check(false, "battle-shaped.no-room: " + what + ": a line stands (" + _said + ")"); continue; }
+                    AtTheirPlaces(I, h, men);
+                    Frames(6);
+                    Quietly(() => More(I, men + join));
+                    TellNoPlace(WatchNoPlace(F(I), GroundFor.Nobody), what + " (" + men + " and " + join + ")", GroundFor.Nobody);
+                }
+
+                // Twenty stand on the ledge already when the line comes. Six get no place and have no ground: they stay, also on somebody's place. Then there is ground everywhere, and they go behind the last rank or get a place there.
+                InTheOpen(() => { int i = 0; foreach (Agent a in MenOf(F(I))) { double[] at = _lieutenant.Frame.ToMap(new[] { 40.0, i++ - 9.5 }); PutAt(a, (float)at[0], (float)at[1]); } F(I).OnUnitAddedOrRemoved(); });
+                _hole = p => OffTheLedge(_lieutenant.Frame, p);
+                if (Lay(I, ledge) == null) _check(false, "battle-shaped.no-place-yet: twenty men who stand on the ledge: a line stands (" + _said + ")");
+                else
+                {
+                    TellNoPlace(WatchNoPlace(F(I), GroundFor.Nobody), "twenty men stand shoulder to shoulder on the ledge when the line for a dozen comes", GroundFor.Nobody);
+                    _hole = null;
+                    Frames(80);                                  // nobody has said how soon the ground is asked for again
+                    var free = new NoPlaceSeen();
+                    for (int i = 0; i < 10; i++) { SeeNoPlace(free, F(I), GroundFor.Behind, 80 + i); Frames(1); }
+                    TellNoPlace(free, "the same twenty, eight seconds after there has come to be ground all round the ledge", GroundFor.Behind);
+                }
+                _hole = null;
+
+                // on the castle's wall: here it is a stretch without shooting places, for the bench's castle has no map to read them from
+                AtTheCastle(false);
+                Quietly(() => { foreach (Agent a in MenOf(F(R))) Armed(a, 24); });
+                ShapedHeld up = Lay(R, wall);
+                if (up == null || up.Plan.Places.Count == 0) { _check(false, "battle-shaped.comes-behind: the bench's left wall gives twelve archers no places, so nobody can join there (" + _said + ")"); return; }
+                AtTheirPlaces(R, up, 12);
+                Frames(6);
+                Quietly(() => { More(R, 15); foreach (Agent a in MenOf(F(R)).Skip(12)) Armed(a, 24); });
+                TellNoPlace(WatchNoPlace(F(R), GroundFor.Wall), "twelve archers hold the castle's left wall, " + up.Plan.Places.Count(p => p.Station >= 0) + " of them at shooting places, and three join", GroundFor.Wall);
             }
 
             private void SharedByTheirs()
@@ -1116,12 +1525,355 @@ namespace SmokeTest
                 }
             }
 
+            /// <summary>Whoever has no place yet counts among no places: not as one who is missing, and not as one who fills the place he happens to stand on.</summary>
+            private void NewcomersCountForNothing()
+            {
+                foreach (int there in new[] { 14, 13 })
+                {
+                    InTheOpen();
+                    ShapedHeld h = Lay(I, "'along': [[40, -40], [40, 40]], 'shape': 'line'");
+                    if (h == null) { _check(false, "battle-shaped.no-place-yet: a line for twenty men stands (" + _said + ")"); return; }
+                    AtTheirPlaces(I, h, there);
+                    Agent away = MenOf(F(I)).Where(a => h.At(a) >= 0).Skip(there).First();   // his place is still empty
+                    ShapedPlace free = h.Plan.Places[h.At(away)];
+                    Quietly(() => { More(I, 30); PutAt(MenOf(F(I)).Last(), (float)free.X, (float)free.Y); F(I).OnUnitAddedOrRemoved(); });
+                    Frames(1);                                                               // the line isn't laid anew yet: that takes two seconds at least
+                    int without = WithoutPlace(I, H1(I));
+                    BattleFormation f = Own(I);
+                    _check(f?.There == there && f.Arrived == (there == 14), "battle-shaped.no-place-yet: " + there + " of twenty stand at their places, ten more have just joined, and one of these stands on a place that is still empty: " + there + " places are taken, and the line is " + (there == 14 ? "reached, though thirty belong to it now" : "not reached") + " (" + without + " without a place; " + Row(I) + ")");
+                }
+            }
+
+            // ---------- one side for the whole line, whoever shares it ----------
+
+            /// <summary>Twelve points on a circle, from one angle to another, in degrees; 0 lies ahead.</summary>
+            private static double[][] ArcOf(double ahead, double radius, double from, double to) => Enumerable.Range(0, 12).Select(i => (from + (to - from) * i / 11) * Math.PI / 180).Select(w => new[] { Math.Round(ahead + radius * Math.Cos(w), 2), Math.Round(radius * Math.Sin(w), 2) }).ToArray();
+
+            /// <summary>How far the squares of a line's pieces, weighed by their length, lean with this look: from -1 to 1. The sign names the side.</summary>
+            private static double Lean(double[][] line, double[] look)
+            {
+                double sum = 0, all = 0;
+                for (int i = 0; i + 1 < line.Length; i++) { sum += (line[i + 1][1] - line[i][1]) * look[0] - (line[i + 1][0] - line[i][0]) * look[1]; all += Apart(line[i], line[i + 1]); }
+                return sum / all / Math.Sqrt(look[0] * look[0] + look[1] * look[1]);
+            }
+
+            /// <summary>The stretch of a line from one share of its length to another.</summary>
+            private static double[][] Stretch(double[][] line, double from, double to)
+            {
+                double all = 0, gone = 0;
+                for (int i = 0; i + 1 < line.Length; i++) all += Apart(line[i], line[i + 1]);
+                var part = new List<double[]>();
+                for (int i = 0; i + 1 < line.Length; i++)
+                {
+                    double[] p = line[i], q = line[i + 1];
+                    double l = Apart(p, q), s = Math.Max(0, (from * all - gone) / l), e = Math.Min(1, (to * all - gone) / l);
+                    gone += l;
+                    if (e <= 0 || s >= e) continue;
+                    if (part.Count == 0) part.Add(new[] { p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s });
+                    part.Add(new[] { p[0] + (q[0] - p[0]) * e, p[1] + (q[1] - p[1]) * e });
+                }
+                return part.ToArray();
+            }
+
+            private static double ToLeg(double[] m, double[] p, double[] q)
+            {
+                double dx = q[0] - p[0], dy = q[1] - p[1], t = Math.Max(0, Math.Min(1, ((m[0] - p[0]) * dx + (m[1] - p[1]) * dy) / (dx * dx + dy * dy)));
+                return Apart(m, new[] { p[0] + dx * t, p[1] + dy * t });
+            }
+            /// <summary>Within 3 m of a bend of more than 20 degrees a man may look between its two legs; everywhere else he stands square.</summary>
+            private static double Square(double[] m, double[][] line)
+            {
+                for (int i = 1; i + 1 < line.Length; i++)
+                {
+                    double ax = line[i][0] - line[i - 1][0], ay = line[i][1] - line[i - 1][1], bx = line[i + 1][0] - line[i][0], by = line[i + 1][1] - line[i][1];
+                    if (Apart(m, line[i]) < 3 && (ax * bx + ay * by) / Math.Sqrt((ax * ax + ay * ay) * (bx * bx + by * by)) < 0.94) return 0.5;
+                }
+                return 0.9;
+            }
+
+            /// <summary>Of men, each with his place ahead and beside and the way he looks, those who don't stand square to the line on this side of it (1 or -1, as Lean has it). Null when all do.</summary>
+            private static string WrongSide(IList<double[]> men, double[][] line, int side)
+            {
+                if (men.Count == 0) return "nobody has a place";
+                var wrong = new List<double[]>();
+                foreach (double[] m in men)
+                {
+                    double near = double.MaxValue, best = -1;
+                    for (int i = 0; i + 1 < line.Length; i++) near = Math.Min(near, ToLeg(m, line[i], line[i + 1]));
+                    for (int i = 0; i + 1 < line.Length; i++)
+                    {
+                        if (ToLeg(m, line[i], line[i + 1]) > near + 2) continue;
+                        double l = Apart(line[i], line[i + 1]);
+                        best = Math.Max(best, side * ((line[i + 1][1] - line[i][1]) * m[2] - (line[i + 1][0] - line[i][0]) * m[3]) / l);
+                    }
+                    if (best < Square(m, line)) wrong.Add(m);
+                }
+                return wrong.Count == 0 ? null : wrong.Count + " of " + men.Count + " don't, the first at " + M(new[] { wrong[0][0], wrong[0][1] }) + " looks " + M(new[] { wrong[0][2], wrong[0][3] });
+            }
+
+            /// <summary>Men of a shared line who look another way than the men beside them when one formation has the line for itself. Null when none does.</summary>
+            private static string OtherThanAlone(IList<double[]> shared, IList<double[]> alone, double[][] line)
+            {
+                if (shared.Count == 0 || alone.Count == 0) return "nobody has a place";
+                var wrong = new List<double[]>();
+                foreach (double[] m in shared)
+                {
+                    double near = alone.Min(p => Apart(p, m));
+                    if (alone.Where(p => Apart(p, m) <= near + 3).Max(p => p[2] * m[2] + p[3] * m[3]) < Square(m, line)) wrong.Add(m);
+                }
+                return wrong.Count == 0 ? null : wrong.Count + " of " + shared.Count + " look another way, the first at " + M(new[] { wrong[0][0], wrong[0][1] }) + " looks " + M(new[] { wrong[0][2], wrong[0][3] });
+            }
+
+            /// <summary>Of each place ahead and beside, and the way he looks there, in the same measure.</summary>
+            private static List<double[]> LooksOf(ShapedHeld h, BattleFrameOfReference f, bool front = false)
+            {
+                var l = new List<double[]>();
+                if (h != null)
+                    foreach (ShapedPlace p in h.Plan.Places)
+                        if (!p.Waits && (!front || p.Row == 0)) { double[] at = Off(f, p.X, p.Y); l.Add(new[] { at[0], at[1], p.Fx * f.Ax + p.Fy * f.Ay, p.Fx * f.Ay - p.Fy * f.Ax }); }
+                return l;
+            }
+
+            /// <summary>Lines whose stretches would choose for themselves otherwise than the whole.</summary>
+            private static readonly (string what, double[][] line, double[] look)[] Sided =
+            {
+                ("a corner whose shorter leg alone would lean the other way", new[] { new[] { 40.0, -40 }, new[] { 40.0, 0 }, new[] { 70.0, 0 } }, new[] { 1.0, 0.3 }),
+                ("an arc of 200 degrees, looked at from inside", ArcOf(30, 30, -100, 100), new[] { 1.0, 0 }),
+                ("an arc of 200 degrees, looked at from outside", ArcOf(30, 30, -100, 100), new[] { -1.0, 0 }),
+                ("an arc of 200 degrees, looked at from inside and aslant", ArcOf(30, 30, -100, 100), new[] { 1.0, 0.7 })
+            };
+            /// <summary>330 degrees of a circle of 25 m about [40, 0]: its squares lean nowhere.</summary>
+            private static readonly double[][] Ring = ArcOf(40, 25, 15, 345);
+            private static readonly FormationClass[][] Together = { new[] { FormationClass.Infantry, FormationClass.Ranged }, new[] { FormationClass.HeavyInfantry, FormationClass.Infantry, FormationClass.Ranged }, new[] { FormationClass.Ranged, FormationClass.HeavyInfantry, FormationClass.Cavalry, FormationClass.Infantry } };
+            private static double[][] Turned(double[][] line, bool turned) => turned ? line.Reverse().ToArray() : line;
+            private static string Facing(double[] look) => ", 'face': [" + look[0].ToString("0.000", CultureInfo.InvariantCulture) + ", " + look[1].ToString("0.000", CultureInfo.InvariantCulture) + "]";
+
+            /// <summary>One formation of a hundred and ten has the line for itself: the way each man of its front looks.</summary>
+            private List<double[]> AloneOn(double[][] line, double[] look, string shape = "line")
+            {
+                InTheOpen(() => More(I, 110));
+                return LooksOf(Lay(I, Line(line) + ", 'shape': '" + shape + "'" + Facing(look)), _lieutenant.Frame, true);
+            }
+            /// <summary>These share it by one answer of my lieutenant.</summary>
+            private List<double[]> SharedBy(FormationClass[] who, double[][] line, double[] look, string shape = "line", Action more = null)
+            {
+                InTheOpen(more);
+                GiveAll("", who.Select(k => Order(k, "'do': 'shape', " + Line(line) + ", 'shape': '" + shape + "'" + Facing(look))).ToArray());
+                return who.Any(k => H1(k) == null) ? new List<double[]>() : who.SelectMany(k => LooksOf(H1(k), _lieutenant.Frame)).ToList();
+            }
+            private void TellSides(string how, string what, FormationClass[] who, List<double[]> shared, List<double[]> alone, double[][] line, int side, string where)
+            {
+                string wrong = WrongSide(shared, line, side), other = OtherThanAlone(shared, alone, line), names = string.Join(", ", who.Select(k => k.ToString()));
+                _check(wrong == null, "battle-shaped.look-mean: " + how + " " + what + " for " + names + " together: the side is settled once for the whole line, and each man stands square to it on that side" + where + " (" + (wrong ?? shared.Count + " do") + "; " + _said + ")");
+                _check(other == null, "battle-shaped.same-line: " + how + " " + what + " for " + names + " together: each man looks the way the men beside him look when one formation has the line for itself (" + (other ?? shared.Count + " do") + ")");
+            }
+
+            private void OneSideForAll()
+            {
+                foreach (var (what, drawn, look) in Sided)
+                    foreach (bool turned in new[] { false, true })
+                    {
+                        double[][] line = Turned(drawn, turned);
+                        int side = Math.Sign(Lean(line, look));
+                        string from = turned ? ", from its other end" : "";
+                        List<double[]> alone = AloneOn(line, look);
+                        string wrong = WrongSide(alone, line, side);
+                        _check(wrong == null, "battle-shaped.look-mean: my lieutenant gives " + what + from + " to one formation: each man stands square to it on the side to which the whole line leans (" + (wrong ?? alone.Count + " do") + "; " + _said + ")");
+                        foreach (FormationClass[] who in Together) TellSides("my lieutenant gives", what + from, who, SharedBy(who, line, look), alone, line, side, "");
+                    }
+            }
+
+            /// <summary>In a ring that is nearly closed no look says which side is meant, and where an agent stands nobody knows. So all that must hold of its order: all look out, or all look in, and the same as for one formation.</summary>
+            private void OneSideOfARing()
+            {
+                foreach (bool turned in new[] { false, true })
+                {
+                    double[][] line = Turned(Ring, turned);
+                    double[] look = { 1, 0 };
+                    List<double[]> alone = AloneOn(line, look);
+                    string what = "a ring of 330 degrees" + (turned ? ", from its other end" : "");
+                    int side = WrongSide(alone, line, 1) == null ? 1 : -1;
+                    string wrong = WrongSide(alone, line, side);
+                    _check(wrong == null, "battle-shaped.closed-ring: my lieutenant gives " + what + " to one formation: all look out, or all look in (" + (wrong ?? alone.Count + " look " + (Outward(alone) ? "out" : "in")) + "; " + _said + ")");
+                    foreach (FormationClass[] who in Together) TellSides("my lieutenant gives", what, who, SharedBy(who, line, look), alone, line, side, ", the one a single formation has");
+                }
+            }
+            /// <summary>Most of these men look away from the ring's middle.</summary>
+            private static bool Outward(List<double[]> men) => men.Count(m => (m[0] - 40) * m[2] + m[1] * m[3] > 0) * 2 > men.Count;
+
+            /// <summary>What my drawing does when I let go with several formations chosen. from: where I stand; null: not known.</summary>
+            private List<double[]> DrawnTogether(FormationClass[] who, double[][] points, double[] look, double[] from, bool front = false, Action more = null)
+            {
+                InTheOpen(more);
+                var line = new List<double[]>();
+                for (int i = 0; i + 1 < points.Length; i++)
+                {
+                    int n = (int)Math.Ceiling(Apart(points[i], points[i + 1]) / 0.5);
+                    for (int k = i == 0 ? 0 : 1; k <= n; k++) { double[] at = _lieutenant.Frame.ToMap(new[] { points[i][0] + (points[i + 1][0] - points[i][0]) * k / n, points[i][1] + (points[i + 1][1] - points[i][1]) * k / n }); line.Add(new[] { at[0], at[1], 5 }); }
+                }
+                double l = Math.Sqrt(look[0] * look[0] + look[1] * look[1]);
+                double[] way = _lieutenant.Frame.TurnToMap(new[] { look[0] / l, look[1] / l }), me = from == null ? null : _lieutenant.Frame.ToMap(from);
+                int gave = 0;
+                Quietly(() => { List<ShapedPart> parts = _shaped.Work(who.Select(k => F(k)).ToArray(), line, ArrangementOrder.ArrangementOrderEnum.Line, way, me == null ? null : new[] { me[0], me[1], 5 }, null); gave = _shaped.Give(parts, ArrangementOrder.ArrangementOrderEnum.Line).Count; });
+                Frames(3);                                       // what I let go of is done in the battle's own next turn (battle-shaped.own-turn)
+                _said = gave + " of " + who.Length + " formations got their part" + Trouble();
+                return who.Any(k => H1(k) == null) ? new List<double[]>() : who.SelectMany(k => LooksOf(H1(k), _lieutenant.Frame, front)).ToList();
+            }
+
+            private void OneSideByHand()
+            {
+                foreach (bool turned in new[] { false, true })
+                {
+                    string end = turned ? ", from its other end" : "";
+                    foreach (var (what, drawn, look) in Sided)
+                    {
+                        double[][] line = Turned(drawn, turned);
+                        int side = Math.Sign(Lean(line, look));
+                        List<double[]> alone = DrawnTogether(new[] { I }, line, look, null, true, () => More(I, 110));
+                        string wrong = WrongSide(alone, line, side);
+                        _check(wrong == null, "battle-shaped.look-mean: I draw " + what + end + " for one formation: each man stands square to it on the side to which the whole line leans (" + (wrong ?? alone.Count + " do") + "; " + _said + ")");
+                        foreach (FormationClass[] who in Together) TellSides("I draw", what + end, who, DrawnTogether(who, line, look, null), alone, line, side, "");
+                    }
+                    foreach (bool inside in new[] { true, false })
+                    {
+                        double[][] line = Turned(Ring, turned);
+                        double[] look = { 1, 0 }, me = inside ? new[] { 40.0, 0 } : new[] { -20.0, 0 };
+                        // the middle of the line is the ring's point nearest to my army: there, out of the ring means back
+                        int outward = Math.Sign(Lean(Stretch(line, 0.4, 0.6), new[] { -1.0, 0 })), side = inside ? outward : -outward;
+                        string what = "a ring of 330 degrees" + end + ", and I stand " + (inside ? "inside" : "outside");
+                        List<double[]> alone = DrawnTogether(new[] { I }, line, look, me, true, () => More(I, 110));
+                        string wrong = WrongSide(alone, line, side);
+                        _check(wrong == null && alone.Count > 0 && Outward(alone) == inside, "battle-shaped.closed-ring: I draw " + what + ", for one formation: all look " + (inside ? "out" : "in") + " (" + (wrong ?? alone.Count + " look " + (Outward(alone) ? "out" : "in")) + "; " + _said + ")");
+                        foreach (FormationClass[] who in Together) TellSides("I draw", what + ",", who, DrawnTogether(who, line, look, me), alone, line, side, ": all look " + (inside ? "out" : "in"));
+                    }
+                }
+            }
+
+            private void OneSideForTheirs()
+            {
+                foreach (var (what, drawn, look) in new[] { Sided[0], Sided[3] })
+                    foreach (bool turned in new[] { false, true })
+                    {
+                        double[][] line = Turned(drawn, turned);
+                        int side = Math.Sign(Lean(line, look));
+                        string rest = "'do': 'shape', " + Line(line) + ", 'shape': 'line'" + Facing(look) + ", 'why': 'x'}";
+                        TheirOrders(null, "{'formation': 'infantry', " + rest, "{'formation': 'archers', " + rest);
+                        ShapedHeld[] h = { ShapedDoors.Of(_theirs.GetFormation(I)), ShapedDoors.Of(_theirs.GetFormation(R)) };
+                        List<double[]> shared = h.Any(x => x == null) ? new List<double[]>() : h.SelectMany(x => LooksOf(x, FieldOf().Frame)).ToList();
+                        _said = Texts(Last?["last"]);
+                        TheirOrders(() => Quietly(() => { for (int i = 0; i < 90; i++) Man(_theirs, I, 215 + i / 20, i % 20).Formation = _theirs.GetFormation(I); }), "{'formation': 'infantry', " + rest);
+                        List<double[]> alone = LooksOf(ShapedDoors.Of(_theirs.GetFormation(I)), FieldOf().Frame, true);
+                        TellSides("the enemy's agent gives", what + (turned ? ", from its other end" : ""), new[] { I, R }, shared, alone, line, side, "");
+                    }
+            }
+
+            /// <summary>A line that runs straight along the look: they look to the right of it, from whichever end it is given (battle-shaped.either-way).</summary>
+            private void StraightAlongTheLook()
+            {
+                foreach (var (what, drawn, look) in new (string, double[][], double[])[] { ("straight ahead", new[] { new[] { 20.0, 0 }, new[] { 60.0, 0 } }, new[] { 1.0, 0 }), ("straight back", new[] { new[] { 20.0, 0 }, new[] { 60.0, 0 } }, new[] { -1.0, 0 }), ("aslant", new[] { new[] { 20.0, -10 }, new[] { 60.0, 10 } }, new[] { 2.0, 1 }) })
+                    foreach (bool turned in new[] { false, true })
+                    {
+                        double[][] line = Turned(drawn, turned);
+                        double[] right = { -look[1], look[0] };
+                        int side = Math.Sign(Lean(line, right));
+                        string end = turned ? ", from its other end" : "";
+                        InTheOpen();
+                        string wrong = WrongSide(LooksOf(Lay(I, Line(line) + ", 'shape': 'line'" + Facing(look)), _lieutenant.Frame), line, side);
+                        _check(wrong == null, "battle-shaped.either-way: my lieutenant's line runs along its look, " + what + end + ": the men look to the right of it (" + (wrong ?? "they do") + "; " + _said + ")");
+                        wrong = WrongSide(SharedBy(Together[1], line, look), line, side);
+                        _check(wrong == null, "battle-shaped.either-way: the same line for three formations, " + what + end + ": all of them look to the right of the look (" + (wrong ?? "they do") + "; " + _said + ")");
+                        wrong = WrongSide(DrawnTogether(new[] { I, R }, line, look, null), line, side);
+                        _check(wrong == null, "battle-shaped.either-way: I draw it along my look for two formations, " + what + end + ": they look to the right of it (" + (wrong ?? "they do") + "; " + _said + ")");
+                    }
+            }
+
+            /// <summary>The share of one formation is laid anew, because many join it or many of it fall: it keeps the side the whole line has, though its own stretch alone would lean the other way.</summary>
+            private void LaidAnewOnTheSameSide()
+            {
+                foreach (bool hand in new[] { false, true })
+                    foreach (var (what, drawn, look) in new[] { Sided[0], Sided[3] })
+                        foreach (bool turned in new[] { false, true })
+                            foreach (bool more in new[] { true, false })
+                            {
+                                double[][] line = Turned(drawn, turned);
+                                int side = Math.Sign(Lean(line, look));
+                                // the archers get the stretch at that end which alone would lean the other way
+                                bool first = Lean(Stretch(line, 0, 0.25), look) * side < Lean(Stretch(line, 0.75, 1), look) * side;
+                                FormationClass[] who = first ? new[] { R, I } : new[] { I, R };
+                                if (hand) DrawnTogether(who, line, look, null); else SharedBy(who, line, look);
+                                string about = (hand ? "I draw " : "my lieutenant gives ") + what + (turned ? ", from its other end" : "") + " for the infantry and the archers";
+                                if (H1(R) == null) { _check(false, "battle-shaped.one-look: " + about + ": both have a line (" + _said + ")"); continue; }
+                                ShapedResult plan = H1(R).Plan;
+                                if (more) Quietly(() => More(R, 40)); else foreach (Agent a in MenOf(F(R)).Take(6).ToList()) Dies(a);
+                                Frames(80);
+                                List<double[]> now = LooksOf(H1(R), _lieutenant.Frame);
+                                string wrong = WrongSide(now, line, side) ?? WrongSide(LooksOf(H1(I), _lieutenant.Frame), line, side);
+                                bool anew = H1(R) != null && !ReferenceEquals(H1(R).Plan, plan);
+                                _check(wrong == null && anew && (!more || now.Count >= 40), "battle-shaped.one-look: " + about + ", and then " + (more ? "28 more archers join" : "half of the archers fall") + ": their share is laid anew, and all keep the side of the whole line (" + (wrong ?? "they do") + "; " + (anew ? "laid anew" : "not laid anew within eight seconds") + ", " + now.Count + " places)");
+                            }
+            }
+
+            /// <summary>Four lines have to be laid anew in the same moment. The bench can't use up a picture's time, but each of them has to get its turn.</summary>
+            private void FourLaidAnewAtOnce()
+            {
+                InTheOpen();
+                FormationClass[] all = { I, R, C, H };
+                GiveAll("", Order(I, "'do': 'shape', " + Forty), Order(R, "'do': 'shape', 'along': [[20, -20], [20, 20]]"), Order(C, "'do': 'shape', 'along': [[20, 50], [40, 80]]"), Order(H, "'do': 'shape', 'along': [[20, -50], [40, -80]]"));
+                if (all.Any(k => H1(k) == null)) { _check(false, "battle-shaped.put-off: four formations have a line each (" + _said + ")"); return; }
+                Quietly(() => { foreach (FormationClass k in all) More(k, 60); });
+                Frames(100);
+                string left = string.Join(", ", all.Where(k => WithoutPlace(k, H1(k)) > 0).Select(k => N(k) + " " + (H1(k) == null ? "no line" : WithoutPlace(k, H1(k)) + " without a place")));
+                _check(left == "", "battle-shaped.put-off: four lines get many more men in the same moment: ten seconds later each has been laid anew, and every man has a place (" + (left == "" ? "they have" : left) + Trouble() + ")");
+            }
+
+            /// <summary>Do two pieces of it that don't touch come within 8 m of each other?</summary>
+            private static bool Crowded(double[][] line)
+            {
+                for (int i = 0; i + 1 < line.Length; i++)
+                    for (int j = i + 2; j + 1 < line.Length; j++)
+                        for (int s = 0; s <= 10; s++)
+                            if (ToLeg(new[] { line[i][0] + (line[i + 1][0] - line[i][0]) * s / 10, line[i][1] + (line[i + 1][1] - line[i][1]) * s / 10 }, line[j], line[j + 1]) < 8) return true;
+                return false;
+            }
+
+            /// <summary>Forty lines made up by chance, each with a quarter at one end that alone would lean the other way, shared by two to four formations.</summary>
+            private void OneSideByChance()
+            {
+                var dice = new Random(330);
+                var wrong = new List<string>();
+                var other = new List<string>();
+                int tried = 0;
+                for (int c = 0; tried < 40 && c < 20000; c++)
+                {
+                    int n = 3 + dice.Next(5);
+                    double w = dice.NextDouble() * 2 * Math.PI, x = 20 + dice.Next(40), y = dice.Next(-40, 40);
+                    var points = new List<double[]> { new[] { x, y } };
+                    for (int k = 1; k < n; k++) { double l = 12 + dice.Next(14); x += l * Math.Cos(w); y += l * Math.Sin(w); w += (dice.NextDouble() - 0.5) * 3.2; points.Add(new[] { Math.Round(x, 2), Math.Round(y, 2) }); }
+                    double[][] line = points.ToArray();
+                    double turn = dice.NextDouble() * 2 * Math.PI;
+                    double[] look = { Math.Round(Math.Cos(turn), 3), Math.Round(Math.Sin(turn), 3) };
+                    double lean = Lean(line, look);
+                    if (Math.Abs(lean) < 0.35 || line.Any(p => p[0] < -20 || p[0] > 130) || Crowded(line)) continue;
+                    if (Math.Min(Lean(Stretch(line, 0, 0.25), look) * Math.Sign(lean), Lean(Stretch(line, 0.75, 1), look) * Math.Sign(lean)) > -0.3) continue;
+                    tried++;
+                    FormationClass[] who = new[] { I, R, H, C }.OrderBy(k => dice.Next()).Take(2 + dice.Next(3)).ToArray();
+                    int extra = dice.Next(25);
+                    string shape = dice.Next(2) == 0 ? "line" : "shield wall";
+                    List<double[]> alone = AloneOn(line, look, shape), shared = SharedBy(who, line, look, shape, () => More(who[0], F(who[0]).CountOfUnits + extra));
+                    string a = WrongSide(shared, line, Math.Sign(lean)), b = OtherThanAlone(shared, alone, line), about = string.Join(", ", who.Select(k => k.ToString())) + ", " + shape + ", " + Line(line) + Facing(look) + ": ";
+                    if (a != null) wrong.Add(about + a);
+                    if (b != null) other.Add(about + b);
+                }
+                _check(wrong.Count == 0 && tried == 40, "battle-shaped.look-mean: " + tried + " lines made up by chance and shared by two to four formations, each with a stretch that alone would lean the other way: all men stand square on the side of the whole line (" + wrong.Count + " wrong: " + All0(wrong.Take(3)) + ")");
+                _check(other.Count == 0 && tried == 40, "battle-shaped.same-line: the same " + tried + " lines: all men look as they do when one formation has the line for itself (" + other.Count + " wrong: " + All0(other.Take(3)) + ")");
+            }
+
             private void NotShared()
             {
                 InTheOpen();
                 GiveAll("", Order(I, Eighty), Order(R, Eighty.Replace("'line'", "'shield wall'")));
                 _check(H1(I) != null && Own(I).Length > 79, "contract 7.4: the same places in one answer, but another shape: that isn't the same line, and the first has all of it (" + Row(I) + ")");
-                WaitsForTheOthers("the archers get the infantry's line in the same answer, but as a shield wall", _said);
+                RefusedForTheOthers("my lieutenant gives the archers the infantry's line in the same answer, but as a shield wall", _said);
                 InTheOpen();
                 GiveAll("", Order(I, "'do': 'shape', " + Forty + ", 'shape': 'line'"), Order(R, "'do': 'shape', 'along': [[60, -20], [60, 20]], 'shape': 'line'"));
                 _check(Own(I).Length > 39 && Own(R).Length > 39, "contract 7.4: two lines in one answer: each has its own whole (" + Own(I).Length + " and " + Own(R).Length + " m)");
@@ -1283,6 +2035,7 @@ namespace SmokeTest
                 _least = 0;
                 try { Theirs(); } finally { _least = null; }
                 PartForLines();
+                MenArePlaced();
                 int n = (int)Last["n"];
                 Answers("{'wake': " + n + ", 'orders': [{'formation': 'infantry', 'do': 'shape', " + Forty + ", 'why': 'x'}]}");
                 Until(() => ShapedDoors.Of(_theirs.GetFormation(I)) != null, 700);
@@ -1290,6 +2043,65 @@ namespace SmokeTest
                 TheFightBegins();
                 bool then = Until(() => ShapedDoors.Of(_theirs.GetFormation(I)) != null);
                 _check(!early && then, "contract 7.7: a line in the plan of the enemy's agent: nobody moves before the fight, and when it begins it is carried out (" + (early ? "it stood before; " : "") + (then ? "it stands" : "it never came") + "; " + Texts(Last?["last"]) + "; " + All0(Screen) + ")");
+            }
+
+            /// <summary>
+            /// What a line shall look at, ordered before the fight, goes by what the agent knows. A name it hasn't been given, as my lieutenant while I attack and place my men: refused by it. A name it has without a place, as the enemy's
+            /// agent: taken, and looked up when the fight begins. "enemy" is always taken. Settled by the command center on Dec 27, 2026.
+            /// </summary>
+            private void LooksBeforeTheFight()
+            {
+                foreach (bool enemy in new[] { false, true })
+                {
+                    string face = enemy ? "enemy" : "their infantry";
+                    // my lieutenant
+                    InTheOpen(null, false);
+                    GiveAll("", Order(I, "'do': 'shape', " + Forty + ", 'face': '" + face + "'"));
+                    bool early = H1(I) != null;
+                    string said = _said;
+                    double[] rear = _lieutenant.Frame.ToMap(new[] { 5.0, 0 });
+                    TheirsTo((float)rear[0], (float)rear[1]);                    // their infantry was ahead when the order was given; when the fight begins it stands behind the line
+                    TheFightBegins();
+                    Frames(20);
+                    _taken = null;
+                    said += " | then: " + Heard1();
+                    ShapedHeld h = H1(I);
+                    TellLooks("my lieutenant", face, enemy, early, h, h == null ? 0 : Towards(h, rear[0], rear[1]), said);
+
+                    // the enemy's agent, in its plan: he has the name, so the order is taken, and it is looked up when the fight begins
+                    _hole = null; Sights.Clear(); ShapedDoors.Clear();
+                    _least = 0;
+                    try { Theirs(); } finally { _least = null; }
+                    PartForLines();
+                    MenArePlaced();
+                    int n = (int)Last["n"];
+                    Answers("{'wake': " + n + ", 'orders': [{'formation': 'infantry', 'do': 'shape', " + Forty + ", 'face': '" + face + "', 'why': 'x'}]}");
+                    Until(() => ShapedDoors.Of(_theirs.GetFormation(I)) != null, 700);
+                    early = ShapedDoors.Of(_theirs.GetFormation(I)) != null;
+                    rear = FieldOf().Frame.ToMap(new[] { 5.0, 0 });
+                    double[] ahead = FieldOf().Frame.ToMap(new[] { 55.0, 0 });
+                    Quietly(() =>
+                    {
+                        int i = 0;
+                        foreach (Agent a in MenOf(F(I))) PutAt(a, (float)rear[0] - i / 5, (float)rear[1] + i++ % 5);
+                        F(I).OnUnitAddedOrRemoved();
+                        if (enemy) return;
+                        i = 0;                                   // by name it is the infantry they look at, though others of mine stand nearer, before the line
+                        foreach (Agent a in MenOf(F(C))) PutAt(a, (float)ahead[0], (float)ahead[1] + i++);
+                        F(C).OnUnitAddedOrRemoved();
+                    });
+                    TheFightBegins();
+                    Until(() => ShapedDoors.Of(_theirs.GetFormation(I)) != null);
+                    Next(n);
+                    h = ShapedDoors.Of(_theirs.GetFormation(I));
+                    TellLooks("the enemy's agent", face, true, early, h, h == null ? 0 : Towards(h, rear[0], rear[1]), string.Join(" | ", Wakes().Select(x => Texts(x["last"]))));
+                }
+            }
+            private void TellLooks(string who, string face, bool taken, bool early, ShapedHeld h, double to, string said)
+            {
+                string begin = "battle-shaped.face-known: before the fight " + who + " orders a line that looks at \"" + face + "\": ", found = (early ? "it stood before; " : "") + (h == null ? "no line" : to > 0 ? "a line, and they look there" : "a line, and they look the other way") + "; " + said;
+                if (taken) _check(!early && h != null && to > 0, begin + "it is taken, and looked up when the fight begins: the men look to where " + (face == "enemy" ? "the nearest of theirs stand" : "that formation stands") + " then, not where it stood when it was ordered (" + found + ")");
+                else _check(!early && h == null && System.Text.RegularExpressions.Regex.IsMatch(said, "not given, [^|/]*their infantry"), begin + "that name it hasn't been given, for theirs are hidden from me: refused by it, and no line comes when the fight begins either (" + found + ")");
             }
 
             // ---------- what ends it ----------
@@ -1320,6 +2132,16 @@ namespace SmokeTest
                 Frames(20);
                 ShapedHeld still = H1(I);
                 _check(on != null && still != null && Own(I)?.There == 20 && Stands(still).Count == before.Count && Stands(still).Zip(before, (p, q) => Apart(p, q)).Max() < 0.6, id + ": all twenty stand along a line, and then a stop without a shape: that doesn't end it, they stay where they stand (" + (still == null ? "no line; " + Does(F(I)) : Row(I)) + "; " + _said + ")");
+                // the same stop while they are still on their way, 30 m before the line: they stop where they are
+                InTheOpen();
+                bool gone = Lay(I, Forty + ", 'shape': 'line'") != null;
+                Quietly(() => { int i = 0; foreach (Agent a in MenOf(F(I))) { double[] way = _lieutenant.Frame.ToMap(new[] { 10.0, i++ - 9.5 }); PutAt(a, (float)way[0], (float)way[1]); } F(I).OnUnitAddedOrRemoved(); });
+                Frames(6);
+                GiveAll("", Order(I, "'do': 'stop'"));
+                Frames(20);
+                still = H1(I);
+                double[] sent = Off(F(I).OrderPosition);
+                _check(gone && Apart(sent, new[] { 10.0, 0 }) < 12 && (still == null || Stands(still).All(p => p[0] < 25)), "battle-shaped.stop-on-the-way: told to stop while they are on their way to a line, 30 m before it: they stop where they are, and no place on that line calls them any more (they are at [10, 0], sent to " + M(sent) + ", " + (still == null ? "no line" : "a line about " + M(Stands(still).Average(p => p[0])) + " ahead") + "; " + _said + ")");
                 InTheOpen();
                 Lay(I, Forty);
                 GiveAll("", Order(I, "'do': 'shape', 'along': [[60, -10], [60, 10]]"));
@@ -1333,6 +2155,50 @@ namespace SmokeTest
                 Lay(I, Forty);
                 foreach (string m in new[] { "OnEndMission", "OnMissionStateFinalized", "OnRemoveBehavior" }) typeof(MissionBehavior).GetMethod(m, All).Invoke(_shaped, null);
                 _check(ShapedDoors.All.Count == 0, "contract 5: the battle is over: no line is left (" + ShapedDoors.All.Count + ")");
+            }
+
+            /// <summary>A plain stop while some have reached their places and the others are 20 m behind them. It goes by the whole formation: from seven in ten on the line stands and the others still walk up to it, before that all stop where they are.</summary>
+            private void StopWithSomeThere()
+            {
+                foreach (int there in new[] { 13, 14, 15 })
+                {
+                    InTheOpen();
+                    ShapedHeld h = Lay(I, Forty + ", 'shape': 'line'");
+                    if (h == null) { _check(false, "battle-shaped.ends: a line for twenty men stands (" + _said + ")"); return; }
+                    List<double[]> places = Stands(h);
+                    double[] middle = new double[2];
+                    Quietly(() =>
+                    {
+                        int i = 0;
+                        foreach (Agent a in MenOf(F(I)))
+                        {
+                            int seat = h.At(a);
+                            if (seat < 0) continue;
+                            double[] at = { places[seat][0] - (i++ < there ? 0 : 20), places[seat][1] }, map = _lieutenant.Frame.ToMap(at);
+                            PutAt(a, (float)map[0], (float)map[1]);
+                            middle[0] += at[0] / 20; middle[1] += at[1] / 20;
+                        }
+                        F(I).OnUnitAddedOrRemoved();
+                    });
+                    Frames(6);
+                    int? before = Own(I)?.There;
+                    GiveAll("", Order(I, "'do': 'stop'"));
+                    Frames(20);
+                    ShapedHeld still = H1(I);
+                    if (there < 14)
+                    {
+                        double[] sent = Off(F(I).OrderPosition);
+                        _check(before == there && still == null && Apart(sent, middle) < 12, "battle-shaped.stop-on-the-way: " + there + " of twenty have reached their places, just under seven in ten, and then a plain stop: the line is over, and all stop where they are (" + before + " there before; " + (still == null ? "no line" : "it stands; " + Row(I)) + "; about " + M(middle) + ", sent to " + M(sent) + "; " + _said + ")");
+                        continue;
+                    }
+                    bool same = still != null && Stands(still).Count == places.Count && Stands(still).Zip(places, (p, q) => Apart(p, q)).Max() < 0.6;
+                    _check(before == there && same && Own(I)?.There == there, "battle-shaped.ends: " + there + " of twenty have reached their places, " + (there == 14 ? "exactly seven in ten" : "a little more than seven in ten") + ", and then a plain stop: the line stands as it was (" + before + " there before; " + (still == null ? "no line; " + Does(F(I)) : same ? Row(I) : "other places; " + Row(I)) + "; " + _said + ")");
+                    if (still == null) continue;
+                    _check(MenOf(F(I)).All(a => still.At(a) >= 0), "battle-shaped.ends: and each of the " + (20 - there) + " who are still on their way keeps his place on it (" + MenOf(F(I)).Count(a => still.At(a) < 0) + " have none)");
+                    AtTheirPlaces(I, still, 20);
+                    Frames(6);
+                    _check(H1(I) != null && Own(I)?.There == 20, "battle-shaped.ends: they walk up to it after the stop, and then all twenty stand there (" + Row(I) + ")");
+                }
             }
             private static string Q0(string s) => s.Replace('\'', '"');
 
@@ -1350,29 +2216,71 @@ namespace SmokeTest
                     Frames(30);
                     _check(h != null && H1(I) != null && Own(I)?.Places >= 26 && On(I).Count == 0, (what.StartsWith("a stop") || what.StartsWith("its formation") ? "battle-lieutenant.line-stands: " : "battle-shaped.ends: ") + what + ": the line stands on, and nothing is ordered (" + Row(I) + "; " + All0(On(I)) + "; " + Has() + ")");
                 }
-                // told to face something, as an order by itself: the line stays and its men turn
-                foreach (string face in new[] { "'back'", "[-1, 0]" })
-                {
-                    InTheOpen();
-                    ShapedHeld h = Lay(I, Forty + ", 'face': 'ahead'");
-                    double[] behind = _lieutenant.Frame.ToMap(new[] { -1000.0, 0 });
-                    bool ahead = h != null && Towards(h, behind[0], behind[1]) < 0;
-                    GiveAll("", Order(I, "'do': 'stop', 'face': " + face));
-                    Frames(30);
-                    h = H1(I);
-                    _check(ahead && (h != null && Towards(h, behind[0], behind[1]) > 0 || !_said.Contains(": given")), "battle-shaped.face-line: along a line, and told to stop and to face " + Q0(face) + ": the line stays and its men turn, or it isn't called given (" + (h == null ? "no line" : Towards(h, behind[0], behind[1]) > 0 ? "they have turned" : "they look as before") + "; " + _said + ")");
-                }
+            }
+
+            /// <summary>Where each man of the infantry has his place.</summary>
+            private Dictionary<Agent, double[]> Seats(ShapedHeld h) => MenOf(F(I)).Where(a => h.At(a) >= 0).ToDictionary(a => a, a => new[] { h.Plan.Places[h.At(a)].X, h.Plan.Places[h.At(a)].Y });
+
+            /// <summary>What it was told of horses, as the game keeps it: Free, Mount or Dismount.</summary>
+            private static string Rides(Formation f) { object o = typeof(Formation).GetProperty("RidingOrder", All).GetValue(f); return Of(o.GetType(), "OrderEnum").GetValue(o).ToString(); }
+
+            /// <summary>Along a line and told to stop, or the same line given again: what else the order says of shooting, riding and facing is carried out, and nobody gets another place for it.</summary>
+            private void OtherWords()
+            {
+                foreach (bool again in new[] { false, true })
+                    foreach (var (what, rest, done) in new (string, string, Func<ShapedHeld, string>)[]
+                    {
+                        ("to hold their fire", "'shoot': false", h => On(I).Any(c => c.Contains("SetFiringOrder")) && Own(I)?.Shooting == false ? null : "shooting " + Own(I)?.Shooting),
+                        ("to get off their horses", "'ride': 'dismount'", h => Rides(F(I)) == "Dismount" ? null : "riding " + Rides(F(I))),
+                        ("to look back", "'face': 'back'", h => { double[] rear = _lieutenant.Frame.ToMap(new[] { -1000.0, 0 }); return Towards(h, rear[0], rear[1]) > 0 ? null : "they look as before"; }),
+                        ("to look back, as a direction", "'face': [-1, 0]", h => { double[] rear = _lieutenant.Frame.ToMap(new[] { -1000.0, 0 }); return Towards(h, rear[0], rear[1]) > 0 ? null : "they look as before"; })
+                    })
+                    {
+                        string line = Forty + ", 'shape': 'line'", how = again ? "the same line again" : "a stop";
+                        InTheOpen();
+                        ShapedHeld h = Lay(I, line + ", 'face': 'ahead'");
+                        if (h == null) { _check(false, "battle-shaped.other-words: a line for twenty men stands (" + _said + ")"); return; }
+                        AtTheirPlaces(I, h, 20);
+                        Frames(6);
+                        Dictionary<Agent, double[]> had = Seats(h);
+                        Calls.Clear();
+                        GiveAll("", Order(I, (again ? "'do': 'shape', " + line + (rest.Contains("face") ? "" : ", 'face': 'ahead'") : "'do': 'stop'") + ", " + rest));
+                        Frames(20);
+                        h = H1(I);
+                        string wrong = h == null ? "no line" : done(h);
+                        _check(wrong == null && _said.Contains(": given"), "battle-shaped.other-words: along a line, " + how + ", and with it they are told " + what + ": that is carried out (" + (wrong ?? "it is") + "; " + _said + ")");
+                        if (h == null) continue;
+                        Dictionary<Agent, double[]> has = Seats(h);
+                        int moved = had.Count(x => !has.TryGetValue(x.Key, out double[] at) || Apart(at, x.Value) > 0.6);
+                        _check(had.Count == 20 && moved == 0, "battle-shaped.other-words: " + how + " with a word more, " + what + ": nobody is laid out anew (" + moved + " of " + had.Count + " have another place)");
+                    }
             }
 
             private void MyHandEndsIt()
             {
-                foreach (var (order, ends) in new[] { (OrderType.Charge, true), (OrderType.StandYourGround, true), (OrderType.FallBack, true), (OrderType.Retreat, true), (OrderType.ArrangementLoose, true), (OrderType.ArrangementLine, true), (OrderType.ArrangementCloseOrder, true), (OrderType.LookAtEnemy, false), (OrderType.HoldFire, false), (OrderType.Dismount, false) })
+                foreach (var (order, ends) in new[] { (OrderType.Charge, true), (OrderType.FallBack, true), (OrderType.Retreat, true), (OrderType.ArrangementLoose, true), (OrderType.ArrangementLine, true), (OrderType.ArrangementCloseOrder, true), (OrderType.LookAtEnemy, false), (OrderType.HoldFire, false), (OrderType.Dismount, false) })
                 {
                     InTheOpen();
                     ShapedHeld h = Lay(I, Forty + ", 'shape': 'line'");
                     Hand(order, I);
                     Frames(20);
                     _check(h != null && H1(I) == null == ends && !_lieutenant.Given.Contains(N(I)), (ends ? "battle-shaped.ends" : "contract 5") + ": my hand gives " + order + ": " + (ends ? "an order of movement or of shape: the line is over" : "neither movement nor shape: the line stands on") + ", and the formation is mine (" + (H1(I) == null ? "over" : "it stands") + "; " + Has() + ")");
+                }
+            }
+
+            /// <summary>My own hand stops them: at their places they stay along the line, on their way there they stop where they are.</summary>
+            private void MyHandStopsThem()
+            {
+                foreach (int there in new[] { 20, 0 })
+                {
+                    InTheOpen();
+                    ShapedHeld h = Lay(I, Forty + ", 'shape': 'line'");
+                    if (h != null) AtTheirPlaces(I, h, there);
+                    Frames(6);
+                    Hand(OrderType.StandYourGround, I);
+                    Frames(20);
+                    bool over = H1(I) == null;
+                    _check(h != null && over == (there == 0) && !_lieutenant.Given.Contains(N(I)), "battle-shaped." + (there == 0 ? "stop-on-the-way: I stop them by hand while nobody has reached the line: it is over" : "ends: I stop them by hand once all stand along the line: it stands") + ", and the formation is mine (" + (over ? "no line" : Row(I)) + "; " + Has() + ")");
                 }
             }
 
@@ -1427,7 +2335,13 @@ namespace SmokeTest
 
             private void OnlyAsked()
             {
-                BattleLineTold Ask(FormationClass k, string rest) => HandsNow().AskLine(BattleAnswers.Read(Orders(Order(k, "'do': 'shape', " + rest)).Replace('\'', '"'), mine: true).Orders.Single());
+                BattleLineTold Ask(FormationClass k, string rest)
+                {
+                    BattleOrder o = BattleAnswers.Read(Orders(Order(k, "'do': 'shape', " + rest)).Replace('\'', '"'), mine: true).Orders.Single();
+                    BattleLineTold t = HandsNow().AskLine(o);
+                    for (int i = 0; i < 60 && t == null; i++) { Frames(1); t = HandsNow().AskLine(o); }   // null: not known yet, asked again in each picture
+                    return t;
+                }
                 foreach (var (k, rest) in new[] { (I, Forty + ", 'shape': 'line'"), (I, Forty + ", 'shape': 'shield wall', 'width': 20"), (R, "'along': [[40, -3], [40, 3]]") })
                 {
                     InTheOpen(() => { foreach (Agent a in MenOf(F(R))) Armed(a, 24); });
@@ -1446,6 +2360,44 @@ namespace SmokeTest
                 InTheOpen();
                 BattleLineTold no = Ask(I, "'along': ['nowhere']");
                 _check(no?.Why != null && no.Why.Contains("nowhere") && no.Places == null && no.CanShoot == null && no.Length == null, "contract, the question for a line: along a place that doesn't exist: it is said why, and there are no numbers (" + no?.Why + ")");
+                foreach (bool castle in new[] { false, true })
+                {
+                    if (castle) AtTheCastle(true); else InTheOpen();
+                    no = Ask(I, (castle ? "'along': ['left wall']" : Forty) + ", 'face': 'east tower'");
+                    _check(no?.Why != null && no.Why.Contains("east tower") && no.Places == null, "battle-shaped.face-known: a line is only asked about " + (castle ? "at a castle" : "in the field") + ", to look at a name nobody knows: it can't be told, and the reason names it (" + (no == null ? "nothing came" : no.Why ?? no.Places + " places") + ")");
+                }
+                // while I place my men as the attacker theirs are hidden from me: no question may give away that they are there
+                InTheOpen(null, false);
+                BattleLineTold plain = Ask(I, Forty), hidden = Ask(I, Forty + ", 'face': 'their infantry'");
+                _check(plain != null && plain.Why == null && plain.Places >= 26, "contract, the question for a line: it can be asked before the fight, too (" + (plain == null ? "nothing came" : plain.Why ?? plain.Places + " places") + ")");
+                _check(hidden?.Why != null && hidden.Why.Contains("their infantry") && hidden.Places == null, "battle-shaped.face-known: before the fight I can't see their infantry: a line that shall look at it is refused by that name (" + (hidden == null ? "nothing came" : hidden.Why ?? hidden.Places + " places") + ")");
+                _hole = null; Sights.Clear(); ShapedDoors.Clear();
+                _least = 0;
+                try { Theirs(); } finally { _least = null; }
+                PartForLines();
+                MenArePlaced();
+                var theirHands = (BattleHands)typeof(BattleAgent).GetFields(All).First(x => x.FieldType == typeof(BattleHands)).GetValue(_agent);
+                BattleLineTold Asks(string face)
+                {
+                    BattleOrder o = BattleAnswers.Read(("{'orders': [{'formation': 'infantry', 'do': 'shape', " + Forty + face + "}]}").Replace('\'', '"')).Orders.Single();
+                    BattleLineTold t = null;
+                    for (int i = 0; i < 60 && t == null && theirHands != null; i++) { Beats(1); t = theirHands.AskLine(o); }
+                    return t;
+                }
+                Beats(10);                                       // the part for lines has to have seen a few pictures of this battle
+                plain = Asks("");
+                _check(plain?.Why == null && plain?.Places >= 26, "contract, the question for a line, the control: the enemy's agent can ask before the fight, too (" + (theirHands == null ? "it has no hands yet" : plain == null ? "nothing came" : plain.Why ?? plain.Places + " places") + ")");
+                _check(plain != null && plain.HeldBy == null, "contract 7.5: and how much of the line mine hold isn't told before the fight (" + (plain == null ? "nothing came" : plain.HeldBy?.ToString() ?? "not told") + ")");
+                // the enemy's agent has the name of my infantry, but not its place: there is nothing to reckon with, so a question is refused by that name, here as through the files (LineAskedUnit)
+                hidden = Asks(", 'face': 'their infantry'");
+                _check(hidden?.Why != null && hidden.Why.Contains("their infantry") && hidden.Places == null, "battle-shaped.face-known: before the fight the enemy's agent knows of my infantry, not where it stands: a question about a line that shall look at it is refused by that name (" + (hidden == null ? "nothing came" : hidden.Why ?? hidden.Places + " places") + ")");
+                foreach (bool storming in new[] { true, false })
+                {
+                    AtTheCastle(storming, false);
+                    hidden = Ask(I, "'along': ['left wall'], 'face': 'their infantry'");
+                    if (storming) _check(hidden?.Why != null && hidden.Why.Contains("their infantry") && hidden.Places == null, "battle-shaped.face-known: before the storm I can't see their infantry either: refused by that name (" + (hidden == null ? "nothing came" : hidden.Why ?? hidden.Places + " places") + ")");
+                    else _check(hidden != null && hidden.Why == null && hidden.Places > 0, "battle-lieutenant.hidden-enemy: I hold the castle and place my men: theirs aren't hidden from me then, so a line may look at their infantry (" + (hidden == null ? "nothing came" : hidden.Why ?? hidden.Places + " places") + ")");
+                }
             }
 
             // ---------- given again, and scattered men ----------
@@ -1505,6 +2457,39 @@ namespace SmokeTest
                 _check(H1(C) == null && _said.Contains("not given") && Does(F(H)).StartsWith("Charge"), "battle-shaped.fails: a line that is ordered later isn't given, it is said, and the other order of that answer is (" + (H1(C) == null ? "no line" : "a line") + ", " + Does(F(H)) + "; " + _said + ")");
             }
 
+            /// <summary>An order for a line runs into an error of ours: that ends the lines for this battle and nothing else, for my lieutenant and for the enemy's agent.</summary>
+            private void AnOrderMeetsAnError()
+            {
+                const string id = "battle-shaped.fails-alone";
+                try
+                {
+                    InTheOpen();
+                    GiveAll("", Order(C, "'do': 'shape', 'along': [[20, 50], [40, 80]]"), Order(R, "'do': 'go', 'at': [10, 60]"));
+                    bool stood = H1(C) != null;
+                    int told = Screen.Count;
+                    _breaks = true;
+                    GiveAll("", Order(I, "'do': 'shape', " + Forty), Order(H, "'do': 'charge'"));
+                    _breaks = false;
+                    string first = _said;
+                    Frames(30);
+                    _check(first.Contains("not given") && H1(I) == null, id + ": my lieutenant's line meets an error of ours: that order counts as not given, and it is said (" + first + ")");
+                    _check(!AllOver1(first) && _lieutenant.Given.Contains(N(R)) && Does(F(R)) == "Move" && _lieutenant.Given.Contains(N(H)) && Does(F(H)).StartsWith("Charge"), id + ": nothing else ends: the archers' march of the answer before stands, and the charge of the same answer is given (" + N(R) + " " + Does(F(R)) + ", " + N(H) + " " + Does(F(H)) + "; " + Has() + "; " + first + ")");
+                    _check(stood && ShapedDoors.All.Count == 0, id + ": the lines are over for this battle, also one that stood already (" + (stood ? "" : "it never stood; ") + ShapedDoors.All.Count + " left)");
+                    _check(Screen.Count == told + 1, "battle-shaped.fails: one line on my screen says so (" + All0(Screen.Skip(told)) + ")");
+                    GiveAll("", Order(I, "'do': 'shape', " + Forty), Order(C, "'do': 'charge'"));
+                    _check(H1(I) == null && _said.Contains("not given") && Does(F(C)).StartsWith("Charge"), id + ": and later in this battle no line is given, though nothing breaks any more, while other orders are (" + (H1(I) == null ? "no line" : "a line") + ", " + N(C) + " " + Does(F(C)) + "; " + _said + ")");
+
+                    JObject w = TheirOrders(() => _breaks = true, "{'formation': 'infantry', 'do': 'shape', " + Forty + ", 'why': 'x'}", "{'formation': 'archers', 'do': 'go', 'at': [30, 0], 'why': 'x'}");
+                    _breaks = false;
+                    string last = Texts(w?["last"]);
+                    _check(last.Contains("not given") && ShapedDoors.All.Count == 0, id + ": the enemy's agent's line meets one: not given, and it is told so (" + last + ")");
+                    Formation arc = _theirs.GetFormation(R);
+                    _check(Does(arc) == "Move" && !arc.IsAIControlled, id + ": and it still leads its army: the march of the same answer is given (" + Does(arc) + (arc.IsAIControlled ? ", the game leads" : "") + "; " + last + "; screen " + All0(Screen) + ")");
+                }
+                finally { _breaks = false; }
+            }
+            private bool AllOver1(string said) => Broken.Take(2).Any(said.Contains);
+
             // ---------- these checks themselves ----------
 
             private void WhatTheseChecksNotice()
@@ -1519,6 +2504,20 @@ namespace SmokeTest
                 var right = new[] { P(0, 0), P(0, 2), P(0, 4) };
                 foreach (var (what, wrong) in new[] { ("one place fewer", new[] { P(0, 0), P(0, 2) }), ("a place one metre off", new[] { P(0, 0), P(1, 2), P(0, 4) }), ("one who looks the other way", new[] { P(0, 0), P(0, 2, -1), P(0, 4) }), ("one in the second row", new[] { P(0, 0), P(0, 2, 1, 1), P(0, 4) }) })
                     _check(Different(wrong, right) != null && Different(right, right) == null, "these checks: " + what + " is noticed (" + Different(wrong, right) + ")");
+                // whoever has no place: five in front along x = 0, who look towards greater x, and three behind them
+                ShapedPlace[] ranks = Enumerable.Range(0, 5).Select(i => P(0, 2 * i)).Concat(Enumerable.Range(1, 3).Select(i => P(-1.5, 2 * i, 1, 1))).ToArray();
+                double[] point = { 0, 5 }, joined = { -30, 4 };
+                foreach (var (what, sent, front, back, backNoGround) in new[] { ("to the order's point", new[] { 0.0, 5 }, true, true, true), ("onto a place of the front", new[] { 0.3, 2.2 }, true, true, true), ("into the last rank", new[] { -1.5, 3.0 }, false, true, true), ("before the front", new[] { 4.0, 3 }, false, true, true), ("two metres behind the last rank", new[] { -3.5, 4.0 }, false, false, true), ("nowhere, he stays where he joined", new[] { -30.0, 4.5 }, false, true, false) })
+                    _check(IntoTheFront(sent, point, ranks) != null == front && NotBehind(sent, joined, ranks, GroundFor.Behind) != null == back && NotBehind(sent, joined, ranks, GroundFor.Nobody) != null == backNoGround, "these checks: a man without a place is sent " + what + ": " + (front || back ? "that is noticed" : "that is right") + " (" + (IntoTheFront(sent, point, ranks) ?? "not into the front") + "; " + (NotBehind(sent, joined, ranks, GroundFor.Behind) ?? "behind the last rank") + "; without any ground: " + (NotBehind(sent, joined, ranks, GroundFor.Nobody) ?? "right") + ")");
+                _check(NotBehind(joined, joined, ranks, GroundFor.Wall) == null && NotLookedAfterYet(GroundFor.Behind, 5, joined, joined) && !NotLookedAfterYet(GroundFor.Behind, 6, joined, joined) && !NotLookedAfterYet(GroundFor.Behind, 0, new[] { 0.0, 5 }, joined), "these checks: a newcomer may stand still for half a second, not longer, and not a moment may he be sent elsewhere than behind the line");
+                _check(Sharing(new[] { (new[] { 5.0, 5 }, joined), (new[] { 5.2, 5 }, joined) }) != null && Sharing(new[] { (new[] { 5.0, 5 }, joined), (new[] { 5.6, 5 }, joined) }) == null && Sharing(new[] { (joined, joined), (new[] { -30.0, 4.1 }, new[] { -30.0, 4.1 }) }) == null, "these checks: two sent to one spot are noticed, two who both stay where they stand aren't");
+                // one side for the whole line: the corner, men on both legs
+                var (_, corner, view) = Sided[0];
+                var good = new List<double[]> { new[] { 40.0, -30, 1, 0 }, new[] { 40.0, -10, 1, 0 }, new[] { 50.0, 0, 0, -1 }, new[] { 65.0, 0, 0, -1 } };
+                List<double[]> own = good.Select(m => m[1] == 0 ? new[] { m[0], m[1], 0, 1 } : m).ToList(), all = good.Select(m => new[] { m[0], m[1], -m[2], -m[3] }).ToList();
+                _check(Lean(corner, view) > 0.35 && Lean(Stretch(corner, 0.75, 1), view) < -0.2, "these checks: the corner leans one way as a whole and the other way at its end (" + Lean(corner, view).ToString("0.00", CultureInfo.InvariantCulture) + " and " + Lean(Stretch(corner, 0.75, 1), view).ToString("0.00", CultureInfo.InvariantCulture) + ")");
+                _check(WrongSide(good, corner, 1) == null && WrongSide(own, corner, 1) != null && WrongSide(all, corner, 1) != null, "these checks: men on the second leg who chose for themselves are noticed, and so are all on the wrong side (" + WrongSide(own, corner, 1) + "; " + WrongSide(all, corner, 1) + ")");
+                _check(OtherThanAlone(good, good, corner) == null && OtherThanAlone(own, good, corner) != null, "these checks: men who look otherwise than when one formation has the line are noticed (" + OtherThanAlone(own, good, corner) + ")");
             }
         }
     }

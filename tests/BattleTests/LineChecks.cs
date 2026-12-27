@@ -77,16 +77,25 @@ namespace BattleTests
             try { Program.Part(what, checks); } finally { _now = null; }
         }
 
+        private const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+        /// <summary>How long the room waits for the game: for spots and lines it has a time of its own beside the common one. Field or property, wherever in the room it stands.</summary>
+        private static readonly (Func<double> get, Action<double> set)[] Times = new[] { "WaitSeconds", "SpotSeconds" }.SelectMany(n => typeof(BattleTools).Assembly.GetTypes().SelectMany(t => t.GetMember(n, Any))).Select(m =>
+            m is System.Reflection.FieldInfo f && !f.IsLiteral && !f.IsInitOnly ? (() => Convert.ToDouble(f.GetValue(null)), v => f.SetValue(null, Convert.ChangeType(v, f.FieldType, CultureInfo.InvariantCulture)))
+            : m is System.Reflection.PropertyInfo p && p.CanRead && p.CanWrite ? (() => Convert.ToDouble(p.GetValue(null)), v => p.SetValue(null, Convert.ChangeType(v, p.PropertyType, CultureInfo.InvariantCulture)))
+            : ((Func<double>)null, (Action<double>)null)).Where(x => x.Item1 != null).ToArray();
+        private static readonly double[] AsTheyAre = Times.Select(x => x.get()).ToArray();
+        /// <summary>Sets both. Without seconds: as they are, times so much.</summary>
+        private static void Waits(double? seconds, double times = 1) { for (int i = 0; i < Times.Length; i++) Times[i].set(seconds ?? AsTheyAre[i] * times); }
+
         /// <summary>Each group once more with a fault in its way: at least one check that passes without it has to fail. The finished program isn't tried so.</summary>
         private static void Noticed()
         {
-            double wait = BattleTools.WaitSeconds;
             foreach ((string fault, string what, Action[] groups) in new (string, string, Action[])[]
             {
                 ("not offered", "check_line isn't among the tools", new Action[] { Offered }), ("not taught", "nothing of it stands in what they are taught", new Action[] { Taught }), ("another order", "the question goes out as another order, its places turned round", new Action[] { GoesOut }),
                 ("one id", "all questions have the same id", new Action[] { FilesApart }), ("no reason", "what can't be asked is answered with numbers", new Action[] { CantBeAsked }), ("costs", "a question that can't be asked costs one", new Action[] { HowOften }),
                 ("free", "a question costs nothing", new Action[] { HowOften, SetOtherwise }), ("not before", "before the fight nothing can be asked", new Action[] { BeforeTheFight }), ("one more", "every number is one too large", new Action[] { InWords, EachNumber, OddNumbers, ByChance }),
-                ("swapped", "who can shoot and who waits are mixed up", new Action[] { InWords }), ("null", "what isn't known is told as null", new Action[] { EachNumber, ByChance }), ("a picture", "a picture comes with each answer", new Action[] { GoesOut, InWords }),
+                ("swapped", "who can shoot and who waits are mixed up", new Action[] { InWords }), ("no ground", "for how many there is no ground isn't told", new Action[] { InWords, EachNumber }), ("null", "what isn't known is told as null", new Action[] { EachNumber, ByChance }), ("a picture", "a picture comes with each answer", new Action[] { GoesOut, InWords }),
                 ("wrong side", "the enemy's agent is told a name, my lieutenant isn't", new Action[] { ItsName }), ("why", "why it can't be told is left out", new Action[] { Why }), ("half", "the room waits three seconds instead of six", new Action[] { NothingComes }),
                 ("the last one's", "an answer that comes too late is taken for the next", new Action[] { ComesLate }), ("throws", "a broken answer throws", new Action[] { Broken })
             })
@@ -95,9 +104,9 @@ namespace BattleTests
                     string threw = null;
                     _now = new List<bool>();
                     _fault = fault;
-                    if (fault == "half") BattleTools.WaitSeconds = wait / 2;
+                    if (fault == "half") Waits(null, 0.5);
                     List<bool> now = _now, was = _found[group.Method.Name];
-                    try { group(); } catch (Exception e) { threw = e.GetType().Name; } finally { _fault = null; _now = null; BattleTools.WaitSeconds = wait; }
+                    try { group(); } catch (Exception e) { threw = e.GetType().Name; } finally { _fault = null; _now = null; Waits(null); }
                     int noticed = now.Where((ok, i) => i < was.Count && was[i] && !ok).Count();
                     Program.Check(noticed > 0, "contract: these checks notice a fault: " + what + ": " + noticed + " of the " + was.Count + " checks in " + group.Method.Name + " fail that pass without it" + (threw == null ? "" : " (it threw " + threw + ")"));
                 }
@@ -112,7 +121,8 @@ namespace BattleTests
                 case "no reason": return refused ? "82 of its 108 men would have a place." : text;
                 case "not before": return fight ? text : "Not before the fight.";
                 case "one more": return Regex.Replace(text, @"(?<!archers |line |\[|, )\b\d+\b", m => (int.Parse(m.Value) + 1).ToString());
-                case "swapped": return text.Replace("64", "#").Replace("26", "64").Replace("#", "26");
+                case "swapped": return text.Replace("64", "#").Replace("21", "64").Replace("#", "21");
+                case "no ground": return Regex.Replace(text, @"\b5\b", "some");
                 case "null": return text + " They wait at null.";
                 case "wrong side": return mine ? Regex.Replace(text, @"line \d+", "it") : text + " It is line 1.";
                 case "why": return refused ? "That line can't be told." : text;
@@ -320,7 +330,7 @@ namespace BattleTests
         // ---------------------------------------------------------------- the answer in words
 
         /// <summary>The numbers of the contract's example, but none twice, so that each can be told from the others.</summary>
-        private static JObject Numbers0() => JObject.Parse("{\"why\": null, \"formation\": \"archers 3\", \"men\": 108, \"places\": 82, \"can_shoot\": 64, \"waiting\": 26, \"wait_at\": \"yard\", \"other_floors\": 9, \"length\": 61, \"held_by\": 12, \"left_out\": 4, \"thin\": false}");
+        private static JObject Numbers0() => JObject.Parse("{\"why\": null, \"formation\": \"archers 3\", \"men\": 108, \"places\": 82, \"can_shoot\": 64, \"waiting\": 21, \"wait_at\": \"yard\", \"no_room\": 5, \"other_floors\": 9, \"length\": 61, \"held_by\": 12, \"left_out\": 4, \"thin\": false}");
 
         /// <summary>What the agent is told when the game says this.</summary>
         private static string Told(JObject numbers, out Desk after, Role role = null)
@@ -335,7 +345,7 @@ namespace BattleTests
         private static string Told(JObject numbers) => Told(numbers, out _);
         private static JObject With(string field, JToken value) { JObject o = Numbers0(); o[field] = value; return o; }
 
-        private static readonly (string field, string what)[] Counts = { ("men", "how many men it has"), ("places", "for how many there is room"), ("can_shoot", "how many can shoot from there"), ("waiting", "how many wait"), ("other_floors", "how many stand on other floors"), ("length", "how long the line is"), ("held_by", "how much of it the enemy holds"), ("left_out", "how much of it is left out") };
+        private static readonly (string field, string what)[] Counts = { ("men", "how many men it has"), ("places", "for how many there is room"), ("can_shoot", "how many can shoot from there"), ("waiting", "how many wait"), ("no_room", "for how many there is no ground at all"), ("other_floors", "how many stand on other floors"), ("length", "how long the line is"), ("held_by", "how much of it the enemy holds"), ("left_out", "how much of it is left out") };
 
         private static void InWords()
         {
@@ -345,10 +355,11 @@ namespace BattleTests
             Check(text.Contains("archers 3"), "contract, the question: and whose they are (" + Short(text) + ")");
             Check(text.Contains("yard"), "battle-shaped.told-numbers: and where the others wait (" + Short(text) + ")");
             Check(d.Pictures == 0 && d.Error == null, "contract, the question: in words, never with a picture (" + d.Pictures + " pictures)");
-            Check(!text.Contains("{") && !text.Contains("can_shoot") && !text.Contains("held_by") && !text.Contains("wait_at"), "contract, the question: in words, not as the file has them (" + Short(text) + ")");
+            Check(!text.Contains("{") && !text.Contains("can_shoot") && !text.Contains("held_by") && !text.Contains("wait_at") && !text.Contains("no_room"), "contract, the question: in words, not as the file has them (" + Short(text) + ")");
             // what each number is said to be: by the words round it, for the same number in another place would be a lie
             Check(Beside(text, 64, @"shoot|shot"), "battle-shaped.told-numbers: 64 are those who can shoot (" + text + ")");
-            Check(Beside(text, 26, @"wait"), "battle-shaped.told-numbers: 26 are those who wait");
+            Check(Beside(text, 21, @"wait"), "battle-shaped.told-numbers: 21 are those who wait");
+            Check(Beside(text, 5, @"ground|room|nowhere"), "battle-shaped.no-room: for 5 there is no ground at all (" + text + ")");
             Check(Beside(text, 9, @"floor"), "battle-shaped.told-numbers: 9 stand on other floors");
             Check(Beside(text, 12, @"enem|hold|held"), "battle-shaped.told-numbers: 12 m are held by the enemy");
             Check(Beside(text, 82, @"place|room|fit"), "battle-shaped.told-numbers: 82 are places");
@@ -371,7 +382,7 @@ namespace BattleTests
                 Check(rest.Length == 0, "battle-shaped.told-numbers: " + what + ": when it isn't known all the others are still told (missing: " + Words(rest) + "; " + both[1] + ")");
             }
             string nowhere = Told(With("wait_at", null));
-            Check(Beside(nowhere, 26, @"wait") && !nowhere.Contains("yard") && Clean(nowhere) == null, "battle-shaped.told-numbers: where they wait isn't known: that they wait is told, and no place (" + nowhere + ")");
+            Check(Beside(nowhere, 21, @"wait") && !nowhere.Contains("yard") && Clean(nowhere) == null, "battle-shaped.told-numbers: where they wait isn't known: that they wait is told, and no place (" + nowhere + ")");
             string only = Told(JObject.Parse("{\"formation\": \"archers 3\", \"places\": 82}"));
             Check(Has(only, 82) && Clean(only) == null, "battle-shaped.told-numbers: only the places are known: they are told, and nothing else is made up (" + only + ")");
         }
@@ -386,19 +397,36 @@ namespace BattleTests
         private static void OddNumbers()
         {
             JObject few = Numbers0();
-            few["men"] = 40; few["places"] = 57; few["can_shoot"] = 33; few["waiting"] = 0; few["other_floors"] = 0; few["held_by"] = 0; few["left_out"] = 0;
+            few["men"] = 40; few["places"] = 57; few["can_shoot"] = 33; few["waiting"] = 0; few["no_room"] = 0; few["other_floors"] = 0; few["held_by"] = 0; few["left_out"] = 0;
             string text = Told(few);
             Check(Has(text, 57), "battle-lieutenant.line-asked: forty men and room for 57: how many would fit is what was asked, so the 57 are told (" + text + ")");
             Check(Has(text, 40), "battle-shaped.told-numbers: and that they are 40 (" + text + ")");
             Check(!Regex.IsMatch(text, @"enem[^.]{0,30}\bholds?\b[^.]{0,12}[1-9]", RegexOptions.IgnoreCase), "battle-shaped.told-numbers: nobody waits and the enemy holds nothing: nothing else is said (" + text + ")");
+            Check(!Regex.IsMatch(text, @"\bground\b|\bnowhere\b", RegexOptions.IgnoreCase), "contract, numbers: there is ground for everybody: nothing is said of it (" + text + ")");
             text = Told(With("can_shoot", 0));
             Check(!Has(text, 64) && Regex.IsMatch(text, @"\b(none|nobody|no one|0|not one|no man)\b[^.;,]{0,40}\b(shoot|shot)", RegexOptions.IgnoreCase), "battle-shaped.told-numbers: nobody can shoot from there: that is told, as it is known (" + text + ")");
             JObject none = Numbers0();
-            none["places"] = 0; none["can_shoot"] = 0; none["waiting"] = 108; none["other_floors"] = 0;
+            none["places"] = 0; none["can_shoot"] = 0; none["waiting"] = 108; none["no_room"] = 0; none["other_floors"] = 0;
             text = Told(none);
             Check(!text.Contains("82") && Regex.IsMatch(text, @"\b(nobody|none|no one|no place|no room|0|no man)\b", RegexOptions.IgnoreCase), "battle-shaped.told-numbers: not one place: it is told so (" + text + ")");
             text = Told(With("wait_at", "behind"));
-            Check(Beside(text, 26, "wait") && Regex.IsMatch(text, @"wait[^.;]{0,20}\bbehind\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(text, @"\bat (the )?behind\b", RegexOptions.IgnoreCase), "contract, numbers: they wait behind it, which is no place's name (" + text + ")");
+            Check(Beside(text, 21, "wait") && Regex.IsMatch(text, @"wait[^.;]{0,20}\bbehind\b", RegexOptions.IgnoreCase) && !Regex.IsMatch(text, @"\bat (the )?behind\b", RegexOptions.IgnoreCase), "contract, numbers: they wait behind it, which is no place's name (" + text + ")");
+            // who has a place: neither those who wait nor those for whom there is no ground
+            JObject both = Numbers0();
+            both["places"] = 100; both["waiting"] = 10; both["no_room"] = 16;
+            text = Told(both);
+            Check(Has(text, 82) && Has(text, 100) && !Has(text, 98) && Beside(text, 10, "wait") && Beside(text, 16, "ground|room|nowhere"), "contract, numbers: of 108 men 10 wait and 16 find no ground: 82 have a place, not 98 (" + text + ")");
+            both["places"] = 82; both["waiting"] = 0; both["no_room"] = 26;
+            text = Told(both);
+            Check(Has(text, 82) && Beside(text, 26, "ground|room|nowhere") && !Regex.IsMatch(text, @"\b26 (would |will |can |could )?waits?\b", RegexOptions.IgnoreCase), "contract, numbers: for 26 there is no ground and nobody waits: they aren't told as waiting (" + text + ")");
+            foreach (JToken unknownHeld in new JToken[] { null, JValue.CreateNull() })
+            {
+                JObject placing = Numbers0();
+                if (unknownHeld == null) placing.Remove("held_by"); else placing["held_by"] = unknownHeld;
+                text = Told(placing);
+                string rest = Regex.Replace(text ?? "", @"\bnot known:[^.]*(\.|$)", "", RegexOptions.IgnoreCase);   // told as not known, like every number that is missing; more than that isn't said of him
+                Check(rest != (text ?? "") && !Regex.IsMatch(rest, @"\benem", RegexOptions.IgnoreCase) && Has(text, 82) && Clean(text) == null, "contract, numbers: while the men are still being placed what the enemy holds is told as not known, and nothing else is said of him, " + (unknownHeld == null ? "not in the file" : "null") + " (" + text + ")");
+            }
             string thin = Told(With("thin", true)), thick = Told(With("thin", false)), unknown = Told(With("thin", null));
             Regex apart = new Regex(@"\bapart\b|\bthin", RegexOptions.IgnoreCase);
             Check(apart.IsMatch(thin) && !apart.IsMatch(thick) && !apart.IsMatch(unknown), "contract, numbers: that they would stand far apart is told, and only when it is so (" + Short(thin) + " / " + Short(thick) + ")");
@@ -407,9 +435,9 @@ namespace BattleTests
             text = Told(With("length", 60.123456789));
             Check(!Regex.IsMatch(text, @"\d[.,]\d{3,}"), "contract, numbers: no more digits than anybody needs (" + text + ")");
             JObject big = Numbers0();
-            big["men"] = 1200; big["places"] = 1100; big["can_shoot"] = 1000; big["waiting"] = 100;
+            big["men"] = 1200; big["places"] = 1100; big["can_shoot"] = 1000; big["waiting"] = 90; big["no_room"] = 10;
             text = Told(big);
-            Check(new[] { 1200.0, 1100, 1000, 100 }.All(n => Has(text, n)) && !Regex.IsMatch(text, @"\d\.\d{3}\b"), "contract, numbers: more than a thousand (" + text + ")");
+            Check(new[] { 1200.0, 1100, 1000, 90, 10 }.All(n => Has(text, n)) && !Regex.IsMatch(text, @"\d\.\d{3}\b"), "contract, numbers: more than a thousand (" + text + ")");
         }
 
         private static void ByChance()
@@ -430,8 +458,8 @@ namespace BattleTests
                 for (int i = 0; i < 300; i++)
                 {
                     // each number out of a range of its own, so that one can't be taken for another
-                    int waiting = r.Next(201, 300), men = r.Next(601, 900);
-                    now = new JObject { ["why"] = null, ["formation"] = "archers 3", ["men"] = men, ["places"] = r.Next(401, 600), ["can_shoot"] = r.Next(301, 400), ["waiting"] = waiting, ["wait_at"] = r.Next(3) == 0 ? "behind" : r.Next(2) == 0 ? "yard" : "gate", ["other_floors"] = r.Next(101, 200), ["length"] = r.Next(1001, 1200), ["held_by"] = r.Next(21, 60), ["left_out"] = r.Next(61, 100), ["thin"] = r.Next(2) == 0 };
+                    int waiting = r.Next(201, 300), men = r.Next(601, 900), ground = r.Next(11, 20);
+                    now = new JObject { ["why"] = null, ["formation"] = "archers 3", ["men"] = men, ["places"] = r.Next(401, 600), ["can_shoot"] = r.Next(301, 400), ["waiting"] = waiting, ["no_room"] = ground, ["wait_at"] = r.Next(3) == 0 ? "behind" : r.Next(2) == 0 ? "yard" : "gate", ["other_floors"] = r.Next(101, 200), ["length"] = r.Next(1001, 1200), ["held_by"] = r.Next(21, 60), ["left_out"] = r.Next(61, 100), ["thin"] = r.Next(2) == 0 };
                     foreach (string f in Counts.Select(c => c.field).Concat(new[] { "wait_at", "thin" })) { if (r.Next(4) != 0 || known.Contains(f)) continue; if (r.Next(2) == 0) now[f] = null; else now.Remove(f); }
                     d.NextAnswer();
                     string text = d.Ask("check_line", Good);
@@ -440,8 +468,9 @@ namespace BattleTests
                     string[] missing = Counts.Where(c => !Nothing(now[c.field]) && !Has(text, (double)now[c.field])).Select(c => c.field + " " + now[c.field]).ToArray();
                     // a number that nobody gave: in one of the ranges, and none of those given
                     double[] given = Counts.Where(c => !Nothing(now[c.field])).Select(c => (double)now[c.field]).ToArray();
-                    if (!Nothing(now["men"]) && !Nothing(now["waiting"])) given = given.Append(men - waiting).ToArray();   // a man has a place when he doesn't wait
-                    double[] madeUp = Numbers(text).Where(n => n > 20 && !given.Contains(n)).ToArray();
+                    // a man has a place when he neither waits nor finds no ground; of the two only what is known can be taken off
+                    if (!Nothing(now["men"])) given = given.Append(men - (Nothing(now["waiting"]) ? 0 : waiting) - (Nothing(now["no_room"]) ? 0 : ground)).ToArray();
+                    double[] madeUp = Numbers(text).Where(n => n > 10 && !given.Contains(n)).ToArray();
                     string dirty = Clean(text);
                     if (missing.Length > 0 || madeUp.Length > 0 && !(madeUp.Length == 1 && madeUp[0] == 108 && Nothing(now["men"])) || dirty != null || d.Pictures > 0) wrong.Add(J(now) + ": " + text + " (missing " + Words(missing) + ", made up " + Words(madeUp.Select(Num)) + ", " + dirty + ")");
                 }
@@ -498,15 +527,14 @@ namespace BattleTests
                 Check(s > 5 && s < 8 && text.Trim().Length > 0 && !text.Contains("82") && d.Error == null && d.Pictures == 0, "contract, the question: after six seconds without an answer nobody waits any more, and the agent is told so (" + s.ToString("0.0", CultureInfo.InvariantCulture) + " s; " + (d.Error ?? text) + ")");
                 Check(Regex.IsMatch(text, @"answer|repl", RegexOptions.IgnoreCase) && Clean(text) == null, "battle-spots.own-trouble: as what it is: the game didn't answer (" + text + ")");
             }
-            double wait = BattleTools.WaitSeconds;
             try
             {
                 foreach (int silent in new[] { 1, 6 })
                     using (var d = new Desk { Silent = true })
                     {
-                        BattleTools.WaitSeconds = 0.15;
+                        Waits(0.15);
                         string[] said = Enumerable.Range(0, silent).Select(i => d.Ask("check_line", Good)).ToArray();
-                        BattleTools.WaitSeconds = wait;
+                        Waits(null);
                         d.Silent = false;
                         string first = null;
                         int lines = 0;
@@ -514,7 +542,7 @@ namespace BattleTests
                         Check(lines == 6 && said.All(t => t.Trim().Length > 0), "battle-spots.own-trouble: a question the game didn't answer doesn't count: after " + silent + " of them six are answered, and no seventh (" + lines + "; " + Short(first) + ")");
                     }
             }
-            finally { BattleTools.WaitSeconds = wait; }
+            finally { Waits(null); }
         }
 
         private static void ComesLate()
@@ -527,15 +555,14 @@ namespace BattleTests
                 Check(text.Contains("82"), "contract, the question: an answer that takes a second and a half is waited for (" + sw.Elapsed.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture) + " s; " + Short(text) + ")");
             }
             // too late: it isn't taken for the answer to the next question
-            double wait = BattleTools.WaitSeconds;
             try
             {
                 using (var d = new Desk { Silent = true })
                 {
-                    BattleTools.WaitSeconds = 0.2;
+                    Waits(0.2);
                     d.Ask("check_line", Good);
                     JObject first = d.Lines().FirstOrDefault(), late = With("places", 77);
-                    BattleTools.WaitSeconds = wait;
+                    Waits(null);
                     if (first == null) { Check(false, "contract, the question: it went to the game"); return; }
                     late["id"] = first["id"];
                     File.WriteAllText(Path.Combine(d.Folder, "look-" + first["id"] + ".out.json"), late.ToString());
@@ -544,31 +571,30 @@ namespace BattleTests
                     Check(text.Contains("82") && !text.Contains("77"), "contract, the question: an answer that comes too late isn't taken for that to the next question (" + Short(text) + ")");
                 }
             }
-            finally { BattleTools.WaitSeconds = wait; }
+            finally { Waits(null); }
         }
 
         private static void Broken()
         {
-            double wait = BattleTools.WaitSeconds;
             try
             {
                 foreach ((string what, string answer) in new[]
                 {
                     ("no JSON", "a line, a long one"), ("half of one", "{\"id\": \"a1\", \"men\": 10"), ("nothing in it", "{}"), ("a list", "[]"), ("a number", "5"), ("an empty file", ""), ("nothing but null", "null"),
-                    ("numbers that are none", "{\"id\": \"a1\", \"why\": null, \"formation\": 7, \"men\": \"many\", \"places\": [82], \"can_shoot\": {}, \"waiting\": \"x\", \"wait_at\": 5, \"length\": \"long\", \"thin\": \"perhaps\"}"), ("a reason that is none", "{\"id\": \"a1\", \"why\": [], \"men\": null}")
+                    ("numbers that are none", "{\"id\": \"a1\", \"why\": null, \"formation\": 7, \"men\": \"many\", \"places\": [82], \"can_shoot\": {}, \"waiting\": \"x\", \"no_room\": [], \"wait_at\": 5, \"length\": \"long\", \"thin\": \"perhaps\"}"), ("a reason that is none", "{\"id\": \"a1\", \"why\": [], \"men\": null}")
                 })
                     using (var d = new Desk { Says = q => answer.Replace("\"a1\"", "\"" + q["id"] + "\"") })
                     {
-                        BattleTools.WaitSeconds = 0.4;
+                        Waits(0.4);
                         string text = d.Ask("check_line", Good);
                         Check(text.Trim().Length > 0 && d.Error == null && d.Pictures == 0 && !Regex.IsMatch(text, @"\bnull\b|\bNaN\b|Exception|Newtonsoft"), "battle-spots.own-trouble: a broken answer from the game (" + what + ") is told, and throws nothing (" + (d.Error ?? Short(text)) + ")");
                         Check(!Regex.IsMatch(text, @"\b(nobody|none|no one|no man|0)\b[^.]{0,40}\bplace", RegexOptions.IgnoreCase), "battle-shaped.told-numbers: and it isn't taken for a line on which nobody has a place (" + what + ": " + Short(text) + ")");
-                        BattleTools.WaitSeconds = wait;
+                        Waits(null);
                         d.Says = null;
                         Check(d.Ask("check_line", Good).Contains("82"), "battle-spots.own-trouble: after it (" + what + ") the next question is answered");
                     }
             }
-            finally { BattleTools.WaitSeconds = wait; }
+            finally { Waits(null); }
         }
 
         // ---------------------------------------------------------------- the finished program

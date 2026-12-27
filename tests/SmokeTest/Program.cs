@@ -294,6 +294,7 @@ namespace SmokeTest
             BattleSiegeOrdersUnitTests();   // Dec 26: my lieutenant in sieges: a siege's signs and the orders made of them
             BattleMineSiegeUnitTests();   // and what I am told of men on their way there
             MySiegeUnitTests(root);   // the same on a castle of the game's own parts: whose men and machines they are
+            EveryOrderUnitTests(root);   // every formation, my guards among them, with every order it may get
             BattleFirstBattleUnitTests();   // Dec 26: what my first battle against the agent changes
             TheirAgentUnitTests(root);   // the enemy's agent on the game's own types, from its first message to the end
             BattleStopsUnitTests(root);   // what I read when a limit ends an agent in a battle, and my own numbers for my formations
@@ -310,9 +311,16 @@ namespace SmokeTest
             ZoneTests(root);
             LeftAtLoadTests(root);
             LieutenantAnswersTests(root);   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
-            ShapedOrdersUnitTests(root);   // a line along points or places, as both agents give it, on the game's own formations too
+            OneOrderEndsUnitTests(root);   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
             LineAskedUnitTests(root);
             BrokenAnswerTests(root);
+            ShapedPlacesUnitTests();   // the places along a line I draw on open ground
+            ShapedWallsUnitTests(root);   // Dec 27: the line I draw on a castle's wall, and its shooting stations
+            ShapedScatterUnitTests(root);
+            ShapedMenUnitTests(root);   // the men of a shaped formation: who goes where, each his own place on a wall, the settings
+            ShapedOrdersUnitTests(root);   // a line along points or places, as both agents give it, on the game's own formations too
+            ShapedSupplyUnitTests(root);   // stones and arrow barrels: who sets out, which formation throws, their switch
+            SupplyCastleUnitTests(root);   // the same two on the game's own castle: an error ends only them, a garrison goes to no barrel, a pile somebody was ordered to stays his
 
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
