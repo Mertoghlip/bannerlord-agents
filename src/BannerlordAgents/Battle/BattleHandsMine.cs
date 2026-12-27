@@ -42,7 +42,7 @@ namespace BannerlordAgents.Battle
             foreach (BattleOrder o in p.Orders)
             {
                 BattleOrder order = o;
-                Seek(order);
+                Seek(order, now, ground);
                 _todo.Enqueue(_ =>
                 {
                     One(order.Formation, order.Formation.Trim(), order.Said, () =>

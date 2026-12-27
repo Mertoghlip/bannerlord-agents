@@ -1599,19 +1599,70 @@ namespace BannerlordAgents.Battle
         /// <summary>The outer edge of the floor at this place, from one end to the other or once round it, at most 150 m. Null: no floor, or none that looks out.</summary>
         internal List<double[]> Outer(double x, double y, double z)
         {
-            int here = Start(x, y, z);
-            if (!IsFloor(here)) return null;
+            Outline o = OutlineAt(x, y, z);
+            o.Work(() => true);
+            return o.Way;
+        }
+
+        /// <summary>The same, begun: it is looked for with Work.</summary>
+        internal Outline OutlineAt(double x, double y, double z) { return new Outline(this, Start(x, y, z)); }
+
+        /// <summary>
+        /// The outer edge of one floor. A wall hangs together with much ground, and all of it within 80 m on foot is looked at: so it is looked for as a way is (Route), a little in each picture of the
+        /// battle, and gone on with in the next (battle-shaped.way-in-steps).
+        /// </summary>
+        internal sealed class Outline
+        {
+            private const int Steps = 32;              // so many cells before it asks for the time again
+            private readonly IEnumerator<int> _on;
+
+            /// <summary>It is worked out.</summary>
+            internal bool Ready { get; private set; }
+            /// <summary>x, y, z of its points. Null: no floor, or none that looks out, or it isn't worked out yet.</summary>
+            internal List<double[]> Way { get; set; }
+            /// <summary>How many cells it has looked at.</summary>
+            internal int Looked { get; private set; }
+
+            internal Outline(ShapedCastle castle, int here) { _on = castle.Follow(this, here).GetEnumerator(); }
+
+            /// <summary>Goes on while time() says so, at least a few steps each time. True: it is worked out.</summary>
+            internal bool Work(Func<bool> time)
+            {
+                while (!Ready)
+                {
+                    for (int n = 0; n < Steps && !Ready; n++) if (_on.MoveNext()) Looked++; else Ready = true;
+                    if (!Ready && !time()) return false;
+                }
+                return true;
+            }
+        }
+
+        /// <summary>Finds an outline cell by cell; after each it can wait.</summary>
+        private IEnumerable<int> Follow(Outline of, int here)
+        {
+            if (!IsFloor(here)) yield break;
             var rim = new HashSet<int>();
-            var near = new ShapedWays(_c, _field, here, 80);
+            var near = new ShapedWays(_c, here);
+            foreach (int i in near.Flood(_field, 80)) yield return i;
+            int had = 0;
             foreach (KeyValuePair<int, float> w in near.All)
+            {
                 if (_floor[w.Key] == _floor[here] && _side[0][w.Key] != None && _fall[0][w.Key] < 1.7f && _c.Clear[w.Key] >= 0.35f && _c.Clear[w.Key] < 0.95f) rim.Add(w.Key);
-            if (rim.Count < 3) return null;
-            if (Ring(rim) is List<double[]> ring) return ring;
+                if (++had % 8 == 0) yield return w.Key;
+            }
+            if (rim.Count < 3) yield break;
+            of.Way = Ring(rim);
+            if (of.Way != null) yield break;
             // the longest of all shortest ways along the rim is its length; a second one beside it means that it goes round
             int first = -1;
             float least = float.MaxValue;
             foreach (int i in rim) { double d = near.To(i); if (d < least) { least = (float)d; first = i; } }
-            int a = Farthest(rim, first, null, out Dictionary<int, int> _), b = Farthest(rim, a, null, out Dictionary<int, int> back);
+            Dictionary<int, int> back = new Dictionary<int, int>(), round = new Dictionary<int, int>();
+            int a = first;
+            foreach (int k in Farthest(rim, first, back)) yield return a = k;
+            back.Clear();
+            int b = a;
+            foreach (int k in Farthest(rim, a, back)) yield return b = k;
             List<int> one = Trace(back, b), two = null;
             var along = new double[one.Count];
             for (int n = 1; n < along.Length; n++) along[n] = along[n - 1] + Math.Sqrt((X(one[n]) - X(one[n - 1])) * (X(one[n]) - X(one[n - 1])) + (Y(one[n]) - Y(one[n - 1])) * (Y(one[n]) - Y(one[n - 1])));
@@ -1622,14 +1673,20 @@ namespace BannerlordAgents.Battle
                 var shut = new List<int>();
                 for (int n = 0; n < one.Count; n++) if (along[n] >= ends && along[n] <= whole - ends) shut.Add(one[n]);
                 var wide = new HashSet<int> { a, b };
-                foreach (int i in rim) { bool close = false; foreach (int j in shut) if ((X(i) - X(j)) * (X(i) - X(j)) + (Y(i) - Y(j)) * (Y(i) - Y(j)) < 1.5) { close = true; break; } if (!close) wide.Add(i); }
-                Farthest(wide, a, null, out Dictionary<int, int> round);
+                foreach (int i in rim)
+                {
+                    bool close = false;
+                    foreach (int j in shut) if ((X(i) - X(j)) * (X(i) - X(j)) + (Y(i) - Y(j)) * (Y(i) - Y(j)) < 1.5) { close = true; break; }
+                    if (!close) wide.Add(i);
+                    yield return i;
+                }
+                foreach (int k in Farthest(wide, a, round)) yield return k;
                 if (shut.Count > 0 && round.ContainsKey(b)) two = Trace(round, b);
             }
             var l = new List<double[]>();
             for (int n = one.Count - 1; n >= 0; n--) Add(l, Place(one[n]), 1.0);
             if (two != null) for (int n = 0; n < two.Count; n++) Add(l, Place(two[n]), 1.0);
-            return l;
+            of.Way = l;
         }
 
         /// <summary>
@@ -1656,21 +1713,17 @@ namespace BannerlordAgents.Battle
             return l;
         }
 
-        /// <summary>The cell of a set farthest from one of them, stepping no more than 1.3 m from one to the next.</summary>
-        private int Farthest(HashSet<int> set, int from, List<int> order, out Dictionary<int, int> back)
+        /// <summary>The cells of a set, the nearest to one of them first, stepping no more than 1.3 m from one to the next: the last is the farthest. back: from which one gets to each.</summary>
+        private IEnumerable<int> Farthest(HashSet<int> set, int from, Dictionary<int, int> back)
         {
-            back = new Dictionary<int, int>();
-            if (from < 0 || set.Count == 0) return from;
             var squares = new Dictionary<long, List<int>>();
             foreach (int i in set) { long key = Key(X(i), Y(i)); if (!squares.TryGetValue(key, out List<int> l)) squares[key] = l = new List<int>(); l.Add(i); }
             back[from] = -1;
             var now = new Queue<int>();
             now.Enqueue(from);
-            int last = from;
             while (now.Count > 0)
             {
                 int k = now.Dequeue();
-                last = k;
                 for (int u = -1; u <= 1; u++)
                     for (int v = -1; v <= 1; v++)
                     {
@@ -1682,8 +1735,8 @@ namespace BannerlordAgents.Battle
                             now.Enqueue(j);
                         }
                     }
+                yield return k;
             }
-            return last;
         }
 
         private static List<int> Trace(Dictionary<int, int> back, int to)
@@ -1767,15 +1820,19 @@ namespace BannerlordAgents.Battle
         private readonly CastleCells _c;
         internal readonly int Start;
 
-        internal ShapedWays(CastleCells c, bool[] shut, int start, double most)
+        internal ShapedWays(CastleCells c, bool[] shut, int start, double most) : this(c, start) { foreach (int _ in Flood(shut, most)) { } }
+
+        /// <summary>Nothing is known yet: Flood finds it.</summary>
+        internal ShapedWays(CastleCells c, int start) { _c = c; Start = start; }
+
+        /// <summary>Cell by cell what can be reached so far, never over what is shut. After each it can wait.</summary>
+        internal IEnumerable<int> Flood(bool[] shut, double most)
         {
-            _c = c;
-            Start = start;
-            if (start < 0) return;
+            if (Start < 0) yield break;
             // turns of 0.4 m: what lies nearer comes first, near enough for a walk
             var turns = new List<int>[(int)(most / 0.4) + 3];
-            turns[0] = new List<int> { start };
-            _metres[start] = 0;
+            turns[0] = new List<int> { Start };
+            _metres[Start] = 0;
             for (int t = 0; t < turns.Length; t++)
             {
                 List<int> now = turns[t];
@@ -1787,7 +1844,7 @@ namespace BannerlordAgents.Battle
                     if ((int)(d / 0.4f) != t) continue;
                     for (int k = 0; k < 8; k++)
                     {
-                        int j = c.Link[8 * i + k];
+                        int j = _c.Link[8 * i + k];
                         if (j < 0 || shut[j]) continue;
                         float to = d + Step(i, j, k);
                         if (to > most || _metres.TryGetValue(j, out float had) && had <= to) continue;
@@ -1796,6 +1853,7 @@ namespace BannerlordAgents.Battle
                         if (turns[turn] == null) turns[turn] = new List<int>();
                         turns[turn].Add(j);
                     }
+                    yield return i;
                 }
             }
         }
