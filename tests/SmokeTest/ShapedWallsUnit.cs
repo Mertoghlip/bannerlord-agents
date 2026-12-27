@@ -177,8 +177,28 @@ namespace SmokeTest
 
             // ---------------------------------------------------------------- is my castle read as I mean it?
 
+            /// <summary>No check: one line of output for whoever looks for a fault. What the castle itself answers to "is this on a stair?", a question of the build's own that no contract names; on the map my castle's corner lies at 100, 200.</summary>
+            private void WhatItCallsAStair()
+            {
+                const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+                foreach (var (what, k) in new[] { ("the plain castle", Plain), ("no walking ground below its stairs", NoneBelow) })
+                {
+                    string said = "";
+                    foreach (var (x, y, z, where) in new[] { (124.0, 206.5, 4.0, "middle of the stair"), (121.06, 206.5, 1.06, "near its foot"), (127.59, 206.33, 7.59, "near its head"), (129.0, 206.5, 8.0, "the landing"), (150.0, 230.0, 0.0, "the yard"), (150.0, 202.0, 8.0, "the walk") })
+                        try
+                        {
+                            System.Reflection.MethodInfo m = typeof(ShapedCastle).GetMethods(any).FirstOrDefault(c => c.Name == "Stair" && c.GetParameters().Length >= 3 && c.GetParameters().Take(3).All(a => a.ParameterType == typeof(double)));
+                            object got = m == null ? "there is no such question" : m.Invoke(m.IsStatic ? null : k.Castle, new object[] { x, y, z }.Concat(m.GetParameters().Skip(3).Select(a => a.HasDefaultValue ? a.DefaultValue : null)).ToArray());
+                            said += "; " + where + " [" + N(x) + " " + N(y) + " " + N(z) + "]: " + (got ?? "null");
+                        }
+                        catch (Exception e) { said += "; " + where + ": " + (e.InnerException ?? e).GetType().Name + " " + (e.InnerException ?? e).Message; }
+                    Console.WriteLine("  PRINT Castle.Stair on " + what + said);
+                }
+            }
+
             private void AsIMeanIt()
             {
+                WhatItCallsAStair();
                 Keep k = Plain; FieldMap m = MapFiles.Read(k.Folder, Keep.OX, Keep.OY - 100, Keep.OX + 200, Keep.OY + 70, 1, true, "level_1 siege", new[] { 7 });
                 string Heights_(double x, double y) => string.Join("/", m.StandAt(x + Keep.OX, y + Keep.OY).Select(N));
                 string told = "yard " + Heights_(50, 30) + ", walk " + Heights_(50, 2) + ", field " + Heights_(50, -50) + ", stair " + Heights_(24.1, 6.4) + ", tower " + Heights_(70.3, 0.3) + ", gateway " + Heights_(163.2, 2.1);
