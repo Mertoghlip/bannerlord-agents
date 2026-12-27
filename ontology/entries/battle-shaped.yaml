@@ -701,7 +701,7 @@
   unit: m
 - id: battle-shaped.first-goes-farthest
   kind: rule
-  says: Whoever comes first onto a wall goes farthest, so that nobody has to pass a man who stands already. Where the wall goes on to both sides of the way up, that holds for each side.
+  says: Whoever comes first onto a wall goes farthest, to each side of the way up and round corners, so that nobody passes a man of his own kind who stands already. Archers' places come first, and whoever has a place keeps it, even when somebody must pass.
   uses: [battle-shaped.own-place, battle-shaped.too-many]
   note: Said in the contract from the start; an entry of its own since Dec 27, 2026, when a check found the first man right beside the stair.
 - id: battle-shaped.other-floor-double
@@ -748,9 +748,16 @@
   note: Settled by the battle agent's chat on Dec 27, 2026.
 - id: battle-shaped.first-obstacle
   kind: rule
-  says: Behind the front each file ends at the first thing a man can't cross. So nobody stands behind a ditch, a pond or a wall.
-  uses: [battle-shaped.left-out]
+  says: Behind the front each file ends at the first thing a man can't cross. So nobody stands behind a ditch, a pond, a fence, a wall or a big rock.
+  uses: [battle-shaped.left-out, battle-shaped.solid-things]
   note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.solid-things
+  kind: fact
+  says: Walls, fences and barricades are cut out of the ground men can walk on, a thin fence sometimes by less than half a step. Big rocks on fields the game makes itself are cut out only in part, trees and a few plank walls not at all.
+  known_from: read
+  where: the solid shapes and the walking ground in the files of twelve maps
+  version: 1.4.8
+  note: "Found on Dec 27, 2026, on twelve maps with some three thousand solid things: half the gaps at fences were narrower than about a metre. Not looked at in the game itself."
 - id: battle-shaped.no-slope-is-stair
   kind: rule
   says: "On open ground no slope counts as a stair: where a man can stand, a line goes on. Only stairs a castle's own map knows are left out."

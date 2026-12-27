@@ -2402,12 +2402,12 @@
  "battle-shaped.first-goes-farthest": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "9b370ceeee6525be"
+  "text": "42f399f7552550c2"
  },
  "battle-shaped.first-obstacle": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "bcf19aff7b2d3e0e"
+  "text": "31dd83abfa3f836e"
  },
  "battle-shaped.flags-bit-by-bit": {
   "by": "battle-agent",
@@ -2723,6 +2723,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "bafc69f6fb99d950"
+ },
+ "battle-shaped.solid-things": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "945fafa0e583c2f5"
  },
  "battle-shaped.spacing-while-drawing": {
   "by": "battle-agent",
