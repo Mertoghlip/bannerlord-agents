@@ -27,7 +27,17 @@ namespace BannerlordAgents
                     if (o[k] != null && o[k].Type != JTokenType.Null) return ((string)o[k])?.Trim().Trim('[', ']');
                 return null;
             }
-            int? I(string k) => o[k] != null && (o[k].Type == JTokenType.Integer || o[k].Type == JTokenType.Float) ? (int?)Math.Round((double)o[k]) : null;
+            // Dec 26: a number in quotes counts, and what is no number refuses the act; a tribute written that way was dropped, and peace proposed without it
+            int? I(string k)
+            {
+                JToken t = o[k];
+                if (OrderFields.Empty(t)) return null;
+                double d;
+                if (t.Type == JTokenType.Integer || t.Type == JTokenType.Float) d = (double)t;
+                else if (t.Type != JTokenType.String || !double.TryParse((string)t, System.Globalization.NumberStyles.Float, Text.Inv, out d)) throw new FormatException("\"" + k + "\" is no number");
+                if (!(Math.Abs(d) < int.MaxValue)) throw new FormatException("\"" + k + "\" is too large a number");
+                return (int)Math.Round(d);
+            }
             var a = new DiploAct
             {
                 File = file, Index = index, Poke = (int?)o["poke"] ?? poke, Raw = o,

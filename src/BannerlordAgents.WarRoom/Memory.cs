@@ -431,7 +431,7 @@ namespace BannerlordAgents.WarRoom
                 var writes = new List<(string page, string text, string why)>();
                 if (answer["pages"] is JsonArray arr)
                     foreach (JsonObject w in arr.OfType<JsonObject>())
-                        writes.Add((((string)w["page"] ?? (string)w["name"] ?? "").Trim(), w["text"]?.ToString() ?? "", ((string)w["why"] ?? "").Trim()));
+                        writes.Add(((MapView.S(w["page"]) ?? MapView.S(w["name"]) ?? "").Trim(), w["text"]?.ToString() ?? "", (MapView.S(w["why"]) ?? "").Trim()));   // read softly (Dec 26): a reason written as a list lost all its pages, its plan and the next review's hour
                 else if (answer["pages"] is JsonObject po)
                     foreach (KeyValuePair<string, JsonNode> kv in po) writes.Add((kv.Key.Trim(), kv.Value?.ToString() ?? "", ""));
                 if (answer["plan"] is JsonValue pv && pv.TryGetValue(out string plan) && !string.IsNullOrWhiteSpace(plan)) writes.Add(("plan/the-plan", plan, "your plan"));

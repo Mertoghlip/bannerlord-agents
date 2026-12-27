@@ -37,6 +37,8 @@ namespace BannerlordAgents.WarRoom
         private readonly Dictionary<string, DateTime> _orderedWall = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         /// <summary>When each lord was last put to the agent as having no order (in-game hours).</summary>
         private readonly Dictionary<string, double> _askedAt = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The lords asked about once more since the answer about them could not be read (Dec 26); until one can be read, they wait their day after that.</summary>
+        private readonly HashSet<string> _askedAgain = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>The realm's view file of the last build of its files (the digest's question reads it).</summary>
         private JsonObject _lastView;
         /// <summary>The lords with no order as the review's digest listed them (put to the agent again after its answer).</summary>
@@ -192,6 +194,7 @@ namespace BannerlordAgents.WarRoom
             string problem = r.Ok ? Extract(r.Text, number, out more) : r.Error;
             int given = 0;
             string lost = null;
+            bool unread = false;
             HashSet<string> named = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (more != null)
             {
@@ -199,8 +202,11 @@ namespace BannerlordAgents.WarRoom
                 CheckWatchNames(more);
                 if (!Give(number, more, "the question about lords with no order", "lords", folder, ref problem, out lost)) more = null;
             }
+            // an answer that can't be read: the agent is told with its next message, and the lords are asked about again (Dec 26; both were left out, and nobody ordered them for a day)
+            else if (r.Ok) { lost = NoAnswerNote("the question about lords with no order", problem, read: true); unread = true; }
             if (more != null)
             {
+                foreach (Unordered l in lords) _askedAgain.Remove(l.Id);
                 Remember(more, number, meta?.Date, meta);
                 TakeLeaves(more, hours, meta?.Date ?? "");
                 Disk.Record(Path.Combine(folder, "answer.json"), more.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
@@ -212,7 +218,8 @@ namespace BannerlordAgents.WarRoom
             {
                 _lastUuid ??= answered;   // for another campaign's game (Give): the answer before this question stands, and a load goes back to it
                 KeepUnsentNews(lost);
-                foreach (Unordered l in lords) _askedAt.Remove(l.Id);   // no order of its answer counts, so they are asked about again
+                // no order of its answer counts, so they are asked about again; after an answer that can't be read once, or each wake would bring the question, a paid call, anew
+                foreach (Unordered l in lords) if (!unread || _askedAgain.Add(l.Id)) _askedAt.Remove(l.Id);
             }
             _talk.Save();
             LogCall("council", call + "-lords", r, number, meta?.Date, meta, folder, more, problem, false, stall, (DateTime.Now - began).TotalSeconds, ask.Length, false, "lords with no order");

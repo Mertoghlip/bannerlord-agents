@@ -146,6 +146,7 @@ namespace BannerlordAgents
             status = "refused";
             if (l == null) return "write each letter as an object, for example {\"to\": \"...\", \"text\": \"...\"}";
             string to = RealmId(s, ((string)l["to"])?.Trim());
+            bool urgent = (bool?)l["urgent"] ?? false;   // read before a plan is noted (Dec 26): a letter refused for it had left its plan standing
             string why = CanWrite(s, from, to);
             if (why != null) return why;
             string text = ((string)l["text"] ?? "").Trim();
@@ -176,7 +177,7 @@ namespace BannerlordAgents
             }
             var letter = new Letter
             {
-                Id = "l" + (++_letters), From = from, FromName = Name(s, from), To = to, ToName = Name(s, to), Text = text, Plan = plan?.Id, State = plan?.State, Source = source, Hours = hours, Urgent = (bool?)l["urgent"] ?? false
+                Id = "l" + (++_letters), From = from, FromName = Name(s, from), To = to, ToName = Name(s, to), Text = text, Plan = plan?.Id, State = plan?.State, Source = source, Hours = hours, Urgent = urgent
             };
             Letters.Add(letter);
             Keep(letter, plan, poke);

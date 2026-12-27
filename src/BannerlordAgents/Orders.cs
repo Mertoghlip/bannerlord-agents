@@ -1301,7 +1301,7 @@ namespace BannerlordAgents
             }
             List<string> set = o.Settings.Select(kv => kv.Key + " " + ToolDef.Num(kv.Value)).ToList();
             if (set.Count > 0) text += " (" + string.Join(", ", set) + ")";
-            if (o.Then != null) text += ", then " + ((string)o.Then["do"] ?? "?") + (o.Then["at"] != null ? " " + (string)o.Then["at"] : o.Then["target"] != null ? " " + (string)o.Then["target"] : "");
+            if (o.Then != null) text += ", then " + ((string)o.Then["do"] ?? "?") + AgentChannel.Where(o.Then);
             return text;
         }
 
@@ -1334,7 +1334,7 @@ namespace BannerlordAgents
             string text = name + " calls " + who + " to " + Names.Settlement(place) + " (" + (members.Count + 1) + " lords, " + Text.N(men) + " men now"
                           + (far.Count > 0 ? "; " + far.Count + " more lords, " + Text.N(farMen) + " men, march to join" : "") + ") for " + cost
                           + " influence; the clan has " + (int)influence;
-            if (o.Then != null) text += "; then " + ((string)o.Then["do"] ?? "?") + (o.Then["at"] != null ? " " + (string)o.Then["at"] : o.Then["target"] != null ? " " + (string)o.Then["target"] : "");
+            if (o.Then != null) text += "; then " + ((string)o.Then["do"] ?? "?") + AgentChannel.Where(o.Then);
             if (shadow)
             {
                 status = "checked";

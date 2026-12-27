@@ -325,6 +325,8 @@ An answer file:
 - `then` is an order without a lord (it is the same lord's), checked against the game when it starts.
 - `"orders": []` is a valid answer: nothing changes.
 - A bare list of orders, or a single order object, is accepted too.
+- Each order is read by itself, and so is each letter, act, tool and watch (Dec 26). One that can't be read, such as a list where one word belongs, is REFUSED in `receipts.log` with the reason, and the rest is carried out. A `then` that can't be read is left out with what follows it and told as `then order 1`; the order before it goes on. A number may stand in quotes; `true`, `false` and `"3,000"` are no numbers and refuse the order. What counts as broken is in [ontology/contracts/broken-answers.md](../ontology/contracts/broken-answers.md).
+- If handling an answer breaks off all the same, its orders are refused (BROKE OFF), the file goes to `orders\done\`, and the next answers are read. A file another program holds is read once it is let go, and never twice.
 
 Every receipt is also kept in the campaign's `orders.jsonl` as a record with `type` "agent_receipt". It has `poke`, `file`, `index`, `lord`, `do`, `target`, `why`, `status`, `reason`, `hours`, `answer_seconds`, `answer_game_hours`, `waited_seconds` (when the order waited at least 2 s for the game's clock) and `mode`.
 

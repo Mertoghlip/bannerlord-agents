@@ -5284,6 +5284,11 @@
   "on": "2026-12-25",
   "text": "387ce0f9f731d65d"
  },
+ "lieutenant.answer-broken": {
+  "by": "lieutenant",
+  "on": "2026-12-26",
+  "text": "387ef2dcf75fe47d"
+ },
  "lieutenant.clan-purses": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -5609,6 +5614,11 @@
   "on": "2026-12-24",
   "text": "43411b1c774e8576"
  },
+ "orders.answer-once": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "28c1b8d80ceabb2f"
+ },
  "orders.army-helps": {
   "by": "owner",
   "on": "2026-12-24",
@@ -5628,6 +5638,11 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "97774af0a032489a"
+ },
+ "orders.broken-answer": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "65d5b29fde6eadbc"
  },
  "orders.by-hand": {
   "by": "campaign-agents",
@@ -5804,6 +5819,11 @@
   "on": "2026-12-24",
   "text": "92c24ec8c7989265"
  },
+ "orders.next-unreadable": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "c1fa940ba6a577ad"
+ },
  "orders.odds": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -5838,6 +5858,11 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "267a5350dda0d20b"
+ },
+ "orders.read-alone": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "fe31e595b53ebd68"
  },
  "orders.ruler-first": {
   "by": "owner",
@@ -5908,6 +5933,11 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "ca22f2935d436dc0"
+ },
+ "orders.unreadable": {
+  "by": "campaign-agents",
+  "on": "2026-12-26",
+  "text": "e394a62cdfff869f"
  },
  "orders.volunteers": {
   "by": "owner",

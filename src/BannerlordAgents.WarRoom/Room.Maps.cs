@@ -58,6 +58,42 @@ namespace BannerlordAgents.WarRoom
             public bool After => FirstDo != null;
         }
 
+        /// <summary>A number as the game reads one of an order's (AgentChannel.BadNumber): written as one or in quotes; nothing at all is no fault.</summary>
+        private static bool IsNumber(JsonNode n)
+        {
+            if (n is null or JsonArray { Count: 0 } or JsonObject { Count: 0 }) return true;
+            if (n is not JsonValue v) return false;
+            if (MapView.S(n) is not string s) return v.TryGetValue(out double _);
+            return s.Trim().Length == 0 || double.TryParse(s, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double d) && double.IsFinite(d);
+        }
+
+        /// <summary>Has our order of this name a number called so (AgentChannel.HasNumber, which the war room can't reach)? Gifts, wages and a boost have no file in the library.</summary>
+        private static bool HasNumber(string verb, string name) => (verb ?? "").Trim().ToLowerInvariant() switch
+        {
+            "gift" => name is "amount" or "keep",
+            "wages" => name == "cap",
+            "boost" => name == "cohesion",
+            "adjust" => Tools.Library.All.Values.Any(d => d.Settings.ContainsKey(name)),
+            _ => Tools.Library.Get(verb)?.Settings.ContainsKey(name) == true
+        };
+
+        private static string Verb(JsonObject o) => MapView.S(o["do"] ?? o["order"] ?? o["verb"]);
+
+        /// <summary>Can the game read this order (AgentChannel.WrongKind, without what bears on no map)? Its next ones are left out by themselves.</summary>
+        private static bool Readable(JsonObject o)
+        {
+            if (string.IsNullOrWhiteSpace(Verb(o))) return false;
+            foreach (string k in new[] { "why", "poke", "lord" }) if (o[k] is JsonArray or JsonObject) return false;
+            if (o["poke"] is JsonValue p && !int.TryParse(p.ToString(), out _)) return false;
+            foreach (string k in new[] { "at", "place", "target" }) if (o[k] is JsonObject || o[k] is JsonArray a && a.Count > 0 && a[0] is not JsonValue) return false;
+            foreach (string k in new[] { "lords", "places" }) if (o[k] is JsonObject || o[k] is JsonValue && MapView.S(o[k]) == null || o[k] is JsonArray l && l.Any(x => x is JsonObject or JsonArray)) return false;
+            // at the top only what our order of that name has a number for, since a remark may stand there too; the numbers of an order of the agent's own are the game's to look into
+            string verb = Verb(o);
+            if (o.Any(kv => HasNumber(verb, kv.Key) && !IsNumber(kv.Value))) return false;
+            if (o["settings"] is JsonObject set) return set.All(kv => IsNumber(kv.Value));
+            return o["settings"] is null or JsonArray { Count: 0 } || MapView.S(o["settings"]) is string none && none.Trim().Length == 0;
+        }
+
         /// <summary>
         /// The decisions an answer's orders hold, one per what and where, two at most: an order that besieges, relieves, gathers an army or sets a siege ambush at a holding,
         /// or does so in its "then" after a first step, such as mustering, marching or waiting (war room 0.25.2: the agent gave its reliefs as "muster first, then relieve",
@@ -66,20 +102,22 @@ namespace BannerlordAgents.WarRoom
         internal static List<DecisionPick> DecisionPicks(JsonArray orders)
         {
             var picks = new List<DecisionPick>();
-            foreach (JsonObject o in (orders ?? new JsonArray()).OfType<JsonObject>())
+            // an order that can't be read is no pick: the game refuses it by itself (Dec 26; it took the whole answer along)
+            foreach (JsonObject o in (orders ?? new JsonArray()).OfType<JsonObject>().Where(o => MapView.S(o["lord"]) != null && Readable(o)))
             {
-                string lord = (string)o["lord"];
+                string lord = MapView.S(o["lord"]);
                 JsonObject step = o;
                 for (int depth = 0; step != null && depth < 6; depth++)
                 {
-                    string verb = ((string)step["do"] ?? "").ToLowerInvariant();
-                    if (DecisionVerbs.Contains(verb) && step["at"] is JsonValue av && av.TryGetValue(out string at) && !string.IsNullOrEmpty(at))
+                    if (depth > 0 && !Readable(step)) break;   // it will be left out, with what follows it
+                    string verb = Verb(step).ToLowerInvariant();
+                    if (DecisionVerbs.Contains(verb) && MapView.S((step["at"] ?? step["place"]) is JsonArray af && af.Count > 0 ? af[0] : step["at"] ?? step["place"]) is string at && at.Length > 0)
                     {
                         DecisionPick pick = picks.FirstOrDefault(x => x.Verb == verb && x.At == at);
                         if (pick == null)
                         {
                             pick = new DecisionPick { Verb = verb, At = at };
-                            if (depth > 0) { pick.FirstDo = (string)o["do"]; pick.FirstAt = o["at"] is JsonValue fv && fv.TryGetValue(out string fa) ? fa : null; }
+                            if (depth > 0) { pick.FirstDo = Verb(o); pick.FirstAt = o["at"] is JsonValue fv && fv.TryGetValue(out string fa) ? fa : null; }
                             picks.Add(pick);
                         }
                         if (lord != null && !pick.Lords.Contains(lord)) pick.Lords.Add(lord);
@@ -150,7 +188,7 @@ namespace BannerlordAgents.WarRoom
             // the second answer's orders; whatever else the first held that the second left out (its pages, watches, review hour) stays
             foreach (KeyValuePair<string, JsonNode> kv in answer.ToList())
                 if (!again.ContainsKey(kv.Key)) again[kv.Key] = kv.Value?.DeepClone();
-            string Sig(JsonObject a) => string.Join("|", (a["orders"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Select(o => (string)o["lord"] + " " + (string)o["do"] + " " + (string)o["at"]));
+            string Sig(JsonObject a) => string.Join("|", (a["orders"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Select(o => MapView.S(o["lord"]) + " " + MapView.S(o["do"]) + " " + MapView.S(o["at"])));
             bool same = Sig(again) == Sig(answer);
             Say("Decision maps (" + images.Count + "): " + (same ? "the orders stand as they were." : "the orders changed: " + Sig(answer) + "  ->  " + Sig(again)));
             Log(new { at = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"), kind = "decision_maps", number, maps = images.Count, same, before = Sig(answer), after = Sig(again) });

@@ -197,7 +197,7 @@
   kind: rule
   says: Disbanding an army, adding lords to it, letting some of them go and buying cohesion are done the moment they are given, so a next order starts right then. For the few orders that can't have one, the agent is told so.
   uses: [orders.next-order]
-  note: "Built Dec 25, 2026; until then such a next order was dropped without a word. Not yet so when a realm's agent writes several next orders as a list: they are still lost without a word."
+  note: "Built Dec 25, 2026; until then such a next order was dropped without a word. What can't be read at all: orders.next-unreadable."
 - id: orders.same-again
   kind: rule
   says: When the agent gives a lord the very order he already has, it goes on as it was. If that order was over, it starts anew, unless it left him standing where it sent him. Then he goes back there if he has gone.
@@ -211,6 +211,28 @@
   kind: rule
   says: An order carried over from a save keeps the rules it was given by, except those brought up to date when the save is loaded. If the agent gives the same order again, it starts anew by today's rules.
   uses: [orders.same-again]
+- id: orders.unreadable
+  kind: term
+  says: An order can't be read when it isn't written as an order, doesn't say what to do, or has something of the wrong kind in it, such as a list where one word belongs.
+- id: orders.read-alone
+  kind: rule
+  says: Each order of an agent's answer is read by itself, and so is each letter, act between realms, tool and watch in it. What can't be read is refused and the agent is told why. All the rest is carried out.
+  uses: [orders.unreadable]
+  note: My yes of Dec 26, 2026, for the next version. It had not happened in 43,341 answers of the rivals and the kingdom's agent with 135,352 orders, read as they first came in; tried on purpose, one such order kept a rival's whole answer and all its later ones from being read. My lieutenant has rules of its own (lieutenant.refused-next).
+- id: orders.next-unreadable
+  kind: rule
+  says: A next order that can't be read, such as several in a list, is left out with all that was to follow it, and the agent is told why. The lord's own order is carried out all the same.
+  uses: [orders.unreadable, orders.next-order, orders.next-at-once]
+  note: "A list isn't read as one after the other: that would be guessing. A next order can have a next one of its own."
+- id: orders.broken-answer
+  kind: rule
+  says: If handling an answer breaks off for any other reason, it is set aside after that one try, with an alarm, and never read again. The agent is told, and its later answers are read as usual.
+  uses: [orders.read-alone]
+- id: orders.answer-once
+  kind: rule
+  says: An answer is handled once, also when its file can't be set aside for a while because another program holds it.
+  uses: [orders.broken-answer]
+  note: "Dec 26, 2026: found by a reader. Until then its orders and letters went out again at every look."
 - id: orders.over
   kind: rule
   says: When an order is over, its lord is never handed back to the game. He starts his next order if he carries one, and otherwise goes on guard.

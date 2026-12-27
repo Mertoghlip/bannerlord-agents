@@ -28,6 +28,13 @@
   outputs: [src/BannerlordAgents/Tools/Runner.cs#any-order]
   tests: [tests/SmokeTest/OrderAny.cs]
   references: [docs/TOOLS.md (Three rules every order carries)]
+- id: read-answer
+  what: An agent's answer is read order by order, and a broken one holds up nothing.
+  owner: campaign agents
+  entries: [orders.unreadable, orders.read-alone, orders.next-unreadable, orders.broken-answer, orders.answer-once, lieutenant.answer-broken]
+  outputs: [src/BannerlordAgents/AgentChannel.cs#read-answer]
+  tests: [tests/SmokeTest/BrokenAnswers.cs]
+  references: [ontology/contracts/broken-answers.md]
 - id: order-defend
   what: A lord guards a holding of ours and its villages (defend).
   owner: campaign agents

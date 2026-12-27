@@ -4016,7 +4016,7 @@ namespace BannerlordAgents.Tools
 
         private static string ThenText(JObject then, World w)
         {
-            string id = (string)then["at"] ?? (string)then["target"];
+            string id = AgentChannel.Str(then["at"]) ?? AgentChannel.Str(then["target"]);
             // 0.25.0 (item 29): a party by its name, never its code alone
             string shown = id == null ? "" : w.Holding(id) != null ? " " + w.Name(id) + " [" + id + "]" : w.Party(id) != null || NamesSeen.ContainsKey(id) ? " " + PartyText(id, w) : " " + id;
             return ((string)then["do"] ?? "?") + shown;

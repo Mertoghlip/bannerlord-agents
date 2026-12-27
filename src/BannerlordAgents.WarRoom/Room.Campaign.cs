@@ -186,6 +186,7 @@ namespace BannerlordAgents.WarRoom
             _orderedAt.Clear();
             _orderedWall.Clear();
             _askedAt.Clear();
+            _askedAgain.Clear();
             // the receipts so far are of its orders
             _refusalMark = -1;
             MarkRefusals();
