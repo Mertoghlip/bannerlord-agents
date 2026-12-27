@@ -941,8 +941,14 @@ namespace SmokeTest
                     var roofed = new Keep(8, 12, false, 0, false, false, kind); ShapedCastle rc = Looked(roofed, roofed.Write(Path.Combine(_dir, "roof " + kind)), Stage, null, out string bad);
                     if (rc == null) { Check(false, "battle-shaped.any-ground: my castle with " + what + " is read (" + bad + ")"); continue; }
                     Ask below = new Ask { G = roofed, C = rc, Where = "on the walk under the roof", X = 248, Y = 219, Z = 8, Men = 60, Reach = 40 }; ShapedResult walk = below.Plan(), over = below.With(q => q.Z = 12).Plan();
-                    string other = Alike(Of(over), Of(walk));
-                    Check((kind == 2 || Of(walk).Count > 0) && other == null && Of(over).All(p => p.Z < 11 || p.Z > 13), "battle-shaped.roof: pointed at " + what + ", scatter means the walk under it: the answer is that of an order on the walk itself, and nobody is sent onto the roof (" + (other ?? Of(over).Count + " places" + (over?.Why == null ? "" : ", " + over.Why)) + ")");
+                    if (kind == 1)
+                    {
+                        string other = Alike(Of(over), Of(walk));
+                        Check(Of(walk).Count > 0 && other == null && Of(over).All(p => p.Z < 11 || p.Z > 13), "battle-shaped.roof: pointed at " + what + ", scatter means the walk under it: the answer is that of an order on the walk itself, and nobody is sent onto the roof (" + (other ?? Of(over).Count + " places") + ")");
+                    }
+                    else
+                        foreach (var (where, r) in new[] { ("pointed at " + what, over), ("on that walk itself", walk) })
+                            Check(Of(r).Count == 0 && !string.IsNullOrEmpty(r?.Why), "battle-shaped.roof: " + where + ", nobody gets a place where he can't go: no places, on the roof or elsewhere, and it says why (" + (Of(r).Count == 0 ? "none" : Of(r).Count + " places, as " + At(Of(r)[0])) + ", " + (r?.Why ?? "no reason") + ")");
                 }
                 Places("contract 2", false, "a point 9 m over the walk, more than the 6 m a roof may be over its floor,", on.With(q => q.Z = 17));
                 // on the tower the floor one points at counts, not the one below it
@@ -980,12 +986,24 @@ namespace SmokeTest
             {
                 var low = new Keep(3.2, 5); ShapedCastle c = Looked(low, low.Write(Path.Combine(_dir, "yard")), Stage, null, out string fault);
                 if (c == null) { Check(false, "battle-shaped.any-ground: a castle with walls 3.2 m high is read (" + fault + ")"); return; }
-                foreach (double off in new[] { 2.0, 5 })
+                foreach (double off in new[] { 2.0, 4.5 })
                 {
                     var a = new Ask { G = low, C = c, Where = "in the yard " + N(off) + " m from the edge of the east wall's walk", X = Keep.I2 - off, Y = 225, Z = 0, Men = 3000, Reach = 40 }; ShapedResult r = a.Plan();
                     double way = low.From(a.X, a.Y, 0, 400).To(248.4, 225, 3.2); string far = OnFoot(a, r), gap = EveryGap(a, r);
                     Check(way > 65 && Of(r).Count > 0 && far == null, "battle-shaped.scatter-reach: an order " + a.Where + " brings places, none farther on foot from the walk beside it than 40 m; from the yard itself it is " + N(way) + " m to that walk (" + (far ?? Of(r).Count + " places" + (r.Why == null ? "" : ", " + r.Why)) + ")");
                     Check(gap == null, "battle-shaped.scatter-reach: and every gap within the reach from there has its man (" + (gap ?? "all") + ")");
+                }
+                // the two sides of the limit: 6 m, measured straight and with the height, from the point to the walk's edge
+                foreach (double far in new[] { 5.8, 6.2 })
+                {
+                    var a = new Ask { G = low, C = c, Where = "in the yard", X = Keep.I2 - Math.Sqrt(far * far - 3.2 * 3.2), Y = 225, Z = 0, Men = 30, Reach = 40 }; ShapedResult r = a.Plan(); int n = Of(r).Count;
+                    Check(far < 6 ? n > 0 : n == 0 && !string.IsNullOrEmpty(r?.Why), "contract 4: an order in the yard " + N(far) + " m from the walk, straight and with the height, " + (far < 6 ? "means that walk" : "means none: no places of ours, and it says why") + " (" + n + " places, " + (r?.Why ?? "no reason") + ")");
+                }
+                // at the foot of a wall of 8 m its walk is too far up: scatter stays the game's
+                foreach (double off in new[] { 1.2, 3 })
+                {
+                    ShapedResult r = On("at the foot of an 8 m wall", Keep.I2 - off, 225, 0, 30, 80).Plan();
+                    Check(Of(r).Count == 0 && !string.IsNullOrEmpty(r?.Why), "contract 4: an order at the foot of a wall 8 m high, " + N(off) + " m beside its walk seen from above, doesn't mean that walk: no places of ours, and it says why (" + Of(r).Count + " places, " + (r?.Why ?? "no reason") + ")");
                 }
             }
 
