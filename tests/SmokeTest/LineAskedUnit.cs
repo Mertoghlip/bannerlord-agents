@@ -145,6 +145,14 @@ namespace SmokeTest
                 b.Show(new[] { "line 1" });
                 board = Told(b.Shown.Single().Lines);
                 Check(Number(board, 82) && Number(board, 10) && Number(board, 16) && !Number(board, 98), "contract, numbers: of 108 men 10 wait and 16 find no ground: 82 have a place, not 98 (" + board + ")");
+                Check(board.Contains("10 wait at the yard, 16 find no ground there"), "contract, the words: those for whom there is no ground come right after those who wait (" + board + ")");
+                b = new BattleMarkBook();
+                t = Line(82);
+                t.Waiting = 26; t.NoRoom = 0;
+                Asks(b, Order(), t);
+                b.Show(new[] { "line 1" });
+                board = Told(b.Shown.Single().Lines);
+                Check(Number(board, 26) && !board.Contains("ground"), "contract, the words: there is ground for everybody: nothing is said of it (" + board + ")");
                 b = new BattleMarkBook();
                 t = Line(82);
                 t.HeldBy = null;
@@ -308,6 +316,8 @@ namespace SmokeTest
                     }
                     AskNoticed();
                 }
+                try { TakenLine(h); }
+                catch (Exception e) { _check(false, "contract: TakenLine ran to its end without an exception, " + AskWhose + " (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 NoLines();
                 _roomThere = false;
             }
@@ -739,6 +749,48 @@ namespace SmokeTest
                 JObject half = Asked("{'formation': 'archers', 'do': 'shape', 'along': 'left wall', 'width': 6}", 7000);
                 AskCheck(half != null && Empty(half["why"]) && Math.Abs((double)half["length"] - 6) < 1.1, "contract, width: " + AskWhose + ": only six metres of it (" + One(half) + ")");
                 AskCheck(Calls.Count == 0, "battle-lieutenant.line-asked: " + AskWhose + ": and still nobody is ordered anywhere (" + All0(Calls) + ")");
+            }
+
+            /// <summary>In the game a new man has no place yet; these bare ones would all have the first of the front.</summary>
+            private static void AskNoPlaceYet(Agent __instance) { if (__instance.Formation != null) return; var u = (IFormationUnit)__instance; u.FormationFileIndex = -1; u.FormationRankIndex = -1; }
+
+            /// <summary>
+            /// A line all along which another formation stands: a question for it is refused, with who stands there. The last part of all, for here the men get their places on the line as in the game, and that changes how the game
+            /// places everybody from now on.
+            /// </summary>
+            private void TakenLine(Harmony h)
+            {
+                const string whole = "'do': 'shape', 'along': [[40, -40], [40, 40]], 'shape': 'line'}";
+                h.Patch(AccessTools.PropertySetter(typeof(Agent), "Formation"), prefix: new HarmonyMethod(typeof(Field).GetMethod("AskNoPlaceYet", All)));
+                var sizes = (float[])typeof(ManagedParameters).GetFields(All).First(f => f.FieldType == typeof(float[])).GetValue(ManagedParameters.Instance);   // how broad a man is
+                sizes[(int)ManagedParametersEnum.BipedalRadius] = 0.38f;
+                bool doors = ShapedDoors.Install();
+                foreach (bool mine in new[] { true, false })
+                {
+                    _askMine = mine;
+                    NoLines(); ShapedDoors.Clear();
+                    if (mine) { _roomThere = true; Army(); } else Theirs();
+                    if (!CanReckon("a line that is taken")) return;
+                    if (mine) Give(Orders("{'formation': 'infantry', " + whole)); else Begins("{'wake': 1, 'orders': [{'formation': 'infantry', " + whole + "]}");
+                    for (int i = 0; i < 60; i++) AskFrame();   // more than three seconds later it is no longer the same answer
+                    BattleFormation row = mine ? Own(I) : Now1("infantry");
+                    if (row?.Places == null || row.Waiting != 0)
+                    {
+                        _askOver.Add("~" + AskWhose + ", a line that is taken: the infantry doesn't stand along it on this bench, so nothing can be asked (" + (doors ? "" : "no doors: " + ShapedDoors.Fault + "; ") + (row == null ? "no row" : row.Places + " places, " + row.Waiting + " wait, for " + row.NoRoom + " no ground") + ")");
+                        continue;
+                    }
+                    Calls.Clear();
+                    JObject a = Asked("{'formation': 'archers', " + whole, 7000);
+                    string why = (string)a?["why"] ?? "";
+                    AskCheck(Regex.IsMatch(why, @"\binfantry\b") && Reckoned.All(f => Empty(a[f])) && Empty(a["name"]), "battle-shaped.taken-line: " + AskWhose + ": its twenty foot soldiers stand along the whole of a line: asked for its archers, it is refused with who stands there, and without numbers (" + One(a) + ")");
+                    a = Asked("{'formation': 'infantry', " + whole, 7000);
+                    AskCheck(a != null && Empty(a["why"]) && (int?)a["men"] == 20 && !Empty(a["places"]) && (int)a["places"] >= 20, "contract 7.10, another formation: " + AskWhose + ": asked for those who stand there themselves, it is answered (" + One(a) + ")");
+                    a = Asked(Near.Replace("20, ", "70, "), 7000);
+                    AskCheck(a != null && Empty(a["why"]) && !Empty(a["places"]) && (int)a["places"] >= AskMen.CountOfUnits, "contract 7.10, another formation: " + AskWhose + ": thirty metres farther on nobody stands: there the archers have room (" + One(a) + ")");
+                    string archers = (mine ? "" : "their ") + R + " ";
+                    AskCheck(!Calls.Any(c => c.StartsWith(archers)), "battle-lieutenant.line-asked: " + AskWhose + ": and the archers were ordered nowhere (" + All0(Calls.Where(c => c.StartsWith(archers))) + ")");
+                }
+                ShapedDoors.Clear();
             }
 
             private void ReckonsBefore()
