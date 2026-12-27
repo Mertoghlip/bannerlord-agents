@@ -99,7 +99,12 @@ namespace BannerlordAgents.Common
         internal static CastleCells Read(string folder, string levels, ICollection<int> closed, double seconds, out string fault)
         {
             fault = null;
-            try { return new CastleGround(folder, levels, closed, null, null, seconds).Ground(); }
+            try
+            {
+                try { return new CastleGround(folder, levels, closed, null, null, seconds).Ground(); }
+                // marks far out can bring in more ground than I can hold: then I do without theirs, before I do without the castle
+                catch (InvalidDataException e) when (e.Message == CastleGround.TooLarge) { return new CastleGround(folder, levels, closed, null, null, seconds).Ground(false); }
+            }
             catch (Exception e) { fault = CastlePlaces.Why(e); return null; }
         }
     }
@@ -119,7 +124,8 @@ namespace BannerlordAgents.Common
         /// <summary>A man's middle further than this from the next man's leaves room for an enemy to slip through.</summary>
         private const double Gap = 0.6;
         private const float Most = 8f;           // distances to the edge are not followed further: more is open ground
-        private const int MostCells = 1500000;
+        private static int MostCells = 1500000;      // no constant, so that my checks can make it smaller
+        internal const string TooLarge = "the ground is too large";
 
         private readonly string _folder, _levels;
         private readonly HashSet<int> _closed;
@@ -176,12 +182,12 @@ namespace BannerlordAgents.Common
 
         private void Time() { if (_clock.Elapsed.TotalSeconds > _seconds) throw new TimeoutException(); }
 
-        internal void Look() { Look(true); }
+        internal void Look() { Look(true, false); }
 
-        /// <summary>The walking ground alone, for the shooting stations: what follows it here looks for narrow places and stretches of wall.</summary>
-        internal CastleCells Ground()
+        /// <summary>The walking ground alone, for the shooting stations: what follows it here looks for narrow places and stretches of wall. marks: also that round the archers' places the map marks.</summary>
+        internal CastleCells Ground(bool marks = true)
         {
-            Look(false);
+            Look(false, marks);
             var c = new CastleCells { N = _n, Nx = _nx, Ny = _ny, X0 = _x0, Y0 = _y0, Cell = _cell, First = _first, Link = _link, Z = _z, Clear = _clear, Bridge = _bridge, Digit = new byte[_n], Bare = new float[_n] };
             for (int i = 0; i < _n; i++) { c.Digit[i] = (byte)Digit(_group[i]); c.Bare[i] = _ground[Metre(X(i), Y(i))]; }
             foreach (Thing g in _gates) c.Gates.Add(new[] { g.X, g.Y, g.Z, -Math.Sin(g.Yaw), Math.Cos(g.Yaw) });
@@ -233,7 +239,7 @@ namespace BannerlordAgents.Common
             }
         }
 
-        private void Look(bool places)
+        private void Look(bool places, bool marks)
         {
             // the files first, and only then the clock: a map opened for the first time can take the disk and the virus guard seconds, and that is no work of mine
             byte[] things = MapBytes.All(Path.Combine(_folder, "scene.xscene")), ground = MapBytes.All(Path.Combine(_folder, "navmesh.bin")), heights = null;
@@ -244,7 +250,7 @@ namespace BannerlordAgents.Common
             ReadThings(things);
             Walls();
             Time();
-            ReadFaces(ground, scene.InForce(_levels, true), places ? new List<double[]>() : _marks);
+            ReadFaces(ground, scene.InForce(_levels, true), marks ? _marks : new List<double[]>());
             Time();
             Cells();
             Time();
@@ -522,7 +528,7 @@ namespace BannerlordAgents.Common
             for (int i = 0; i < _faces.Count; i++)
                 if (_faceNear[i]) foreach (int c in _faces[i]) { x0 = Math.Min(x0, _v[3 * c]); x1 = Math.Max(x1, _v[3 * c]); y0 = Math.Min(y0, _v[3 * c + 1]); y1 = Math.Max(y1, _v[3 * c + 1]); }
             _x0 = (float)Math.Floor(x0) - 2; _y0 = (float)Math.Floor(y0) - 2;
-            if (!((x1 - x0) * (y1 - y0) < 4000000)) throw new InvalidDataException("the ground is too large");
+            if (!((x1 - x0) * (y1 - y0) < 4000000)) throw new InvalidDataException(TooLarge);
             _nx = (int)((x1 - _x0) / Cell) + 4; _ny = (int)((y1 - _y0) / Cell) + 4;
             var cell = new List<int>(1 << 19);
             var z = new List<float>(1 << 19);
@@ -544,7 +550,7 @@ namespace BannerlordAgents.Common
                 int from = cell.Count;
                 Fill(f[0], f[1], f[2], _faceGroup[i], cell, z, group, from);
                 if (f.Length == 4) Fill(f[0], f[2], f[3], _faceGroup[i], cell, z, group, from);
-                if (cell.Count > 2 * MostCells) throw new InvalidDataException("the ground is too large");
+                if (cell.Count > 2 * MostCells) throw new InvalidDataException(TooLarge);
             }
             int cells = _nx * _ny, all = cell.Count;
             var start = new int[cells + 1];

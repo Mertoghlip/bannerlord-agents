@@ -18,7 +18,9 @@ namespace ShapedBench
 
         internal static void All()
         {
-            Far();
+            Far("sturgia_town_c", 28, 71, 81, 91);
+            Far("taom_isengard_town_orthanc_forceatmo");
+            Far("taom_gondor_town_osgiliath_e_forceatmo");
             Slits();
             Behind();
             Large();
@@ -60,12 +62,15 @@ namespace ShapedBench
             public bool Held(double x, double y, double z) => false;
         }
 
-        /// <summary>The map of my storm of December 25: how much field each shooting place is credited with, against the map's own faces, which know no limit.</summary>
-        private static void Far()
+        /// <summary>
+        /// Maps on which walls stand far from every gate: how much field each shooting place is credited with, against the map's own faces, which know no limit. On the castle of my storm of December 25 nothing
+        /// was ever missing, so it proves nothing here.
+        /// </summary>
+        private static void Far(string scene, params int[] closed)
         {
-            string folder = Folder("empire_castle_g");
+            string folder = Folder(scene);
             if (folder == null) return;
-            var ground = new CastleGround(folder, "level_3 siege", new[] { 28, 71, 81, 91 }, null, null, 60);
+            var ground = new CastleGround(folder, "level_3 siege", closed, null, null, 60);
             var c = (ShapedCastle)typeof(ShapedCastle).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)[0].Invoke(new object[] { ground.Ground() });
             typeof(ShapedCastle).GetMethod("Lay", Any).Invoke(c, null);
             c.Work(new Bare { C = c }, () => true);
@@ -116,7 +121,7 @@ namespace ShapedBench
                 far++; gotFar += s.Field; rightFar += right;
                 if (s.Field < 0.8 * right) poor++;
             }
-            Check.That("a castle's walls more than 90 m from every gate and breach are credited with the field that lies before them", far >= 20 && gotFar >= 0.95 * rightFar && poor * 20 <= far && Math.Abs(gotFar / Math.Max(1, rightFar) - gotNear / Math.Max(1, rightNear)) < 0.1,
+            Check.That(scene + ", walls more than 90 m from every gate and breach: they are credited with the field that lies before them", far >= 20 && gotFar >= 0.95 * rightFar && poor * 20 <= far && Math.Abs(gotFar / Math.Max(1, rightFar) - gotNear / Math.Max(1, rightNear)) < 0.1,
                 far + " places, " + (gotFar / Math.Max(1, rightFar)).ToString("0.00") + " of the right field, " + poor + " with less than 0.8; close to the gates " + near + " places, " + (gotNear / Math.Max(1, rightNear)).ToString("0.00"));
         }
 

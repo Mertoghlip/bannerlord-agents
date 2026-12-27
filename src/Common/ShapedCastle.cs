@@ -213,7 +213,30 @@ namespace BannerlordAgents.Battle
                         int j = Near(g[0] + u, g[1] + v, g[2], 4), id = j < 0 ? 0 : part[j];
                         if (id != 0 && Large(size[id])) theirs.Add(id);
                     }
-            for (int i = 0; i < n; i++) _field[i] = part[i] > 0 && (theirs.Count > 0 ? theirs.Contains(part[i]) : size[part[i]] * 4L >= most);
+            if (theirs.Count == 0) for (int id = 1; id < size.Count; id++) if (size[id] * 4L >= most) theirs.Add(id);
+            Together(part, theirs);
+            for (int i = 0; i < n; i++) _field[i] = theirs.Contains(part[i]);
+        }
+
+        private readonly HashSet<int> _open = new HashSet<int>();           // which pieces of the outside ground's own faces are the field: they go on beyond the cells
+
+        /// <summary>
+        /// What is one field may fall apart here, because it hangs together only farther out than the cells go: a piece whose faces belong to the field's by their own sides is field too. Ground shut in by
+        /// walls stays none, and so does a plain that no way joins to it.
+        /// </summary>
+        private void Together(int[] part, HashSet<int> theirs)
+        {
+            foreach (int[] f in _c.Outside) if (theirs.Contains(part[f[0]])) _open.Add(f[1]);
+            // single faces lie askew over other ground, so most of a piece must belong to it
+            var most = new Dictionary<int, int>();
+            foreach (int[] f in _c.Outside)
+            {
+                int id = part[f[0]];
+                if (id == 0) continue;
+                most.TryGetValue(id, out int had);
+                most[id] = had + (_open.Contains(f[1]) ? 1 : -1);
+            }
+            foreach (KeyValuePair<int, int> p in most) if (p.Value > 0) theirs.Add(p.Key);
         }
 
         private static bool Large(int cells) { return cells * CastleCells.Size * CastleCells.Size >= Scrap; }
@@ -259,15 +282,13 @@ namespace BannerlordAgents.Battle
             for (int i = 0; i < low.Length; i++) low[i] = float.MaxValue;
             int Metre(double x, double y) { return Math.Max(0, Math.Min(gy - 1, (int)(y - _y0))) * gx + Math.Max(0, Math.Min(gx - 1, (int)(x - _x0))); }
             var outside = (float[])low.Clone();        // the same of the field alone
-            var theirs = new HashSet<int>();           // the pieces of ground the field belongs to, for what lies beyond the cells
-            foreach (int[] f in _c.Outside) if (_field[f[0]]) theirs.Add(f[1]);
             for (int i = 0; i < n; i++) { int m = Metre(X(i), Y(i)); if (_c.Z[i] < low[m]) low[m] = _c.Z[i]; if (_field[i] && _c.Z[i] < outside[m]) outside[m] = _c.Z[i]; }
             foreach (double[] p in _c.Beyond)
             {
                 if (p[0] < _x0 || p[1] < _y0 || p[0] >= _x0 + gx || p[1] >= _y0 + gy) continue;
                 int m = Metre(p[0], p[1]);
                 low[m] = Math.Min(low[m], (float)p[2]);
-                if (theirs.Contains((int)p[3])) outside[m] = Math.Min(outside[m], (float)p[2]);
+                if (_open.Contains((int)p[3])) outside[m] = Math.Min(outside[m], (float)p[2]);
             }
             // the bare ground's height is known for the middle of each metre; between them it is reckoned, or every steep slope would seem built
             var bare = new float[low.Length];
@@ -323,7 +344,7 @@ namespace BannerlordAgents.Battle
             // the cells end some way out from the gates and wall pieces, the field doesn't: a wall far from them has as much of it before it as any other
             foreach (double[] p in _c.Beyond)
             {
-                int s = theirs.Contains((int)p[3]) ? Square(p[0], p[1]) : -1;
+                int s = _open.Contains((int)p[3]) ? Square(p[0], p[1]) : -1;
                 if (s >= 0 && (float.IsNaN(_far[0][s]) || p[2] < _far[0][s])) _far[0][s] = (float)p[2];
             }
         }
