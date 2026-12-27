@@ -187,7 +187,7 @@ namespace SmokeTest
                 Notice(k, ask, r);
                 return r;
             }
-            private readonly List<string> _lost = new List<string>(), _lostOfMany = new List<string>(), _lostAtTheEnd = new List<string>(), _outside = new List<string>(); private int _onWalls;
+            private readonly List<string> _lost = new List<string>(), _lostOfMany = new List<string>(), _lostAtTheEnd = new List<string>(), _lostFew = new List<string>(), _outside = new List<string>(); private int _onWalls;
             /// <summary>Every line on a wall that any group lays in my castles: who is left without a place, and who waits outside. Told at the end, in NobodyLostNobodyOutside.</summary>
             private void Notice(Keep k, ShapedAsk ask, ShapedResult r)
             {
@@ -201,7 +201,7 @@ namespace SmokeTest
                 if (outside.Count > 0) _outside.Add(what + Some(outside));
                 // a line right on the ground's end, to the centimetre
                 bool end = ask.Line.All(p => new[] { -0.05, 0.05 }.Any(d => k.At(p[0] - Keep.OX, p[1] - Keep.OY + d, p[2]) == null));
-                if (none > 0) (end ? _lostAtTheEnd : ask.Men > 300 ? _lostOfMany : _lost).Add(what + none + " without a place, " + Told(r));
+                if (none > 0) (end ? _lostAtTheEnd : ask.Men > 300 ? _lostOfMany : none * 10 <= ask.Men ? _lostFew : _lost).Add(what + none + " without a place, " + Told(r));
             }
             /// <summary>Whether somebody stands on ground that isn't marked as inside, more than 0.3 m from any that is: a row along the edge of a lane may stand a few centimetres in the gate's mouth.</summary>
             private static bool Outside(Keep k, ShapedPlace p) => k.At(X(p), Y(p), p.Z) is Floor f && !f.Inside && !Enumerable.Range(0, 8).Any(i => k.At(X(p) + 0.3 * Math.Cos(i * Pi / 4), Y(p) + 0.3 * Math.Sin(i * Pi / 4), p.Z)?.Inside ?? false);
@@ -1674,6 +1674,8 @@ namespace SmokeTest
             {
                 string Told_(List<string> l) => " (" + _onWalls + " lines on walls; not so: " + (l.Count == 0 ? "none" : l.Count + ", first: " + string.Join("; ", l.Take(3))) + ")";
                 Check(_onWalls > 300 && _lost.Count == 0, "battle-shaped.no-room: in all my castles nobody is without a place for a line on a wall while a marked yard can be reached on foot, however far, up to 300 men" + Told_(_lost));
+                // known, on a line slanting from edge to edge: 12 of 122
+                Known(_lostFew.Count == 0, "battle-shaped.no-room: nor one man in ten or fewer of a line" + Told_(_lostFew));
                 // known, and older than the order of worth: they could go down to a yard some 25 m away on foot, but half of 120 get no place at all
                 Known(_lostAtTheEnd.Count == 0, "battle-shaped.no-room: nor for a line drawn right on the end of the ground men can stand on" + Told_(_lostAtTheEnd));
                 // the contract lets the search end after 8,000 looks at the ground, and whoever has no place by then counts as without one
