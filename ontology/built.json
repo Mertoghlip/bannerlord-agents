@@ -566,12 +566,12 @@
   "on": "2026-12-27",
   "outputs": {
    "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "db2a32db01700314",
-   "src/BannerlordAgents.BattleRoom/Lines.cs": "ee4e110bfa49b263",
+   "src/BannerlordAgents.BattleRoom/Lines.cs": "8c63cd59c969eb23",
    "src/BannerlordAgents/Battle/BattleLines.cs": "1022d9974a869d91",
-   "src/BannerlordAgents/Battle/BattleUnused.cs": "84f9a4998c4336dd",
+   "src/BannerlordAgents/Battle/BattleUnused.cs": "287a325eb5d384c1",
    "src/BannerlordAgents/LieutenantBattle.cs": "a17731b98dec9175",
    "src/BannerlordAgents/LieutenantBattleBox.cs": "0c777a74df5127f9",
-   "src/BannerlordAgents/LieutenantBattleTalk.cs": "69df0f6c4172cb7b",
+   "src/BannerlordAgents/LieutenantBattleTalk.cs": "361053f3806c2206",
    "src/BannerlordAgents/LieutenantNumbers.cs": "bed70856119f9dbe"
   }
  },
@@ -651,7 +651,7 @@
   },
   "on": "2026-12-27",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleArrivals.cs": "7f5a08151f1d912b",
+   "src/BannerlordAgents/Battle/BattleArrivals.cs": "43423532bc59f6de",
    "src/BannerlordAgents/Battle/BattleMachinePlaces.cs": "2f3855824d973b64"
   }
  },

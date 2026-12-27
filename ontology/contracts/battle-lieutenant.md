@@ -68,7 +68,7 @@ namespace BannerlordAgents.Battle
 
     internal sealed class MyTold
     {
-        public string Kind;      // refused (at its turn, after Take) | broken (what I ordered has broken down) | asked (what I wanted to be told of) | hand (I took a formation back) | stopped
+        public string Kind;      // refused (at its turn, after Take) | broken (what I ordered has broken down, or an error of ours has ended it) | asked (what I wanted to be told of) | hand (I took a formation back) | stopped
         public string Text;      // one line, in words for me
         public string Formation; // null when it is about none
     }
@@ -247,7 +247,15 @@ internal sealed class MyPart                                   // what may be ca
 11. A formation that is no longer among `mine` in `Field` is no longer given, and its tickets don't stand. `mine` holds the guards' formation too.
 12. A move of men that isn't made gives neither formation. In another lord's army men can't be moved to a formation of his.
 
-**The conditions of `tell`:** `BattleWatch` with `static BattleTell Read(JToken t, out string fault)`, `void Add(BattleTell t, double at)`, `List<string> Look(BattleMoment now)` (what came true, each once), `void Clear()`. One that is true already is told at the next look. Giving a formation back or ordering it by hand leaves them; `Stop`, an error of ours and the battle's end clear them.
+**The conditions of `tell`:** `BattleWatch` with `static BattleTell Read(JToken t, out string fault)`, `void Add(BattleTell t, double at)`, `List<string> Look(BattleMoment now)` (what came true, each once), `void Clear()`. One that is true already is told at the next look. Giving a formation back or ordering it by hand leaves them; `Stop`, an error of ours that ends all orders, and the battle's end clear them.
+
+**When our own code fails** (`battle-lieutenant.our-error`, `.our-error-all`, `.our-errors-most`; 0.41.0):
+
+- An error clears what I asked to be told of only when all orders end.
+- The new line has the kind `broken` and names the formation (`MyTold.Formation`).
+- An error while a formation is only looked at counts as inside its order when it is under one, else as outside.
+- The three (`battle-lieutenant.our-errors-most`) is fixed in the code, not in `battle.txt`.
+- After the third, whatever I ask for is answered with a refusal that says so: no more orders in this battle.
 
 **The settings:** `BattleOptions.Lieutenant`, `.Pace`, `.Old`, `.Keys` (four names), `MyLevel LevelIn(BattleKind kind)`: in the field as set, in a storm the lower of this and `LieutenantSieges`, in every other kind `Off`.
 

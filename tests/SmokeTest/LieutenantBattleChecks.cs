@@ -230,6 +230,24 @@ namespace SmokeTest
             quick.Tick(0.1);
             Check(twice.TakenAt.SequenceEqual(new[] { 50.0 }) && quick.Lines.Count(l => l.Text.StartsWith("No answer to")) == 1, "in a battle: words given up as too old don't make the newer ones older than an order of my hand (" + string.Join(", ", twice.TakenAt) + ")");
 
+            // oldest first, always: else it takes the old state for the new one
+            twice = new MadeUpSide();
+            quick = new LieutenantBattleTalk(twice, "war");
+            quick.Open();
+            twice.Became.Add("event 1: can't get to the left wall");
+            quick.Says("one"); quick.Tick(0);
+            twice.Refuses(2, "nothing came for 45 s");
+            quick.Tick(0.1);
+            twice.Became.Add("event 2: got there after all");
+            quick.Says("two"); quick.Tick(0);
+            string order1 = string.Join(" | ", twice.Wakes.Last().Last.Select(l => l.Substring(0, Math.Min(12, l.Length))));
+            twice.T = 50; twice.Became.Add("event 3");
+            quick.Says("three"); quick.Tick(0);
+            twice.T = 70; twice.Became.Add("event 4");
+            quick.Says("four"); quick.Tick(0);
+            string order2 = string.Join(" | ", twice.Wakes.Last().Last.Select(l => l.Substring(0, Math.Min(12, l.Length))));
+            Check(order1 == "event 1: can | my words \"on | event 2: got" && order2 == "event 1: can | my words \"on | event 2: got | event 3 | event 4 | my words \"tw", "in a battle: what became of its orders reaches it oldest first, also when a message before was given up (" + order1 + " / " + order2 + ")");
+
             // since 0.40.0 with my numbers: the storm of Dale, in which my groups 4 and 6 were taken for 2 and 6
             side.Numbers["archers"] = 4; side.Numbers["archers 3"] = 6;
             talk.Tick(30);

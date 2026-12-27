@@ -181,6 +181,38 @@ namespace SmokeTest
             fro.Sent("archers", "r", "spot 2", new double[] { 30, 0 }, At(100, few()));
             Check(partly == 1 && sortie == 0 && fro.Look(At(120, few())).Count == 0 && fro.Look(At(130, shooters())).Count == 1, "only some got there: told once, not after every sortie; that all have come is still told");
 
+            // what the command center's reader found (Dec 27): metres have one name, and are still different places
+            BattleFormation on(double x, int stand = 0, bool all = false) => new BattleFormation { Name = "archers", Men = 100, Fallen = 0, At = new double[] { x, 0 }, There = stand, Arrived = all, NoMore = false };
+            fro = new BattleArrivals();
+            fro.Sent("archers", "r", BattleArrivals.Metres, new double[] { 30, 0 }, At(0, on(0)));
+            fro.Look(At(5, on(5)));
+            fro.Rests("archers");
+            fro.Sent("archers", "r", BattleArrivals.Metres, new double[] { 400, 0 }, At(20, on(10)));
+            string far1 = "";
+            for (int t = 30; t <= 180; t += 10) far1 += Told(fro.Look(At(t, on(10 + (t - 20) * 2))));
+            said = Told(fro.Look(At(200, on(400, 90, true))));
+            Check(far1 == "" && said.StartsWith("arrived| archers: at the place it was sent to, 90 of 100 men"), "a written order that goes somewhere else in metres is measured by where it goes now (" + far1 + " / " + said + ")");
+            BattleFormation leader(double x) => new BattleFormation { Name = "archers 2", Kind = "archers", Men = 80, At = new double[] { x, 0 } };
+            fro = new BattleArrivals();
+            fro.Sent("archers", "r", BattleArrivals.Called(behind), new double[] { 30, 0 }, At(0, on(0), leader(40)), behind.Of);
+            fro.Rests("archers");
+            fro.Sent("archers", "r", BattleArrivals.Called(behind), new double[] { 190, 0 }, At(20, on(10), leader(200)), behind.Of);
+            said = Told(fro.Look(At(90, on(190, 90, true), leader(200))));
+            Check(said.StartsWith("arrived|") && !said.Contains("gone on since"), "sent beside the same formation anew, where it stands now: it hasn't gone on since (" + said + ")");
+            // hold a side: that they can't get behind it is told once, however often a threat comes and goes
+            hold = new BattleArrivals();
+            hold.Sent("infantry", "h", "behind the left wall", new double[] { 10, 0 }, At(0, Way(0)));
+            hold.Look(At(0, Way(0)));
+            stuck = Told(hold.Look(At(41, Way(0))));
+            hold.Sent("infantry", "h", "left wall", new double[] { 30, 0 }, At(60, Way(0)));
+            hold.Look(At(61, Way(0)));
+            hold.Sent("infantry", "h", "behind the left wall", new double[] { 10, 0 }, At(90, Way(0)));
+            string twice1 = Told(hold.Look(At(91, Way(0)))) + Told(hold.Look(At(135, Way(0))));
+            hold.Sent("infantry", "h", "left wall", new double[] { 30, 0 }, At(150, Way(0)));
+            hold.Look(At(151, Way(0)));
+            said = Told(hold.Look(At(195, Way(0))));
+            Check(stuck.StartsWith("stuck| infantry can't get to behind the left wall") && twice1 == "" && said.StartsWith("stuck| infantry can't get to the left wall"), "hold a side: that they can't get behind it is told once, and the wall itself still is (" + twice1 + " / " + said + ")");
+
             // the line about a stop: my own words come before the advice, which the chat may cut
             string stop = BattleStops.Words(true, new BattleStop { Kind = "limit", Why = BattleStop.LimitReached }, false, null, "Your words \"archers to the hill\" got no answer.");
             string inChat = LieutenantBattleTalk.InChat(new LieutenantBattleTalk.Line { Kind = "told", Text = stop });
@@ -204,6 +236,13 @@ namespace SmokeTest
             Check(f0 == "infantry: its \"side\" can't be read and is left out; infantry: an order has no part called \"speed\"", "a side that is none, and a word nobody knows (" + f0 + ")");
             Unused("{'formation': 'infantry', 'do': 'go', 'at': [10, 0], 'along': ['left wall'], 'settings': {'few': 3}}", out f0);
             Check(f0.Contains("\"along\" means nothing for \"go\"") && f0.Contains("\"settings\" mean nothing for \"go\""), "a line for a march (" + f0 + ")");
+            // an edge is for a line only
+            foreach (string order in new[] { "'do': 'go', 'at': [10, 0]", "'do': 'charge'", "'do': 'hold side', 'side': 'left'", "'do': 'rules', 'order': 'go where a side is lost', 'at': 'yard', 'side': 'left'" })
+            {
+                said = Unused("{'formation': 'infantry', " + order + ", 'edge': 'inner'}", out f0);
+                Check(said == "" && f0.StartsWith("infantry: \"edge\" means nothing for \"") && f0.EndsWith("\" and is left out"), "an edge beside " + order.Replace('\'', ' ') + " is named to me (" + said + f0 + ")");
+            }
+            Check(Unused("{'formation': 'infantry', 'do': 'shape', 'along': ['left wall'], 'edge': 'inner'}", out f0) == "" && f0 == "", "and along a line it has its use (" + f0 + ")");
             // the question for a line
             BattleOrder asked = BattleLines.Asked(Newtonsoft.Json.Linq.JObject.Parse("{\"formation\": \"archers 3\", \"along\": \"left wall\", \"shape\": \"line\", \"then\": {\"do\": \"charge\"}}"), out f0);
             Check(f0 == null && asked.Do == "shape" && asked.Formation == "archers 3" && asked.Along.Single().Name == "left wall" && asked.Then == null, "a line that is only asked about is read as its order, without what comes next (" + f0 + ")");
