@@ -43,6 +43,7 @@ namespace BannerlordAgents.Battle
             internal double Drawn, Between, Metres;       // the height under the cursor, the same between two points of it, and how much of the line it stands for
             internal int No;                              // its number along the line
             internal bool Ok, Cut;                        // Cut: the line doesn't go on here from the point before, my hand began anew
+            internal bool Added;                          // not drawn: up to a wall or a tree close to the line's end
             internal Kind Kind;
             internal List<Point> Piece;                   // what was drawn in one go
             internal double Low, Most;                    // behind it: the ground's height where its file has got to, and how far back the file may go
@@ -292,7 +293,7 @@ namespace BannerlordAgents.Battle
                 for (int n = 1; n <= steps; n++)
                 {
                     double t = n / (double)steps;
-                    way.Insert(side == 0 ? 0 : way.Count, new Point { X = end.X + (to[0] - end.X) * t, Y = end.Y + (to[1] - end.Y) * t, Z = end.Z + (to[2] - end.Z) * t, S = end.S + (side == 0 ? -t : t) * more, Metres = more / steps, Ok = true });
+                    way.Insert(side == 0 ? 0 : way.Count, new Point { X = end.X + (to[0] - end.X) * t, Y = end.Y + (to[1] - end.Y) * t, Z = end.Z + (to[2] - end.Z) * t, S = end.S + (side == 0 ? -t : t) * more, Metres = more / steps, Ok = true, Added = true });
                 }
                 r.Length += more;
                 r.Stands += more;
@@ -360,8 +361,10 @@ namespace BannerlordAgents.Battle
             for (int i = 0, k = 1; k <= whole.Count; k++) if (k == whole.Count || whole[k].Cut) { Face(ask, whole.GetRange(i, k - i), wide); i = k; }
         }
 
-        private static void Face(ShapedAsk ask, List<Point> way, double wide)
+        private static void Face(ShapedAsk ask, List<Point> whole, double wide)
         {
+            // what was added at an end can bend towards a wall: it doesn't turn the men on the drawn line, and whoever stands on it looks as the last of them
+            List<Point> way = whole.FindAll(p => !p.Added);
             double sx = 0, sy = 0, area = 0;
             int open = 0;
             for (int i = 0; i < way.Count; i++)
@@ -394,6 +397,12 @@ namespace BannerlordAgents.Battle
             }
             else if (ask.Look != null) turn = sx * ask.Look[0] + sy * ask.Look[1] < 0;
             if (turn) foreach (Point p in way) if (p.Kind == Kind.Open) { p.Nx = -p.Nx; p.Ny = -p.Ny; }
+            foreach (Point p in whole)
+            {
+                if (!p.Added) continue;
+                Point end = way[p.S < way[0].S ? 0 : way.Count - 1];
+                p.Ux = end.Ux; p.Uy = end.Uy; p.Nx = end.Nx; p.Ny = end.Ny;
+            }
         }
 
         private static bool Within(List<Point> ring, double x, double y)
@@ -635,7 +644,8 @@ namespace BannerlordAgents.Battle
                 {
                     Point p = front.At[i], q = files.Count == 0 ? p : files[files.Count - 1];
                     bool spread = (p.Nx - q.Nx) * q.Ux + (p.Ny - q.Ny) * q.Uy < -0.005;
-                    if (i > 0 && i + 1 < front.At.Count && front.Far[i] - last < (spread ? Bulge : Column) - 0.05) continue;
+                    // round a sharp corner each point of the line has its file: straight from one side of it to the other a man would stand right beside the front
+                    if (i > 0 && i + 1 < front.At.Count && front.Far[i] - last < (spread ? Bulge : Column) - 0.05 && p.Nx * q.Nx + p.Ny * q.Ny > 0.9) continue;
                     files.Add(p);
                     last = front.Far[i];
                 }

@@ -103,7 +103,7 @@ namespace BannerlordAgents.Battle
             if (give) { Let(); return; }
             if (_asked || _parts != null || _since.IsRunning && _since.Elapsed.TotalMilliseconds < _cost / Share) return;
             _asked = true;
-            _battle.Next(Drawing, Preview);
+            _battle.Next(Drawing, Preview, null, true);
         }
 
         /// <summary>In the battle's own turn: the men are counted here, and in the screen's turn the game's second thread may be sorting them.</summary>
@@ -207,17 +207,23 @@ namespace BannerlordAgents.Battle
             var drawn = new List<double[]>(_line);
             List<Formation> chosen = Chosen();
             Drop();
-            _battle.Next(Drawing, () => Give(Work(drawn, chosen, shape, look, from), shape));
+            _battle.Next(Drawing, () => Give(Work(drawn, chosen, shape, look, from), shape), null, true);
         }
 
         private void Give(List<ShapedPart> parts, Shape shape)
         {
-            List<Formation> given = _battle.Give(parts, shape);
             foreach (ShapedPart p in parts.Where(p => p.Plan?.Why != null)) Ui.Say(p.F.FormationIndex.GetName() + " has no place along that line: " + p.Plan.Why + ".", Colors.Yellow);
+            // one formation after the other: what would hold up this picture comes in the next
+            foreach (ShapedPart p in parts.Where(p => p.Plan != null && p.Plan.Why == null)) { ShapedPart one = p; _battle.Next(Drawing, () => One(one, shape), p.F, true); }
+        }
+
+        private void One(ShapedPart p, Shape shape)
+        {
+            List<Formation> given = _battle.Give(new List<ShapedPart> { p }, shape);
             if (given.Count == 0) return;
             // my lieutenant learns of it as of any order of my hand (battle-shaped.by-hand)
             Mission.GetMissionBehavior<BattleMine>()?.Drawn(given);
-            Log.Line("shaped formation: " + string.Join("; ", parts.Where(p => p.Plan.Why == null).Select(p => p.F.FormationIndex + " " + (shape == Shape.ShieldWall ? "shield wall" : "line") + " along " + Math.Round(p.Plan.Length) + " m: " + Says(p))));
+            Log.Line("shaped formation: " + p.F.FormationIndex + " " + (shape == Shape.ShieldWall ? "shield wall" : "line") + " along " + Math.Round(p.Plan.Length) + " m: " + Says(p));
         }
 
         /// <summary>F1 or F2 while the chosen formations stand along a line already: the same line in the other spacing.</summary>
@@ -225,18 +231,15 @@ namespace BannerlordAgents.Battle
         {
             ShapedView v = _now;
             if (v == null || v._battle != BattleShaped.Now) return;
-            List<Formation> chosen = v.Chosen();
-            v._battle.Next("the other spacing", () =>
-            {
-                foreach (Formation f in chosen)
+            foreach (Formation f in v.Chosen())
+                v._battle.Next("the other spacing", () =>
                 {
                     ShapedHeld h = BattleShaped.On(f);
-                    if (h == null || h.Shape == shape) continue;
+                    if (h == null || h.Shape == shape) return;
                     List<ShapedPart> parts = v._battle.Work(new List<Formation> { f }, h.Ask.Line, shape, h.Ask.Look, h.Ask.From, h.Ask.Edge);
-                    foreach (ShapedPart p in parts) { p.Same = true; p.Told = h.Told; }
+                    foreach (ShapedPart p in parts) { p.Same = true; p.Told = h.Told; p.Faces = h.Faces; }
                     v.Give(parts, shape);
-                }
-            });
+                }, f, true);
         }
 
         // ---------------------------------------------------------------- what is shown

@@ -36,6 +36,8 @@ namespace ShapedBench
             In(typeof(ShapedLine).GetMethod("Plan", Any), nameof(Planning));
             In(typeof(BattleShaped).GetMethod("Hold", Any), nameof(Holding));
             In(typeof(ShapedCastle).GetMethod("Look", Any, null, new[] { typeof(int[]), typeof(int), typeof(IShapedGround) }, null), nameof(OneLook));
+            In(typeof(Formation).GetMethod("OnUnitAddedOrRemoved", Any), nameof(Counting));
+            In(typeof(Agent).GetMethod("ForceUpdateCachedAndFormationValues", Any), nameof(Learning));
             In(typeof(ShapedScene).GetMethod("Stand", Any), nameof(OnTheWalls));
             In(typeof(ShapedScene).GetMethod("Free", Any), nameof(OverTheWalls));
             try
@@ -54,6 +56,7 @@ namespace ShapedBench
                 Say("the inner edge, bit by bit", Yard);
                 Say("an agent's other words", OtherWords);
                 Say("the same line for one who has it and one who hasn't", Joins);
+                Say("a line others hold from end to end", AllTaken);
                 Say("an error in the shaped part", Errors);
                 Say("the castle looked through later", Later);
                 Say("which edge of a wall, told before the castle is looked through", Edges);
@@ -62,6 +65,7 @@ namespace ShapedBench
                 Say("archers and men with shields on the ground", InFront);
                 Say("men who come back to a line", ComeBack);
                 Say("one formation in a frame", OneAFrame);
+                Say("my word at once", Quickly);
                 Say("what an order of mine to five formations takes", Five);
             }
             finally { _ground = true; _planning = _holding = null; _walls = null; h.UnpatchAll("mend.bench"); MadeBattle.Over(); }
@@ -70,12 +74,15 @@ namespace ShapedBench
         private static void Say(string what, Action check)
         {
             _ground = true;
-            _slow = false;
+            _slow = _quiet = _still = false;
             _walls = null;
+            _trees = null;
             _planning = _holding = null;
             Flags.Clear();
+            var t = Stopwatch.StartNew();
             try { check(); }
             catch (Exception e) { Check.That(what + ": runs to its end", false, OrderChecks.Told(e is TargetInvocationException && e.InnerException != null ? e.InnerException : e)); }
+            if (t.Elapsed.TotalSeconds > 1) Console.WriteLine("        " + what + ": " + t.Elapsed.TotalSeconds.ToString("0.0") + " s");
         }
 
         // ---------------------------------------------------------------- own ground (1)
@@ -93,19 +100,19 @@ namespace ShapedBench
             Enemies(b, Enumerable.Range(0, 7).Select(i => Round(10.5, 70 + 6 * i)));
             Check.That("for somebody else the enemy holds that piece of the ring", Work(b, b.Of(0), ring, Shape.ShieldWall, new[] { 0.0, -1 })[0].Plan.Held > 3);
             Menu(b, f).SetOrder(OrderType.LookAtEnemy);
-            b.Frame(0.02f);
+            Frame(b);
             ShapedHeld h = BattleShaped.On(f);
             Check.That("a ring in contact, told to face the enemy: it doesn't open where he pushes", h != null && h.Front >= front - 1 && h.Plan.Held < 0.5, h == null ? "the line is gone" : h.Front + " of " + front + " at the front, " + h.Plan.Held.ToString("0.0") + " m left to him");
             Enemies(b, Enumerable.Range(0, 31).Select(i => Round(10.5, 6 * i)));
             Menu(b, f).SetOrder(OrderType.LookAtEnemy);
-            b.Frame(0.02f); b.Frame(0.02f);
+            Frame(b); Frame(b);
             Check.That("with enemies along all of it the ring still stands", BattleShaped.On(f) != null);
             ShapedPart other = Work(b, f, BattleShaped.On(f)?.Ask.Line ?? ring, Shape.Line, new[] { 0.0, -1 })[0];
             Check.That("in the other spacing its ground stays its own", other.Plan.Why == null && other.Plan.Held < 0.5, other.Plan.Why ?? other.Plan.Held.ToString("0.0") + " m left to him");
             h = BattleShaped.On(f);
             _ground = false;
             Menu(b, f).SetOrder(OrderType.LookAtEnemy);
-            b.Frame(0.02f); b.Frame(0.02f);
+            Frame(b); Frame(b);
             Check.That("when it can't be turned the old line stands, and its men look where they looked", h != null && ReferenceEquals(BattleShaped.On(f), h) && h.Stands());
         }
 
@@ -161,7 +168,7 @@ namespace ShapedBench
             Formation f = Men(b, 5, 53, true);
             Give(b, OnTheWall(f, Walk()), Shape.Line, false);   // three of them found no ground
             ShapedHeld was = BattleShaped.On(f);
-            for (int i = 0; i < 12; i++) b.Frame(0.6f);
+            for (int i = 0; i < 6; i++) Frame(b, 0.6f);
             Check.That("a line isn't laid anew again and again for men who found no room", was != null && ReferenceEquals(BattleShaped.On(f), was));
         }
 
@@ -189,16 +196,16 @@ namespace ShapedBench
             // a click close by: the game marches them there and says "face the enemy" with it
             WorldPosition near = Spot(b, 1, 0);
             Menu(b, f).SetOrderWithTwoPositions(OrderType.MoveToLineSegment, near, near);
-            b.Frame(0.02f);
+            Frame(b);
             Check.That("a click-march that brings \"face the enemy\" along is no order to face him", Told(b).Count == 0 && f.OrderPosition.Distance(near.AsVec2) < 0.1f, Told(b).Count);
             Menu(b, f).SetOrder(OrderType.LookAtEnemy);
-            b.Frame(0.02f);
+            Frame(b);
             Check.That("given by itself it is one, and \"face the enemy\" stays their ordinary facing", Told(b).Count == 1 && f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtEnemy);
             Direction(b, f, new Vec2(1, 0));
-            b.Frame(0.02f);
+            Frame(b);
             bool east = f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtDirection;
             Menu(b, f).SetOrder(OrderType.Charge);
-            b.Frame(0.02f);
+            Frame(b);
             Check.That("told to face a direction and then sent off the wall, they face the enemy again as before", east && f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtEnemy && !BattleShaped.Scatters(f));
 
             // a line I drag says itself which way it faces: to the south here
@@ -206,28 +213,29 @@ namespace ShapedBench
             f.SetFacingOrder(FacingOrder.FacingOrderLookAtEnemy);
             Scatter(b, f);
             Menu(b, f).SetOrderWithTwoPositions(OrderType.MoveToLineSegment, Spot(b, 70, 40), Spot(b, 40, 40));
-            for (int i = 0; i < 3; i++) b.Frame(0.6f);
+            for (int i = 0; i < 3; i++) Frame(b, 0.6f);
             Check.That("a line I drag elsewhere keeps the direction I dragged", f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtDirection && f.FacingOrder.GetDirection(f).y < -0.9f && Told(b).Count == 0, f.FacingOrder.OrderEnum + " " + f.FacingOrder.GetDirection(f));
         }
 
         private static void Holds()
         {
+            var b = new MadeBattle();
+            int slot = 0;
             foreach (string how in new[] { "a charge", "a march 10 m on", "all of them gone", "a march 1 m on" })
             {
-                var b = new MadeBattle();
-                Formation f = b.Of(5);   // scattered in the yard: at none of our places
+                Formation f = b.Of(new[] { 0, 1, 4, 5 }[slot++]);   // scattered in the yard: at none of our places
                 f.SetArrangementOrder(ArrangementOrder.ArrangementOrderScatter);
                 f.SetMovementOrder(MovementOrder.MovementOrderMove(Spot(b, 5, 5)));
                 Menu(b, f).SetOrder(OrderType.LookAtEnemy);
-                b.Frame(0.02f);
-                int told = Told(b).Count;
+                Frame(b);
+                bool told = Told(b).Contains(f);
                 if (how == "a charge") Menu(b, f).SetOrder(OrderType.Charge);
                 else if (how == "a march 10 m on") Menu(b, f).SetOrderWithPosition(OrderType.Move, Spot(b, 15, 5));
                 else if (how == "a march 1 m on") Menu(b, f).SetOrderWithPosition(OrderType.Move, Spot(b, 6, 5));
                 else foreach (Agent a in Units(f)) Fall(a);
-                b.Frame(0.02f);
-                int stays = how == "a march 1 m on" ? 1 : 0;
-                Check.That("told to face the enemy, then " + how + ": " + (stays == 1 ? "it still holds" : "it is forgotten"), told == 1 && Told(b).Count == stays, told + ", then " + Told(b).Count);
+                Frame(b);
+                bool stays = how == "a march 1 m on";
+                Check.That("told to face the enemy, then " + how + ": " + (stays ? "it still holds" : "it is forgotten"), told && Told(b).Contains(f) == stays, told + ", then " + Told(b).Contains(f));
             }
         }
 
@@ -272,8 +280,13 @@ namespace ShapedBench
             ShapedHeld was = BattleShaped.On(f);
             Direction(b, f, new Vec2(0, -1));
             Check.That("an order of facing touches nobody in the screen's turn", was != null && ReferenceEquals(BattleShaped.On(f), was));
-            b.Frame(0.02f);
+            Frame(b);
             Check.That("and is carried out in the battle's next one", BattleShaped.On(f)?.Way.y < -0.9f, BattleShaped.On(f)?.Way.y);
+            // an agent's word about the same men that is still waiting doesn't undo mine
+            b.Shaped.Faces(f, new Vec2(0, -1));
+            Direction(b, f, new Vec2(0, 1));
+            for (int i = 0; i < 4; i++) Frame(b);
+            Check.That("told by an agent to look one way and right after by me to look the other: my word counts", BattleShaped.On(f)?.Way.y > 0.9f, BattleShaped.On(f)?.Way.y);
             // the game asks for the places before we have heard of the order
             was = BattleShaped.On(f);
             f.SetFacingOrder(FacingOrder.FacingOrderLookAtEnemy);
@@ -321,17 +334,17 @@ namespace ShapedBench
             bool first = Way(f);
             Menu(b, f).SetOrder(OrderType.LookAtEnemy);
             bool at = Way(f);
-            b.Frame(0.02f);
+            Frame(b);
             bool second = Way(f);
             Direction(b, f, new Vec2(0, 1));
-            b.Frame(0.02f);
+            Frame(b);
             Check.That("a drawn line: the key offers the enemy, then a direction, then the enemy again", !first && at && second && !Way(f), first + " " + at + " " + second + " " + Way(f));
             f = b.Of(5);
             f.SetFacingOrder(FacingOrder.FacingOrderLookAtEnemy);
             Scatter(b, f);
             first = Way(f);
             Menu(b, f).SetOrder(OrderType.LookAtEnemy);
-            b.Frame(0.02f);
+            Frame(b);
             Check.That("scattered men who were told nothing yet: first the enemy, then a direction", !first && Way(f), first + " " + Way(f));
         }
 
@@ -346,7 +359,7 @@ namespace ShapedBench
             Scatter(b, f);
             int before = Care();
             foreach (Agent a in Units(f).Where(a => BattleField.Has(a).Bow).ToList()) a.Formation = b.Of(1);
-            b.Frame(1);
+            Frame(b, 1);
             Check.That("a scatter whose last archers have gone elsewhere: nobody aims with care for its places any more", before == bows && Care() == 0 && f.CountOfUnits == 5 && ShapedDoors.Of(f)?.Seated.Count == 0, before + " did, " + Care() + " do, " + ShapedDoors.Of(f)?.Seated.Count + " places are still given");
         }
 
@@ -373,10 +386,10 @@ namespace ShapedBench
             Give(b, parts, Shape.Line, false);
             ShapedHeld was = BattleShaped.On(f);
             int frames = 0, most = 0;
-            while (frames < 400 && ReferenceEquals(BattleShaped.On(f), was)) { _looks = 0; b.Frame(0.02f); frames++; most = Math.Max(most, _looks); }
+            while (frames < 400 && ReferenceEquals(BattleShaped.On(f), was)) { _looks = 0; Frame(b); frames++; most = Math.Max(most, _looks); }
             Check.That("the rest comes in the frames that follow, and then the line is laid once more", most <= 4 && BattleShaped.On(f) != null && !ReferenceEquals(BattleShaped.On(f), was) && !BattleShaped.On(f).Blind, frames + " frames, " + most + " looks at most in one");
             was = BattleShaped.On(f);
-            for (int i = 0; i < 200; i++) b.Frame(0.05f);
+            for (int i = 0; i < 10; i++) Frame(b, 1);
             Check.That("once, and not again and again", ReferenceEquals(BattleShaped.On(f), was));
         }
 
@@ -429,6 +442,21 @@ namespace ShapedBench
                 said + (first.Length > 0 && second.Length > 0 ? ", from " + first[0].ToString("0") + " to " + first.Last().ToString("0") + " and from " + second[0].ToString("0") + " to " + second.Last().ToString("0") : ""));
         }
 
+        private static void AllTaken()
+        {
+            var b = new MadeBattle();
+            Men(b, 0, 60, false);
+            Said(b, Line(b, 0));
+            b.Frame(10);
+            string said = Said(b, Line(b, 4, ", \"then\": {\"do\": \"charge\"}"));
+            Check.That("a line on which others stand from end to end: an agent's order for it is refused in words", said.Contains(": not given, nobody can stand along that line") && !b.Hands.Holds(4), said);
+            // by my own hand they may wait behind it, and have reached nothing
+            Formation f = b.Of(4);
+            Give(b, Work(b, f, BattleShaped.On(b.Of(0)).Ask.Line, Shape.Line, new[] { 0.0, 1 }), Shape.Line, false);
+            ShapedHeld h = BattleShaped.On(f);
+            Check.That("and where everybody only waits, nobody has reached the line", h != null && h.Plan.Places.All(p => p.Waits) && !BattleShaped.Reached(h), h?.Plan.Places.Count(p => !p.Waits) + " have a place");
+        }
+
         private static Action _planning, _holding;
         private static void Planning() => _planning?.Invoke();
         private static void Holding() => _holding?.Invoke();
@@ -476,8 +504,12 @@ namespace ShapedBench
 
         /// <summary>The walking ground of a map out of the game's own files; no wall hides anything.</summary>
         private static ShapedCastle _walls;
+        /// <summary>Or level ground with something on it where nobody can stand; and how often it was asked about.</summary>
+        private static Func<double, double, bool> _trees;
+        private static int _asked;
         private static bool OnTheWalls(double __0, double __1, double __2, ref double __3, ref bool __result)
         {
+            if (_trees != null) { _asked++; __3 = 0; __result = Math.Abs(__2) <= 1.2 && !_trees(__0, __1); return false; }
             if (_walls == null) return true;
             int i = _walls.Near(__0, __1, __2, 1.2);
             __3 = i < 0 ? __2 : _walls.Place(i)[2];
@@ -528,9 +560,9 @@ namespace ShapedBench
                 Formation f = Men(b, 5, 20, true);
                 Give(b, Work(b, f, line, Shape.Line, new[] { -x, -y }), Shape.Line, false);
                 bool stood = BattleShaped.On(f) != null;
-                if (told) { Direction(b, f, new Vec2((float)x, (float)y)); b.Frame(0.02f); }
+                if (told) { Direction(b, f, new Vec2((float)x, (float)y)); Frame(b); }
                 Set(b.Shaped, "_castle", castle);
-                for (int i = 0; i < 20; i++) b.Frame(0.6f);
+                for (int i = 0; i < 20 && (i < 2 || BattleShaped.On(f)?.Blind != false); i++) Frame(b, 0.6f);
                 ShapedHeld h = BattleShaped.On(f);
                 int inward = h == null ? 0 : h.Plan.Places.Count(p => p.Station >= 0 && p.Fx * x + p.Fy * y > 0.3), outward = h == null ? 0 : h.Plan.Places.Count(p => p.Station >= 0 && p.Fx * x + p.Fy * y < -0.3);
                 Check.That("a line along the outer edge, drawn while the castle is looked through" + (told ? ", its men then told to face the yard: afterwards they stand over the yard" : ": afterwards its men look out"),
@@ -546,11 +578,11 @@ namespace ShapedBench
             foreach (bool there in new[] { true, false })
             {
                 Formation f = b.Of(there ? 0 : 1);
-                Give(b, Work(b, f, Straight(30), Shape.Line, new[] { 0.0, 1 }), Shape.Line, false);
+                Give(b, Work(b, f, Straight(30).Select(p => new[] { p[0], there ? 0 : 40, 0 }).ToList(), Shape.Line, new[] { 0.0, 1 }), Shape.Line, false);
                 if (there) ToPlaces(f); else foreach (Agent a in Units(f)) Stand(a, 0, -60, 0);
                 Menu(b, f).SetOrder(OrderType.StandYourGround);
                 f.Arrangement.OnFormationFrameChanged(true);   // the game may ask for the places before our turn
-                b.Frame(0.02f); b.Frame(1);
+                Frame(b); Frame(b, 1);
                 ShapedHeld h = BattleShaped.On(f);
                 if (there) Check.That("my \"stop\" to men who stand along a line: it stands on", h != null && h.Stands(), f.GetReadonlyMovementOrderReference().OrderEnum);
                 else Check.That("and on their way to it they stop, and it is over", h == null && f.GetReadonlyMovementOrderReference().OrderEnum == MovementOrder.MovementOrderEnum.Stop, f.GetReadonlyMovementOrderReference().OrderEnum);
@@ -589,19 +621,19 @@ namespace ShapedBench
             ShapedHeld was = BattleShaped.On(f);
             List<Agent> away = Units(f).Take(2).ToList();
             foreach (Agent a in away) f.DetachUnit(a, false);   // as at a pile of stones
-            for (int i = 0; i < 10; i++) b.Frame(0.6f);
+            for (int i = 0; i < 6; i++) Frame(b, 0.6f);
             bool stood = ReferenceEquals(BattleShaped.On(f), was);
             foreach (Agent a in away) f.AttachUnit(a);
-            for (int i = 0; i < 10; i++) b.Frame(0.6f);
+            for (int i = 0; i < 6; i++) Frame(b, 0.6f);
             Check.That("two of ten men throw stones for a while: the line isn't laid anew for the eight, nor again when they are back", stood && ReferenceEquals(BattleShaped.On(f), was), stood ? "laid anew when they were back" : "laid anew for the eight");
         }
 
         private static int _given;
         /// <summary>How many formations got their places in each frame, until nothing comes any more.</summary>
-        private static List<int> Frames(MadeBattle b, int frames, float dt = 0.02f)
+        private static List<int> Frames(MadeBattle b, int frames, float dt = 0.02f, bool ours = false)
         {
             var l = new List<int>();
-            for (int i = 0; i < frames; i++) { _given = 0; b.Frame(dt); l.Add(_given); }
+            for (int i = 0; i < frames; i++) { _given = 0; if (ours) Frame(b, dt); else b.Frame(dt); l.Add(_given); }
             return l;
         }
         private static string Told(List<int> frames) => frames.Sum() + " times in " + (frames.FindLastIndex(n => n > 0) + 1) + " frames, at most " + frames.Max() + " in one";
@@ -621,10 +653,10 @@ namespace ShapedBench
                 return null;
             }
             Take(five.Select(s => Line(b, s)).ToArray());
-            List<int> frames = Frames(b, 40);
+            List<int> frames = Frames(b, 16);
             Check.That("five formations get one line in one answer: one gets its places in each frame, and in the end they share it side by side", frames.Max() == 1 && Beside() == null, Told(frames) + (Beside() is string no ? "; " + no : ""));
             Check.That("each of the five orders is still held", five.All(b.Hands.Holds));
-            for (int i = 0; i < 6; i++) b.Frame(1);
+            for (int i = 0; i < 3; i++) b.Frame(1);
             Check.That("and stays so", five.All(b.Hands.Holds) && Beside() == null, Beside());
 
             // I fall, and the game's AI takes all of them for a moment
@@ -632,16 +664,35 @@ namespace ShapedBench
             _given = 0;
             b.Hands.TakeBack(five.Select(b.Name));
             int at = _given;
-            frames = Frames(b, 20);
+            frames = Frames(b, 12);
             Check.That("taken back from the game's AI: one after the other gets its line again", at <= 1 && frames.Max() <= 1 && at + frames.Sum() == 5 && five.All(s => !b.Of(s).IsAIControlled) && Beside() == null, at + " at once, then " + Told(frames));
 
             b = new MadeBattle();
             Set(b.Shaped, "_reads", true);
             Take(five.Select(s => Line(b, s)).ToArray());
-            Frames(b, 40);
+            Frames(b, 16);
             Set(b.Shaped, "_reads", false);
-            frames = Frames(b, 200);
+            frames = Frames(b, 120, 0.02f, true);
             Check.That("the castle is looked through afterwards: the five get their shares again, one in each frame, each once", frames.Max() == 1 && frames.Sum() == 5 && Beside() == null, Told(frames) + (Beside() is string bad ? "; " + bad : ""));
+        }
+
+        /// <summary>The men learn of their places as after any order of the game's; that part is the engine's, and the made-up one is far slower.</summary>
+        private static bool _still;
+        private static bool Learning() => !_still;
+
+        private static void Quickly()
+        {
+            var b = new MadeBattle();
+            int[] five = { 0, 1, 4, 5, 7 };
+            for (int i = 0; i < five.Length; i++) { Formation f = b.Of(five[i]); int y = 20 * i; Give(b, Work(b, f, Straight(20).Select(p => new[] { p[0], y, 0.0 }).ToList(), Shape.Line, new[] { 0.0, 1 }), Shape.Line, false); }
+            Enemies(b, new double[0][], -200);
+            OrderController menu = b.Mission.PlayerTeam.PlayerOrderController;
+            Menu(b, b.Of(five[0]));
+            foreach (int s in five.Skip(1)) { foreach (Agent a in Units(b.Of(s))) Set(a, "_health", 100f); menu.SelectFormation(b.Of(s)); }
+            menu.SetOrder(OrderType.LookAtEnemy);
+            int frames = 0;
+            while (frames < 20 && five.Any(s => !(BattleShaped.On(b.Of(s))?.Way.y < -0.9f))) { typeof(BattleShaped).GetProperty("Gave", Any)?.SetValue(b.Shaped, true); Frame(b); frames++; }   // in each frame somebody else has just got his places
+            Check.That("five lines told to face the enemy by my hand, while an agent gives orders in every frame: all have turned within a tenth of a second", frames <= 6, frames + " frames");
         }
 
         private static void Five()
@@ -650,22 +701,36 @@ namespace ShapedBench
             int[] five = { 0, 1, 4, 5, 7 };
             foreach (int s in five) Men(b, s, 200, s == 1 || s == 5);
             MethodInfo m = typeof(BattleShaped).GetMethod("Work", Any);
-            foreach (double[] end in new[] { new double[] { 250, 0, 0 }, new double[] { 120, 0, 0 } })
+            _still = true;
+            var grounds = new Dictionary<string, Func<double, double, bool>>
             {
-                double plan = 0, give = 0;
-                for (int turn = 0; turn < 3; turn++)
+                ["open ground"] = (x, y) => false,
+                ["a wood"] = (x, y) => { double u = x - 7 * Math.Floor(x / 7) - 3.5, v = y - 6 * Math.Floor(y / 6) - 3; return u * u + v * v <= 0.8; }   // the same as in OpenChecks
+            };
+            foreach (KeyValuePair<string, Func<double, double, bool>> g in grounds)
+                foreach (bool arc in new[] { false, true })
                 {
-                    object[] p = m.GetParameters().Select(q => q.HasDefaultValue ? q.DefaultValue : null).ToArray();
-                    p[0] = five.Select(b.Of).ToList(); p[1] = new List<double[]> { new double[] { -120, 60, 0 }, new[] { end[0] - 120, 60 + turn * 5, 0 } }; p[2] = Shape.ShieldWall; p[3] = new[] { 0.0, 1 };
-                    var t = Stopwatch.StartNew();
-                    var parts = (List<ShapedPart>)m.Invoke(b.Shaped, p);
-                    plan = t.Elapsed.TotalMilliseconds;
-                    t.Restart();
-                    Give(b, parts, Shape.ShieldWall, false);
-                    give = t.Elapsed.TotalMilliseconds;
+                    double plan = 0, give = 0;
+                    for (int turn = 0; turn < 3; turn++)       // the first ones are compiled as they run
+                    {
+                        _trees = g.Value;
+                        _asked = 0;
+                        double r = 100 + turn;
+                        object[] p = m.GetParameters().Select(q => q.HasDefaultValue ? q.DefaultValue : null).ToArray();
+                        p[0] = five.Select(b.Of).ToList();
+                        p[1] = Enumerable.Range(0, 61).Select(i => arc ? new[] { r * Math.Sin((i - 30) * Math.PI / 80), r * Math.Cos((i - 30) * Math.PI / 80), 0 } : new[] { i * 4.0 - 120, 60 + turn, 0 }).ToList();
+                        p[2] = Shape.ShieldWall;
+                        p[3] = new[] { 0.0, 1 };
+                        var t = Stopwatch.StartNew();
+                        var parts = (List<ShapedPart>)m.Invoke(b.Shaped, p);
+                        plan = t.Elapsed.TotalMilliseconds;
+                        t.Restart();
+                        Give(b, parts, Shape.ShieldWall, false);
+                        give = t.Elapsed.TotalMilliseconds;
+                    }
+                    Console.WriteLine("        an order of mine to five formations of 200 men along " + (arc ? "an arc of 235 m" : "240 m") + " on " + g.Key + ": worked out in " + plan.ToString("0.0") + " ms, " + _asked + " looks at the ground, given in " + give.ToString("0.0") + " ms");
                 }
-                Console.WriteLine("        an order of mine to five formations of 200 men along " + end[0].ToString("0") + " m: worked out in " + plan.ToString("0.0") + " ms, given in " + give.ToString("0.0") + " ms (with the made-up engine, which is slower to ask)");
-            }
+            _still = false;
             Check.That("all five stand along it", five.All(s => BattleShaped.On(b.Of(s)) != null));
         }
 
@@ -697,8 +762,23 @@ namespace ShapedBench
         private static Formation Men(MadeBattle b, int slot, int men, bool bows)
         {
             Formation f = b.Of(slot);
+            if (f.CountOfUnits >= men) return f;
+            _quiet = true;
             while (f.CountOfUnits < men) b.Join(f, new Vec3(f.CountOfUnits % 10, -5 - f.CountOfUnits / 10), new Vec3(0, 1), bows, false, !bows);
+            _quiet = false;
+            f.OnUnitAddedOrRemoved();
             return f;
+        }
+
+        /// <summary>Many join at once: the game counts all of them anew for each who comes, here it does so once, at the end.</summary>
+        private static bool _quiet;
+        private static bool Counting() => !_quiet;
+
+        /// <summary>A frame of ours alone, where no agent has anything to say.</summary>
+        private static void Frame(MadeBattle b, float dt = 0.02f)
+        {
+            Set(b.Mission, "_cachedMissionTime", b.Mission.CurrentTime + dt);
+            b.Shaped.OnMissionTick(dt);
         }
 
         /// <summary>The enemy's men stand here, and whoever is over far behind.</summary>

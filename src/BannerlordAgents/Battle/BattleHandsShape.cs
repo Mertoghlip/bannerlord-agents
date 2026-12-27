@@ -84,7 +84,7 @@ namespace BannerlordAgents.Battle
             // along the same places as before, wider, closer or shared otherwise: whoever has a shooting place there keeps it
             foreach (ShapedPart p in d.Parts) p.Same = BattleShaped.On(p.F) != null && _drawn[p.F.Index] is Drawn x && LinePlaces(x.Order) == LinePlaces(o);
             ShapedPart mine = d.Parts.FirstOrDefault(p => p.F == f);
-            if (mine == null || mine.Plan.Why != null) return "nobody can stand along that line: " + (mine?.Plan.Why ?? "it has no men");
+            if (NoPlace(mine) is string none) return "nobody can stand along that line: " + none;
             if (!Way(f, b.At(mine.Plan.Places[0]))) return "there is no way to that line for it as things stand";
             h.Drawn = d;
             h.At = b.At(Middle(mine.Plan));
@@ -115,6 +115,10 @@ namespace BannerlordAgents.Battle
             if (o.Width.HasValue || o.Fit) Tell(o.Said + ": it stays along its line as that is, so the width said with it is left out");
         }
 
+        /// <summary>Why nobody of it gets a place along the line; null when somebody does. Where all would only wait, others hold the whole of it.</summary>
+        private static string NoPlace(ShapedPart p)
+            => p == null ? "it has no men" : p.Plan.Why ?? (p.Plan.Places.TrueForAll(q => q.Waits) ? "other men stand along it already" : null);
+
         private static ShapedPlace Middle(ShapedResult r)
         {
             List<ShapedPlace> front = r.Places.Where(p => p.Row == 0).OrderBy(p => p.Along).ToList();
@@ -133,7 +137,7 @@ namespace BannerlordAgents.Battle
                 // the game's AI had several of them at once, as the fight begins or when I fall: one after the other gets its line again
                 if (d.Waits) return;
                 d.Waits = true;
-                BattleShaped.Now.Next("a line given again", () => { d.Waits = false; if (_held[f.Index] == h && h.Drawn == d) Give(f, h); });
+                BattleShaped.Now.Next("a line given again", () => { d.Waits = false; if (_held[f.Index] == h && h.Drawn == d) Give(f, h); }, f);
                 return;
             }
             if (Ours(() => { Put(f, h); return null; }) != null) h.Drawn = null;
@@ -300,7 +304,7 @@ namespace BannerlordAgents.Battle
             if (no != null) return new BattleLineTold { Why = no };
             if (!b.Beside(d.Line)) return null;   // asked once more in the next frame
             ShapedPart p = b.Work(new List<Formation> { f }, d.Line, d.Shape, d.Look, null, d.Edge).FirstOrDefault();
-            if (p == null || p.Plan.Why != null) return new BattleLineTold { Why = p?.Plan.Why ?? "it has no men" };
+            if (NoPlace(p) is string none) return new BattleLineTold { Why = none };
             ShapedPlace m = Middle(p.Plan);
             return new BattleLineTold
             {

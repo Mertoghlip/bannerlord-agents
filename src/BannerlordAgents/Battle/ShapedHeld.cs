@@ -110,7 +110,7 @@ namespace BannerlordAgents.Battle
         internal ShapedTold Told;
         /// <summary>Of a scatter: its men faced the enemy before they got these places, as the game has everybody do of itself.</summary>
         internal bool Enemy;
-        /// <summary>Of a scatter: the direction they were told to face here; and whether the game has sent one along with a march of theirs.</summary>
+        /// <summary>The direction they were told to face here, if it was one; and of a scatter whether the game has sent one along with a march of theirs.</summary>
         internal Vec2 Faces = Vec2.Invalid;
         internal bool Sent;
         /// <summary>The direction they have now was meant for these places, or came with a click: whoever faced the enemy before does so again once he leaves them (battle-shaped.usual-facing).</summary>
