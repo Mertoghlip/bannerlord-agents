@@ -29,6 +29,7 @@ namespace ShapedBench
             // the search for an outer edge goes from cell to cell; older code did it all in one call
             MethodInfo edge = typeof(ShapedCastle).GetNestedTypes(Any).FirstOrDefault(t => t.Name.StartsWith("<Follow>"))?.GetMethod("MoveNext", Any);
             if (edge != null) h.Patch(edge, by);
+            h.Patch(typeof(BattleHands).GetMethod("Apply", Any), new HarmonyMethod(typeof(StepsChecks).GetMethod(nameof(Applied), Any)));
             try
             {
                 Say("a wall's outer edge", Edge);
@@ -39,7 +40,7 @@ namespace ShapedBench
                 Say("a question about a wall named alone", Question);
                 Say("a wall named alone while the castle is looked through", Later);
             }
-            finally { _slow = false; h.UnpatchAll("steps.bench"); MadeBattle.Over(); }
+            finally { _slow = false; _whose = null; h.UnpatchAll("steps.bench"); MadeBattle.Over(); }
         }
 
         private static void Say(string what, Action check)
@@ -62,6 +63,11 @@ namespace ShapedBench
             long from = Stopwatch.GetTimestamp();
             while ((Stopwatch.GetTimestamp() - from) * 1000000.0 / Stopwatch.Frequency < 35) { }
         }
+
+        private static Formation _whose;
+        private static int _given;
+        /// <summary>An order goes to the men of the formation that is watched.</summary>
+        private static void Applied(Formation __0) { if (ReferenceEquals(__0, _whose)) _given++; }
 
         /// <summary>So much at most in one picture: two shares of 32, and a little.</summary>
         private const int Share = 100;
@@ -123,6 +129,7 @@ namespace ShapedBench
             string no = OrderChecks.Given(b.Say(MadeBattle.Order(b.Name(4), Yard(b, -10) + ", \"then\": {\"do\": \"shape\", " + Wall(b) + "}")), 1);
             if (no != null || BattleShaped.On(f) == null) { Check.That("a line in the yard, and one along the walls after it", false, no ?? "they stand along no line"); return; }
             b.Walk(f);
+            Watch(f);
             string meanwhile = "there was no picture in which it waited";
             bool tried = false;
             Count c = Until(() => Up(f), () =>
@@ -141,13 +148,31 @@ namespace ShapedBench
             Once(b, f, "it is given once, and they go on with it", c);
         }
 
-        /// <summary>From now on nothing is given again: the same line stands, and its order is held.</summary>
+        /// <summary>
+        /// The order went to the men once since they arrived, and not again in the six seconds after it. The line itself is laid once more only when places over the yard beside it weren't known yet as it
+        /// was given (Blind); from then on it stands.
+        /// </summary>
         private static void Once(MadeBattle b, Formation f, string what, Count c)
         {
             ShapedHeld on = BattleShaped.On(f);
-            for (int i = 0; i < 30; i++) b.Frame(0.1f);
-            Check.That(what, c.Done && on != null && ReferenceEquals(BattleShaped.On(f), on) && b.Hands.Holds(4), !c.Done ? "it was never given" : BattleShaped.On(f) == null ? "they stand along no line any more" : "it was laid once more, or nobody holds the order");
+            bool wrong = false;
+            int laid = 0;
+            for (int i = 0; i < 60; i++)
+            {
+                b.Frame(0.1f);
+                ShapedHeld now = BattleShaped.On(f);
+                if (ReferenceEquals(now, on)) continue;
+                laid++;
+                wrong |= on?.Blind != true;
+                on = now;
+            }
+            _whose = null;
+            Check.That(what, c.Done && on != null && _given == 1 && !wrong && laid <= 1 && b.Hands.Holds(4), (c.Done ? "" : "it was never given; ") + "given " + _given + " times, laid once more " + laid + " times" + (wrong ? ", without need" : "")
+                + (on == null ? "; they stand along no line" : "") + (b.Hands.Holds(4) ? "" : "; nobody holds the order"));
         }
+
+        /// <summary>From here on it is counted how often this formation is given an order.</summary>
+        private static void Watch(Formation f) { _whose = f; _given = 0; }
 
         private static string Written(string name, string below, string above) => "{\"name\": \"" + name + "\", \"does\": \"a line, and one along the walls\", \"start\": \"" + (below == null ? "above" : "below") + "\", \"steps\": {"
             + (below == null ? "" : "\"below\": {\"order\": {\"do\": \"shape\", " + below + "}, \"rules\": [{\"if\": \"done\", \"go_on\": \"above\"}]}, ")
@@ -170,6 +195,7 @@ namespace ShapedBench
             string no = OrderChecks.Given(b.Say("{\"formation\": \"" + b.Name(4) + "\", \"do\": \"rules\", \"order\": \"up the wall\"}"), 1);
             if (no != null || BattleShaped.On(f) == null) { Check.That("a written order whose first step is a line in the yard", false, no ?? "they stand along no line"); return; }
             b.Walk(f);
+            Watch(f);
             Count c = Until(() => Up(f), () => b.Frame(0.02f));
             Check.That("a line given by the next step of a written order: its way along the walls is looked for a part in each picture", c.Shared, c);
             Once(b, f, "the step's line is given once, and its rules go on", c);
@@ -216,7 +242,7 @@ namespace ShapedBench
             BattleOrder o = BattleAnswers.Read("{\"orders\": [" + MadeBattle.Order(b.Name(4), Ridge) + "]}").Orders.Single();
             BattleLineTold t = null;
             int later = 0;
-            Count c = Until(() => t != null, () => { t = b.Hands.AskLine(o); if (t == null) later++; });
+            Count c = Until(() => t != null, () => { b.Frame(0.02f); t = b.Hands.AskLine(o); if (t == null) later++; });
             Check.That("a question about a wall named alone: \"not yet\" until its edge is known, a part in each picture", c.Shared && later > 0 && t.Why == null && t.Places > 0, c + ", " + later + " times not yet; " + (t?.Why ?? t?.Places + " places"));
         }
 
