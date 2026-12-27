@@ -53,8 +53,9 @@ namespace ShapedBench
                     ShapedHeld first = BattleShaped.On(b.Of(0));
                     Draw(b, b.Of(1), first.Ask.Line);
                     ShapedHeld second = BattleShaped.On(b.Of(1));
-                    double behind = first.Plan.Places.Min(p => p.Y);
-                    return second != null && second.Plan.Places.Count == b.Of(1).CountOfUnits && second.Plan.Places.All(p => p.Waits && p.Y < behind - 0.6) ? null : second == null ? "they stand along no line" : second.Plan.Places.Count(p => !p.Waits) + " stand between them, " + second.Plan.Places.Count(p => p.Waits) + " wait";
+                    // the field's own axis points at the enemy, so the line lies aslant on the map: how far before it somebody stands goes by the look of the man of it who is nearest
+                    double Before(ShapedPlace p) { ShapedPlace f = first.Plan.Places.OrderBy(q => (q.X - p.X) * (q.X - p.X) + (q.Y - p.Y) * (q.Y - p.Y)).First(); return (p.X - f.X) * f.Fx + (p.Y - f.Y) * f.Fy; }
+                    return second != null && second.Plan.Places.Count == b.Of(1).CountOfUnits && second.Plan.Places.All(p => p.Waits && Before(p) < -0.6) ? null : second == null ? "they stand along no line" : second.Plan.Places.Count(p => !p.Waits) + " stand between them, " + second.Plan.Places.Count(p => p.Waits) + " wait, the foremost " + second.Plan.Places.Max(Before).ToString("0.0") + " m before the line";
                 });
                 Say("a line the enemy has given his men doesn't take mine away", b =>
                 {

@@ -64,6 +64,41 @@ namespace ShapedBench
             return d >= 7.5 && d <= 120 && _c.Free(x, y, z + ShapedCastle.Eye, f[0], f[1], f[2] + ShapedCastle.Breast);
         }
 
+        /// <summary>
+        /// How many of these men see none of the enemies although another place had to be given before theirs. The enemy counts as much as the view (battle-shaped.face-anew): a place is worth the share of the
+        /// enemies it has a free line to, less what a man there takes from the view of those beside him, and up to 8 in 100 for the way; a man who sees nobody is worth the view he adds. told: one such case.
+        /// </summary>
+        private static int Passed(List<ShapedPlace> held, List<double[]> foes, out string told)
+        {
+            told = "";
+            double best = 0.02;                        // less than that brings nothing
+            ShapedCastle.Station at = null;
+            foreach (ShapedCastle.Station s in _c.Castle.Stations)
+            {
+                if (s.Inside || s.Slit || (s.X - 18) * (s.X - 18) + s.Y * s.Y >= 400 || held.Any(p => (p.X - s.X) * (p.X - s.X) + (p.Y - s.Y) * (p.Y - s.Y) < 0.49)) continue;
+                int seen = foes.Count(f =>
+                {
+                    int aside = (ShapedToward.Direction(f[0] - s.X, f[1] - s.Y) - s.Out + 24) % 24;       // farther aside than 75 degrees nobody looks from there
+                    return (aside <= 5 || aside >= 19) && Sees(s.X, s.Y, s.Z, f);
+                });
+                if (seen == 0) continue;
+                double worth = seen / (double)foes.Count - 0.08;
+                foreach (ShapedPlace p in held)
+                {
+                    if ((p.X - s.X) * (p.X - s.X) + (p.Y - s.Y) * (p.Y - s.Y) > 9) continue;
+                    ShapedCastle.Station his = _c.Castle.Stations[p.Station];
+                    worth -= ShapedCastle.Hides(his, s.X, s.Y, s.Z).Both(his.Sees).Count / (double)his.Field;
+                }
+                if (worth <= best) continue;
+                best = worth;
+                at = s;
+            }
+            if (at == null) return 0;
+            List<ShapedPlace> blind = held.Where(p => p.View < best - 1e-6 && !foes.Any(f => Sees(p.X, p.Y, p.Z, f))).ToList();
+            if (blind.Count > 0) told = blind.Count + " see nobody, one at " + blind[0].X.ToString("0.0") + " " + blind[0].Y.ToString("0.0") + " who adds " + blind[0].View.ToString("0.00") + ", and the place at " + at.X.ToString("0.0") + " " + at.Y.ToString("0.0") + " is worth " + best.ToString("0.00");
+            return blind.Count;
+        }
+
         /// <summary>Twelve archers over the east wall, round its middle.</summary>
         private static ShapedResult Plan(IShapedGround g, ShapedToward toward) => ShapedScatter.Plan(18, 0, 6, 12, 12, 80, g, _c.Castle, null, toward);
 
@@ -72,29 +107,27 @@ namespace ShapedBench
         private static void Lines()
         {
             var chance = new Random(7);
-            int blind = 0, could = 0, seen = 0, looks = 0, spots = 0;
+            int blind = 0, all = 0, seen = 0, looks = 0, spots = 0;
             string worst = "";
-            List<ShapedCastle.Station> wall = _c.Castle.Stations.Where(s => !s.Inside && (s.X - 18) * (s.X - 18) + s.Y * s.Y < 400).ToList();
             for (int n = 0; n < 60; n++)
             {
                 // the whole enemy at one spot before the wall: whoever sees it sees him
                 var foe = new[] { 32 + chance.NextDouble() * 60, chance.NextDouble() * 80 - 40, 0 };
                 ShapedResult r = Plan(_c, new ShapedToward(new List<double[]> { foe }, null));
                 List<ShapedPlace> see = r.Places.Where(p => Sees(p.X, p.Y, p.Z, foe)).ToList();
-                // somebody who doesn't see him stands there, while a place that does has room
-                int free = wall.Count(s => Sees(s.X, s.Y, s.Z, foe) && !s.Slit && r.Places.All(p => (p.X - s.X) * (p.X - s.X) + (p.Y - s.Y) * (p.Y - s.Y) >= 0.49));
-                int wrong = Math.Min(free, r.Places.Count - see.Count);
+                int wrong = Passed(r.Places, new List<double[]> { foe }, out string told);
                 spots++;
                 seen += see.Count;
-                could += see.Count + wrong;
-                if (wrong > 0) { blind += wrong; if (worst == "") worst = "; at " + foe[0].ToString("0") + " " + foe[1].ToString("0") + " " + see.Count + " of " + r.Places.Count + " see him, and " + free + " places more could"; }
+                all += r.Places.Count;
+                blind += wrong;
+                if (wrong > 0 && worst == "") worst = "; he at " + foe[0].ToString("0") + " " + foe[1].ToString("0") + ": " + told;
                 foreach (ShapedPlace p in see)
                 {
                     double dx = foe[0] - p.X, dy = foe[1] - p.Y;
                     if ((p.Fx * dx + p.Fy * dy) / Math.Sqrt(dx * dx + dy * dy) < 0.99) looks++;
                 }
             }
-            Check.That("told to face the enemy, he at one of " + spots + " spots: nobody stands where he doesn't see him while a place with a free line to him has room", blind == 0 && seen > 0, blind + " men, " + seen + " of " + could + " see him" + worst);
+            Check.That("told to face the enemy, he at one of " + spots + " spots: nobody stands where he doesn't see him while a place with a free line to him, worth more, is empty", blind == 0 && seen > all / 2, blind + " men, " + seen + " of " + all + " see him" + worst);
             Check.That("and whoever sees him looks at him", looks == 0, looks + " of " + seen + " look elsewhere");
         }
 
@@ -195,8 +228,9 @@ namespace ShapedBench
             // 2 ms are 40 lines of 0.05 ms
             Check.That("and the lines to him are asked for a few in each frame", _lines > 0 && most <= 45, most + " in one frame");
             if (h == null) return;
-            int see = h.Plan.Places.Count(p => foes.Any(a => Sees(p.X, p.Y, p.Z, new double[] { a.Position.x, a.Position.y, a.Position.z })));
-            Check.That("each of them sees one of the enemies", see == h.Plan.Places.Count, see + " of " + h.Plan.Places.Count);
+            List<double[]> at = foes.Select(a => new double[] { a.Position.x, a.Position.y, a.Position.z }).ToList();
+            int see = h.Plan.Places.Count(p => at.Any(q => Sees(p.X, p.Y, p.Z, q))), wrong = Passed(h.Plan.Places, at, out string told);
+            Check.That("three in four of them at least see one of the enemies, and nobody else is passed over for a place that does", 4 * see >= 3 * h.Plan.Places.Count && wrong == 0, see + " of " + h.Plan.Places.Count + (wrong > 0 ? "; " + told : ""));
         }
 
         /// <summary>Fifteen shooting places for twenty archers: who has none takes the place of one who falls, but for one whose wall is gone.</summary>
