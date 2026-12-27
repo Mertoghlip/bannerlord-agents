@@ -35,7 +35,7 @@ namespace BannerlordAgents.Battle
         private const int Archers = 2, Foot = 4;       // on a wall archers stand no more than two deep in ranks, foot soldiers no more than four: the walk stays free
         private const double Wide = 1.5;               // whoever waits keeps this far from the men of other formations
         private const double Farthest = 100;           // no farther than this beyond the ranks anybody waits
-        private const double Leans = 0.05;             // a line whose looks together come to less than this of its length has no side that lies behind the whole of it: a ring that is closed
+        private const double OneSided = 0.05;             // a line whose looks together come to less than this of its length has no side that lies behind the whole of it: a ring that is closed
 
         private const int MostLooks = 8000;            // so often one plan asks the ground, no more
 
@@ -1389,7 +1389,7 @@ namespace BannerlordAgents.Battle
                 double x = 0, y = 0;
                 foreach (Point p in line) { x += p.Nx; y += p.Ny; }
                 double l = Math.Sqrt(x * x + y * y);
-                if (l < Leans * line.Count) return;
+                if (l < OneSided * line.Count) return;
                 _x = x / l;
                 _y = y / l;
             }
