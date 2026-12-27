@@ -721,6 +721,11 @@ namespace SmokeTest
                 if (!CanReckon("before the fight")) return;
                 JObject a = WhileNobodyMoves(Near, "reckoned before the fight");
                 AskCheck(a != null && Empty(a["why"]) && !Empty(a["places"]) && (int)a["places"] >= AskMen.CountOfUnits, "contract, the question: " + AskWhose + ": reckoned before the fight, too (" + One(a) + ")");
+                if (_askMine)   // what the next checks stand on: I place my men as the attacker, and of theirs I am told nothing
+                {
+                    List<BattleFormation> theirs = _lieutenant.Moment(true).Theirs;
+                    AskCheck(!_lieutenant.Fight && _mine.Side == BattleSideEnum.Attacker && (theirs == null || theirs.Count == 0), "contract, while the game hides the enemy: I attack, the fight hasn't begun, and my lieutenant is told none of their formations (fight " + _lieutenant.Fight + ", " + _mine.Side + "; theirs: " + (theirs == null || theirs.Count == 0 ? "none" : string.Join(", ", theirs.Select(f => f.Name + " at " + (f.At == null ? "no place" : string.Join("/", f.At.Select(v => v.ToString("0", CultureInfo.InvariantCulture))))))) + ")");
+                }
                 // one of their formations, which nobody can see yet: refused, by its name
                 foreach (var (named, order) in new[]
                 {
