@@ -112,6 +112,8 @@ namespace BannerlordAgents.Common
         private const double Man = 0.76, InLine = 1.52;
         /// <summary>How far from the gates and walls I look at all, and how far a narrow place may lie from them to be of use (metres).</summary>
         private const double Around = 130, Near = 90, NearWall = 120;
+        /// <summary>For the shooting stations I also look this far round each place the map marks for an archer: on a wide castle some lie on walls far from every gate and wall section (metres).</summary>
+        private const double AroundMark = 60;
         /// <summary>The widest place still called narrow, the shortest way round that makes it worth holding, and how far I look for one (metres).</summary>
         private const double Widest = 8, WayRound = 30, FarRound = 160;
         /// <summary>A man's middle further than this from the next man's leaves room for an enemy to slip through.</summary>
@@ -242,7 +244,7 @@ namespace BannerlordAgents.Common
             ReadThings(things);
             Walls();
             Time();
-            ReadFaces(ground, scene.InForce(_levels, true));
+            ReadFaces(ground, scene.InForce(_levels, true), places ? new List<double[]>() : _marks);
             Time();
             Cells();
             Time();
@@ -450,7 +452,7 @@ namespace BannerlordAgents.Common
         private readonly List<int> _faceGroup = new List<int>();
         private readonly List<bool> _faceNear = new List<bool>();
 
-        private void ReadFaces(byte[] file, uint inForce)
+        private void ReadFaces(byte[] file, uint inForce, List<double[]> marks)
         {
             if (MapBytes.Mark(file, 0) != "RNM1") throw new InvalidDataException("not in the form I know (RNM1)");
             byte[] d = MapBytes.Block(file, 8);
@@ -483,6 +485,7 @@ namespace BannerlordAgents.Common
                     }
                     bool near = _mains.Count == 0;
                     foreach (double[] m in _mains) if (Math.Abs(m[0] - x) < Around && Math.Abs(m[1] - y) < Around && Far(m[0], m[1], x, y) < Around) { near = true; break; }
+                    if (!near) foreach (double[] m in marks) if (Math.Abs(m[0] - x) < AroundMark && Math.Abs(m[1] - y) < AroundMark && Far(m[0], m[1], x, y) < AroundMark) { near = true; break; }
                     _faces.Add(c);
                     _faceGroup.Add(group);
                     _faceNear.Add(near);
