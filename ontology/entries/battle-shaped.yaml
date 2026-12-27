@@ -731,6 +731,15 @@
   says: Behind a bend the ranks don't spread farther than about twice the usual gap from man to man, as long as all of them find room that way.
   uses: [battle-shaped.ring, battle-shaped.no-room]
   note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.solid-most
+  kind: setting
+  says: How often one line asks at most whether something solid stands between two of its men. Farther back its files go by the walking ground alone.
+  uses: [battle-shaped.first-obstacle, battle-shaped.frame-time]
+  value: 600
+  min: 0
+  max: 5000
+  unit: times
+  note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
 - id: battle-shaped.looks-most
   kind: setting
   says: How often one line may ask the ground at most. Whoever has no place by then counts as finding no room.
@@ -739,7 +748,7 @@
   min: 3000
   max: 30000
   unit: times
-  note: A thousand men on foot need up to 7,700 on a tight bend.
+  note: Only questions about the ground count. A thousand men on foot need about 6,800 on a tight bend.
 - id: battle-shaped.at-gate
   kind: setting
   says: From how near to a gate an order to scatter means the gate.

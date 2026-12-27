@@ -163,7 +163,9 @@ namespace BannerlordAgents.Battle
         /// In the battle's own turn: the men are counted here, and in the screen's turn the game's second thread may be sorting them. One picture's worth of it: a plan that takes longer goes on in the
         /// next, and until it is whole the flags of the last one stand.
         /// </summary>
-        private void Preview()
+        private void Preview() => _battle.Drawn(Flags);
+
+        private void Flags()
         {
             _asked = false;
             if (!_drawing || _line.Count == 0) return;

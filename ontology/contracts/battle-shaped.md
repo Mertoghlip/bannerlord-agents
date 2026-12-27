@@ -58,24 +58,49 @@ internal sealed class ShapedResult
 internal sealed class ShapedCastle   // the castle's shooting stations, worked out once a battle
 {
     internal static ShapedCastle Read(string folder, string levels, ICollection<int> closed, out string fault);   // from the map's files, beside the game
-    internal bool Work(IShapedGround ground, Func<bool> time);   // sight lines, while time() says so; true when all are done
+    internal bool Work(IShapedGround ground, Func<bool> time);   // sight lines, while time() says so; true when all are done: every place over the field, and those over the yard that somebody wants
     internal bool Ready;
+    internal bool Want(IList<double[]> line);                    // the places over the yard beside this line are wanted: Work looks at them first. true: they are known already
 }
-internal static class ShapedLine    { internal static ShapedResult Plan(ShapedAsk ask, IShapedGround ground, ShapedCastle castle); }     // castle: null in the open
+internal static class ShapedLine
+{
+    /// castle: null in the open. Everything at once: it has no time of its own; whoever has little gives it a ShapedMemory as ground.
+    internal static ShapedResult Plan(ShapedAsk ask, IShapedGround ground, ShapedCastle castle);
+    /// Which way the men look all along a line, before several share it: hand what comes out to each share as ShapedAsk.Side. castle: the same here and in Plan, or null in both; else Plan settles it anew. null: there is no line.
+    internal static ShapedSide Settle(ShapedAsk whole, ShapedCastle castle);
+    /// The line along the edge somebody named ("inner", "outer"); Plan does this itself unless the ask says Stays.
+    internal static List<double[]> Laid(List<double[]> line, string edge, ShapedCastle castle);
+}
+internal sealed class ShapedSide { }  // what Settle found, only to be handed on: nothing of it is to be looked into
+internal sealed class ShapedMemory : IShapedGround   // the ground while a line is worked out over several turns: each question is asked once
+{
+    internal ShapedMemory(IShapedGround ground);
+    internal void Turn(Func<bool> time);   // the next turn begins; null: as long as it takes. In each some new questions are asked, however late it is
+    internal bool Short { get; }           // the time ran out in this turn. Then the next new question throws ShapedLate, out of Plan too: there is no plan yet. Turn, and Plan again
+}
+internal static class ShapedFiles     // Lay and At serve the game's part: files and ranks as the game counts them
+{
+    /// A line shared side by side: for each as much of it as it asks for (metres), with a gap between two. null for one that gets less than a man.
+    internal static List<List<double[]>> Share(List<double[]> line, IList<double> asks, double gap);
+}
 internal static class ShapedScatter
 {
     /// Places for the shooters only, all in row 0. taken: places other formations hold; null: none. toward: what the men were told to face; null: nothing.
-    internal static ShapedResult Plan(double x, double y, double z, int men, int shooters, double reach, IShapedGround ground, ShapedCastle castle, IList<ShapedPlace> taken = null, ShapedToward toward = null);
+    internal static ShapedResult Plan(double x, double y, double z, int men, int shooters, double reach, IShapedGround ground, ShapedCastle castle, IList<ShapedPlace> taken = null, ShapedToward toward = null, Func<bool> time = null);
+    /// With toward and time: when time() says no before all lines to the enemy are asked for, Places is empty and Why is Later. Call again with the same toward: it knows what it has asked. time null: all at once.
+    internal const string Later = "who sees the enemy is still being looked at";
 }
 internal sealed class ShapedToward   // told to face the enemy, or a direction: one of the two is null
 {
-    internal ShapedToward(IList<double[]> foes, double[] way);   // foes: x, y of each enemy who stands at that moment; way: x, y
+    internal ShapedToward(IList<double[]> foes, double[] way);   // foes: x, y of each enemy who stands at that moment, and z when it is known; way: x, y
 }
-internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlace> places, IList<double[]> men, IList<bool> shoots); }   // for each man the number of his place, -1 for none
+internal static class ShapedOrder   { internal static int[] Who(IList<ShapedPlace> places, IList<double[]> men, IList<bool> shoots, ShapedCastle castle = null); }   // for each man the number of his place, -1 for none. castle: its ways on foot say where the men come up; without it that is told from where they stand
 internal static class ShapedSeats    // on walls: each man his own place
 {
     /// has: for each man the number of the place he has, -1 for none. men: x, y, z of each; shoots: he has something to shoot. Gives the same list with what changes in one look.
     internal static int[] Keep(IList<ShapedPlace> places, IList<double[]> men, IList<bool> shoots, IList<int> has);
+    /// The same while the ground of some places is gone (their numbers): nobody is sent there, and whoever has one gets another.
+    internal static int[] KeepOn(ICollection<int> gone, IList<ShapedPlace> places, IList<double[]> men, IList<bool> shoots, IList<int> has);
     /// The line laid anew. had: for each man his number in the old places, -1 for none. Gives his number in the new ones: the same station, or a place without one less than 1 m from
     /// his old one and less than 1.5 m higher or lower; else -1.
     internal static int[] Carry(IList<ShapedPlace> old, IList<ShapedPlace> places, IList<int> had);
@@ -92,7 +117,7 @@ internal static class ShapedSeats    // on walls: each man his own place
 - **Pieces.** A line may run from the yard onto a wall, or from one edge to the other. Each piece of at least 3 m goes by its own ground: open pieces by my look, pieces on a wall by their nearer edge. A shorter one goes with its longer neighbour. On a wall with the same kind of ground on both sides each longer piece looks over one edge, the nearer one in the mean; where both are as near, my look decides (battle-shaped.one-side).
 - **Ranks.** More men than the front has places: further ranks `Deep` metres behind, along the same bends, each only where men can stand. From the fourth rank on the ranks end where fewer than a third of the front's number still find room; the others wait. Two men are never closer than 0.9 of `Across` or `Deep`, whichever is less, on the same floor, those who wait neither.
   - A rank that isn't full stands about the middle of the places it has, and every place that exists in it is filled before the next rank begins. In a ring or an arc no rank goes past its centre. Behind a bend the ranks keep to the middle, no man more than about twice the usual gap from the next, and go wider only as long as that brings in more men (battle-shaped.stay-together).
-  - Each file ends at the first thing a man can't cross: nobody stands behind a ditch, a pond, a fence or a wall (battle-shaped.first-obstacle). Two questions tell of it: `Stand`, asked at least every 0.4 m on the way back, for walls, fences and barricades are cut out of the walking ground, sometimes by less than a step; and `Free`, once from man to man 0.8 m above the feet, for big rocks and a few plank walls are not (battle-shaped.solid-things). To every place behind the front there is a way on foot from the man before it.
+  - Each file ends at the first thing a man can't cross: nobody stands behind a ditch, a pond, a fence or a wall (battle-shaped.first-obstacle). Two questions tell of it: `Stand`, asked at least every 0.4 m on the way back, for walls, fences and barricades are cut out of the walking ground, sometimes by less than a step; and `Free`, once from man to man 0.8 m above the feet, for big rocks and a few plank walls are not (battle-shaped.solid-things). `Free` is asked 600 times for one line at most; behind that the files go by `Stand` alone, and nobody loses his place (battle-shaped.solid-most). To every place behind the front there is a way on foot from the man before it.
   - Stairs are left out only where the castle's own files know them. **What counts as a stair:** walking ground that is built (more than 0.5 m above or below the bare ground there, or where no bare ground is known) and rises by more than 0.7 m within 1.6 m, that is as steep as 24 degrees and more. Its first and last steps belong to it too, up to 2 m on along the way, seen from above, as long as the ground beside them goes on both up and down by more than 0.1 m; the level ground before and behind it is free to stand on (battle-shaped.what-is-stair, stair-steep, stair-ends). In the open, ground that carries a man is ground, however steep (battle-shaped.no-slope-is-stair).
   - A piece of the line drawn twice, because the mouse went back, counts once.
 - **No room.** Whoever finds no ground to wait on near the line gets ground farther back that can be reached on foot, up to 100 m beyond the ranks, never level with the front or before it: at least as far back as a second rank. Where there is none he gets no place, and `NoRoom` counts him. Behind a line whose ends bend back the ground between them fills first, then the ground farther out behind the whole line counts too; a closed ring has no such ground (battle-shaped.behind-a-bend). While I draw, the line of text says how many that are; in the agents' numbers they count among those who wait (battle-shaped.no-room). A line isn't laid anew because of them. Nobody shares a place.

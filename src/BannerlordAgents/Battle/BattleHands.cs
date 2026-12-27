@@ -1238,6 +1238,7 @@ namespace BannerlordAgents.Battle
             string toName = m.To;
             Func<Func<bool>, bool> go = time =>
             {
+                _went = gone;
                 if (stopped?.Invoke() is string end)
                 {
                     if (gone > 0) { Own.TriggerOnFormationsChanged(from); Own.TriggerOnFormationsChanged(to); }
@@ -1275,9 +1276,10 @@ namespace BannerlordAgents.Battle
                         if (!_field.Lives(a) || a.Formation != from || a.IsRunningAway) continue;
                         a.Formation = to;
                         if (a.Formation != to) continue;   // another mod may refuse (Bodyguards keeps its guards)
+                        _went = ++gone;
                         _field.Moved(a, from, to);
                         (_sent[from.Index] ?? (_sent[from.Index] = new HashSet<Agent>())).Add(a);
-                        if (gone++ == 0 && fresh) Begin(to, from);
+                        if (gone == 1 && fresh) Begin(to, from);
                     }
                 }
                 finally
@@ -1302,7 +1304,7 @@ namespace BannerlordAgents.Battle
                 Tell(m.Said + ": " + (m.Men.HasValue && gone < m.Men.Value ? "only " + gone + " men went" : gone + " men went") + ", " + toName + " has " + to.CountOfUnits + " now");
                 return true;
             };
-            _todo.Enqueue(time => Moves(m, go, time));
+            _todo.Enqueue(time => Moves(m, go, time, () => { if (_went > 0) { Own.TriggerOnFormationsChanged(from); Own.TriggerOnFormationsChanged(to); if (fresh && to.CountOfUnits > 0) Hold(to); } }));
         }
 
         /// <summary>A new formation starts out standing among the men it was made of, under the agent's hand, with their shape and facing.</summary>

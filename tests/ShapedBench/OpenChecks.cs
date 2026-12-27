@@ -55,7 +55,7 @@ namespace ShapedBench
             => new ShapedAsk { Line = line, Men = men, Across = across, Deep = deep > 0 ? deep : across == Loose ? Row : across, Look = new[] { lookX, lookY } };
 
         /// <summary>So often one plan may ask the ground: in the game each question costs time, and I draw while it is worked out.</summary>
-        internal const int Limit = 8000;
+        internal const int Limit = 8000, Rays = 600;
         private static int _most;
         private static string _mostOf;
         internal static void Looked(string what, int asked) { if (asked > _most) { _most = asked; _mostOf = what; } }
@@ -64,7 +64,7 @@ namespace ShapedBench
         {
             g.Asked = 0;
             ShapedResult r = ShapedLine.Plan(ask, g, null);
-            Looked(what, g.Asked);
+            Looked(what, g.Asked - g.Rays);
             Seen?.Invoke(what, ask, g, r);
             return r;
         }
@@ -670,10 +670,23 @@ namespace ShapedBench
                     {
                         var g = new Field();
                         ShapedResult r = Plan("1000 men, " + l.Key, Ask(1000, l.Value, across, 0, 0, look), g);
-                        told.Add(g.Asked.ToString());
-                        good &= r.Why == null && r.NoRoom == 0 && r.Places.Count == 1000 && g.Asked < Limit;
+                        told.Add(g.Asked - g.Rays + " and " + g.Rays);
+                        // whether something solid stands between two men has a bound of its own (battle-shaped.solid-most): behind it nobody loses his place for it
+                        good &= r.Why == null && r.NoRoom == 0 && r.Places.Count == 1000 && g.Asked - g.Rays < Limit && g.Rays <= Rays;
                     }
-                Check.That("a thousand men along " + l.Key + ": a place for each", good, "the ground asked " + string.Join(", ", told) + " times");
+                Check.That("a thousand men along " + l.Key + ": a place for each", good, "the ground, and what is solid, asked " + string.Join(", ", told) + " times");
+            }
+            {
+                // five hundred men, with fences behind them that have to be found: they never come to that bound
+                int most = 0;
+                foreach (double across in new[] { Tight, Loose })
+                    foreach (double length in new[] { 30.0, 60, 120 })
+                    {
+                        var g = new Field { Clear = (ax, ay, bx, by) => Past(new[] { new[] { 5.0, -4 }, new[] { 17.0, -5 } }, ax, ay, bx, by) < 0 };
+                        Plan("500 men on " + length + " m, " + across, Ask(500, Line(0, 0, length, 0), across), g);
+                        most = Math.Max(most, g.Rays);
+                    }
+                Check.That("five hundred men and a fence behind them: whether something solid stands between two is asked less often than it may be", most < Rays, most + " times at most");
             }
             // few beside each other and very deep behind a bulge: they stay together
             {

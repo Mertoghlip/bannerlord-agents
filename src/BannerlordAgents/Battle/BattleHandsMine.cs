@@ -318,13 +318,23 @@ namespace BannerlordAgents.Battle
             catch (Exception e) when (!(e is NotReadable)) { throw new NotReadable(e); }
         };
 
-        /// <summary>A move of men from one formation to another is one of my lieutenant's orders, too: when it fails only the move is over, and both formations keep what they had.</summary>
-        private bool Moves(BattleMove m, Func<Func<bool>, bool> go, Func<bool> time)
+        /// <summary>How many men of the move at hand have gone over so far.</summary>
+        private int _went;
+        internal int Went => _went;
+
+        /// <summary>
+        /// A move of men from one formation to another is one of my lieutenant's orders, too: when it fails only the move is over, and both formations keep what they had. Whoever has gone over by then stays
+        /// there, and the game is told of it (changed).
+        /// </summary>
+        private bool Moves(BattleMove m, Func<Func<bool>, bool> go, Func<bool> time, Action changed)
         {
             try { return go(time); }
             catch (Exception e) when (!(e is NotReadable))
             {
                 if (Book == null || Broke == null || !Broke(m.From.Trim(), m.Said, Broken.Move, e)) throw;
+                Exception more = null;
+                Alone(changed, ref more);
+                if (more != null) Diag.Error("my lieutenant in this battle: ending the move that failed", more);
                 return true;
             }
         }
