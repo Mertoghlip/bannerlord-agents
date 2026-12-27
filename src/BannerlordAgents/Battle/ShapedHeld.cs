@@ -211,6 +211,50 @@ namespace BannerlordAgents.Battle
         private List<ShapedPlace> _last;
         internal readonly HashSet<ShapedPlace> Shut = new HashSet<ShapedPlace>();
 
+        /// <summary>
+        /// The ground between the men of its front, a spot in each metre: few men stand evenly from one end of a line to the other, and all of it is theirs, so that nobody of another formation goes in between
+        /// them (battle-shaped.taken-line). None beside a shooting place: free ones between archers on a wall may be taken.
+        /// </summary>
+        internal List<ShapedPlace> Between => _between ?? (_between = Gaps());
+        private List<ShapedPlace> _between;
+
+        private List<ShapedPlace> Gaps()
+        {
+            var l = new List<ShapedPlace>();
+            List<ShapedPlace> front = Plan.Places.FindAll(p => p.Row == 0 && !p.Waits);
+            if (Scatter || front.Count < 2) return l;
+            front.Sort((a, b) => a.Along.CompareTo(b.Along));
+            double most = 0;
+            for (int i = 0; i + 1 < front.Count; i++) most = Math.Max(most, Gap(front[i], front[i + 1], l));
+            // in a ring the last man is the first one's neighbour
+            ShapedPlace first = front[0], last = front[front.Count - 1];
+            if (front.Count > 2 && Metres(last, first) < 1.5 * most) Gap(last, first, l);
+            return l;
+        }
+
+        private static double Metres(ShapedPlace a, ShapedPlace b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+        /// <summary>From one man of the front to the next along the line, round its bends. Gives how far apart they stand.</summary>
+        private double Gap(ShapedPlace a, ShapedPlace b, List<ShapedPlace> into)
+        {
+            double way = Metres(a, b), from = 0, along = 0;
+            if (way < 1.2 || a.Station >= 0 || b.Station >= 0) return way;
+            if (Ask.Line?.Count > 1)
+            {
+                from = ShapedFiles.Metres(Ask.Line, a.X, a.Y, out double _);
+                along = ShapedFiles.Metres(Ask.Line, b.X, b.Y, out double _) - from;
+            }
+            bool bends = Math.Abs(along) > way - 1 && Math.Abs(along) < 2 * way + 1;      // else the line is another one there: they stand far behind it, or a ring closes between them
+            int n = (int)Math.Ceiling(bends ? Math.Max(way, Math.Abs(along)) : way);
+            for (int k = 1; k < n; k++)
+            {
+                double t = k / (double)n;
+                double[] on = bends ? ShapedFiles.Point(Ask.Line, from + along * t) : new[] { a.X + (b.X - a.X) * t, a.Y + (b.Y - a.Y) * t };
+                into.Add(new ShapedPlace { X = on[0], Y = on[1], Z = a.Z + (b.Z - a.Z) * t, Fx = a.Fx, Fy = a.Fy, Floor = a.Floor });
+            }
+            return way;
+        }
+
         /// <summary>The numbers of the places whose ground is gone since they were given: nobody is sent there any more.</summary>
         internal readonly HashSet<int> Gone = new HashSet<int>();
 

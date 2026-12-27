@@ -169,7 +169,9 @@ namespace BannerlordAgents.Battle
                 foreach (int m in who)
                 {
                     _near[m] = Nearest(at, wall, _men[m]);
-                    _away[m] = wall && _way != null && !double.IsNaN(_way[m]) ? _way[m] : Math.Sqrt(Far(_places[_near[m]], _men[m]));
+                    double way = Math.Sqrt(Far(_places[_near[m]], _men[m]));
+                    // the ways on foot are known from one square of 2 m to the next: of those in one square the nearer one comes first
+                    _away[m] = wall && _way != null && !double.IsNaN(_way[m]) ? _way[m] + 0.01 * way : way;
                 }
             }
 
@@ -323,7 +325,7 @@ namespace BannerlordAgents.Battle
                     int by = _near[m];
                     double way = Math.Sqrt(Far(_places[by], _men[m]));
                     // the way to him from where the most come from leads over that place: he comes along the walk, too. Whoever only trails far behind the others in the yard doesn't
-                    bool there = known ? OnWalk(m) && way <= There || _toMan[m] > _metres[by] + Math.Max(There, _way[m] - There) : OnWalk(m);
+                    bool walks = OnWalk(m) && !OnStair(m, known), there = known ? walks && way <= There || _toMan[m] > _metres[by] + Math.Max(There, _way[m] - There) : walks;
                     if (there) way = way <= There ? On(m, known, next, ref by) : _metres[by] + way;
                     else { by = Root; way = known ? _away[m] : Math.Sqrt(Far(_top[0], _top[1], _top[2], _men[m])); }
                     if (who[by] == null) who[by] = new ShapedHeap();
@@ -537,6 +539,24 @@ namespace BannerlordAgents.Battle
             }
 
             private double[] _top, _door;              // without the castle's ways: the point at which the men come up, and the point of the walk they come to there
+            private double _slope;                     // how steeply the file of men comes up to it; 0: not known
+
+            /// <summary>
+            /// On the last steps of a stair, though hardly lower than the walk: his way goes up to the stair's top first, and not from where he stands along the wall. Of two on a stair that runs along the wall
+            /// the one behind would else count as farther on, and the first would be passed (battle-shaped.first-goes-farthest).
+            /// </summary>
+            private bool OnStair(int m, bool known)
+            {
+                double[] man = _men[m];
+                if (known)
+                {
+                    if (!_castle.Stair(man[0], man[1], man[2])) return false;
+                    int door = _near[m];
+                    while (_back[door] != Root) door = _back[door];
+                    return _toMan[m] <= _metres[door] + 1;       // seen from where the most come from he stands before the way in; steps on the walk itself lie behind it
+                }
+                return _slope > 0 && Deep(m) > 0.5 * _slope * Math.Sqrt((man[0] - _top[0]) * (man[0] - _top[0]) + (man[1] - _top[1]) * (man[1] - _top[1]));
+            }
 
             /// <summary>
             /// Without the castle: men on the walk's own height come along it, to the place most of them are nearest to. A file on a stair points to the stair's top. Of men in the yard the middle
@@ -544,6 +564,7 @@ namespace BannerlordAgents.Battle
             /// </summary>
             private void Enter(List<int> at, List<int> come)
             {
+                _slope = 0;
                 var below = come.FindAll(m => !OnWalk(m));
                 if (below.Count == 0)
                 {
@@ -568,6 +589,7 @@ namespace BannerlordAgents.Battle
                     double up = Deep(top) / (Deep(next) - Deep(top));
                     _top = new[] { _men[top][0] + (_men[top][0] - _men[next][0]) * up, _men[top][1] + (_men[top][1] - _men[next][1]) * up, _places[_near[top]].Z };
                     _door = OnTo(at, _top);
+                    _slope = (Deep(next) - Deep(top)) / Math.Max(0.1, least);
                     return;
                 }
                 var ends = new HashSet<int>();

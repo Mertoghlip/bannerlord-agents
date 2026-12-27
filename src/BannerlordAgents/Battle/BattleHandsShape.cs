@@ -119,9 +119,14 @@ namespace BannerlordAgents.Battle
             if (o.Width.HasValue || o.Fit) Tell(o.Said + ": it stays along its line as that is, so the width said with it is left out");
         }
 
-        /// <summary>Why nobody of it gets a place along the line; null when somebody does. Where all would only wait, others hold the whole of it.</summary>
-        private static string NoPlace(ShapedPart p)
-            => p == null ? "it has no men" : p.Plan.Why ?? (p.Plan.Places.TrueForAll(q => q.Waits) ? "other men stand along it already" : null);
+        /// <summary>Why nobody of it gets a place along the line; null when somebody does. Where all would only wait, others hold the whole of it, and they are named (battle-shaped.taken-line).</summary>
+        private string NoPlace(ShapedPart p)
+        {
+            if (p == null) return "it has no men";
+            if (p.Plan.Why != null ? p.Plan.Why != ShapedLine.AllHeld : !p.Plan.Places.TrueForAll(q => q.Waits)) return p.Plan.Why;
+            List<string> who = ShapedDoors.All.Where(h => h.F != p.F && h.F.Team == Own && !h.Over && h.Plan.Places.Exists(q => !q.Waits && BattleShaped.Beside(p, q))).Select(h => _field.Name(h.F)).ToList();
+            return who.Count == 0 ? ShapedLine.AllHeld : "all its places are held already, by " + string.Join(" and ", who);
+        }
 
         private static ShapedPlace Middle(ShapedResult r)
         {
