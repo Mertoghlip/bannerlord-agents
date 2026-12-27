@@ -2299,6 +2299,11 @@
   "on": "2026-12-26",
   "text": "452dfcf37f7e8119"
  },
+ "battle-shaped.edge-said": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "3b89ab20faf400e5"
+ },
  "battle-shaped.either-way": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2429,6 +2434,11 @@
   "on": "2026-12-27",
   "text": "0aa991f30135a109"
  },
+ "battle-shaped.floor-most": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "a6b966a35c394394"
+ },
  "battle-shaped.floor-number": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2453,6 +2463,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "b05d15c92c83cb64"
+ },
+ "battle-shaped.from-the-stair": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "4ff6e186c5ceb9fb"
  },
  "battle-shaped.gap-closes": {
   "by": "battle-agent",
@@ -2722,7 +2737,7 @@
  "battle-shaped.slit": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "bafc69f6fb99d950"
+  "text": "9e966cc364c82fdd"
  },
  "battle-shaped.solid-things": {
   "by": "battle-agent",
