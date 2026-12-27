@@ -350,7 +350,7 @@
   unit: seconds
 - id: battle-shaped.reached
   kind: setting
-  says: The share of its places that must be taken for a line to count as reached. Whoever waits doesn't count.
+  says: The share of its places that must be taken for a line to count as reached. Whoever waits doesn't count, and a line in which everybody only waits isn't reached.
   uses: [battle-shaped.told-numbers]
   value: 0.7
   min: 0.5
@@ -589,6 +589,11 @@
   says: Told to stop on their way to a line, men stop where they are, and the line is over, as it is for scattered men.
   uses: [battle-shaped.ends, battle-shaped.reached]
   note: Settled by the command center on Dec 27, 2026.
+- id: battle-shaped.files-close
+  kind: rule
+  says: "In a line wholly on open ground the game's own files close a gap: the man behind comes, with a shield or without. Where each man has a place of his own, the nearest with a shield comes to the front."
+  uses: [battle-shaped.shields-in-front, battle-shaped.gap-closes, battle-shaped.own-place]
+  note: Settled by the battle agent's chat on Dec 27, 2026.
 - id: battle-shaped.at-gate
   kind: setting
   says: From how near to a gate an order to scatter means the gate.

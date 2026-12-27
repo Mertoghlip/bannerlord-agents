@@ -2334,6 +2334,11 @@
   "on": "2026-12-26",
   "text": "3dce67b0b71e52d4"
  },
+ "battle-shaped.files-close": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "904605b57f867b25"
+ },
  "battle-shaped.first-goes-farthest": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2541,8 +2546,8 @@
  },
  "battle-shaped.reached": {
   "by": "battle-agent",
-  "on": "2026-12-26",
-  "text": "f15196fcb45af75d"
+  "on": "2026-12-27",
+  "text": "aba66d201258064a"
  },
  "battle-shaped.ring": {
   "by": "battle-agent",
