@@ -42,6 +42,7 @@ namespace BannerlordAgents.Battle
             foreach (BattleOrder o in p.Orders)
             {
                 BattleOrder order = o;
+                Seek(order);
                 _todo.Enqueue(_ =>
                 {
                     One(order.Formation, order.Formation.Trim(), order.Said, () =>
@@ -88,17 +89,29 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>What goes back when my own hand takes a formation: done in the battle's own turn, because that hand's word comes in the middle of the game's giving the order.</summary>
-        private readonly List<Action> _back = new List<Action>();
+        private readonly List<CallBack> _back = new List<CallBack>();
+        private sealed class CallBack { public string Name, Said; public Action Do; }
         internal void GoBack()
         {
             if (_back.Count == 0) return;
-            List<Action> now = new List<Action>(_back);
+            var now = new Queue<CallBack>(_back);
             _back.Clear();
-            foreach (Action a in now) a();
+            while (now.Count > 0)
+            {
+                CallBack b = now.Dequeue();
+                try { b.Do(); }
+                catch (Exception e)
+                {
+                    // only this calling back is over (battle-lieutenant.our-error); if all is to end, the others are still called back with the rest
+                    if (b.Name != null && Broke != null && Broke(b.Name, b.Said, Broken.Order, e)) continue;
+                    _back.AddRange(now);
+                    throw;
+                }
+            }
         }
 
         /// <summary>I have sent men to this machine myself. The game then only lets them go along and waits for the machine to call them: what kept it from calling anybody is over.</summary>
-        internal void Click(UsableMachine at) { if (Castle != null && at is SiegeWeapon w) _back.Add(() => Castle.CallsAgain(w)); }
+        internal void Click(UsableMachine at) { if (Castle != null && at is SiegeWeapon w) _back.Add(new CallBack { Do = () => Castle.CallsAgain(w) }); }
 
         /// <summary>A storm or the taking back of a side: it has arrived only when that side's place is won, whatever its steps are.</summary>
         private static bool ForSide(BattleOrder o) => o?.Do == "rules" && o.Side != null && (BattleText.Same(o.Rules, "storm by a side") || BattleText.Same(o.Rules, "take a side back"));
@@ -293,8 +306,8 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- when our own code fails at one order
 
-        /// <summary>Our code failed at one order: whose, what was ordered, whether it was a formation's (else an engine's), and the error. True: only that order ends (battle-lieutenant.our-error). False, or not set: all of them.</summary>
-        internal Func<string, string, bool, Exception, bool> Broke;
+        /// <summary>Our code failed at one order: whose, what was ordered, what kind of order it was, and the error. True: only that order ends (battle-lieutenant.our-error). False, or not set: all of them.</summary>
+        internal Func<string, string, Broken, Exception, bool> Broke;
 
         /// <summary>The field couldn't be read: that is no fault of the order that wanted to look at it.</summary>
         private sealed class NotReadable : Exception { internal NotReadable(Exception e) : base("the field couldn't be read", e) { } }
@@ -304,6 +317,28 @@ namespace BannerlordAgents.Battle
             try { return read(); }
             catch (Exception e) when (!(e is NotReadable)) { throw new NotReadable(e); }
         };
+
+        /// <summary>A move of men from one formation to another is one of my lieutenant's orders, too: when it fails only the move is over, and both formations keep what they had.</summary>
+        private bool Moves(BattleMove m, Func<Func<bool>, bool> go, Func<bool> time)
+        {
+            try { return go(time); }
+            catch (Exception e) when (!(e is NotReadable))
+            {
+                if (Book == null || Broke == null || !Broke(m.From.Trim(), m.Said, Broken.Move, e)) throw;
+                return true;
+            }
+        }
+
+        /// <summary>A formation couldn't even be looked at. Under an order of my lieutenant's that is that order's failure, and only it ends; else it is nobody's, and this says no.</summary>
+        internal bool Blame(Formation f, Exception e)
+        {
+            BattleOrder o = f != null && _field.Seat.Has(f.Index) ? _held[f.Index]?.Order : null;
+            if (o == null || Broke == null || !Broke(o.Formation.Trim(), o.Said, Broken.Order, e)) return false;
+            Exception more = null;
+            Alone(() => Let(f.Index, true), ref more);
+            if (more != null) Diag.Error("my lieutenant in this battle: ending the order that failed", more);
+            return true;
+        }
 
         /// <summary>
         /// One order and nothing else. When it fails, it is over, its men keep the last thing they were told, or stand where they are under an order that goes on by itself, and all
@@ -315,11 +350,11 @@ namespace BannerlordAgents.Battle
             catch (Exception e) when (!(e is NotReadable))
             {
                 bool engine = formation == null && slot < 0;
-                if (Broke == null || !Broke(name, said, !engine, e)) throw;
+                if (Broke == null || !Broke(name, said, engine ? Broken.Engine : Broken.Order, e)) throw;
                 Exception more = null;
                 Alone(() =>
                 {
-                    if (engine) { Castle?.Aim(new BattleEngineOrder { Engine = name, Free = true }); return; }
+                    if (engine) { if (Book?.Fight != false) Castle?.Aim(new BattleEngineOrder { Engine = name, Free = true }); return; }   // before the siege begins it was only set somewhere, and aims at nothing
                     int s = slot >= 0 ? slot : _field.By(formation)?.Index ?? -1;
                     if (s >= 0) Let(s, true);
                 }, ref more);
@@ -342,7 +377,7 @@ namespace BannerlordAgents.Battle
                 h.Joined?.RemoveAll(m => ReferenceEquals(m, at));
                 if (ReferenceEquals(h.Machine, at)) h.Machine = null;
             }
-            if (h != null && Castle != null) { Formation of = _field.Of(slot); if (stand) Over(of, h, null); else _back.Add(() => Over(of, _held[slot] == null ? h : new Held { Joined = h.Joined }, _held[slot])); }
+            if (h != null && Castle != null) { Formation of = _field.Of(slot); if (stand) Over(of, h, null); else _back.Add(new CallBack { Name = h.Order?.Formation?.Trim(), Said = h.Order?.Said, Do = () => Over(of, _held[slot] == null ? h : new Held { Joined = h.Joined }, _held[slot]) }); }
             // men who were moved from here or to here are sent after the others no more: whoever puts them back means it
             Formation gone = _field.Of(slot);
             _wentTo[slot] = null;
@@ -396,9 +431,13 @@ namespace BannerlordAgents.Battle
                 Formation f = _field.By(n);
                 if (f == null || f.CountOfUnits == 0 || !f.IsAIControlled) continue;
                 Held h = _held[f.Index];
-                f.SetControlledByAI(false);
-                if (h != null) { Apply(f, h); Join(f, h); }   // the game's AI may have had them on a charge, whose end takes them off gates and ladders
-                else f.SetMovementOrder(MovementOrder.MovementOrderMove(Here(f)));   // given by a word alone, without an order: it stands where it is
+                // one after the other, each by itself: a failure at one must not leave the others with the game's AI
+                One(n, n.Trim(), h?.Order?.Said ?? "keep your formation after your fall", () =>
+                {
+                    f.SetControlledByAI(false);
+                    if (h != null) { Apply(f, h); Join(f, h); }   // the game's AI may have had them on a charge, whose end takes them off gates and ladders
+                    else f.SetMovementOrder(MovementOrder.MovementOrderMove(Here(f)));   // given by a word alone, without an order: it stands where it is
+                }, f.Index);
             }
         }
 

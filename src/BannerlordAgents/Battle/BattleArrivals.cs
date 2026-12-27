@@ -30,6 +30,8 @@ namespace BannerlordAgents.Battle
             public bool Lost, After;
             /// <summary>Of which place that was told: while a step leads elsewhere, as behind a side that is held, nothing counts as getting there.</summary>
             public string LostAt;
+            /// <summary>The place behind a side of which that was told before they went up to its wall: not told a second time in one order.</summary>
+            public string Behind;
             /// <summary>A step in between leads nowhere: until they are sent there again nobody comes or gets stuck (Rests).</summary>
             public bool Resting;
         }
@@ -45,10 +47,13 @@ namespace BannerlordAgents.Battle
             if (formation == null || place == null || now == null) return;
             if (_ways.TryGetValue(formation, out Way w) && w.Key == key)
             {
-                if (w.Resting) { w.Resting = false; w.Best = 0; w.Nearest = double.MaxValue; w.Since = now.T; }
-                // still on the way, and its next step leads elsewhere: that is where it is going now. That they couldn't get behind a side says nothing of its wall, which is watched afresh
-                if (w.Lost && !BattleText.Same(w.LostAt, place) && w.LostAt.StartsWith("behind ", StringComparison.OrdinalIgnoreCase)) w.Lost = false;
-                if (!w.Told && !BattleText.Same(w.Place, place)) { w.Place = place; w.At = at; w.Best = 0; w.Nearest = double.MaxValue; w.Since = now.T; w.Beside = beside; w.BesideAt = Where(beside, now); }
+                // metres have one name for all places, and a place beside a formation lies elsewhere once that one has gone on: what was told of the other spot says nothing of this one
+                bool elsewhere = !BattleText.Same(w.Place, place), moved = !elsewhere && at != null && (w.At == null || BattleDesk.Distance(w.At, at) > Nearer);
+                if (moved) w.Lost = w.After = w.Partly = false;
+                // that they couldn't get behind a side says nothing of its wall, which is watched afresh
+                if (w.Lost && !BattleText.Same(w.LostAt, place) && w.LostAt.StartsWith("behind ", StringComparison.OrdinalIgnoreCase)) { w.Lost = false; w.Behind = w.LostAt; }
+                // still on the way, and its next step leads elsewhere, or there once more: that is where it is going now, measured from here on
+                if (w.Resting || elsewhere || moved) { w.Resting = false; w.Place = place; w.At = at; w.Best = 0; w.Nearest = double.MaxValue; w.Since = now.T; w.Beside = beside; w.BesideAt = Where(beside, now); }
                 return;
             }
             _ways[formation] = new Way { Key = key, Place = place, At = at, Fallen = now.OwnBy(formation)?.Fallen, Since = now.T, Beside = beside, BesideAt = Where(beside, now) };
@@ -136,7 +141,7 @@ namespace BannerlordAgents.Battle
                 double far = f.At == null || w.At == null ? double.NaN : BattleDesk.Distance(f.At, w.At);
                 if (far < w.Nearest - Nearer) { w.Nearest = far; w.Since = now.T; }
                 if (f.Contact?.Count > 0 || busy?.Invoke(p.Key) == true) w.Since = now.T;
-                if (now.T - w.Since < Stuck || there >= BattleGathering.Fewest) continue;
+                if (now.T - w.Since < Stuck || there >= BattleGathering.Fewest || w.Behind != null && BattleText.Same(w.Place, w.Behind)) continue;
                 said.Add(Lose(p.Key, w, f, "they get no nearer", now));
             }
             return said;

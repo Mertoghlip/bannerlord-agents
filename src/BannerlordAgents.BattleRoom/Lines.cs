@@ -29,7 +29,14 @@ namespace BannerlordAgents.BattleRoom
             return new JObject { ["what"] = "line", ["order"] = order };
         }
 
-        /// <summary>What the game answered, in words for the agent.</summary>
+        /// <summary>The numbers of an answer, and what isn't known when one is missing.</summary>
+        private static readonly (string field, string what)[] Numbers =
+        {
+            ("men", "how many men it has"), ("places", "for how many it has room"), ("can_shoot", "how many could shoot from there"), ("waiting", "how many would wait"), ("other_floors", "how many would stand on other floors"),
+            ("length", "how long it is"), ("held_by", "how much of it the enemy holds"), ("left_out", "on how much of it nobody can stand")
+        };
+
+        /// <summary>What the game answered, in words for the agent. A number that is missing is said not to be known: it never counts as none.</summary>
         internal static string Words(JObject question, JObject told)
         {
             if (told == null) return "The game has not answered in time, so nothing can be said of that line.";
@@ -38,16 +45,27 @@ namespace BannerlordAgents.BattleRoom
             string N(string f) => Js.N(Js.Num(told[f]));
             bool Some(string f) => Js.Num(told[f]) >= 1;
             string at = o["along"] is JArray a && Js.Pair(a) == null ? string.Join(", ", a.Select(One)) : One(o["along"]);
-            double men = Js.Num(told["men"]), places = Js.Num(told["places"]), waiting = Some("waiting") ? Js.Num(told["waiting"]) : 0, have = Math.Max(0, Math.Min(places, men - waiting));
+            bool Known(string f) => !double.IsNaN(Js.Num(told[f]));
+            double men = Js.Num(told["men"]), places = Js.Num(told["places"]), waiting = Some("waiting") ? Js.Num(told["waiting"]) : 0;
+            double have = places < 1 ? 0 : Math.Max(0, Math.Min(places, men - waiting));   // not a number while the men or the places aren't known
+            bool counted = !double.IsNaN(have);
+            var open = Numbers.Where(n => !Known(n.field)).ToList();
             var s = new System.Text.StringBuilder((Js.Str(told["formation"]) ?? Js.Str(o["formation"])) + " along " + at + (Js.Str(o["shape"]) is string shape ? ", " + shape : "") + ": ");
-            s.Append(!(have >= 1) ? "nobody would have a place" : (have >= men ? "all its " + N("men") + " men" : Js.N(have) + " of its " + N("men") + " men") + " would have a place");
-            if (have >= 1 && !double.IsNaN(Js.Num(told["can_shoot"]))) s.Append(", " + (Some("can_shoot") ? N("can_shoot") : "none") + " of them could shoot from there");
+            if (counted) s.Append(have < 1 ? "nobody would have a place" : (have >= men ? "all its " + N("men") + " men" : Js.N(have) + " of its " + N("men") + " men") + " would have a place");
+            else if (Known("places")) s.Append("it has room for " + N("places") + " men");
+            else { s.Append((Known("men") ? "of its " + N("men") + " men it isn't known how many" : "it isn't known how many") + " would have a place"); open.RemoveAll(n => n.field == "places"); }
+            if ((!counted || have >= 1) && Known("can_shoot")) s.Append(", " + (Some("can_shoot") ? N("can_shoot") : "none") + " of them could shoot from there");
             if (Some("other_floors")) s.Append(", " + N("other_floors") + " of them on other floors");
             if (waiting > 0) s.Append(", " + N("waiting") + " would wait" + (Js.Str(told["wait_at"]) is string w ? w == "behind" ? " behind it" : " at " + w : ""));
             s.Append('.');
             if (places > have) s.Append(" In this spacing it has room for " + N("places") + ".");
-            if (Some("length")) s.Append(" It is " + N("length") + " m long" + (Some("held_by") ? ", the enemy holds " + N("held_by") + " m of it" : "") + (Some("left_out") ? ", on " + N("left_out") + " m nobody can stand" : "") + ".");
-            if (told["thin"] is JValue { Type: JTokenType.Boolean } thin && (bool)thin && have >= 1) s.Append(" They would stand far apart.");
+            var of = new List<string>();
+            if (Some("length")) of.Add("it is " + N("length") + " m long");
+            if (Some("held_by")) of.Add("the enemy holds " + N("held_by") + " m of it");
+            if (Some("left_out")) of.Add("on " + N("left_out") + " m " + (of.Count == 0 ? "of it " : "") + "nobody can stand");
+            if (of.Count > 0) s.Append(" " + char.ToUpperInvariant(of[0][0]) + of[0].Substring(1) + string.Concat(of.Skip(1).Select(x => ", " + x)) + ".");
+            if (told["thin"] is JValue { Type: JTokenType.Boolean } thin && (bool)thin && (!counted || have >= 1)) s.Append(" They would stand far apart.");
+            if (open.Count > 0) s.Append(" Not known: " + string.Join(", ", open.Select(n => n.what)) + ".");
             s.Append(" Nobody has moved.");
             if (Js.Str(told["name"]) is string name) s.Append(" \"mark\": [\"" + name + "\"] shows the places on the field.");
             return s.ToString();

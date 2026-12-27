@@ -103,6 +103,7 @@ namespace BannerlordAgents.Battle
             internal float Since;
             internal List<Barrel> Barrels;
             internal List<SupplyBarrel> Places;
+            internal List<ShapedSupply.Pair> Pairs;
             /// <summary>For a man and a barrel, by their numbers: the way on foot and to which spot; and how many spots he has asked for already.</summary>
             internal readonly Dictionary<int, KeyValuePair<double, int>> Ways = new Dictionary<int, KeyValuePair<double, int>>();
             internal readonly Dictionary<int, int> Tried = new Dictionary<int, int>();
@@ -420,7 +421,10 @@ namespace BannerlordAgents.Battle
             p.By.StartUsingMachine(s, true);
         }
 
-        /// <summary>The men of a formation who can be sent: all near the pile, and of the others only as many as it takes to know that there are enough.</summary>
+        /// <summary>
+        /// The men of a formation who can be sent: all near the pile, and of the others only as many as it takes to know that there are enough. Of a formation that is told where to go by us or by
+        /// me, a man's own place counts, too: the pile itself doesn't ask for that of those under the game's AI.
+        /// </summary>
         private static List<SupplyMan> Men(Formation f, Vec3 at, int enough)
         {
             var l = new List<SupplyMan>();
@@ -428,7 +432,7 @@ namespace BannerlordAgents.Battle
             {
                 Vec3 p = a.Position;
                 if (l.Count >= enough && p.Distance(at) > ShapedSupply.StonesNear || !Free(a)) return;
-                l.Add(new SupplyMan { X = p.x, Y = p.y, Z = p.z });
+                l.Add(new SupplyMan { X = p.x, Y = p.y, Z = p.z, Leaves = !f.IsAIControlled && !(f.GetOrderPositionOfUnit(a).AsVec2.Distance(at.AsVec2) <= ShapedSupply.StonesNear) });
             });
             return l;
         }
@@ -488,8 +492,9 @@ namespace BannerlordAgents.Battle
             if (!l.Any) { _look = null; return; }
             if (l.Places == null)
                 l.Places = l.Barrels.Select(b => new SupplyBarrel { X = b.At.x, Y = b.At.y, Z = b.At.z, Free = b.It.StandingPoints.Count(Open), Enemy = FoeNear(l.F.Team, b.At, now) }).ToList();
+            if (l.Pairs == null) l.Pairs = ShapedSupply.Pairs(l.Rows, l.Places);
             _open = false;
-            List<int[]> go = ShapedSupply.Barrels(l.Rows, l.Places, _trips.Count(t => t.F == l.F), (m, b) => Way(l, m, b, now));
+            List<int[]> go = ShapedSupply.Barrels(l.Rows, l.Places, _trips.Count(t => t.F == l.F), (m, b) => Way(l, m, b, now), l.Pairs, () => _open);
             if (_open) return;   // not all ways that count are known yet: the next frame goes on
             _look = null;
             foreach (int[] g in go) Send(l, l.Men[g[0]], l.Barrels[g[1]], l.Ways[Key(l, g[0], g[1])].Value, now);
@@ -521,10 +526,13 @@ namespace BannerlordAgents.Battle
 
         private static int Key(Quivers l, int m, int b) => m * l.Barrels.Count + b;
 
-        /// <summary>In a frame at least one question is asked, and more while there is time; else the look goes on in the next.</summary>
+        /// <summary>This frame's time is used up, and something was found out in it: the look goes on in the next.</summary>
+        private bool Late() => _open = _open || _asked > 0 && _clock.Elapsed.TotalMilliseconds > FrameMost;
+
+        /// <summary>In a frame at least one question is asked, and more while there is time.</summary>
         private bool Time()
         {
-            if (_open || _asked > 0 && _clock.Elapsed.TotalMilliseconds > FrameMost) { _open = true; return false; }
+            if (Late()) return false;
             _asked++;
             return true;
         }
@@ -538,10 +546,11 @@ namespace BannerlordAgents.Battle
             int key = Key(l, m, b);
             if (l.Ways.TryGetValue(key, out KeyValuePair<double, int> known)) return known.Key;
             if (now - l.Since > LookMost) return double.NaN;   // enough: whoever is known by now goes
+            if (Late()) return double.NaN;                     // what comes before the first question costs time, too, and there can be a thousand of these in a frame
             Barrel of = l.Barrels[b];
             Agent a = l.Men[m];
             SupplyMan at = l.Rows[m];
-            if (a == null || Place(of, a) == null || of.NoWay.Exists(n => now < n.Key && Math.Abs(n.Value.z - at.Z) <= High && n.Value.AsVec2.Distance(new Vec2((float)at.X, (float)at.Y)) <= Beside)) return None(l, key);
+            if (a == null || Place(of, a) == null || of.NoWay.Exists(n => now < n.Key && Math.Abs(n.Value.z - at.Z) <= High && n.Value.AsVec2.Distance(new Vec2((float)at.X, (float)at.Y)) <= Beside)) { _asked++; return None(l, key); }
             if (of.Spots == null)
             {
                 if (!Time()) return double.NaN;

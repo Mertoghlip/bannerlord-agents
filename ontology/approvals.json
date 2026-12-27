@@ -2254,6 +2254,11 @@
   "on": "2026-12-27",
   "text": "90206f55a62b3f1f"
  },
+ "battle-shaped.behind-a-bend": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "9873eca408c40444"
+ },
  "battle-shaped.best-view": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2293,6 +2298,16 @@
   "by": "owner",
   "on": "2026-12-26",
   "text": "452dfcf37f7e8119"
+ },
+ "battle-shaped.edge-said": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "3b89ab20faf400e5"
+ },
+ "battle-shaped.either-way": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "3a7005fef2f80ed1"
  },
  "battle-shaped.end-without-ground": {
   "by": "battle-agent",
@@ -2344,6 +2359,11 @@
   "on": "2026-12-27",
   "text": "017941a7a1d656ef"
  },
+ "battle-shaped.face-lines": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "cad9cc8086b5a9bf"
+ },
  "battle-shaped.face-undone": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2371,8 +2391,8 @@
  },
  "battle-shaped.fewer": {
   "by": "battle-agent",
-  "on": "2026-12-26",
-  "text": "3dce67b0b71e52d4"
+  "on": "2026-12-27",
+  "text": "3a629b167414d50f"
  },
  "battle-shaped.field": {
   "by": "battle-agent",
@@ -2392,12 +2412,22 @@
  "battle-shaped.first-goes-farthest": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "9b370ceeee6525be"
+  "text": "42f399f7552550c2"
  },
  "battle-shaped.first-obstacle": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "bcf19aff7b2d3e0e"
+  "text": "8f327d01a4ce4c2b"
+ },
+ "battle-shaped.flags-bit-by-bit": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "7f45de3bea8d235c"
+ },
+ "battle-shaped.flags-fresh": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "b2797a890b2a7a6a"
  },
  "battle-shaped.floor": {
   "by": "battle-agent",
@@ -2408,6 +2438,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "0aa991f30135a109"
+ },
+ "battle-shaped.floor-most": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "cb6a4cc58bdb2f4c"
  },
  "battle-shaped.floor-number": {
   "by": "battle-agent",
@@ -2434,10 +2469,20 @@
   "on": "2026-12-27",
   "text": "b05d15c92c83cb64"
  },
+ "battle-shaped.from-the-stair": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "4ff6e186c5ceb9fb"
+ },
  "battle-shaped.gap-closes": {
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "fb9feaf08c35aaa5"
+ },
+ "battle-shaped.garrison-reaches": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "45ff593480393d56"
  },
  "battle-shaped.gate-first": {
   "by": "battle-agent",
@@ -2453,6 +2498,26 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "2581d2af1d4d45c0"
+ },
+ "battle-shaped.ground-gone": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "9f2ce3f566d8b99e"
+ },
+ "battle-shaped.ground-marks": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "22ae2e35c56ef5f7"
+ },
+ "battle-shaped.ground-out": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "508bfeb1f017f6d0"
+ },
+ "battle-shaped.ground-read": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "df5813c80cce107c"
  },
  "battle-shaped.guards-line": {
   "by": "battle-agent",
@@ -2483,6 +2548,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "35c286caef162135"
+ },
+ "battle-shaped.let-go-as-shown": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "52ec1cbf8abd29f8"
  },
  "battle-shaped.look-mean": {
   "by": "battle-agent",
@@ -2524,10 +2594,15 @@
   "on": "2026-12-26",
   "text": "822d2b5a7705dd3c"
  },
+ "battle-shaped.no-place-yet": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "a83eb5460cc908bc"
+ },
  "battle-shaped.no-room": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "326e9a3e605b03a9"
+  "text": "a093da20739f793d"
  },
  "battle-shaped.no-slope-is-stair": {
   "by": "battle-agent",
@@ -2544,10 +2619,20 @@
   "on": "2026-12-27",
   "text": "323607fcfe209cbc"
  },
+ "battle-shaped.one-look": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "bb5ced7becda40e6"
+ },
  "battle-shaped.one-name": {
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "bd9d73a193ea641d"
+ },
+ "battle-shaped.one-side": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "a845d7c1a91339f6"
  },
  "battle-shaped.other-floor-double": {
   "by": "battle-agent",
@@ -2582,7 +2667,7 @@
  "battle-shaped.own-turn": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "dbde7bfa452cea1b"
+  "text": "6497e54b58480995"
  },
  "battle-shaped.page-stays": {
   "by": "battle-agent",
@@ -2591,13 +2676,18 @@
  },
  "battle-shaped.pieces": {
   "by": "battle-agent",
-  "on": "2026-12-26",
-  "text": "aa90d25e7bf26911"
+  "on": "2026-12-27",
+  "text": "111990fa9478900d"
  },
  "battle-shaped.preview": {
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "3e4d45242d9f295b"
+ },
+ "battle-shaped.put-off": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "1e98c024867d9c00"
  },
  "battle-shaped.reached": {
   "by": "battle-agent",
@@ -2672,12 +2762,37 @@
  "battle-shaped.slit": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "bafc69f6fb99d950"
+  "text": "9e966cc364c82fdd"
+ },
+ "battle-shaped.solid-things": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "945fafa0e583c2f5"
+ },
+ "battle-shaped.spacing-while-drawing": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "8e116d7bc5b03be5"
  },
  "battle-shaped.spacings": {
   "by": "owner",
   "on": "2026-12-26",
   "text": "b13d7e7ecdb1f951"
+ },
+ "battle-shaped.stair-ends": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "73a7610167718870"
+ },
+ "battle-shaped.stair-opening": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "6c88b89d55060eff"
+ },
+ "battle-shaped.stair-steep": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "6d1022253a6de73a"
  },
  "battle-shaped.stay-together": {
   "by": "battle-agent",
@@ -2708,6 +2823,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "50b09b3e43a8da19"
+ },
+ "battle-shaped.stones-passing": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "9914853ec0d3ddd0"
  },
  "battle-shaped.stones-taken-off": {
   "by": "battle-agent",
@@ -2769,10 +2889,30 @@
   "on": "2026-12-27",
   "text": "46e33bbf320b72b5"
  },
+ "battle-shaped.walk-free": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "8e047ec7181c9abc"
+ },
  "battle-shaped.way-counts": {
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "8cd1865c9de6fb54"
+ },
+ "battle-shaped.way-in-steps": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "159a23cc6c23ea72"
+ },
+ "battle-shaped.what-is-stair": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "0c7d9826a25ff531"
+ },
+ "battle-shaped.which-yard": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "7ab8f16d99c2a637"
  },
  "battle-shaped.who-waits-comes": {
   "by": "battle-agent",

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using Newtonsoft.Json;
 using TaleWorlds.Core;
 using TaleWorlds.Engine;
@@ -133,6 +134,7 @@ namespace BannerlordAgents.Battle
             foreach (BattleOrder o in a.Orders)
             {
                 BattleOrder order = o;
+                Seek(order);
                 _todo.Enqueue(_ => { string no = Give(order, now(), ground); if (string.IsNullOrEmpty(no)) Carried(); Tell(order.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no)); return true; });
             }
         }
@@ -946,15 +948,77 @@ namespace BannerlordAgents.Battle
         /// <summary>Metres inside a castle where only a wall is: the nearest ground close by, in words for whoever gave them. Null: there is none (battle-siege.metres-inside).</summary>
         private string NearGround(BattleSpot at, Formation f, Vec2 v, out WorldPosition p)
         {
-            for (float r = 3f; r <= Near; r += 3f)
-                for (int i = 0; i < 12; i++)
+            LookNear(at, f, v, () => true, out NearBy n);
+            p = n.At;
+            return n.Taken;
+        }
+
+        /// <summary>The ground found near metres on a wall, or how far the search for it has got: up to sixty spots, and each asks the game for a way on foot.</summary>
+        private sealed class NearBy
+        {
+            public int Next;
+            public bool Known;
+            public float Till;
+            public WorldPosition At = WorldPosition.Invalid;
+            public string Taken;
+        }
+        private readonly Dictionary<string, NearBy> _nearBy = new Dictionary<string, NearBy>();
+        /// <summary>So long it counts (s): an order comes to its turn in a later frame, and a question about a line is asked again in each until its castle is looked through.</summary>
+        private const float NearKept = 5f;
+
+        /// <summary>Looks on where it stopped, at one spot at least and as long as there is time. True: it is known what there is.</summary>
+        private bool LookNear(BattleSpot at, Formation f, Vec2 v, Func<bool> time, out NearBy n)
+        {
+            string key = f.Index + "|" + at;
+            if (!_nearBy.TryGetValue(key, out n) || n.Known && _mission.CurrentTime > n.Till) _nearBy[key] = n = new NearBy();
+            while (!n.Known)
+            {
+                float r = 3f * (1 + n.Next / 12);
+                double a = n.Next++ % 12 * Math.PI / 6;
+                if (r > Near) { n.Known = true; n.At = WorldPosition.Invalid; }
+                else
                 {
-                    double a = i * Math.PI / 6;
                     var w = new Vec2(v.x + r * (float)Math.Cos(a), v.y + r * (float)Math.Sin(a));
-                    if (_mission.IsPositionInsideBoundaries(w) && Castle.OnTheGround(f, w, out p) && Way(f, p)) return _field.Name(f) + " can't stand on the ground at " + at + ": " + BattleText.At(_field.FromMap(w)) + " is taken instead";
+                    if (_mission.IsPositionInsideBoundaries(w) && Castle.OnTheGround(f, w, out n.At) && Way(f, n.At))
+                    {
+                        n.Known = true;
+                        n.Taken = _field.Name(f) + " can't stand on the ground at " + at + ": " + BattleText.At(_field.FromMap(w)) + " is taken instead";
+                    }
                 }
-            p = WorldPosition.Invalid;
-            return null;
+                if (n.Known) n.Till = _mission.CurrentTime + NearKept;
+                else if (!time()) return false;
+            }
+            return true;
+        }
+
+        /// <summary>Before an order's own turn: the ground near its metres on a wall is looked for, a part in each frame, so that its turn takes no longer than any other's.</summary>
+        private void Seek(BattleOrder o)
+        {
+            if (Castle == null) return;
+            foreach (BattleSpot s in (o.Along ?? new List<BattleSpot>()).Concat(new[] { o.At }))
+            {
+                BattleSpot spot = s;
+                if (s?.Point != null && s.Of == null) _todo.Enqueue(_ => Sought(o, spot, Soon));
+            }
+            if (o.Along?.Count > 1) _todo.Enqueue(_ => Paved(o, Soon));
+        }
+
+        /// <summary>There is time left in this frame to look something up for an order that waits (ms).</summary>
+        private bool Soon() => _all || _sw.Elapsed.TotalMilliseconds < 2 * OrderMs;
+
+        /// <summary>True: there is nothing to look for here, or it is found, or there is nothing. An error isn't told here: the order itself runs into it when its turn comes.</summary>
+        private bool Sought(BattleOrder o, BattleSpot at, Func<bool> time)
+        {
+            try
+            {
+                Formation f = Castle == null || at?.Point == null || at.Of != null ? null : _field.By(o.Formation);
+                if (f == null || f.CountOfUnits == 0) return true;
+                Vec2 v = _field.ToMap(at.Point);
+                if (!_mission.IsPositionInsideBoundaries(v)) return true;
+                Good(f, v, out WorldPosition w);
+                return !Inside(at, v, w) || Castle.OnTheGround(f, v, out w) || LookNear(at, f, v, time, out NearBy _);
+            }
+            catch (Exception e) { Diag.Swallowed("the ground near metres inside the castle", e); return true; }
         }
 
         private bool Inside(BattleSpot at, Vec2 v, WorldPosition p) => Castle != null && at.Point != null && at.Of == null && (Castle.InsideCastle(Ground(v)) || Castle.InsideCastle(p));
@@ -1111,7 +1175,7 @@ namespace BannerlordAgents.Battle
             int next = 0, gone = 0;
             bool fresh = false, ai = false;
             string toName = m.To;
-            _todo.Enqueue(time =>
+            Func<Func<bool>, bool> go = time =>
             {
                 if (stopped?.Invoke() is string end)
                 {
@@ -1176,7 +1240,8 @@ namespace BannerlordAgents.Battle
                 if (gone > 0) Carried();
                 Tell(m.Said + ": " + (m.Men.HasValue && gone < m.Men.Value ? "only " + gone + " men went" : gone + " men went") + ", " + toName + " has " + to.CountOfUnits + " now");
                 return true;
-            });
+            };
+            _todo.Enqueue(time => Moves(m, go, time));
         }
 
         /// <summary>A new formation starts out standing among the men it was made of, under the agent's hand, with their shape and facing.</summary>

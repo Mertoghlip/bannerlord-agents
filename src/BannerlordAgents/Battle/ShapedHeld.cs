@@ -51,6 +51,9 @@ namespace BannerlordAgents.Battle
                 ShapedPlace p = plan.Places[i];
                 _at[i] = of(p);
                 _face[i] = new Vec2((float)p.Fx, (float)p.Fy);
+                long key = Key(p.X, p.Y);
+                if (!_squares.TryGetValue(key, out List<ShapedPlace> square)) _squares[key] = square = new List<ShapedPlace>();
+                square.Add(p);
                 if (p.Row != 0) continue;
                 Front++;
                 x += p.Fx; y += p.Fy;
@@ -76,6 +79,8 @@ namespace BannerlordAgents.Battle
         internal void End() => _ended = true;
         /// <summary>An order to march was given. The game itself gives the same one anew, for instance when I choose a captain: where it leads decides.</summary>
         internal void Marched() => _marched = true;
+        /// <summary>That march led to the same place. Only the battle's own turn says so: a march is announced before the formation has it, and whoever asks in between still sees the old one.</summary>
+        internal void SameMarch() => _marched = false;
         private volatile bool _marched;
         internal bool Over => _ended;
         /// <summary>Its men were told to stop: whether they have reached their places, and it stands on, is looked at in the battle's own turn.</summary>
@@ -89,12 +94,8 @@ namespace BannerlordAgents.Battle
             if (_ended) return false;
             if (F.ArrangementOrder.OrderEnum != Shape) return false;
             if (Scatter || _halted) return true;
-            if (_marched)
-            {
-                if (F.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.Move || F.GetReadonlyMovementOrderReference().GetPosition(F).Distance(Middle.AsVec2) > 0.5f) return false;
-                _marched = false;
-            }
             if (F.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.Move) return false;
+            if (_marched && F.GetReadonlyMovementOrderReference().GetPosition(F).Distance(Middle.AsVec2) > 0.5f) return false;
             return !facing || LooksTo(Way);
         }
 
@@ -167,22 +168,51 @@ namespace BannerlordAgents.Battle
                     if (open[f, r] == 2 && Taken(at[f, r])) open[f, r] = 1;
         }
 
-        private bool Taken(WorldPosition w)
+        private bool Taken(WorldPosition w) => Near(w.X, w.Y, 0.6);
+
+        // the places by squares: whether one is near is asked for every man, and for every place of the game's table
+        private const double Square = 3;
+        private readonly Dictionary<long, List<ShapedPlace>> _squares = new Dictionary<long, List<ShapedPlace>>();
+        private static long Key(double x, double y) => ((long)Math.Floor(x / Square) << 32) ^ (uint)(int)Math.Floor(y / Square);
+
+        /// <summary>A place of ours lies within so many metres, three at most, on this height's floor; without a height on any.</summary>
+        internal bool Near(double x, double y, double within, double z = double.NaN)
         {
-            Vec2 p = w.AsVec2;
-            foreach (ShapedPlace s in Plan.Places)
-                if ((s.X - p.x) * (s.X - p.x) + (s.Y - p.y) * (s.Y - p.y) < 0.36) return true;
+            for (int u = -1; u <= 1; u++)
+                for (int v = -1; v <= 1; v++)
+                    if (_squares.TryGetValue(Key(x + u * Square, y + v * Square), out List<ShapedPlace> l))
+                        foreach (ShapedPlace p in l)
+                            if ((p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y) < within * within && !(Math.Abs(p.Z - z) >= ShapedOrder.Apart)) return true;
             return false;
         }
 
-        /// <summary>A man's place and where he looks there; false when he has none of ours.</summary>
+        /// <summary>
+        /// Where a man stands and looks. Whoever has no place along a line has a point beside it (Apart), and until that is found he stays where he is: the game would send him to the point of the
+        /// order, which is the middle of the front (battle-shaped.no-place-yet). False: what the game has for him counts, for my own character, and in a scatter for whoever has none of our places.
+        /// </summary>
         internal bool Frame(Agent a, out WorldPosition at, out Vec2 way)
         {
             int i = At(a);
-            at = i < 0 ? WorldPosition.Invalid : _at[i];
-            way = i < 0 ? Vec2.Invalid : _face[i];
-            return i >= 0;
+            if (i >= 0) { at = _at[i]; way = _face[i]; return true; }
+            at = WorldPosition.Invalid;
+            way = Vec2.Invalid;
+            if (Scatter || a.IsPlayerUnit) return false;
+            at = _apart.TryGetValue(a, out WorldPosition own) ? own : a.GetWorldPosition();
+            way = Way;
+            return true;
         }
+
+        private volatile Dictionary<Agent, WorldPosition> _apart = new Dictionary<Agent, WorldPosition>();
+        /// <summary>Those without a place along the line, each with the point that was found for him once. It is no place of the line and counts nowhere as one. Never changed once it is here.</summary>
+        internal Dictionary<Agent, WorldPosition> Apart { get => _apart; set => _apart = value; }
+
+        /// <summary>The last rank: behind it whoever joins later waits until the line is laid anew. Those behind whom there was no more ground aren't asked again.</summary>
+        internal List<ShapedPlace> Last => _last ?? (_last = Plan.Places.FindAll(p => p.Row == Plan.Places[Plan.Places.Count - 1].Row));
+        private List<ShapedPlace> _last;
+        internal readonly HashSet<ShapedPlace> Shut = new HashSet<ShapedPlace>();
+
+        /// <summary>The numbers of the places whose ground is gone since they were given: nobody is sent there any more.</summary>
+        internal readonly HashSet<int> Gone = new HashSet<int>();
 
         // ---------------------------------------------------------------- who shoots
 

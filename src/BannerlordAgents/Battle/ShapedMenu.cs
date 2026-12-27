@@ -55,7 +55,10 @@ namespace BannerlordAgents.Battle
         {
             Shape = shape;
             _stay = _back = true;   // the game closes its menu after an order: here I go on to draw
-            ShapedView.Again(shape);
+            // while I draw it only means the line under my hand: the flags follow, and nobody who stands along another one is touched
+            if (ShapedView.Draws) return;
+            try { ShapedView.Again(shape); }
+            catch (Exception e) { Broke("the other spacing", e); }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -76,6 +79,8 @@ namespace BannerlordAgents.Battle
                 Patch(h, AccessTools.Method(handler, "IsOrderRadialActive"), "the order wheel", null, nameof(WheelPostfix));
                 Patch(h, AccessTools.Method(typeof(OrderTroopPlacer), nameof(OrderTroopPlacer.UpdateFormationDrawing)), "the drag for placing men", nameof(DrawPrefix), null);
                 Patch(h, AccessTools.Method(typeof(OrderTroopPlacer), "GetCursorState"), "the drag's cursor", null, nameof(CursorPostfix));
+                Patch(h, AccessTools.Method(typeof(OrderTroopPlacer), "Reset"), "the end of a drag", null, nameof(ResetPostfix));
+                Patch(h, AccessTools.PropertySetter(typeof(OrderTroopPlacer), nameof(OrderTroopPlacer.SuspendTroopPlacer)), "the end of a drag with the menu", null, nameof(ResetPostfix));
                 _good = true;
             }
             catch (Exception e)
@@ -118,7 +123,11 @@ namespace BannerlordAgents.Battle
 
         private static MethodInfo Own(string name) => typeof(ShapedMenu).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic);
 
-        private static void Broke(string what, Exception e) { if (BattleShaped.Now is BattleShaped b) b.Fail(what, e); else Diag.Swallowed("the shaped formation: " + what, e); }
+        /// <summary>
+        /// An error of ours in the screen's turn. The game's second thread may be going through the men at this very moment, so nobody is touched here: from now on every question goes to the game, and
+        /// the battle's next turn ends ours (battle-shaped.own-turn).
+        /// </summary>
+        private static void Broke(string what, Exception e) { if (BattleShaped.Now != null) ShapedDoors.Break(what, e); else Diag.Swallowed("the shaped formation: " + what, e); }
 
         // ---------------------------------------------------------------- the menu
 
@@ -194,10 +203,18 @@ namespace BannerlordAgents.Battle
         private static bool DrawPrefix(OrderTroopPlacer __instance, bool __0)
         {
             BattleShaped b = BattleShaped.Now;
-            if (b == null) return true;
+            if (b == null || ShapedDoors.Broke(out string _, out Exception _)) return true;
+            var t = System.Diagnostics.Stopwatch.StartNew();
             try { return !ShapedView.Draw(__instance, __0); }
-            catch (Exception e) { b.Fail("drawing a line", e); return true; }
+            catch (Exception e) { Broke("drawing a line", e); return true; }
+            finally { b.Took(t.Elapsed.TotalMilliseconds); }
         }
+
+        /// <summary>
+        /// After every order of the menu a camera mod puts the game's drag back to its beginning, as if the button were up. While I draw a line it goes on: it ends when I let go or leave the page, and
+        /// then the drawing is over before the game asks again.
+        /// </summary>
+        private static void ResetPostfix(ref bool ____isMouseDown, ref bool ____formationDrawingMode) { if (ShapedView.Draws) ____isMouseDown = ____formationDrawingMode = true; }
 
         /// <summary>Over a machine or a gate the game's cursor doesn't draw, and over the sky it doesn't even notice that I let go: with ours open it does everywhere.</summary>
         private static void CursorPostfix(OrderTroopPlacer __instance, ref OrderTroopPlacer.CursorState __result)

@@ -24,8 +24,8 @@ namespace BannerlordAgents.Battle
     {
         /// <summary>A new point each half metre; a line shorter than this is a click; one arrow for so many metres of front.</summary>
         private const double Step = 0.5, Click = 1.5, ArrowEvery = 4;
-        /// <summary>Working the places out may take this share of the time while I draw: what takes 7 ms is done anew after 70. Of it so much goes to the places that look into the yard (ms).</summary>
-        private const double Share = 0.1, Yard = 3;
+        /// <summary>Of a picture so much goes to the places that look into the yard (ms); and while my hand rests the flags are worked out anew after so long (ms), for the enemy moves and men fall.</summary>
+        private const double Yard = 2, Anew = 1000;
         private const string Drawing = "drawing a line";
         /// <summary>The ray the game's own drag sends into the field.</summary>
         private const BodyFlags UnderCursor = (BodyFlags)67188481;
@@ -34,14 +34,22 @@ namespace BannerlordAgents.Battle
         private static ShapedView _now;
 
         private readonly BattleShaped _battle;
-        private readonly List<double[]> _line = new List<double[]>();
+        private List<double[]> _line = new List<double[]>();
         private readonly List<GameEntity> _flags = new List<GameEntity>(), _arrows = new List<GameEntity>();
         private readonly Stopwatch _since = new Stopwatch();
-        private double _lookX, _lookY, _cost;
+        private double _lookX, _lookY;
+        // the last plan that is whole, which the flags show, and what it was made of; and the one that is being worked out, over several pictures if need be
         private List<ShapedPart> _parts;
-        private bool _drawing, _dropped, _mouse, _asked;
+        private Stroke _of, _for;
+        private ShapedSketch _sketch;
+        private ShapedMemory _known;
+        private readonly List<KeyValuePair<ShapedPlace, bool>> _marks = new List<KeyValuePair<ShapedPlace, bool>>();    // each flag, and each arrow (true), in the order in which they are put up
+        private int _up, _flag, _arrow;
+        private bool _drawing, _dropped, _mouse, _asked, _rests;
         /// <summary>I am drawing, or have dropped the drawing and still hold the button.</summary>
         internal static bool Busy => _now != null && (_now._drawing || _now._dropped);
+        /// <summary>A line is under my hand at this moment.</summary>
+        internal static bool Draws => _now != null && _now._drawing && _now._battle == BattleShaped.Now;
         private GauntletLayer _layer;
         private GauntletMovieIdentifier _movie;
         private BattleMarksVM _vm;
@@ -86,6 +94,41 @@ namespace BannerlordAgents.Battle
             _hide(placer);
         }
 
+        /// <summary>
+        /// What a line under my hand means at one moment: how far it is drawn, for whom and in which spacing, which way I look, whether I stand within it, and who has a line beside it. The points only ever
+        /// come on at the end of one list, so their number says it all.
+        /// </summary>
+        private sealed class Stroke
+        {
+            internal List<double[]> Line;
+            internal int Points;
+            internal List<Formation> Chosen;
+            internal Shape Shape;
+            internal double[] Look, From;
+            internal bool Within;
+            internal List<ShapedHeld> Others;
+
+            /// <summary>The same places come out of both.</summary>
+            internal bool Same(Stroke o) => o != null && ReferenceEquals(Line, o.Line) && Points == o.Points && Shape == o.Shape && Within == o.Within && Look[0] * o.Look[0] + Look[1] * o.Look[1] > 0.9999
+                && All(Chosen, o.Chosen) && All(Others, o.Others);
+            internal static bool All<T>(List<T> a, List<T> b) where T : class
+            {
+                if (a.Count != b.Count) return false;
+                for (int i = 0; i < a.Count; i++) if (!ReferenceEquals(a[i], b[i])) return false;
+                return true;
+            }
+        }
+
+        private Stroke Now()
+        {
+            var s = new Stroke { Line = _line, Points = _line.Count, Chosen = Chosen(), Shape = ShapedMenu.Shape, Look = Look(), From = From() };
+            // only in a ring that is nearly closed my place counts, and there by whether it lies within
+            for (int i = 0, k = _line.Count - 1; i < _line.Count; k = i++)
+                if (_line[i][1] > s.From[1] != _line[k][1] > s.From[1] && s.From[0] < (_line[k][0] - _line[i][0]) * (s.From[1] - _line[i][1]) / (_line[k][1] - _line[i][1]) + _line[i][0]) s.Within = !s.Within;
+            s.Others = ShapedDoors.All.Where(h => !h.Over && !s.Chosen.Exists(f => ReferenceEquals(f, h.F))).ToList();
+            return s;
+        }
+
         private void Frame(bool give)
         {
             if (!_drawing) Start();
@@ -97,33 +140,68 @@ namespace BannerlordAgents.Battle
                 double weight = _line.Count == 0 ? 1 : Math.Max(1, Far(_line[_line.Count - 1], at) / Step);
                 if (l > 1e-3) { _lookX += look.x / l * weight; _lookY += look.y / l * weight; }
                 _line.Add(new double[] { at.x, at.y, at.z });
-                _parts = null;
             }
-            if (_line.Count == 0) { if (give) Drop(); return; }
-            if (give) { Let(); return; }
-            if (_asked || _parts != null || _since.IsRunning && _since.Elapsed.TotalMilliseconds < _cost / Share) return;
+            if (!give) return;
+            if (_line.Count == 0) Drop(); else Let();
+        }
+
+        /// <summary>Once a picture the battle's own next turn is asked to go on with the flags: when a plan isn't whole yet, when not all of them are up, or when something has changed.</summary>
+        private void Ask()
+        {
+            if (_asked || !_drawing || _line.Count == 0) return;
+            if (_sketch == null && _up > _marks.Count && !Old && Now().Same(_of)) return;
+            // the flags take most of a picture: whoever else waits for his turn gets every other one, or an agent's orders would lie there for as long as I draw
+            _rests = !_rests && _battle.Waits;
+            if (_rests) return;
             _asked = true;
             _battle.Next(Drawing, Preview, null, true);
         }
 
-        /// <summary>In the battle's own turn: the men are counted here, and in the screen's turn the game's second thread may be sorting them.</summary>
+        private bool Old => !_since.IsRunning || _since.Elapsed.TotalMilliseconds > Anew;
+
+        /// <summary>
+        /// In the battle's own turn: the men are counted here, and in the screen's turn the game's second thread may be sorting them. One picture's worth of it: a plan that takes longer goes on in the
+        /// next, and until it is whole the flags of the last one stand.
+        /// </summary>
         private void Preview()
         {
             _asked = false;
             if (!_drawing || _line.Count == 0) return;
-            var t = Stopwatch.StartNew();
-            _parts = Work(_line, Chosen(), ShapedMenu.Shape, Look(), From());
+            Stroke now = Now();
+            // a line that has only grown is finished first, or the flags would never come while my hand moves
+            if (_sketch != null && (_for.Shape != now.Shape || !Stroke.All(_for.Chosen, now.Chosen))) _sketch = null;
+            if (_sketch == null && (Old || !now.Same(_of))) { _for = now; _sketch = Sketch(now); }
+            if (_sketch != null)
+            {
+                if (_known == null) _known = _battle.Remembered();
+                _known.Turn(() => _battle.Time(BattleShaped.DrawMost));
+                if (!_battle.More(_sketch, _known)) return;
+                _parts = _sketch.Parts;
+                _of = _for;
+                _sketch = null;
+                _since.Restart();
+                Mark();
+            }
             Show();
-            _cost = t.Elapsed.TotalMilliseconds;
-            _since.Restart();
         }
 
         private void Start()
         {
+            Begin();
             _drawing = true;
             _mouse = MissionScreen.MouseVisible;
-            _line.Clear();
+        }
+
+        /// <summary>Nothing is drawn yet, and nothing known of an older line.</summary>
+        private void Begin()
+        {
+            _line = new List<double[]>();
             _parts = null;
+            _of = _for = null;
+            _sketch = null;
+            _known = null;
+            _marks.Clear();
+            _up = 1;
             _lookX = _lookY = 0;
             _since.Reset();
         }
@@ -156,10 +234,10 @@ namespace BannerlordAgents.Battle
             return l.OrderBy(f => { Vec2 p = f.CurrentPosition; return p.x * dx + p.y * dy; }).ToList();
         }
 
-        private List<ShapedPart> Work(List<double[]> drawn, List<Formation> chosen, Shape shape, double[] look, double[] from)
+        private ShapedSketch Sketch(Stroke s)
         {
-            List<double[]> line = Line(drawn, chosen, look, shape);
-            return line == null ? new List<ShapedPart>() : _battle.Work(Mine(chosen, line), line, shape, look, from, null, Yard);
+            List<double[]> line = Line(s.Line.GetRange(0, s.Points), s.Chosen, s.Look, s.Shape);
+            return line == null ? new ShapedSketch() : _battle.Sketch(Mine(s.Chosen, line), line, s.Shape, s.Look, s.From, null, Yard);
         }
 
         private double[] Look()
@@ -199,22 +277,38 @@ namespace BannerlordAgents.Battle
             return new double[] { c.x, c.y, c.z };
         }
 
-        /// <summary>The button is up: the order goes out in the battle's next turn, with everything as it is at this moment.</summary>
+        /// <summary>
+        /// The button is up: the order goes out in the battle's next turn. When nothing has changed since the flags were worked out it is that very plan; else the line is worked out to its end, with
+        /// everything as it is at this moment and what is known of the ground already.
+        /// </summary>
         private void Let()
         {
-            Shape shape = ShapedMenu.Shape;
-            double[] look = Look(), from = From();
-            var drawn = new List<double[]>(_line);
-            List<Formation> chosen = Chosen();
+            Stroke now = Now();
+            List<ShapedPart> shown = now.Same(_of) ? _parts : null;
+            ShapedSketch begun = now.Same(_for) ? _sketch : null;
+            ShapedMemory known = _known;
             Drop();
-            _battle.Next(Drawing, () => Give(Work(drawn, chosen, shape, look, from), shape), null, true);
+            _battle.Next(Drawing, () =>
+            {
+                // more have come since then: they want places as well
+                if (shown != null && shown.TrueForAll(p => p.F.CountOfUnitsWithoutDetachedOnes <= p.Ask.Men)) Give(shown, now.Shape);
+                else Finish(begun ?? Sketch(now), known ?? _battle.Remembered(), now.Shape);
+            }, null, true);
+        }
+
+        /// <summary>A line I have let go of may hold up a picture as long as any order of my hand; what is left comes in the next one.</summary>
+        private void Finish(ShapedSketch s, ShapedMemory known, Shape shape)
+        {
+            known.Turn(() => _battle.Time(BattleShaped.MyMost));
+            if (_battle.More(s, known)) Give(s.Parts, shape);
+            else _battle.Next(Drawing, () => Finish(s, known, shape), null, true);
         }
 
         private void Give(List<ShapedPart> parts, Shape shape)
         {
             foreach (ShapedPart p in parts.Where(p => p.Plan?.Why != null)) Ui.Say(p.F.FormationIndex.GetName() + " has no place along that line: " + p.Plan.Why + ".", Colors.Yellow);
             // one formation after the other: what would hold up this picture comes in the next
-            foreach (ShapedPart p in parts.Where(p => p.Plan != null && p.Plan.Why == null)) { ShapedPart one = p; _battle.Next(Drawing, () => One(one, shape), p.F, true); }
+            foreach (ShapedPart p in parts.Where(p => p.Plan != null && p.Plan.Why == null && p.F.CountOfUnitsWithoutDetachedOnes > 0)) { ShapedPart one = p; _battle.Next(Drawing, () => One(one, shape), p.F, true); }
         }
 
         private void One(ShapedPart p, Shape shape)
@@ -274,9 +368,11 @@ namespace BannerlordAgents.Battle
             return string.Join(", ", says);
         }
 
-        private void Show()
+        /// <summary>A new plan is whole: which flags and arrows belong to it.</summary>
+        private void Mark()
         {
-            int flag = 0, arrow = 0;
+            _marks.Clear();
+            _up = _flag = _arrow = 0;
             foreach (ShapedPart p in _parts)
             {
                 double last = double.MinValue;
@@ -284,15 +380,27 @@ namespace BannerlordAgents.Battle
                 foreach (ShapedPlace q in p.Plan.Places)
                 {
                     if (n++ >= p.Ask.Men) break;
-                    GameEntity e = At(_flags, flag++, "order_flag_small", q, 0f);
-                    e.SetFactorColor(Colour(q));
+                    _marks.Add(new KeyValuePair<ShapedPlace, bool>(q, false));
                     if (q.Row != 0 || q.Waits || last != double.MinValue && q.Along - last < ArrowEvery && q.Along >= last) continue;
                     last = q.Along;
-                    At(_arrows, arrow++, "order_arrow_a", q, 0.3f);
+                    _marks.Add(new KeyValuePair<ShapedPlace, bool>(q, true));
                 }
             }
-            for (int i = flag; i < _flags.Count; i++) _flags[i].SetVisibilityExcludeParents(false);
-            for (int i = arrow; i < _arrows.Count; i++) _arrows[i].SetVisibilityExcludeParents(false);
+        }
+
+        /// <summary>Puts them up, as many as this picture has time for, and at least a few. Behind the last of them (_up) all is done.</summary>
+        private void Show()
+        {
+            if (_up > _marks.Count) return;
+            for (int n = 0; _up < _marks.Count; _up++, n++)
+            {
+                if (n >= 32 && n % 8 == 0 && !_battle.Time(BattleShaped.DrawMost)) return;
+                ShapedPlace q = _marks[_up].Key;
+                if (_marks[_up].Value) At(_arrows, _arrow++, "order_arrow_a", q, 0.3f); else At(_flags, _flag++, "order_flag_small", q, 0f).SetFactorColor(Colour(q));
+            }
+            _up++;
+            for (int i = _flag; i < _flags.Count; i++) _flags[i].SetVisibilityExcludeParents(false);
+            for (int i = _arrow; i < _arrows.Count; i++) _arrows[i].SetVisibilityExcludeParents(false);
             Open();
             Fill(_parts.Count == 0 ? null : string.Join("\n", _parts.Select(p => (_parts.Count > 1 ? p.F.FormationIndex.GetName() + ": " : "") + Says(p))), _parts.Count);
         }
@@ -338,7 +446,7 @@ namespace BannerlordAgents.Battle
             if (_vm.Spots.Count == 0) _vm.Spots.Add(new BattleMarkVM());
             BattleMarkVM b = _vm.Spots[0];
             float s = _layer.UIContext.InverseScale;
-            b.Title = ShapedMenu.Shape == Shape.ShieldWall ? "Shield wall" : "Line";
+            b.Title = _of.Shape == Shape.ShieldWall ? "Shield wall" : "Line";
             b.Body = text;
             b.Width = 460f;
             b.Height = 40f + 21f * Math.Max(1, lines);
@@ -352,8 +460,7 @@ namespace BannerlordAgents.Battle
         private void Drop()
         {
             _drawing = false;
-            _line.Clear();
-            _parts = null;
+            Begin();
             Close();
         }
 
@@ -377,10 +484,17 @@ namespace BannerlordAgents.Battle
         {
             base.OnMissionScreenTick(dt);
             if (!_drawing && !_dropped) return;
-            // the button is up, or the page was left: whatever was begun is over
-            bool down = Input.IsKeyDown(InputKey.LeftMouseButton) || Input.IsKeyDown(InputKey.ControllerRTrigger);
-            if (_drawing && !ShapedMenu.Open) { Drop(); _dropped = down; }
-            if (!down && !Input.IsKeyReleased(InputKey.LeftMouseButton) && !Input.IsKeyReleased(InputKey.ControllerRTrigger)) { if (_drawing) Drop(); _dropped = false; }
+            var t = Stopwatch.StartNew();
+            try
+            {
+                // the button is up, or the page was left: whatever was begun is over
+                bool down = Input.IsKeyDown(InputKey.LeftMouseButton) || Input.IsKeyDown(InputKey.ControllerRTrigger);
+                if (_drawing && !ShapedMenu.Open) { Drop(); _dropped = down; }
+                if (!down && !Input.IsKeyReleased(InputKey.LeftMouseButton) && !Input.IsKeyReleased(InputKey.ControllerRTrigger)) { if (_drawing) Drop(); _dropped = false; }
+                Ask();
+            }
+            catch (Exception e) { ShapedDoors.Break(Drawing, e); }
+            finally { _battle.Took(t.Elapsed.TotalMilliseconds); }
         }
 
         public override void OnMissionScreenFinalize()
