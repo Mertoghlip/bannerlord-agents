@@ -188,7 +188,7 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// Where a man stands and looks. Whoever has no place along a line has a point beside it (Apart), and until that is found he stays where he is: the game would send him to the point of the
-        /// order, which is the middle of the front (battle-shaped.apart). False: what the game has for him counts, for my own character, and in a scatter for whoever has none of our places.
+        /// order, which is the middle of the front (battle-shaped.no-place-yet). False: what the game has for him counts, for my own character, and in a scatter for whoever has none of our places.
         /// </summary>
         internal bool Frame(Agent a, out WorldPosition at, out Vec2 way)
         {

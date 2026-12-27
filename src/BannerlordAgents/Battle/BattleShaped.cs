@@ -29,6 +29,18 @@ namespace BannerlordAgents.Battle
         internal Vec2 Faces = Vec2.Invalid;
     }
 
+    /// <summary>A line that is worked out bit by bit, one formation after the other: what was asked of it, and how far it has got.</summary>
+    internal sealed class ShapedSketch
+    {
+        internal readonly List<ShapedPart> Parts = new List<ShapedPart>();
+        internal IList<Formation> Of;
+        internal List<List<double[]>> Shares;
+        internal List<ShapedPlace> Taken;
+        internal double[] Look, From;
+        internal string Edge;
+        internal int Next;
+    }
+
     /// <summary>
     /// Shaped formation (contract battle-shaped): a formation stands along a line I drew, or an agent named, bends and all, and in a siege scatter gives each archer a place with a free
     /// shot. The places come from src/Common/Shaped*.cs, the game's men keep their files and ranks (ShapedHeld, ShapedDoors); this is the battle's own part: it gives the order, looks after
@@ -40,8 +52,10 @@ namespace BannerlordAgents.Battle
         internal const double Gap = 1.5;
         /// <summary>The most time a frame that is spent on looking a castle through and on scatters (ms); while I draw, twice as much goes to the drawing.</summary>
         private const double FrameMost = 2;
+        /// <summary>What drawing may take of a picture (ms), with everything of ours in it.</summary>
+        internal const double DrawMost = 2 * FrameMost;
         /// <summary>So long an order of my own hand may hold up a picture (ms): with several formations the rest get their places in the next one.</summary>
-        private const double MyMost = 15;
+        internal const double MyMost = 15;
         /// <summary>How often the men of a held formation are looked after (s of battle).</summary>
         private const float LookEvery = 0.5f;
         /// <summary>A line of one rank is stretched anew over those who are left once so many of its men are gone.</summary>
@@ -60,7 +74,7 @@ namespace BannerlordAgents.Battle
         private OrderController _orders;
         private bool _begun, _out, _giving;
         private volatile bool _reads;
-        private double _castleMs, _worst, _ms, _beside;
+        private double _castleMs, _worst, _ms, _beside, _screen, _seen;
         private int _frames;
         private readonly List<Step> _next = new List<Step>();
         private readonly List<Share> _shares = new List<Share>();
@@ -95,6 +109,9 @@ namespace BannerlordAgents.Battle
         public override void OnMissionTick(float dt)
         {
             if (_out) return;
+            // what the screen's part of the drawing has taken since our last turn counts as well
+            _seen = _screen;
+            _screen = 0;
             try
             {
                 if (ShapedDoors.Broke(out string what, out Exception why)) { Fail(what, why); return; }
@@ -112,11 +129,20 @@ namespace BannerlordAgents.Battle
                 Castle();
                 ScatterOne();
                 _own = Gave;
-                double ms = _clock.Elapsed.TotalMilliseconds;
+                double ms = _clock.Elapsed.TotalMilliseconds + _seen;
                 _ms += ms; _frames++; _worst = Math.Max(_worst, ms);
             }
             catch (Exception e) { Fail("a frame of the battle", e); }
         }
+
+        /// <summary>The screen's part has taken so long (ms).</summary>
+        internal void Took(double ms) => _screen += ms;
+
+        /// <summary>There is still time in this picture, of so much for all of ours together (ms).</summary>
+        internal bool Time(double most) => _clock.Elapsed.TotalMilliseconds + _seen < most;
+
+        /// <summary>Something else of ours waits for a turn: an agent's word, a share of a line, a scatter, or the castle that isn't looked through yet.</summary>
+        internal bool Waits { get { lock (_asked) return _next.Exists(s => !s.Mine) || _shares.Count > 0 || _asked.Count > 0 || Reading; } }
 
         /// <summary>
         /// A formation has got its places in this frame. Sharing them out takes longest of all, so outside an order of my own hand it is one formation a frame at most, whoever gives them: an
@@ -314,29 +340,50 @@ namespace BannerlordAgents.Battle
         /// </summary>
         internal List<ShapedPart> Work(IList<Formation> formations, List<double[]> line, Shape shape, double[] look, double[] from, string edge, double most = FrameMost, Formation onFoot = null)
         {
-            var parts = new List<ShapedPart>();
-            if (_out || !_begun || formations.Count == 0 || line == null || line.Count < 2) return parts;
+            ShapedSketch s = Sketch(formations, line, shape, look, from, edge, most, onFoot);
+            More(s);
+            return s.Parts;
+        }
+
+        /// <summary>The same, begun: who stands along it, and which piece of the line is whose. The places come with More.</summary>
+        internal ShapedSketch Sketch(IList<Formation> formations, List<double[]> line, Shape shape, double[] look, double[] from, string edge, double most = FrameMost, Formation onFoot = null)
+        {
+            var s = new ShapedSketch { Of = formations, Look = look, From = from, Edge = edge };
+            if (_out || !_begun || formations.Count == 0 || line == null || line.Count < 2) return s;
             bool blind = !Beside(line, most) || Reading;
-            _scene.For(formations[0].Team);
-            foreach (Formation f in formations) parts.Add(new ShapedPart { F = f, Ask = Of(f, shape, f == onFoot), Blind = blind });
-            parts.RemoveAll(p => p.Ask.Men == 0);
-            List<List<double[]>> shares = parts.Count == 1 ? new List<List<double[]>> { line } : ShapedFiles.Share(line, parts.Select(p => p.Ask.Men * p.Ask.Across).ToList(), Gap);
-            List<ShapedPlace> taken = Taken(formations);
+            foreach (Formation f in formations) s.Parts.Add(new ShapedPart { F = f, Ask = Of(f, shape, f == onFoot), Blind = blind });
+            s.Parts.RemoveAll(p => p.Ask.Men == 0);
+            s.Shares = s.Parts.Count == 1 ? new List<List<double[]>> { line } : ShapedFiles.Share(line, s.Parts.Select(p => p.Ask.Men * p.Ask.Across).ToList(), Gap);
+            s.Taken = Taken(formations);
+            return s;
+        }
+
+        /// <summary>Goes on with it, and says whether it is whole. known: the ground as it was asked before, with the time of this turn; null: all of it at once.</summary>
+        internal bool More(ShapedSketch s, ShapedMemory known = null)
+        {
+            if (_out || s.Next >= s.Parts.Count) return true;
+            _scene.For(s.Of[0].Team);
             // the ground they stand on along a line stays theirs with the enemy on it: it mustn't open where he pushes
-            _scene.Ours(formations.Select(On).Where(h => h != null).SelectMany(h => h.Plan.Places));
+            _scene.Ours(s.Of.Select(On).Where(h => h != null).SelectMany(h => h.Plan.Places));
             try
             {
-                for (int i = 0; i < parts.Count; i++)
+                for (; s.Next < s.Parts.Count; s.Next++)
                 {
-                    ShapedAsk a = parts[i].Ask;
-                    a.Line = shares[i]; a.Look = look; a.From = from; a.Edge = edge; a.Taken = taken;
-                    parts[i].Plan = a.Line == null ? new ShapedResult { Why = "its share of the line is too short" } : ShapedLine.Plan(a, _scene, Stations);
-                    taken.AddRange(parts[i].Plan.Places);
+                    ShapedPart p = s.Parts[s.Next];
+                    ShapedAsk a = p.Ask;
+                    a.Line = s.Shares[s.Next]; a.Look = s.Look; a.From = s.From; a.Edge = s.Edge; a.Taken = s.Taken;
+                    ShapedResult plan = a.Line == null ? new ShapedResult { Why = "its share of the line is too short" } : ShapedLine.Plan(a, known ?? (IShapedGround)_scene, Stations);
+                    if (known != null && known.Short) return false;
+                    p.Plan = plan;
+                    s.Taken.AddRange(plan.Places);
                 }
             }
             finally { _scene.Ours(null); }
-            return parts;
+            return true;
         }
+
+        /// <summary>The field, remembered from question to question: for as long as I draw one line.</summary>
+        internal ShapedMemory Remembered() => new ShapedMemory(_scene);
 
         /// <summary>The places other formations of ours hold already.</summary>
         private static List<ShapedPlace> Taken(ICollection<Formation> but) => ShapedDoors.All.Where(h => !h.Over && !but.Contains(h.F)).SelectMany(h => h.Plan.Places).ToList();
@@ -544,7 +591,7 @@ namespace BannerlordAgents.Battle
         // ---------------------------------------------------------------- whoever has no place along it
 
         /// <summary>
-        /// Whoever has no place along the line gets a point of his own, once, and keeps it (battle-shaped.apart): one who has joined stands behind the last rank until the line is laid anew, and for
+        /// Whoever has no place along the line gets a point of his own, once, and keeps it (battle-shaped.no-place-yet): one who has joined stands behind the last rank until the line is laid anew, and for
         /// whom there was no ground when it was laid stays where he stands. had: the points they have; joined: they came after the line was laid.
         /// </summary>
         private void Without(ShapedHeld h, Dictionary<Agent, TaleWorlds.Engine.WorldPosition> had, bool joined)
