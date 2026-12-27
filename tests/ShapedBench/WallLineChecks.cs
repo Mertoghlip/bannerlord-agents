@@ -19,9 +19,11 @@ namespace ShapedBench
         {
             internal ShapedCastle C;
             internal Func<double, double, double, bool> Blind = (x, y, z) => false;
+            internal int Asked;
             internal double Far = 1000;                // nobody sees farther
             public bool Stand(double x, double y, double near, out double z)
             {
+                Asked++;
                 int i = C.Near(x, y, near, 1.2);
                 z = i < 0 ? near : C.Place(i)[2];
                 return i >= 0;
@@ -121,7 +123,9 @@ namespace ShapedBench
                 if (line.Count < 2) continue;
                 int men = 5 + chance.Next(120);
                 ShapedAsk ask = Ask(men, n % 3 == 0 ? men : chance.Next(men), line, n % 2 == 0 ? 0.76 : 1.52);
+                g.Asked = 0;
                 r = ShapedLine.Plan(ask, g, g.C);
+                OpenChecks.Looked("a line over a town, " + men + " men", g.Asked);
                 if (r.Why != null) continue;
                 lines++;
                 if (r.Places.Any(p => p.Station >= 0) && r.Places.Any(p => p.Floor == 0 && !p.Waits)) mixed++;
