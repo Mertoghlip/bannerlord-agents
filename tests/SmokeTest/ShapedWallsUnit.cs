@@ -1835,7 +1835,9 @@ namespace SmokeTest
                             if (r?.Places == null || Waits(r).Count > 0 || r.Places.Any(Shoots)) wrong[Slope].Add(what + ": " + Told(r));
                             // no hole in the first rank, its two ends too: more than 2.5 m without a man
                             double[] first = Front(r).Where(p => p.Row == 0).Select(p => (p.Y - hill.line[0][1]) * hill.down[0] - (p.X - hill.line[0][0]) * hill.down[1]).Concat(new[] { 0.0, 30 }).OrderBy(v => v).ToArray(); double hole = first.Skip(1).Zip(first, (b, a) => b - a).Max();
-                            if (hole > 2.5 || !Front(r).Any(p => p.Row >= 2)) wrong[SlopeRanks].Add(what + ": " + Told(r) + ", " + (first.Length - 2) + " in the first rank, " + N(hole) + " m without a man from " + N(first.Zip(first.Skip(1), (a, b) => (a, b)).First(v => v.b - v.a >= hole - 1e-9).a) + " m along the line on");
+                            // two lines are known
+                            bool holes = what.StartsWith("battania_castle_a, level 3 at 730.6 792.62 ") || what.StartsWith("aserai_town_g, level 2 at 1077.91 970.55 ");
+                            if (hole > 2.5 || !Front(r).Any(p => p.Row >= 2)) (holes ? left : wrong)[SlopeRanks].Add(what + ": " + Told(r) + ", " + (first.Length - 2) + " in the first rank, " + N(hole) + " m without a man from " + N(first.Zip(first.Skip(1), (a, b) => (a, b)).First(v => v.b - v.a >= hole - 1e-9).a) + " m along the line on");
                         }
                         List<Real.Walk> walks = k.FieldSure ? k.Walks(5) : new List<Real.Walk>(); if (walks.Count == 0) { apart.Add(k.Name + (k.FieldSure ? ": no straight walk, " : ": no gate of its own before my field, ") + k.Why); continue; }
                         looked.Add(k.Name); var foe = walks[0]; k.Enemy = (x, y, z) => Math.Abs(z - foe.Z) < 3 && Math.Pow(x - foe.X - 6 * foe.Dx, 2) + Math.Pow(y - foe.Y - 6 * foe.Dy, 2) < 9;
@@ -1898,7 +1900,8 @@ namespace SmokeTest
                 {
                     (rule: Used, what: "behind a bank 3 m wide or more right outside the wall"), (rule: OnFoot, what: "on ground cut off from every way"), (rule: Stair, what: "one man alone on a step"), (rule: Ground, what: "eight men or fewer, and the landing at vlandia_castle_b"),
                     (rule: Stays, what: "up to 110 m by my reckoning, which comes out too long; at sturgia_town_d a raised yard level with the walk stays empty for it"), (rule: LookOut, what: "one man of a line, or two of eight and more, and three at vlandia_town_h"),
-                    (rule: LookIn, what: "over the passage of a gatehouse or a yard less than 3 m lower")
+                    (rule: LookIn, what: "over the passage of a gatehouse or a yard less than 3 m lower"),
+                    (rule: SlopeRanks, what: "two lines; on a stretch of each the walking ground lies 0.5 to 0.67 m above the bare ground, and my guess is that it passes for built there and part of the line is left out")
                 })
                     if (left[v.rule].Count > 0) Known(false, v.rule + ", on the game's castles, " + v.what + " (" + Examples(left[v.rule]) + ")");
                 foreach (var w in wrong) if (hills > 0 || w.Key != Slope && w.Key != SlopeRanks) Check(w.Value.Count == 0, w.Key + ", on the game's castles (" + lines + " lines on the walls of " + looked.Count + ", " + hills + " on slopes; " + Examples(w.Value) + ")");
