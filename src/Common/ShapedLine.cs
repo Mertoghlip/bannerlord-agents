@@ -34,7 +34,8 @@ namespace BannerlordAgents.Battle
         private const double Loose = 0.6;              // corners are rounded: only what lies nearer by more than this, close behind the front by three tenths of the way, counts as another part of the line
         private const int Archers = 2, Foot = 4;       // on a wall archers stand no more than two deep in ranks, foot soldiers no more than four: the walk stays free
         private const double Wide = 1.5;               // whoever waits keeps this far from the men of other formations
-        private const double Farthest = 60;            // no farther from the line's middle anybody waits
+        private const double Farthest = 100;           // no farther than this beyond the ranks anybody waits
+        private const double Leans = 0.05;             // a line whose looks together come to less than this of its length has no side that lies behind the whole of it: a ring that is closed
 
         private const int MostLooks = 8000;            // so often one plan asks the ground, no more
 
@@ -1358,7 +1359,12 @@ namespace BannerlordAgents.Battle
             if (castle != null && !ask.Mounted && castle.Floor(mid.X, mid.Y, mid.Z) != 0)
                 foreach (double[] q in castle.Room(castle.Below(mid.X, mid.Y, mid.Z), left, ask.Across, p => Room(fill, ground, p[0], p[1], p[2], out double _)))
                     if (Room(fill, ground, q[0], q[1], q[2], out double z)) { fill.Stand(q[0], q[1], z); room.Add(new[] { q[0], q[1], z }); }
-            if (room.Count < left) Behind(ask, left, mid, ok, ground, castle, fill, room);
+            if (room.Count < left)
+            {
+                double reach = 0;
+                foreach (ShapedPlace p in r.Places) reach = Math.Max(reach, Way(mid.X, mid.Y, p.X, p.Y));
+                Behind(ask, left, mid, ok, reach + Farthest, ground, castle, fill, room);
+            }
             if (wide == 0) wide = Math.Max(1, Math.Min(room.Count, (int)(r.Stands / ask.Across)));        // others hold the whole line
             double rx = mid.Ny, ry = -mid.Nx;          // to the right of where they look
             for (int i = 0; i < room.Count; i++)
@@ -1367,23 +1373,67 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>
-        /// Ground to wait on, the nearest to the line's middle first: wherever one gets on foot from the line without coming before it. Behind a ditch or a wall nobody is sent, unless there is
-        /// a way round it. First from one man's place straight to the next. Only where that doesn't bring enough, over squares so small that no gate and no lane is missed: there are many of them.
+        /// How far before the line a spot lies (metres); behind it that is less than nothing. Beside the line it is the look of the nearest man there that counts. Beyond one of its ends it is the look of
+        /// the whole line as well: where two legs of a bent line both look away from it, all the ground behind them is behind the line.
         /// </summary>
-        private static void Behind(ShapedAsk ask, int men, Point mid, List<Point> ok, IShapedGround ground, ShapedCastle castle, ShapedFill fill, List<double[]> room)
+        private sealed class Side
+        {
+            private readonly List<Point> _line;
+            private readonly int _some;
+            private readonly double _x, _y;            // which way the whole line looks; 0, 0: every way
+
+            internal Side(List<Point> line)
+            {
+                _line = line;
+                _some = Math.Max(1, line.Count / 80);
+                double x = 0, y = 0;
+                foreach (Point p in line) { x += p.Nx; y += p.Ny; }
+                double l = Math.Sqrt(x * x + y * y);
+                if (l < Leans * line.Count) return;
+                _x = x / l;
+                _y = y / l;
+            }
+
+            /// <summary>strict: nor before the man at the end by his own look. Else only the whole line counts far beyond it. off: how far away the line is.</summary>
+            internal double Ahead(double x, double y, bool strict, out double off)
+            {
+                int at = 0, last = _line.Count - 1;
+                off = double.MaxValue;
+                for (int k = 0; ; k = Math.Min(last, k + _some))
+                {
+                    double d = Way(_line[k].X, _line[k].Y, x, y);
+                    if (d < off) { off = d; at = k; }
+                    if (k == last) break;
+                }
+                Point near = _line[at];
+                double dx = x - near.X, dy = y - near.Y, ahead = dx * near.Nx + dy * near.Ny;
+                if (last == 0 || at != 0 && at != last) return ahead;
+                double beyond = (dx * near.Ux + dy * near.Uy) * (at == 0 ? -1 : 1);
+                if (beyond <= 0.1) return ahead;
+                return _x == 0 && _y == 0 ? Math.Max(ahead, off) : Math.Max(dx * _x + dy * _y, strict ? ahead : ahead - 2 * beyond);
+            }
+        }
+
+        /// <summary>
+        /// Ground to wait on, the nearest to the line's middle first: wherever one gets on foot from the line without coming before it, and at least as far back as a second rank stands. Behind a ditch
+        /// or a wall nobody is sent, unless there is a way round it, and nobody waits beside the front or before it (battle-shaped.no-room). First from one man's place straight to the next; then farther
+        /// out beyond the line's ends as well. Only where that doesn't bring enough, over squares so small that no gate and no lane is missed: there are many of them.
+        /// </summary>
+        private static void Behind(ShapedAsk ask, int men, Point mid, List<Point> ok, double reach, IShapedGround ground, ShapedCastle castle, ShapedFill fill, List<double[]> room)
         {
             double apart = Math.Max(1, Math.Max(ask.Across, ask.Deep));
             int fine = (int)Math.Ceiling(apart / Sample);
-            var squares = new Squares(ground, mid, apart / fine);
-            Behind(ask, men, mid, ok, ground, castle, fill, room, squares, fine, fine);
-            if (room.Count < men) Behind(ask, men, mid, ok, ground, castle, fill, room, squares, fine, 1);
+            var squares = new Squares(ground, mid, apart / fine, ask.Deep);
+            var side = new Side(ok);
+            Behind(ask, men, mid, ok, reach, ground, castle, fill, room, squares, side, true, fine, fine);
+            if (room.Count < men) Behind(ask, men, mid, ok, reach, ground, castle, fill, room, squares, side, false, fine, fine);
+            if (room.Count < men) Behind(ask, men, mid, ok, reach, ground, castle, fill, room, squares, side, false, fine, 1);
         }
 
         /// <summary>fine: how many squares lie from one man to the next. jump: how many of them one goes at once. With one at a time a man gets room between the others, too, in the end.</summary>
-        private static void Behind(ShapedAsk ask, int men, Point mid, List<Point> ok, IShapedGround ground, ShapedCastle castle, ShapedFill fill, List<double[]> room, Squares squares, int fine, int jump)
+        private static void Behind(ShapedAsk ask, int men, Point mid, List<Point> ok, double reach, IShapedGround ground, ShapedCastle castle, ShapedFill fill, List<double[]> room, Squares squares, Side side, bool strict, int fine, int jump)
         {
-            double apart = squares.Step * fine;
-            int some = Math.Max(1, ok.Count / 80);
+            double apart = squares.Step * fine, least = 0.9 * Math.Min(apart, ask.Deep) - 0.001;
             var heap = new ShapedHeap();
             var ways = new List<int[]>();              // to which square, to the side and back, and from which
             var heights = new List<double>();          // the height one comes from
@@ -1392,7 +1442,7 @@ namespace BannerlordAgents.Battle
             void Offer(int u, int v, int fromU, int fromV, double z)
             {
                 int ring = Math.Max(Math.Abs(u), Math.Abs(v));
-                if (ring * squares.Step > Farthest || seen.Contains(((long)u << 32) ^ (uint)v)) return;
+                if (ring * squares.Step > reach || seen.Contains(((long)u << 32) ^ (uint)v)) return;
                 heap.Push(ways.Count, -ring - 0.001 * (Math.Abs(u) + Math.Abs(v)));
                 ways.Add(new[] { u, v, fromU, fromV });
                 heights.Add(z);
@@ -1400,24 +1450,21 @@ namespace BannerlordAgents.Battle
             for (int i = 0; i < ok.Count; i++)
             {
                 double x = ok[i].X - mid.X, y = ok[i].Y - mid.Y;
-                int u = (int)Math.Round((x * squares.Sx + y * squares.Sy) / squares.Step), v = (int)Math.Round(-(x * mid.Nx + y * mid.Ny) / squares.Step);
+                int u = (int)Math.Round((x * squares.Sx + y * squares.Sy) / squares.Step), v = (int)Math.Round((-(x * mid.Nx + y * mid.Ny) - squares.First) / squares.Step);
                 Offer((int)Math.Round(u / (double)jump) * jump, (int)Math.Round(v / (double)jump) * jump, u, v, ok[i].Z);
             }
             for (int tries = 0; tries < 8000 && room.Count < men && heap.Pop(out int i, out double _); tries++)
             {
                 int u = ways[i][0], v = ways[i][1];
                 if (seen.Contains(((long)u << 32) ^ (uint)v)) continue;
-                double x = squares.X(u, v), y = squares.Y(u, v), off = double.MaxValue;
-                Point near = mid;
-                for (int k = 0; k < ok.Count; k += some) { double d = Way(ok[k].X, ok[k].Y, x, y); if (d < off) { off = d; near = ok[k]; } }
-                double ahead = (x - near.X) * near.Nx + (y - near.Y) * near.Ny;
+                double x = squares.X(u, v), y = squares.Y(u, v), ahead = side.Ahead(x, y, strict, out double off);
                 if (ahead > Sample || !squares.Leads(ways[i], heights[i], out double z)) continue;
                 seen.Add(((long)u << 32) ^ (uint)v);
                 Offer(u, v + jump, u, v, z);
                 Offer(u + jump, v, u, v, z);
                 Offer(u - jump, v, u, v, z);
                 Offer(u, v - jump, u, v, z);
-                if (ground.Held(x, y, z) || castle != null && (castle.Stair(x, y, z) || ask.Mounted && castle.Floor(x, y, z) != 0) || fill.Other(x, y, z, Wide) || ahead > 0.1) continue;
+                if (ground.Held(x, y, z) || castle != null && (castle.Stair(x, y, z) || ask.Mounted && castle.Floor(x, y, z) != 0) || fill.Other(x, y, z, Wide) || ahead > -least) continue;
                 if (off < 1.9 * apart || ahead > -0.9 * apart || u % fine != 0 || v % fine != 0) { if (jump == 1) spare.Add(new[] { x, y, z }); }
                 else if (fill.Room(x, y, z)) { fill.Stand(x, y, z); room.Add(new[] { x, y, z }); }
             }
@@ -1433,19 +1480,24 @@ namespace BannerlordAgents.Battle
             private readonly Dictionary<long, double> _known = new Dictionary<long, double>();       // its height; not a number where nobody can stand
             internal readonly double Step;
 
+            /// <summary>Where the row of squares lies that would else be the front's own: moved back a little, so that one row lies just where the second rank stands.</summary>
+            internal readonly double First;
+
             /// <summary>To the side: along the line. Where it runs straight at a wall's edge the men look along it, and to the side is across it; else all squares would lie in one row.</summary>
             internal readonly double Sx, Sy;
 
-            internal Squares(IShapedGround ground, Point mid, double step)
+            internal Squares(IShapedGround ground, Point mid, double step, double deep)
             {
                 _ground = ground; _mid = mid; Step = step;
+                First = deep % step;
+                if (First > step - 1e-6) First = 0;
                 bool at = Math.Abs(mid.Ux * mid.Nx + mid.Uy * mid.Ny) > 0.7;
                 Sx = at ? mid.Ny : mid.Ux;
                 Sy = at ? -mid.Nx : mid.Uy;
             }
 
-            internal double X(int u, int v) { return _mid.X + (Sx * u - _mid.Nx * v) * Step; }
-            internal double Y(int u, int v) { return _mid.Y + (Sy * u - _mid.Ny * v) * Step; }
+            internal double X(int u, int v) { return _mid.X + Sx * u * Step - _mid.Nx * (v * Step + First); }
+            internal double Y(int u, int v) { return _mid.Y + Sy * u * Step - _mid.Ny * (v * Step + First); }
 
             private bool Stand(int u, int v, double near, out double z)
             {
