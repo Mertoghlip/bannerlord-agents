@@ -46,8 +46,8 @@ namespace BannerlordAgents.BattleRoom
             bool Some(string f) => Js.Num(told[f]) >= 1;
             string at = o["along"] is JArray a && Js.Pair(a) == null ? string.Join(", ", a.Select(One)) : One(o["along"]);
             bool Known(string f) => !double.IsNaN(Js.Num(told[f]));
-            double men = Js.Num(told["men"]), places = Js.Num(told["places"]), waiting = Some("waiting") ? Js.Num(told["waiting"]) : 0;
-            double have = places < 1 ? 0 : Math.Max(0, Math.Min(places, men - waiting));   // not a number while the men or the places aren't known
+            double men = Js.Num(told["men"]), places = Js.Num(told["places"]), waiting = Some("waiting") ? Js.Num(told["waiting"]) : 0, none = Some("no_room") ? Js.Num(told["no_room"]) : 0;
+            double have = places < 1 ? 0 : Math.Max(0, Math.Min(places, men - waiting - none));   // not a number while the men or the places aren't known
             bool counted = !double.IsNaN(have);
             var open = Numbers.Where(n => !Known(n.field)).ToList();
             var s = new System.Text.StringBuilder((Js.Str(told["formation"]) ?? Js.Str(o["formation"])) + " along " + at + (Js.Str(o["shape"]) is string shape ? ", " + shape : "") + ": ");
@@ -57,6 +57,7 @@ namespace BannerlordAgents.BattleRoom
             if ((!counted || have >= 1) && Known("can_shoot")) s.Append(", " + (Some("can_shoot") ? N("can_shoot") : "none") + " of them could shoot from there");
             if (Some("other_floors")) s.Append(", " + N("other_floors") + " of them on other floors");
             if (waiting > 0) s.Append(", " + N("waiting") + " would wait" + (Js.Str(told["wait_at"]) is string w ? w == "behind" ? " behind it" : " at " + w : ""));
+            if (none > 0) s.Append(", " + N("no_room") + " would find no ground there");
             s.Append('.');
             if (places > have) s.Append(" In this spacing it has room for " + N("places") + ".");
             var of = new List<string>();
