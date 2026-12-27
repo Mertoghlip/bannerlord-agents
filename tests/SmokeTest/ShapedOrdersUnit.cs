@@ -547,8 +547,8 @@ namespace SmokeTest
                 NoScripts();
                 Listen();
                 ForLines();
-                foreach (Action part in new Action[] { AsIfDrawn, AsIfDrawnByChance, WhichWay, WhichShape, HowWide, NamesInACastle, LooksInACastle, WhereNobodyStands, FarFromAnyGround, TheNumbers, WhoCanShoot, HeldByThem, WhatTheirAgentIsTold, ReachedAtSeven, ReachedWithSomeWaiting, ThereIsPlaces, ThenAtSeven, InAStep, Shared, SharedForHowLong, PartOfItTaken, NoGroundForSome, WhoHasNoPlace, NewcomersCountForNothing, SharedByTheirs, OneSideForAll, OneSideOfARing, OneSideByHand, OneSideForTheirs, OneSideByChance, StraightAlongTheLook, LaidAnewOnTheSameSide, FourLaidAnewAtOnce, NotShared, EachKind,
-                    MyGuards, MyGuardsAndTheOthers, TheirGeneralsOwn, BeforeTheFightMine, BeforeTheFightTheirs, WhatEndsIt, StopWithSomeThere, WhatDoesnt, OtherWords, MyHandEndsIt, MyHandStopsThem, OverTakesNoLine, DrawnByMyHand, OnlyAsked, GivenAgain, ScatterAndFace, AlongSpots, WhenOursFails, AnOrderMeetsAnError, WhatTheseChecksNotice }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)))
+                foreach (Action part in new Action[] { AsIfDrawn, AsIfDrawnByChance, WhichWay, WhichShape, HowWide, NamesInACastle, LooksInACastle, WhereNobodyStands, FarFromAnyGround, TheNumbers, WhoCanShoot, HeldByThem, WhatTheirAgentIsTold, ReachedAtSeven, ReachedWithSomeWaiting, ThereIsPlaces, ThenAtSeven, InAStep, Shared, SharedForHowLong, WholeLineTaken, PartOfItTaken, NoGroundForSome, WhoHasNoPlace, NewcomersCountForNothing, SharedByTheirs, OneSideForAll, OneSideOfARing, OneSideByHand, OneSideForTheirs, OneSideByChance, StraightAlongTheLook, LaidAnewOnTheSameSide, FourLaidAnewAtOnce, NotShared, EachKind,
+                    MyGuards, MyGuardsAndTheOthers, TheirGeneralsOwn, BeforeTheFightMine, BeforeTheFightTheirs, LooksBeforeTheFight, WhatEndsIt, StopWithSomeThere, WhatDoesnt, OtherWords, MyHandEndsIt, MyHandStopsThem, OverTakesNoLine, DrawnByMyHand, OnlyAsked, GivenAgain, ScatterAndFace, AlongSpots, WhenOursFails, AnOrderMeetsAnError, WhatTheseChecksNotice }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)))
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _hole = null; _beat = null; _now = null;
@@ -1090,17 +1090,43 @@ namespace SmokeTest
                     else
                     {
                         _check(side != null && a != null && Own(I).Length > 79, "battle-shaped.same-answer: the archers get the infantry's line " + M(tenths / 10.0) + " s after it: that is another answer, and the infantry keeps all of it (the infantry " + Row(I) + ")");
-                        WaitsForTheOthers("the archers get a line of 80 m along which twenty men stand already", Heard1());
+                        RefusedForTheOthers("my lieutenant gives the archers a line of 80 m along which twenty men stand already", Heard1());
                     }
                 }
             }
 
-            /// <summary>Another formation stands along the whole of it: nobody goes in between, and all twelve archers wait.</summary>
-            private void WaitsForTheOthers(string what, string said)
+            /// <summary>Another formation stands along the whole of it, and an agent orders the archers there: nobody goes in between; the order is refused by their name, with the reason. Settled by the command center on Dec 27, 2026.</summary>
+            private void RefusedForTheOthers(string what, string said)
             {
-                ShapedHeld b = H1(R);
-                int between = b == null ? 0 : Stands(b).Count;
-                _check(between == 0 && (b == null || Own(R).Waiting == 12), "battle-shaped.taken-line: " + what + ", four metres apart: nobody goes in between them, and all twelve wait (" + between + " of them get places on it; " + (b == null ? "no line" : Row(R)) + "; " + said + ")");
+                ShapedHeld h = H1(R);
+                bool named = System.Text.RegularExpressions.Regex.IsMatch(said, N(R) + ": [^|]*not given, \\S");
+                _check(h == null && named, "battle-shaped.taken-line: " + what + ", four metres apart: no place is left, so the order is refused by the archers' name, with the reason (" + (h == null ? "no line" : Stands(h).Count + " of them get places on it; " + Row(R)) + "; " + said + ")");
+            }
+
+            /// <summary>The same by the enemy's agent; and by my own hand, where they aren't refused but wait behind the others.</summary>
+            private void WholeLineTaken()
+            {
+                foreach (string shape in new[] { "shield wall", "line" })
+                {
+                    // as a line it would share with the infantry in one answer, so that one comes 3.3 s later
+                    string second = "{'formation': 'archers', 'do': 'shape', 'along': [[40, -40], [40, 40]], 'shape': '" + shape + "', 'why': 'x'}";
+                    string[] first = { "{'formation': 'infantry', " + Eighty + ", 'why': 'x'}" };
+                    JObject w = TheirOrders(null, shape == "line" ? first : first.Concat(new[] { second }).ToArray());
+                    if (shape == "line") { Beats(33); Answers("{'wake': " + Last["n"] + ", 'orders': [" + second + "]}"); Until(() => ShapedDoors.Of(_theirs.GetFormation(R)) != null, 700); }
+                    ShapedHeld inf = ShapedDoors.Of(_theirs.GetFormation(I)), arc = ShapedDoors.Of(_theirs.GetFormation(R));
+                    string last = Texts(w?["last"]);
+                    _check(inf != null && arc == null, "battle-shaped.taken-line: the enemy's agent gives its archers the infantry's line " + (shape == "line" ? "3.3 s later" : "in the same answer, but as a shield wall") + ": no place is left, so they get none (" + (inf == null ? "the infantry has no line; " : "") + (arc == null ? "no line" : Stands(arc, FieldOf().Frame).Count + " of them get places on it") + "; " + last + ")");
+                    if (shape != "line") _check(System.Text.RegularExpressions.Regex.IsMatch(last, "archers: [^/]*not given, \\S"), "battle-shaped.taken-line: and it is told so by the archers' name, with the reason (" + last + ")");
+                }
+                InTheOpen();
+                GiveAll("", Order(I, Eighty));
+                Frames(35);
+                bool did = DrawByHand(R, new[] { 40.0, -40 }, new[] { 40.0, 40 }, new[] { 1.0, 0 });
+                Frames(10);
+                ShapedHeld mine = H1(R);
+                double[][] wait = mine == null ? new double[0][] : mine.Plan.Places.Where(p => p.Waits).Select(p => Off(_lieutenant.Frame, p.X, p.Y)).ToArray();
+                _check(did && mine != null && Stands(mine).Count == 0 && wait.Length == 12 && Own(R)?.Waiting == 12, "battle-shaped.taken-line: by my own hand I draw a line for the archers where the infantry stands along all of it: nobody goes in between, all twelve wait (" + (mine == null ? "no line" : Stands(mine).Count + " get places on it, " + wait.Length + " wait; " + Row(R)) + ")");
+                _check(wait.Length > 0 && wait.All(p => p[0] < 39.5), "battle-shaped.taken-line: and they wait behind the others, who look ahead (" + (wait.Length == 0 ? "nobody waits" : "from " + M(wait.Min(p => p[0])) + " to " + M(wait.Max(p => p[0])) + " ahead, the infantry at 40") + ")");
             }
 
             /// <summary>Somebody stands along part of the line already: the others get the stretches that are left, and nothing else.</summary>
@@ -1736,7 +1762,7 @@ namespace SmokeTest
                 InTheOpen();
                 GiveAll("", Order(I, Eighty), Order(R, Eighty.Replace("'line'", "'shield wall'")));
                 _check(H1(I) != null && Own(I).Length > 79, "contract 7.4: the same places in one answer, but another shape: that isn't the same line, and the first has all of it (" + Row(I) + ")");
-                WaitsForTheOthers("the archers get the infantry's line in the same answer, but as a shield wall", _said);
+                RefusedForTheOthers("my lieutenant gives the archers the infantry's line in the same answer, but as a shield wall", _said);
                 InTheOpen();
                 GiveAll("", Order(I, "'do': 'shape', " + Forty + ", 'shape': 'line'"), Order(R, "'do': 'shape', 'along': [[60, -20], [60, 20]], 'shape': 'line'"));
                 _check(Own(I).Length > 39 && Own(R).Length > 39, "contract 7.4: two lines in one answer: each has its own whole (" + Own(I).Length + " and " + Own(R).Length + " m)");
@@ -1905,6 +1931,50 @@ namespace SmokeTest
                 TheFightBegins();
                 bool then = Until(() => ShapedDoors.Of(_theirs.GetFormation(I)) != null);
                 _check(!early && then, "contract 7.7: a line in the plan of the enemy's agent: nobody moves before the fight, and when it begins it is carried out (" + (early ? "it stood before; " : "") + (then ? "it stands" : "it never came") + "; " + Texts(Last?["last"]) + "; " + All0(Screen) + ")");
+            }
+
+            /// <summary>Before the fight a line may look at the enemy, wherever he stands when it begins. At a formation of his by its name it can't, for nobody can see that one yet: refused by its name. Settled by the command center on Dec 27, 2026.</summary>
+            private void LooksBeforeTheFight()
+            {
+                foreach (bool enemy in new[] { false, true })
+                {
+                    string face = enemy ? "enemy" : "their infantry";
+                    // my lieutenant
+                    InTheOpen(null, false);
+                    GiveAll("", Order(I, "'do': 'shape', " + Forty + ", 'face': '" + face + "'"));
+                    bool early = H1(I) != null;
+                    string said = _said;
+                    double[] rear = _lieutenant.Frame.ToMap(new[] { 5.0, 0 });
+                    TheirsTo((float)rear[0], (float)rear[1]);                    // their infantry was ahead when the order was given; when the fight begins it stands behind the line
+                    TheFightBegins();
+                    Frames(20);
+                    _taken = null;
+                    said += " | then: " + Heard1();
+                    ShapedHeld h = H1(I);
+                    TellLooks("my lieutenant", enemy, early, h, h == null ? 0 : Towards(h, rear[0], rear[1]), said);
+
+                    // the enemy's agent, in its plan
+                    _hole = null; Sights.Clear(); ShapedDoors.Clear();
+                    _least = 0;
+                    try { Theirs(); } finally { _least = null; }
+                    PartForLines();
+                    int n = (int)Last["n"];
+                    Answers("{'wake': " + n + ", 'orders': [{'formation': 'infantry', 'do': 'shape', " + Forty + ", 'face': '" + face + "', 'why': 'x'}]}");
+                    Until(() => ShapedDoors.Of(_theirs.GetFormation(I)) != null, 700);
+                    early = ShapedDoors.Of(_theirs.GetFormation(I)) != null;
+                    rear = FieldOf().Frame.ToMap(new[] { 5.0, 0 });
+                    Quietly(() => { int i = 0; foreach (Agent a in MenOf(F(I))) PutAt(a, (float)rear[0] - i / 5, (float)rear[1] + i++ % 5); F(I).OnUnitAddedOrRemoved(); });
+                    TheFightBegins();
+                    Until(() => ShapedDoors.Of(_theirs.GetFormation(I)) != null, enemy ? 4000 : 1000);
+                    Next(n);
+                    h = ShapedDoors.Of(_theirs.GetFormation(I));
+                    TellLooks("the enemy's agent", enemy, early, h, h == null ? 0 : Towards(h, rear[0], rear[1]), string.Join(" | ", Wakes().Select(x => Texts(x["last"]))));
+                }
+            }
+            private void TellLooks(string who, bool enemy, bool early, ShapedHeld h, double to, string said)
+            {
+                if (enemy) _check(!early && h != null && to > 0, "battle-shaped.face-known: before the fight " + who + " orders a line that looks at the enemy: it is carried out when the fight begins, and the men look to where the nearest of theirs stand then, not where they stood when it was ordered (" + (early ? "it stood before; " : "") + (h == null ? "no line" : to > 0 ? "they do" : "they look the other way") + "; " + said + ")");
+                else _check(!early && h == null && System.Text.RegularExpressions.Regex.IsMatch(said, "not given, [^|/]*their infantry"), "battle-shaped.face-known: before the fight " + who + " orders a line that looks at their infantry, which can't be seen yet: refused by that name, and it doesn't come when the fight begins either (" + (h == null ? "no line" : "it stands") + "; " + said + ")");
             }
 
             // ---------- what ends it ----------
