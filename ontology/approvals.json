@@ -2439,6 +2439,11 @@
   "on": "2026-12-26",
   "text": "dbdc88b8fc7f49c0"
  },
+ "battle-shaped.looks-most": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "af4c11ee31c0a4af"
+ },
  "battle-shaped.looks-out": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2623,6 +2628,11 @@
   "by": "owner",
   "on": "2026-12-26",
   "text": "b13d7e7ecdb1f951"
+ },
+ "battle-shaped.stay-together": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "bb5bf780cd1c0022"
  },
  "battle-shaped.stones": {
   "by": "battle-agent",
