@@ -964,27 +964,48 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>
-        /// The same room once more, along the wall in steps of a third of a cell (13 cm), where no cell has its middle: behind a slit of 30 cm in a thick wall a man sees out only within a few centimetres of
-        /// the slit's own middle. True: one of these points is a station.
+        /// The same room once more, along each wall about it in steps of a third of a cell (13 cm): behind a slit of 30 cm in a thick wall a man sees out only within a few centimetres of the slit's own
+        /// middle, and in a narrow room or a corner it can lie in another wall than the nearest, or two of them in one. True: one of these points at least is a station.
         /// </summary>
         private bool BetweenCells(int[] cells, int first, IShapedGround ground)
         {
-            int k = _side[0][first];
-            double ax = -Dy[k], ay = Dx[k];            // along the wall
-            double Along(double x, double y) { return (x - X(first)) * ax + (y - Y(first)) * ay; }
-            var tried = new List<double>();
-            foreach (int i in cells) tried.Add(Along(X(i), Y(i)));
-            foreach (int i in cells)
-                foreach (int n in new[] { 1, -1, 2, -2 })
-                {
-                    double x = X(i) + ax * n * CastleCells.Size / 3, y = Y(i) + ay * n * CastleCells.Size / 3, t = Along(x, y);
-                    if (tried.Exists(had => Math.Abs(had - t) < 0.1)) continue;
-                    tried.Add(t);
-                    int at = Near(x, y, _c.Z[i], 0.6);
-                    if (at < 0 || _floor[at] != _floor[i] || _side[0][at] == None || !ground.Stand(x, y, _c.Z[at], out double z) || !Straight(x, y, z, k, 0, ground)) continue;
-                    if (Look(at, x, y, z, 0, k, false, ground)) return true;
-                }
-            return false;
+            var found = new List<double[]>();
+            foreach (int k in Walls(first))
+            {
+                double ax = -Dy[k], ay = Dx[k];        // along the wall
+                double Along(double x, double y) { return (x - X(first)) * ax + (y - Y(first)) * ay; }
+                var tried = new List<double>();
+                // straight ahead of a cell's own middle it has been asked already where this is the wall he belongs to
+                foreach (int i in cells) if (_side[0][i] == k) tried.Add(Along(X(i), Y(i)));
+                foreach (int i in cells)
+                    foreach (int n in new[] { 0, 1, -1, 2, -2 })
+                    {
+                        double x = X(i) + ax * n * CastleCells.Size / 3, y = Y(i) + ay * n * CastleCells.Size / 3, t = Along(x, y);
+                        if (tried.Exists(had => Math.Abs(had - t) < 0.1) || found.Exists(p => (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y) < Mesh * Mesh)) continue;
+                        tried.Add(t);
+                        int at = Near(x, y, _c.Z[i], 0.6);
+                        if (at < 0 || _floor[at] != _floor[i] || _side[0][at] == None || !ground.Stand(x, y, _c.Z[at], out double z) || !Straight(x, y, z, k, 0, ground)) continue;
+                        if (Look(at, x, y, z, 0, k, false, ground)) found.Add(new[] { x, y });
+                    }
+            }
+            return found.Count > 0;
+        }
+
+        /// <summary>The way straight over the wall he belongs to, and those on which his floor ends within a man's room, sooner than on the ways beside them, with the field beyond.</summary>
+        private List<int> Walls(int i)
+        {
+            var walls = new List<int> { _side[0][i] };
+            var ends = new double[Ways];
+            for (int k = 0; k < Ways; k++) for (ends[k] = 0.05; ends[k] <= AtSlit && Near(X(i) + Dx[k] * ends[k], Y(i) + Dy[k] * ends[k], _c.Z[i], 0.6) >= 0;) ends[k] += 0.05;
+            for (int k = 0; k < Ways; k++)
+            {
+                if (ends[k] > AtSlit || ends[(k + Ways - 1) % Ways] <= ends[k] + 0.01) continue;
+                int same = 0;                          // as many ways beside it end as soon: the middle of them is meant
+                while (same < Ways / 4 && Math.Abs(ends[(k + same + 1) % Ways] - ends[k]) <= 0.01) same++;
+                int way = (k + same / 2) % Ways;
+                if (ends[(k + same + 1) % Ways] > ends[k] && !walls.Contains(way) && Beyond(i, way, 0, ends[way])) walls.Add(way);
+            }
+            return walls;
         }
 
         /// <summary>Asks what a man sees there who looks this way. True: it is a station. marked: the map marks it for an archer.</summary>
