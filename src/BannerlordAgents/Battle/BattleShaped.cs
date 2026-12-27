@@ -52,7 +52,7 @@ namespace BannerlordAgents.Battle
         // the game's second thread looks at these two: only under the lock on the first
         private readonly HashSet<Formation> _asked = new HashSet<Formation>(ShapedDoors.Same.One), _stopped = new HashSet<Formation>(ShapedDoors.Same.One);
         private readonly Dictionary<Formation, float> _later = new Dictionary<Formation, float>(ShapedDoors.Same.One), _anew = new Dictionary<Formation, float>(ShapedDoors.Same.One), _looked = new Dictionary<Formation, float>(ShapedDoors.Same.One);
-        private readonly HashSet<Formation> _heard = new HashSet<Formation>(ShapedDoors.Same.One);
+        private readonly HashSet<Formation> _heard = new HashSet<Formation>(ShapedDoors.Same.One), _due = new HashSet<Formation>(ShapedDoors.Same.One);
         private ShapedScene _scene;
         private ShapedView _view;
         private volatile ShapedCastle _read;
@@ -376,6 +376,7 @@ namespace BannerlordAgents.Battle
             h.F.SetFormOrder(FormOrder.FormOrderCustom(h.Width()));
             h.F.Arrangement.OnFormationFrameChanged(true);
             Who(h, before, same);
+            Without(h, same ? before?.Apart : null, false);
         }
 
         private void Hear(Formation f) { if (_heard.Add(f)) f.OnBeforeMovementOrderApplied += Moved; }
@@ -386,6 +387,7 @@ namespace BannerlordAgents.Battle
             h.Shooters(new HashSet<int>(h.F.GetUnitsWithoutDetachedOnes().Where(Shoots).Select(a => a.Index)));
             ShapedDoors.Put(h);
             _looked[h.F] = Mission.CurrentTime;
+            _due.Remove(h.F);
         }
 
         /// <summary>The men learn of their places at once, as after every order of the game's; before the fight they are set down there.</summary>
@@ -464,6 +466,7 @@ namespace BannerlordAgents.Battle
             h.End();
             ShapedDoors.Take(h.F);
             _looked.Remove(h.F);
+            _due.Remove(h.F);
             if (_heard.Remove(h.F)) h.F.OnBeforeMovementOrderApplied -= Moved;
             Own(h);
         }
@@ -538,6 +541,74 @@ namespace BannerlordAgents.Battle
             }
         }
 
+        // ---------------------------------------------------------------- whoever has no place along it
+
+        /// <summary>
+        /// Whoever has no place along the line gets a point of his own, once, and keeps it (battle-shaped.apart): one who has joined stands behind the last rank until the line is laid anew, and for
+        /// whom there was no ground when it was laid stays where he stands. had: the points they have; joined: they came after the line was laid.
+        /// </summary>
+        private void Without(ShapedHeld h, Dictionary<Agent, TaleWorlds.Engine.WorldPosition> had, bool joined)
+        {
+            if (h.Scatter || h.Plan.Places.Count == 0) return;
+            var now = new Dictionary<Agent, TaleWorlds.Engine.WorldPosition>();
+            var fresh = new List<Agent>();
+            foreach (Agent a in Men(h))
+            {
+                if (a.IsDetachedFromFormation || h.At(a) >= 0) continue;
+                // a line laid anew may run where he stood until now
+                if (had != null && had.TryGetValue(a, out TaleWorlds.Engine.WorldPosition at) && (joined || !InTheWay(h, at.X, at.Y, at.GetNavMeshZ()))) now[a] = at;
+                else fresh.Add(a);
+            }
+            if (fresh.Count == 0 && now.Count == h.Apart.Count) return;
+            if (fresh.Count > 0) _scene.For(h.F.Team);
+            int found = 0;
+            foreach (Agent a in fresh)
+            {
+                Vec3 p = a.Position;
+                bool stays = !InTheWay(h, p.x, p.y, p.z);
+                if (!joined && stays) { now[a] = a.GetWorldPosition(); continue; }
+                // the others a few in each look, and more while there is time; until his turn comes he stays where he is
+                if (found++ >= 4 && _clock.Elapsed.TotalMilliseconds > FrameMost) continue;
+                // on a wall whoever joins stays below meanwhile: the walk behind the last rank is kept free (battle-shaped.too-many)
+                ShapedPlace near = Nearest(h.Last, p), free = stays && near.Floor != 0 ? null : Behind(h, near, now.Values);
+                now[a] = free == null ? a.GetWorldPosition() : _scene.Of(free);
+            }
+            h.Apart = now;
+        }
+
+        private static ShapedPlace Nearest(List<ShapedPlace> of, Vec3 p)
+        {
+            var at = new double[] { p.x, p.y, p.z };
+            ShapedPlace near = of[0];
+            foreach (ShapedPlace q in of) if (ShapedOrder.Far(q, at) < ShapedOrder.Far(near, at)) near = q;
+            return near;
+        }
+
+        /// <summary>The nearest free ground behind this man of the last rank, three deep at most and never beyond something a man can't cross. Null: there is none, and it isn't looked for again.</summary>
+        private ShapedPlace Behind(ShapedHeld h, ShapedPlace man, ICollection<TaleWorlds.Engine.WorldPosition> others)
+        {
+            if (h.Shut.Contains(man)) return null;
+            const int sides = 9;
+            double across = Math.Max(0.7, h.Ask.Across), deep = Math.Max(0.7, h.Ask.Deep), apart = Apart(h);
+            var ends = new bool[sides];
+            for (int back = 1; back <= 3; back++)
+                for (int n = 0; n < sides; n++)
+                {
+                    if (ends[n]) continue;
+                    double side = (n % 2 == 0 ? n / 2 : -(n + 1) / 2) * across, x = man.X - man.Fx * deep * back + man.Fy * side, y = man.Y - man.Fy * deep * back - man.Fx * side;
+                    if (!_scene.Stand(x, y, man.Z, out double z)) { ends[n] = true; continue; }
+                    if (InTheWay(h, x, y, z) || others.Any(w => (w.X - x) * (w.X - x) + (w.Y - y) * (w.Y - y) < apart * apart)) continue;
+                    if (_scene.Held(x, y, z) || _castle != null && _castle.Stair(x, y, z)) continue;
+                    return new ShapedPlace { X = x, Y = y, Z = z, Fx = man.Fx, Fy = man.Fy, Floor = man.Floor, Waits = true };
+                }
+            h.Shut.Add(man);
+            return null;
+        }
+
+        /// <summary>So near to a place of the line, on its floor, that he would stand in its man's way.</summary>
+        private static bool InTheWay(ShapedHeld h, double x, double y, double z) => h.Near(x, y, Apart(h), z);
+        private static double Apart(ShapedHeld h) => 0.9 * Math.Max(0.7, Math.Min(h.Ask.Across, h.Ask.Deep));
+
         /// <summary>Nobody has a place of these any more, nor aims with care for one (battle-shaped.aims-with-care).</summary>
         private static void Leave(ShapedHeld h)
         {
@@ -600,28 +671,37 @@ namespace BannerlordAgents.Battle
                 if (!Reached(h)) { if (h.Scatter) Halt(h.F); else Let(h); return; }
                 if (!h.Scatter) Stays(h);
             }
+            h.SameMarch();
             float now = Mission.CurrentTime;
-            if (_looked.TryGetValue(h.F, out float last) && now - last < LookEvery) return;
-            _looked[h.F] = now;
-            var shoots = new HashSet<int>();
-            foreach (Agent a in h.F.GetUnitsWithoutDetachedOnes()) if (Shoots(a)) shoots.Add(a.Index);
-            h.Shooters(shoots);
-            if (h.Scatter && Farther(h)) { Let(h); lock (_asked) _asked.Add(h.F); return; }
-            if (h.ByMan) Keep(h);
-            if (_anew.TryGetValue(h.F, out float again) && now < again) return;
-            if (h.Scatter)
+            // whose line is to be laid anew, and was only put off, has been looked after already
+            bool due = _due.Contains(h.F);
+            if (!due)
             {
-                // more archers than the places were looked for, and it wasn't the walls that ran out
-                if (shoots.Count > h.Ask.Shooters && h.Plan.Places.Count >= h.Ask.Shooters) { _anew[h.F] = now + 5; lock (_asked) _asked.Add(h.F); }
-                return;
+                if (_looked.TryGetValue(h.F, out float last) && now - last < LookEvery || _clock.Elapsed.TotalMilliseconds > FrameMost) return;
+                _looked[h.F] = now;
+                var shoots = new HashSet<int>();
+                foreach (Agent a in h.F.GetUnitsWithoutDetachedOnes()) if (Shoots(a)) shoots.Add(a.Index);
+                h.Shooters(shoots);
+                if (h.Scatter && Farther(h)) { Let(h); lock (_asked) _asked.Add(h.F); return; }
+                if (h.ByMan) Keep(h);
+                Without(h, h.Apart, true);
+                if (_anew.TryGetValue(h.F, out float again) && now < again) return;
+                if (h.Scatter)
+                {
+                    // more archers than the places were looked for, and it wasn't the walls that ran out
+                    if (shoots.Count > h.Ask.Shooters && h.Plan.Places.Count >= h.Ask.Shooters) { _anew[h.F] = now + 5; lock (_asked) _asked.Add(h.F); }
+                    return;
+                }
             }
             int men = h.F.CountOfUnitsWithoutDetachedOnes;
             // for whom there was no ground when it was laid, there is none now: only more men than it was laid for count (battle-shaped.no-room)
             bool more = men > Math.Max(h.Plan.Places.Count, h.Ask.Men), blind = h.Blind && !Reading && (_castle == null || _castle.Want(h.Ask.Line)), held = h.Plan.Held >= 2;
             // who throws stones or works at something meanwhile comes back: a line has thinned out only by those who are gone
             bool thin = !h.ByMan && h.Plan.Places.Count <= h.Front && h.F.CountOfUnits < Thinned * h.Plan.Places.Count;
-            if (!more && !thin && !held && !blind || _shares.Exists(s => s.Part.F == h.F)) return;
-            if (Full || _clock.Elapsed.TotalMilliseconds > FrameMost) { _looked.Remove(h.F); return; }   // this frame is full: its turn comes in the next one
+            if (!more && !thin && !held && !blind || _shares.Exists(s => s.Part.F == h.F)) { _due.Remove(h.F); return; }
+            // this frame is full: its turn comes in one of the next, in which it isn't looked after again and is laid even when others have used the time, one formation a frame
+            if (Full || !due && _clock.Elapsed.TotalMilliseconds > FrameMost) { _due.Add(h.F); return; }
+            _due.Remove(h.F);
             _anew[h.F] = now + (more || blind ? 2 : 4);
             // whoever gave it by names finds its way along the walls only now
             if (blind) { Sighted?.Invoke(h.F); if (!ReferenceEquals(On(h.F), h)) return; }
