@@ -605,6 +605,20 @@
   says: "In a line wholly on open ground the game's own files close a gap: the man behind comes, with a shield or without. Where each man has a place of his own, the nearest with a shield comes to the front."
   uses: [battle-shaped.shields-in-front, battle-shaped.gap-closes, battle-shaped.own-place]
   note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.stay-together
+  kind: rule
+  says: Behind a bend the ranks don't spread farther than about twice the usual gap from man to man, as long as all of them find room that way.
+  uses: [battle-shaped.ring, battle-shaped.no-room]
+  note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.looks-most
+  kind: setting
+  says: How often one line may ask the ground at most. Whoever has no place by then counts as finding no room.
+  uses: [battle-shaped.frame-time, battle-shaped.no-room]
+  value: 8000
+  min: 3000
+  max: 30000
+  unit: times
+  note: A thousand men on foot need up to 6,300 on a tight bend.
 - id: battle-shaped.at-gate
   kind: setting
   says: From how near to a gate an order to scatter means the gate.
