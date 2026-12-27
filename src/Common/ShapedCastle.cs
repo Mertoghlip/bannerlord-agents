@@ -1546,6 +1546,9 @@ namespace BannerlordAgents.Battle
         /// <summary>This place is among those to which these metres on foot lead (Metres).</summary>
         internal bool Within(Dictionary<int, float> metres, double x, double y, double z) { int i = Foot(x, y, z); return i >= 0 && metres.ContainsKey(_knot[i]); }
 
+        /// <summary>The open ground the attackers come from: through an open gate one gets there from the yard.</summary>
+        internal bool OnField(double x, double y, double z) { int i = Foot(x, y, z); return i >= 0 && _field[i]; }
+
         /// <summary>The pieces of yard one gets to on foot from one of these cells within these metres, each where one comes to it first, the nearest first (battle-shaped.wait-reach).</summary>
         internal List<double[]> Yards(List<int> from, Dictionary<int, float> metres)
         {

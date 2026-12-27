@@ -543,7 +543,7 @@
   note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
 - id: battle-shaped.wait-reach
   kind: setting
-  says: "How far on foot from the nearest point of a line on a wall the yard may lie for those who wait: the nearest piece with room first, then the next. Who finds none within that stays on the walk."
+  says: How far on foot from a line on a wall the yard may lie for those who wait. The nearest yard with room comes first, then the walk behind the ranks. Only when neither has room do they go to a yard farther off, never out on the field.
   uses: [battle-shaped.walk-free]
   value: 75
   min: 20

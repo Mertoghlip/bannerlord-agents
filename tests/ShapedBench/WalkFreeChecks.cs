@@ -21,6 +21,7 @@ namespace ShapedBench
             Lane();
             Landings();
             Terraces();
+            Worth();
             Ways();
             Town();
             Towers();
@@ -81,6 +82,44 @@ namespace ShapedBench
         }
 
         /// <summary>
+        /// The only yard with room lies more than 75 m off on foot. While the walk has room they wait there behind the ranks; when it is full they go to that yard all the same, and nobody is left without a
+        /// place (battle-shaped.wait-reach). And from a wall nobody is sent out through an open gate to wait before it on the field.
+        /// </summary>
+        private static void Worth()
+        {
+            foreach (double wide in new[] { 3.0, 14 })
+            {
+                // the stair comes down to a lane too narrow to stand in, 70 m long, and that to the yard
+                double[] Floors(double x, double y)
+                {
+                    if (y > 0 && y < wide && Math.Abs(x) < 20) return new double[] { 8 };
+                    if (y > wide + 0.4) return new double[] { 0 };
+                    if (x > 10 && x < 12 && y <= 0 && y > -16) return new[] { 8 + y * 0.5 };
+                    return x > 10 && x < 90 && y > -16.8 && y <= -16 || x >= 90 && x < 128 && y > -40 && y < -4 ? new double[] { 0 } : new double[0];
+                }
+                var c = new MadeCastle(132, Floors, (x, y) => y < wide + 0.2, new double[0][], null, null);
+                ShapedResult r = ShapedLine.Plan(new ShapedAsk { Line = new List<double[]> { new[] { -18, wide - 0.6, 8.0 }, new[] { 18, wide - 0.6, 8.0 } }, Men = 110, Shooters = 110, Across = 1.52, Deep = 1.56, Look = new double[] { 0, 1 } }, c, c.Castle);
+                List<ShapedPlace> wait = r.Places.Where(p => p.Waits).ToList();
+                int up = wait.Count(p => p.Z > 7), far = wait.Count(p => p.X > 80);
+                string told = wait.Count + " wait: " + up + " on the walk, " + far + " in the far yard; " + r.NoRoom + " without a place";
+                if (wide < 10) Check.That("the only yard far off, the walk full: they go there, and nobody is left without a place", wait.Count > 30 && far > 30 && r.NoRoom == 0, told);
+                else Check.That("the only yard far off, room on the walk: they wait there, and nobody goes to the yard", wait.Count > 30 && up == wait.Count && r.NoRoom == 0, told);
+            }
+            // a small yard at the stair's foot, and beside it an open gate to the field
+            double[] Gate(double x, double y)
+            {
+                if (y > 0 && y < 3 && Math.Abs(x) < 20) return new double[] { 8 };
+                if (y > 3.4 || x > 23 || x >= 20 && y > -26 && y < -20) return new double[] { 0 };
+                if (x > 10 && x < 12 && y <= 0 && y > -16) return new[] { 8 + y * 0.5 };
+                return x > 6 && x < 20 && y > -27 && y <= -16 ? new double[] { 0 } : new double[0];
+            }
+            var g = new MadeCastle(60, Gate, (x, y) => y < 3.2 && x < 21.5, new double[0][], null, null);
+            ShapedResult q = ShapedLine.Plan(new ShapedAsk { Line = new List<double[]> { new[] { -18, 2.4, 8.0 }, new[] { 18, 2.4, 8.0 } }, Men = 160, Shooters = 160, Across = 1.52, Deep = 1.56, Look = new double[] { 0, 1 } }, g, g.Castle);
+            int outside = q.Places.Count(p => p.Waits && (p.X > 21.5 || p.Y > 3.2));
+            Check.That("a small yard with an open gate to the field beside it: nobody waits outside", q.Waiting > 20 && outside == 0, q.Waiting + " wait, " + outside + " of them outside; " + q.NoRoom + " without a place");
+        }
+
+        /// <summary>
         /// Walls high over their terraces: the first yard on the way down lies more than 75 m off on foot, or straight beside a near one lies another terrace with a long way to it. Nobody is sent that
         /// far to wait: he finds room within 75 m of the line's nearest point, or stays on the walk (battle-shaped.wait-reach).
         /// </summary>
@@ -118,7 +157,8 @@ namespace ShapedBench
                         int cell = c.Near(x, y, at[4], 4);
                         if (cell >= 0) line.Add(new[] { x, y, c.Place(cell)[2] });
                     }
-                    ShapedResult r = ShapedLine.Plan(new ShapedAsk { Line = line, Men = across < 1 ? 110 : 60, Shooters = across < 1 ? 110 : 60, Across = across, Deep = across, Look = look }, g, c);
+                    int men = across < 1 ? 110 : 60;
+                    ShapedResult r = ShapedLine.Plan(new ShapedAsk { Line = line, Men = men, Shooters = men, Across = across, Deep = across, Look = look }, g, c);
                     List<ShapedPlace> wait = r.Places.Where(p => p.Waits).ToList();
                     Dictionary<int, float> metres = c.Metres(line.Select(p => c.Near(p[0], p[1], p[2], 1.2)).ToList(), 400);
                     List<float> below = wait.Where(p => !c.IsFloor(c.Near(p.X, p.Y, p.Z, 1.2))).Select(p => { int i = c.Near(p.X, p.Y, p.Z, 1.2); return i >= 0 && metres.TryGetValue(c.Knot(i), out float d) ? d : 400; }).OrderBy(d => d).ToList();
