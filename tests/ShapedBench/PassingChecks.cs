@@ -21,6 +21,7 @@ namespace ShapedBench
 
         internal static void All()
         {
+            MadeBattle.Ready();
             try { Past(); Along(); } finally { MadeBattle.Over(); }
             Late();
         }

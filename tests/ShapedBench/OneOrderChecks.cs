@@ -220,7 +220,7 @@ namespace ShapedBench
             var p = new Part();
             p.Guard(() => p.B.Say(p.Go(3, 60)));
             var done = new List<int>();
-            Type back = typeof(BattleHands).GetNestedType("Back", Any);
+            Type back = typeof(BattleHands).GetNestedType("CallBack", Any);
             var list = (System.Collections.IList)typeof(BattleHands).GetField("_back", Any).GetValue(p.B.Hands);
             for (int i = 0; i < 3; i++)
             {

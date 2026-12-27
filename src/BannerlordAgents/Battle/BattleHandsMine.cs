@@ -89,16 +89,16 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>What goes back when my own hand takes a formation: done in the battle's own turn, because that hand's word comes in the middle of the game's giving the order.</summary>
-        private readonly List<Back> _back = new List<Back>();
-        private sealed class Back { public string Name, Said; public Action Do; }
+        private readonly List<CallBack> _back = new List<CallBack>();
+        private sealed class CallBack { public string Name, Said; public Action Do; }
         internal void GoBack()
         {
             if (_back.Count == 0) return;
-            var now = new Queue<Back>(_back);
+            var now = new Queue<CallBack>(_back);
             _back.Clear();
             while (now.Count > 0)
             {
-                Back b = now.Dequeue();
+                CallBack b = now.Dequeue();
                 try { b.Do(); }
                 catch (Exception e)
                 {
@@ -111,7 +111,7 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>I have sent men to this machine myself. The game then only lets them go along and waits for the machine to call them: what kept it from calling anybody is over.</summary>
-        internal void Click(UsableMachine at) { if (Castle != null && at is SiegeWeapon w) _back.Add(new Back { Do = () => Castle.CallsAgain(w) }); }
+        internal void Click(UsableMachine at) { if (Castle != null && at is SiegeWeapon w) _back.Add(new CallBack { Do = () => Castle.CallsAgain(w) }); }
 
         /// <summary>A storm or the taking back of a side: it has arrived only when that side's place is won, whatever its steps are.</summary>
         private static bool ForSide(BattleOrder o) => o?.Do == "rules" && o.Side != null && (BattleText.Same(o.Rules, "storm by a side") || BattleText.Same(o.Rules, "take a side back"));
@@ -377,7 +377,7 @@ namespace BannerlordAgents.Battle
                 h.Joined?.RemoveAll(m => ReferenceEquals(m, at));
                 if (ReferenceEquals(h.Machine, at)) h.Machine = null;
             }
-            if (h != null && Castle != null) { Formation of = _field.Of(slot); if (stand) Over(of, h, null); else _back.Add(new Back { Name = h.Order?.Formation?.Trim(), Said = h.Order?.Said, Do = () => Over(of, _held[slot] == null ? h : new Held { Joined = h.Joined }, _held[slot]) }); }
+            if (h != null && Castle != null) { Formation of = _field.Of(slot); if (stand) Over(of, h, null); else _back.Add(new CallBack { Name = h.Order?.Formation?.Trim(), Said = h.Order?.Said, Do = () => Over(of, _held[slot] == null ? h : new Held { Joined = h.Joined }, _held[slot]) }); }
             // men who were moved from here or to here are sent after the others no more: whoever puts them back means it
             Formation gone = _field.Of(slot);
             _wentTo[slot] = null;
