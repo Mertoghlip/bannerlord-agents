@@ -1192,8 +1192,8 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>
-        /// The floor ends here only at an opening for a stair: within 6 m it goes on behind that, and what lies lower in between is a stair or another floor. With the field or the yard in between it is an
-        /// edge, however narrow the yard.
+        /// The floor ends here only at an opening for a stair: within 6 m it goes on behind that, or the stair comes up to it there, and what lies lower in between is that stair or another floor. With the field
+        /// or the yard in between it is an edge, however narrow the yard.
         /// </summary>
         private bool Opening(int i, int k, double fall)
         {
@@ -1201,7 +1201,7 @@ namespace BannerlordAgents.Battle
             {
                 double x = X(i) + Dx[k] * t, y = Y(i) + Dy[k] * t;
                 int j = Near(x, y, _c.Z[i], 1.2), under = Lower(x, y, _c.Z[i]);
-                if (j >= 0 && _floor[j] == _floor[i]) return true;
+                if (j >= 0 && (_floor[j] == _floor[i] || _stair[j])) return true;
                 if (under >= 0 && _floor[under] == 0 && !_stair[under]) return false;
             }
             return false;

@@ -18,7 +18,8 @@ namespace ShapedBench
         /// <summary>Four equal walls, their walk 3.6 m broad: a line right beside the inner edge on each, from either end, and one beside the outer edge.</summary>
         private static void Square()
         {
-            foreach (int shooters in new[] { 8, 0 })
+            const int Men = 5;                                         // so few that the inner edge has a shooting place for each: more than it holds go to the outer one, and that is right
+            foreach (int shooters in new[] { Men, 0 })
             {
                 var wrong = new List<string>();
                 int stations = 0;
@@ -30,14 +31,14 @@ namespace ShapedBench
                         double[] outward = MadeCastle.Turned(1, 0, q);
                         foreach (double x in new[] { 16.4, 19.2 })
                         {
-                            ShapedResult r = ShapedLine.Plan(Ask(Line(x), 8, shooters, 1), c, c.Castle);
+                            ShapedResult r = ShapedLine.Plan(Ask(Line(x), Men, shooters, 1), c, c.Castle);
                             double to = x < 18 ? -1 : 1;
                             int aside = r.Places.Count(p => (p.Fx * outward[0] + p.Fy * outward[1]) * to < 0.5), here = r.Places.Count(p => Math.Abs(p.X * outward[0] + p.Y * outward[1] - x) < 1);
                             if (x < 18) stations += r.Places.Count(p => p.Station >= 0 && c.Castle.Stations[p.Station].Inside);
-                            if (r.Why != null || r.Places.Count < 8 || aside > 0 || here < 7) wrong.Add("wall " + q + (back ? ", drawn back" : "") + ", " + (x < 18 ? "inner" : "outer") + " edge: " + (r.Why ?? r.Places.Count + " places, " + here + " at that edge, " + aside + " look elsewhere"));
+                            if (r.Why != null || r.Places.Count < Men || aside > 0 || here < Men) wrong.Add("wall " + q + (back ? ", drawn back" : "") + ", " + (x < 18 ? "inner" : "outer") + " edge: " + (r.Why ?? r.Places.Count + " places, " + here + " at that edge, " + aside + " look elsewhere"));
                         }
                     }
-                Check.That((shooters > 0 ? "archers" : "infantry") + " along either edge of four walls: beside the inner one they stand there and look into the yard, beside the outer one out", wrong.Count == 0 && (shooters == 0 || stations >= 8 * 7), stations + " shooting places over the yard" + (wrong.Count > 0 ? "; " + string.Join("; ", wrong.Take(4)) : ""));
+                Check.That((shooters > 0 ? "archers" : "infantry") + " along either edge of four walls: beside the inner one they stand there and look into the yard, beside the outer one out", wrong.Count == 0 && (shooters == 0 || stations == 8 * Men), stations + " shooting places over the yard" + (wrong.Count > 0 ? "; " + string.Join("; ", wrong.Take(4)) : ""));
             }
         }
 
@@ -62,7 +63,7 @@ namespace ShapedBench
                 }
                 if (line.Count < 12 || lines >= 60) continue;          // 5.5 m and more
                 lines++;
-                ShapedResult r = ShapedLine.Plan(Ask(line, 8, 8, 1), g, g.C);
+                ShapedResult r = ShapedLine.Plan(Ask(line, 3, 3, 1), g, g.C);
                 int o = r.Places.Count(p => p.Fx * ix + p.Fy * iy < 0);
                 outward += o;
                 stations += r.Places.Count(p => p.Station >= 0 && g.C.Stations[p.Station].Inside);
@@ -71,7 +72,7 @@ namespace ShapedBench
                 bad++;
                 first = first ?? s.X.ToString("0") + " " + s.Y.ToString("0") + " " + s.Z.ToString("0") + ": " + (r.Why ?? o + " of " + r.Places.Count + " look out");
             }
-            Check.That("lines beside the inner edge of a real town's walls: the archers look into it", lines >= 10 && bad == 0 && outward * 10 <= inward, lines + " lines of " + tried + " places with an inner edge, " + inward + " men look in, " + stations + " of them at shooting places, " + outward + " out" + (bad > 0 ? "; " + bad + " lines look out, so at " + first : ""));
+            Check.That("lines beside the inner edge of a real town's walls: the archers look into it", lines >= 5 && bad == 0 && outward == 0 && stations == inward, lines + " lines of " + tried + " places with an inner edge, " + inward + " men look in, " + stations + " of them at shooting places, " + outward + " out" + (bad > 0 ? "; " + bad + " lines look out, so at " + first : ""));
         }
     }
 }
