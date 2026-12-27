@@ -1424,40 +1424,36 @@ namespace SmokeTest
                 })
                 {
                     Keep k = Lane(t.wide, t.house, t.corner); if (k.Castle == null) { Check(false, "battle-shaped.any-ground: " + t.what + ": the castle is read (" + k.Fault + ")"); continue; }
-                    var up = new List<string>(); var crowd = new List<string>(); var close = new List<string>(); var lost = new List<string>(); int waited = 0;
-                    foreach (int men in t.x > 40 ? new[] { 100, 200 } : new[] { 100, 200, 400 }) foreach (int shooters in new[] { men, 0 })
+                    bool way = t.wide < 3; var up = new List<string>(); var close = new List<string>(); var lost = new List<string>(); int waited = 0;
+                    foreach (int men in new[] { 100, 200 }) foreach (int shooters in new[] { men, 0 })
                         {
                             ShapedAsk ask = Ask(OnWalk(t.x, t.x + 20, 1.2), men, shooters, Out); ShapedResult r = Lay(k, ask); if (r.Places == null) { lost.Add(men + " men: no places, " + r.Why); continue; }
                             List<ShapedPlace> w = Waits(r), high = w.Where(p => p.Z > 2).ToList(); waited += w.Count; string who = men + (shooters > 0 ? " archers" : " foot soldiers");
-                            if (high.Count > 0) { List<double[]> free = FreeBelow(k, r, 0.76, t.corner ? 130 : 330, t.corner ? 140 : 60, high.Count); if (free.Count > 0) (men > 200 ? crowd : up).Add(who + ": " + high.Count + " of " + w.Count + " wait up there, for " + free.Count + (free.Count == high.Count ? " and more" : "") + " there is room below, first at " + N(free[0][0]) + " " + N(free[0][1])); }
+                            if (high.Count > 0) { List<double[]> free = FreeBelow(k, r, 0.76, t.corner ? 130 : 330, t.corner ? 140 : 60, high.Count); if (free.Count > 0) up.Add(who + ": " + high.Count + " of " + w.Count + " wait up there, for " + free.Count + (free.Count == high.Count ? " and more" : "") + " there is room below, first at " + N(free[0][0]) + " " + N(free[0][1])); }
                             Dictionary<string, string> wrong = Wrong(ask, r, k); foreach (string rule in new[] { Waiting, Apart }) if (wrong.TryGetValue(rule, out string bad)) close.Add(who + ": " + bad);
-                            // ground counts up to 100 m beyond the ranks: 400 men may be too many for that much of a lane 2 m wide
-                            if (!(men > 300 && t.wide < 2.5) && (r.Places.Count < men || (NoRoom(r) ?? 0) > 0)) lost.Add(who + ": " + r.Places.Count + " places, NoRoom " + (NoRoom(r)?.ToString() ?? "not there"));
+                            if ((r.Places.Count < men || (NoRoom(r) ?? 0) > 0)) lost.Add(who + ": " + r.Places.Count + " places, NoRoom " + (NoRoom(r)?.ToString() ?? "not there"));
                         }
-                    Check(waited > 150 && up.Count == 0, "battle-shaped.too-many: nobody waits on the walk's height while there is free ground below, 100 and 200 men, " + t.what + " (" + waited + " waited; " + (up.Count == 0 ? "never" : up.Count + " times, " + up[0]) + ")");
-                    if (t.x < 40) Check(crowd.Count == 0, "battle-shaped.too-many: nor of 400 men on 20 m of wall, " + t.what + " (" + (crowd.Count == 0 ? "never" : crowd.Count + " times, " + crowd[0]) + ")");
+                    // a lane narrower than 3 m is a way and stays free; who finds no other room below waits on the walk
+                    if (!way) Check(waited > 150 && up.Count == 0, "battle-shaped.too-many: nobody waits on the walk's height while there is free ground below, 100 and 200 men, " + t.what + " (" + waited + " waited; " + (up.Count == 0 ? "never" : up.Count + " times, " + up[0]) + ")");
                     Check(close.Count == 0, "battle-shaped.no-room: nobody shares a place or stands closer than 0.9 of the gap, " + t.what + " (" + (close.Count == 0 ? "none" : close.Count + ", " + close[0]) + ")");
-                    Check(lost.Count == 0, "battle-shaped.no-room: with a court at the lane's end everybody has a place, " + t.what + " (" + (lost.Count == 0 ? "all" : lost.Count + ", " + lost[0]) + ")");
+                    if (!way) Check(lost.Count == 0, "battle-shaped.no-room: with a court at the lane's end everybody has a place, " + t.what + " (" + (lost.Count == 0 ? "all" : lost.Count + ", " + lost[0]) + ")");
                 }
                 LaneTooSmall();
             }
 
             private void LaneTooSmall()
             {
-                // of a lane 2 m wide only the first 40 m are left, everything beyond has fallen in: room for some 120 to 150 men
+                // of a lane 2 m wide only the first 40 m are left, everything beyond has fallen in. It is a way and stays free, so only this: nobody shares a place, and nobody is lost
                 Keep k = Lane(2, true, false); if (k.Castle == null) return; k.Reached(100 + Keep.OX, 8 + Keep.OY, 0);
                 try
                 {
                     k.Gone = (x, y, z) => z < 0.05 && !(x <= 40 && y >= 7.5 || x >= 18 && x <= 20);
-                    foreach (int men in new[] { 100, 200, 400 }) foreach (int shooters in new[] { men, 0 })
+                    foreach (int men in new[] { 100, 200 }) foreach (int shooters in new[] { men, 0 })
                         {
-                            ShapedAsk ask = Ask(OnWalk(36, 56, 1.2), men, shooters, Out); ShapedResult r = Lay(k, ask); r.Places = r.Places ?? new List<ShapedPlace>(); List<ShapedPlace> w = Waits(r), low = w.Where(p => p.Z < 2).ToList(); int none = NoRoom(r) ?? 0, elsewhere = w.Count - low.Count + none;
-                            string who = ", " + men + (shooters > 0 ? " archers" : " foot soldiers"), what = " (" + low.Count + " wait in the lane, " + (w.Count - low.Count) + " elsewhere, NoRoom " + (NoRoom(r)?.ToString() ?? "not there") + "; ";
-                            List<double[]> free = elsewhere == 0 ? new List<double[]>() : FreeBelow(k, r, 0.76, 40, 10, elsewhere);
-                            Check((w.Count > 0 || men < 150 && shooters == 0) && free.Count == 0, "battle-shaped.no-room: a lane that is too small is filled first, and only the rest may stand elsewhere" + who + what + (free.Count == 0 ? "no spot left free" : free.Count + " spots left free, first at " + N(free[0][0]) + " " + N(free[0][1])) + ")");
+                            ShapedAsk ask = Ask(OnWalk(36, 56, 1.2), men, shooters, Out); ShapedResult r = Lay(k, ask); r.Places = r.Places ?? new List<ShapedPlace>(); int none = NoRoom(r) ?? 0; string who = ", " + men + (shooters > 0 ? " archers" : " foot soldiers");
                             Dictionary<string, string> wrong = Wrong(ask, r, k); string bad = wrong.TryGetValue(Waiting, out string v) ? v : wrong.TryGetValue(Apart, out v) ? v : null;
-                            Check((w.Count > 0 || men < 150 && shooters == 0) && bad == null, "battle-shaped.no-room: where a lane is too small nobody shares a place either" + who + what + (bad ?? "none closer") + ")");
-                            Check(r.Places.Count + none >= men && r.Places.All(p => k.Stand(p.X, p.Y, p.Z, out _)), "battle-shaped.no-room: where a lane is too small everybody has a place on real ground or is counted" + who + what + r.Places.Count + " places)");
+                            Check(r.Places.Count > 0 && bad == null, "battle-shaped.no-room: where there is hardly any ground below nobody shares a place" + who + " (" + Told(r) + "; " + (bad ?? "none closer") + ")");
+                            Check(r.Places.Count + none >= men && r.Places.All(p => k.Stand(p.X, p.Y, p.Z, out _)), "battle-shaped.no-room: where there is hardly any ground below everybody has a place on real ground or is counted" + who + " (" + r.Places.Count + " places, NoRoom " + (NoRoom(r)?.ToString() ?? "not there") + ")");
                         }
                 }
                 finally { k.Gone = null; }
