@@ -65,10 +65,15 @@ namespace SmokeTest
 
             private static readonly Dictionary<UIntPtr, Agent> SupplyMen = new Dictionary<UIntPtr, Agent>();     // by what the engine knows each man
             private static readonly Dictionary<UIntPtr, object> SupplyFlags = new Dictionary<UIntPtr, object>();   // it remembers that he is on his way to something
-            /// <summary>What the bench's engine is asked besides: that memory, and how long a way on foot is. On this field every way is straight.</summary>
+            private static readonly Dictionary<UIntPtr, List<Thing>> SupplyKids = new Dictionary<UIntPtr, List<Thing>>();   // what belongs to a thing, as the map puts it below that one
+            /// <summary>What the bench's engine is asked besides: that memory, what belongs to a thing, and how long a way on foot is. On this field every way is straight.</summary>
             private static void SupplyEngine(UIntPtr __0, string __1, object[] __2, ref object __3)
             {
                 if (__1 == "SetAIStateFlags") SupplyFlags[__0] = __2[1];
+                else if (__1 == "GetChildCount") { if (SupplyKids.TryGetValue(__0, out List<Thing> all)) __3 = all.Count; }
+                else if (__1 == "GetChildPointer") { if (SupplyKids.TryGetValue(__0, out List<Thing> all)) __3 = PointerOf(all[(int)__2[1]]); }
+                else if (__1 == "GetChild") { if (SupplyKids.TryGetValue(__0, out List<Thing> all)) __3 = GameEntity.CreateFromWeakEntity(WeakOf(all[(int)__2[1]])); }
+                else if (__1 == "GetFirstChildWithTagRecursive") { Thing one = SupplyKids.TryGetValue(__0, out List<Thing> all) ? all.FirstOrDefault(k => k.Tags.Contains((string)__2[1])) : null; if (one != null) __3 = PointerOf(one); }
                 else if (__1 == "GetAIStateFlags") { if (SupplyFlags.TryGetValue(__0, out object f)) __3 = f; }
                 else if (__1 == "GetPathDistanceToPoint") { if (SupplyMen.TryGetValue(__0, out Agent a)) __3 = a.Position.Distance(__2.OfType<Vec3>().First()); }
                 else if (__1.StartsWith("GetPathDistanceBetween"))
@@ -150,6 +155,7 @@ namespace SmokeTest
                 ArrowBarrel b = Machine<ArrowBarrel>(Put(x, y), 0);
                 var ammo = new[] { WeaponClass.Arrow, WeaponClass.Bolt };
                 Set(b, "_requiredWeaponClasses", ammo);
+                Set(b, "_isVisible", true);   // the game sets it when it makes one; a bare one is hidden
                 for (int i = 0; i < places; i++)
                 {
                     var p = On<StandingPointWithWeaponRequirement>(Put(x + 0.6f * i, y - 0.8f));
@@ -167,11 +173,17 @@ namespace SmokeTest
                 points.Clear(); areas.Clear(); _stones.StandingPoints.Clear();
                 var timer = new TaleWorlds.Core.Timer(-3.5f, 0.5f, false);
                 object below = Activator.CreateInstance(area);
-                Set(below, "VolumeBox", On<VolumeBox>(Put(97, -76, "volumebox"))); Set(below, "Timer", timer);
+                Thing box = Put(97, -76, "volumebox");
+                var kids = new List<Thing> { box };
+                SupplyKids[PointerOf(NoEngine.Things.Values.First(x => x.Scripts.Contains(_stones)))] = kids;
+                Set(_stones, "ThrowingPointTag", "throwing");
+                Set(below, "VolumeBox", On<VolumeBox>(box)); Set(below, "Timer", timer);
                 areas.Add(below);
                 for (int i = 0; i < 2; i++)
                 {
-                    var stand = On<StandingPointWithVolumeBox>(Put(103, -77 + 2 * i, "throwing"));
+                    Thing at = Put(103, -77 + 2 * i, "throwing");
+                    kids.Add(at);
+                    var stand = On<StandingPointWithVolumeBox>(at);
                     SupplyPoint(stand);
                     stand.VolumeBoxTag = "volumebox";
                     _stones.StandingPoints.Add(stand);
@@ -190,7 +202,7 @@ namespace SmokeTest
             /// </summary>
             private void SupplyBattle(bool castle, bool storming, BattleSideEnum[] filled = null, bool second = false)
             {
-                Screen.Clear(); SupplyFlags.Clear(); SupplyMen.Clear(); ShapedDoors.Clear(); _supplyOut = null; _supplyShaped = null; _supplyNear = _supplyFar = null;
+                Screen.Clear(); SupplyFlags.Clear(); SupplyMen.Clear(); SupplyKids.Clear(); ShapedDoors.Clear(); _supplyOut = null; _supplyShaped = null; _supplyNear = _supplyFar = null;
                 if (castle) Siege(storming);
                 else { _machines = false; NoEngine.Things.Clear(); NoEngine.Men.Clear(); NoEngine.Ground = null; Army(); Heard.Clear(); }
                 _supplyShaped = (BattleShaped)Activator.CreateInstance(typeof(BattleShaped), All, null, new object[] { BattleOptions.Read(new[] { "battle_shaped = on", "battle_scatter = on" }) }, null);
