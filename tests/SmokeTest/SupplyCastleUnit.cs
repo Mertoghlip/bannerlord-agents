@@ -215,10 +215,13 @@ namespace SmokeTest
                 });
                 if (castle && !storming) SupplyStand(H, 106, -78);
                 _seen.Clear();
+                var both = Bare<MissionCombatantsLogic>();   // by this part of the game's a battle is told from a town or an arena
+                Set(both, "Mission", _m);
+                ((IList)_m.MissionBehaviors).Add(both); ((IList)_m.MissionLogics).Add(both);
                 BattleSupplies.Attach(_m);
                 BattleSupplies[] mine = ((IList)_m.MissionBehaviors).OfType<BattleSupplies>().ToArray();
                 foreach (BattleSupplies s in mine) s.EarlyStart();   // the game starts whatever is added while a battle is made with this call, and with no other
-                _supplyComes = mine.Length + " added" + string.Concat(_seen.Where(x => !x.StartsWith("MissingField")).Take(2).Select(x => ", thrown inside: " + x));
+                _supplyComes = mine.Length + " added, fault: " + (BattleSupplies.Fault ?? "not tried") + string.Concat(_seen.Where(x => !x.StartsWith("MissingField")).Take(2).Select(x => ", thrown inside: " + x));
                 Calls.Clear(); _seen.Clear(); Screen.Clear();
             }
 
@@ -566,10 +569,12 @@ namespace SmokeTest
                 {
                     SupplyBattle(true, false);
                     if (stand != "pile") SupplyStand(H, 106, 14);
-                    Give(Orders(Order(H, "'do': 'shape', 'along': [" + SupplySpot(106, from) + ", " + SupplySpot(106, to) + "], 'shape': 'line'")));
+                    MySideTaken took = Give(Orders(Order(H, "'do': 'shape', 'along': [" + SupplySpot(106, from) + ", " + SupplySpot(106, to) + "], 'shape': 'line'")));
+                    string told = string.Join(" | ", took?.Refused ?? new List<string>());
                     SupplyFrames(12);
+                    for (int i = 0; i < 60 && ShapedDoors.Of(F(H)) == null; i++) { told += string.Join(" | ", _lieutenant.Since()); SupplyFrames(1); }   // the ground near its ends may be looked for over several pictures
                     ShapedHeld line = ShapedDoors.Of(F(H));
-                    if (line == null) { _check(false, id + ": " + what + ": the line stands at all (" + SupplyState() + ")"); continue; }
+                    if (line == null) { _check(false, id + ": " + what + ": the line stands at all (told: " + (told == "" ? "nothing" : told) + "; " + SupplyState() + ")"); continue; }
                     double[] off = MenOf(F(H)).Select(a => line.At(a)).Where(i => i >= 0).Select(i => SupplyFromPile(line.Plan.Places[i])).OrderBy(d => d).ToArray();
                     if (stand == "") Quietly(() => { foreach (Agent a in MenOf(F(H))) { int i = line.At(a); if (i >= 0) PutAt(a, (float)line.Plan.Places[i].X, (float)line.Plan.Places[i].Y); } F(H).OnUnitAddedOrRemoved(); });
                     string places = off.Length + " places from " + (off.Length == 0 ? "-" : off[0].ToString("0", CultureInfo.InvariantCulture) + " to " + off.Last().ToString("0", CultureInfo.InvariantCulture)) + " m off, " + off.Count(d => d <= 25) + " of them near it";
