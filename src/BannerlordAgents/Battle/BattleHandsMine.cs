@@ -42,6 +42,7 @@ namespace BannerlordAgents.Battle
             foreach (BattleOrder o in p.Orders)
             {
                 BattleOrder order = o;
+                Seek(order);
                 _todo.Enqueue(_ =>
                 {
                     One(order.Formation, order.Formation.Trim(), order.Said, () =>
@@ -353,7 +354,7 @@ namespace BannerlordAgents.Battle
                 Exception more = null;
                 Alone(() =>
                 {
-                    if (engine) { Castle?.Aim(new BattleEngineOrder { Engine = name, Free = true }); return; }
+                    if (engine) { if (Book?.Fight != false) Castle?.Aim(new BattleEngineOrder { Engine = name, Free = true }); return; }   // before the siege begins it was only set somewhere, and aims at nothing
                     int s = slot >= 0 ? slot : _field.By(formation)?.Index ?? -1;
                     if (s >= 0) Let(s, true);
                 }, ref more);
@@ -430,9 +431,13 @@ namespace BannerlordAgents.Battle
                 Formation f = _field.By(n);
                 if (f == null || f.CountOfUnits == 0 || !f.IsAIControlled) continue;
                 Held h = _held[f.Index];
-                f.SetControlledByAI(false);
-                if (h != null) { Apply(f, h); Join(f, h); }   // the game's AI may have had them on a charge, whose end takes them off gates and ladders
-                else f.SetMovementOrder(MovementOrder.MovementOrderMove(Here(f)));   // given by a word alone, without an order: it stands where it is
+                // one after the other, each by itself: a failure at one must not leave the others with the game's AI
+                One(n, n.Trim(), h?.Order?.Said ?? "keep your formation after your fall", () =>
+                {
+                    f.SetControlledByAI(false);
+                    if (h != null) { Apply(f, h); Join(f, h); }   // the game's AI may have had them on a charge, whose end takes them off gates and ladders
+                    else f.SetMovementOrder(MovementOrder.MovementOrderMove(Here(f)));   // given by a word alone, without an order: it stands where it is
+                }, f.Index);
             }
         }
 

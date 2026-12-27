@@ -83,6 +83,7 @@ namespace BannerlordAgents.Battle
             foreach (string n in (names ?? _mine.Union(_given)).Select(N).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
             {
                 _hand[n] = _hand.TryGetValue(n, out double was) ? Math.Max(was, t) : t;
+                _ours.Remove(n);
                 Void(n);
                 if (_given.Remove(n)) Tell("hand", n + " is yours again: you ordered it yourself", n);
             }
@@ -101,8 +102,8 @@ namespace BannerlordAgents.Battle
         {
             bool formation = what == Broken.Order;
             string n = N(name), words = said.StartsWith(n + ": ", StringComparison.OrdinalIgnoreCase) ? said.Substring(n.Length + 2) : said;
-            if (formation) { _hand[n] = _hand.TryGetValue(n, out double was) ? Math.Max(was, t) : t; Lose(n); }
-            Tell("broken", n + ": our own code failed at \"" + words + "\", so that order is over and " + (formation ? "the formation is yours" : what == Broken.Engine ? "it chooses its own targets again" : "both formations keep what they had") + ". The others go on.", what == Broken.Engine ? null : n);
+            if (formation) { _hand[n] = _hand.TryGetValue(n, out double was) ? Math.Max(was, t) : t; _ours.Add(n); Lose(n); }
+            Tell("broken", n + ": our own code failed at \"" + words + "\", so that order is over and " + (formation ? "the formation is yours" : what == Broken.Engine ? Fight ? "it chooses its own targets again" : "it stands as it is now" : "both formations keep what they had") + ". The others go on.", what == Broken.Engine ? null : n);
         }
 
         internal void Gone(string name) => Lose(N(name));
@@ -194,11 +195,14 @@ namespace BannerlordAgents.Battle
             return p;
         }
 
-        private const string ByHand = "you ordered it yourself since", NoGuards = "your guards are only ordered when your words name them";
+        /// <summary>Formations whose last order ended because our own code failed, and that I haven't ordered by hand since.</summary>
+        private readonly HashSet<string> _ours = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        private const string ByHand = "you ordered it yourself since", ByFault = "our own code failed at its last order since you said this", NoGuards = "your guards are only ordered when your words name them";
         private static string Unknown(string n) => "you command no formation called \"" + n + "\"";
 
         private bool Later(string n, double wordsAt) => _stopped >= wordsAt || (_hand.TryGetValue(n, out double t) && t >= wordsAt);
-        private string Since(string n, double wordsAt) => _stopped >= wordsAt ? "you stopped its orders since" : Later(n, wordsAt) ? ByHand : null;
+        private string Since(string n, double wordsAt) => _stopped >= wordsAt ? "you stopped its orders since" : Later(n, wordsAt) ? _ours.Contains(n) ? ByFault : ByHand : null;
         private string No(string n, double wordsAt) => !_mine.Contains(n) ? Unknown(n) : Guards(n) ? NoGuards : Since(n, wordsAt);
 
         private void Give(MyPart p, string n) { if (Guards(n)) { Single(p, n); return; } _given.Add(n); Ticketed(p, n); }

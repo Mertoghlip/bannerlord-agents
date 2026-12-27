@@ -299,6 +299,8 @@ namespace BannerlordAgents.Battle
             if (b.Reading) return null;
             Formation f = _field.By(o.Formation);
             if (f == null || f.CountOfUnits == 0) return new BattleLineTold { Why = "there is no formation called \"" + o.Formation + "\" with men in it" };
+            System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
+            foreach (BattleSpot s in o.Along) if (!Sought(o, s, () => took.Elapsed.TotalMilliseconds < OrderMs)) return null;   // asked once more in the next frame
             var d = new Drawn();
             string no = Lay(o, f, b.Stations, d);
             if (no != null) return new BattleLineTold { Why = no };
