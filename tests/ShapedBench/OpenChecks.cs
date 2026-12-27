@@ -33,8 +33,12 @@ namespace ShapedBench
             Roofs();
             Corners();
             Rooms();
+            var watch = Stopwatch.StartNew();
             Shapes();
+            Console.WriteLine("        shapes on every ground: " + watch.Elapsed.TotalSeconds.ToString("0.0") + " s");
+            watch.Restart();
             WallLineChecks.All();
+            Console.WriteLine("        lines on a castle's walls: " + watch.Elapsed.TotalSeconds.ToString("0.0") + " s");
         }
 
         // ---------------------------------------------------------------- how it is asked
@@ -139,28 +143,48 @@ namespace ShapedBench
 
         /// <summary>
         /// Somebody stands farther back, or waits, though in a rank before him there is still a place: ground straight behind the line, reached from it, a full place away from everybody. Looked for
-        /// on lines without corners only, where it is plain what "behind" means.
+        /// on lines without corners only, where it is plain what "behind" means. A lane between two trees narrower than 1.2 m doesn't count: the ground is asked in files, and one that thin can lie
+        /// between two of them.
         /// </summary>
         private static string Missed(ShapedAsk ask, Field g, ShapedResult r)
         {
             int rows = r.Places.Where(p => !p.Waits).Max(p => p.Row), front = InRow(r, 0);
-            for (int row = 0; row <= rows; row++)
+            var full = Enumerable.Range(0, rows + 1).Select(k => k == rows && r.Waiting == 0 || k > 0 && InRow(r, k) >= front).ToList();
+            int deepest = full.FindLastIndex(f => !f);
+            if (deepest < 0) return null;
+            double away = 1.25 * ask.Across;
+            var stand = new Dictionary<long, List<ShapedPlace>>();
+            foreach (ShapedPlace p in r.Places)
             {
-                if (row == rows && r.Waiting == 0 || row > 0 && InRow(r, row) >= front) continue;
-                List<ShapedPlace> before = r.Places.Where(p => p.Row <= row).ToList();
-                for (int i = 0; i + 1 < ask.Line.Count; i++)
+                long key = Key((int)Math.Floor(p.X / away), (int)Math.Floor(p.Y / away));
+                if (!stand.TryGetValue(key, out List<ShapedPlace> l)) stand[key] = l = new List<ShapedPlace>();
+                l.Add(p);
+            }
+            bool Taken(double x, double y, int row)
+            {
+                for (int u = -1; u <= 1; u++)
+                    for (int v = -1; v <= 1; v++)
+                        if (stand.TryGetValue(Key((int)Math.Floor(x / away) + u, (int)Math.Floor(y / away) + v), out List<ShapedPlace> l) && l.Any(p => p.Row <= row && Way(p.X, p.Y, x, y) < away)) return true;
+                return false;
+            }
+            List<ShapedPlace> first = r.Places.Where(p => p.Row == 0).ToList();
+            for (int i = 0; i + 1 < ask.Line.Count; i++)
+            {
+                double dx = ask.Line[i + 1][0] - ask.Line[i][0], dy = ask.Line[i + 1][1] - ask.Line[i][1], l = Math.Sqrt(dx * dx + dy * dy), nx = -dy / l, ny = dx / l;
+                ShapedPlace near = first.OrderBy(p => Way(p.X, p.Y, ask.Line[i][0], ask.Line[i][1])).First();
+                if (nx * near.Fx + ny * near.Fy < 0) { nx = -nx; ny = -ny; }
+                for (double t = 0; t < l; t += 0.25)
                 {
-                    double dx = ask.Line[i + 1][0] - ask.Line[i][0], dy = ask.Line[i + 1][1] - ask.Line[i][1], l = Math.Sqrt(dx * dx + dy * dy), nx = -dy / l, ny = dx / l;
-                    ShapedPlace near = r.Places.Where(p => p.Row == 0).OrderBy(p => Way(p.X, p.Y, ask.Line[i][0], ask.Line[i][1])).First();
-                    if (nx * near.Fx + ny * near.Fy < 0) { nx = -nx; ny = -ny; }
-                    for (double t = 0; t < l; t += 0.2)
+                    double x = ask.Line[i][0] + dx / l * t, y = ask.Line[i][1] + dy / l * t;
+                    if (g.Foes(x, y)) continue;
+                    int row = 0;
+                    for (int step = 0; row <= deepest; step++)
                     {
-                        double x = ask.Line[i][0] + dx / l * t, y = ask.Line[i][1] + dy / l * t, back = row * ask.Deep;
-                        bool ground = true;
-                        for (double b = 0; b <= back + 1e-9 && ground; b += 0.1) ground = g.Here(x - nx * b, y - ny * b) && !(b < 0.05 && g.Foes(x, y));
-                        double qx = x - nx * back, qy = y - ny * back;
-                        if (!ground || g.Foes(qx, qy) || Off(ask.Line, qx, qy) < back - 0.05) continue;
-                        if (before.All(p => Way(p.X, p.Y, qx, qy) >= 1.25 * ask.Across)) return "row " + row + " has " + InRow(r, row) + " and still a place at " + qx.ToString("0.0") + " " + qy.ToString("0.0");
+                        double b = step * 0.15, qx = x - nx * b, qy = y - ny * b, sx = ny * 0.6, sy = nx * 0.6;
+                        if (!g.Here(qx, qy) || b > 0 && (!g.Here(qx + sx, qy - sy) || !g.Here(qx - sx, qy + sy))) break;
+                        if (b < row * ask.Deep) continue;
+                        if (!full[row] && !g.Foes(qx, qy) && !Taken(qx, qy, row) && Off(ask.Line, qx, qy) > b - 0.05) return "row " + row + " has " + InRow(r, row) + " and still a place at " + qx.ToString("0.0") + " " + qy.ToString("0.0");
+                        row++;
                     }
                 }
             }
@@ -482,8 +506,12 @@ namespace ShapedBench
                                 ask.Mounted = apart[0] > 2;
                                 ask.From = new double[] { 0, 0, 0 };
                                 watch.Restart();
-                                ShapedResult r = Plan(l.Key + " " + h.Key + " " + apart[0] + " " + men + " " + look, ask, g);
+                                ShapedResult r = ShapedLine.Plan(ask, g, null);
                                 double ms = watch.Elapsed.TotalMilliseconds;
+                                g.Asked = 0;
+                                watch.Restart();
+                                r = Plan(l.Key + " " + h.Key + " " + apart[0] + " " + men + " " + look, ask, g);
+                                ms = Math.Min(ms, watch.Elapsed.TotalMilliseconds);          // the machine is busy with other things now and then: the better of two
                                 if (looked++ > 0 && ms > worst && Seen == null) { worst = ms; slow = l.Key + ", " + h.Key + ", " + men + " men, " + g.Asked + " looks at the ground"; }
                                 if (r.Why != null && r.Stands < 0.5) continue;            // no ground at all under it
                                 bool smooth = l.Key.StartsWith("an arc") || l.Key.Contains("straight") || l.Key == "an S";

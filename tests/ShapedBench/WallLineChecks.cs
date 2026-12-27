@@ -86,9 +86,12 @@ namespace ShapedBench
             var chance = new Random(11);
             var bad = new List<string>();
             int lines = 0, mixed = 0;
+            List<ShapedCastle.Station> near = g.C.Stations.Where(s => !s.Inside).ToList();
             for (int n = 0; n < 150; n++)
             {
-                double x = 650 + 220 * chance.NextDouble(), y = 700 + 220 * chance.NextDouble(), way = chance.NextDouble() * 6.3;
+                // half of them begin close to a wall, so that enough run over yard and wall
+                ShapedCastle.Station by = near[chance.Next(near.Count)];
+                double x = n % 2 == 0 ? by.X + 16 * chance.NextDouble() - 8 : 650 + 220 * chance.NextDouble(), y = n % 2 == 0 ? by.Y + 16 * chance.NextDouble() - 8 : 700 + 220 * chance.NextDouble(), way = chance.NextDouble() * 6.3;
                 var at = new List<double> { x, y };
                 for (int k = 0; k < 3; k++) { way += chance.NextDouble() - 0.5; x += 14 * Math.Cos(way); y += 14 * Math.Sin(way); at.Add(x); at.Add(y); }
                 List<double[]> line = Draw(at.ToArray());
@@ -181,8 +184,8 @@ namespace ShapedBench
         {
             List<ShapedCastle.Station> all = g.C.Stations.Where(s => !s.Inside).ToList();
             ShapedCastle.Station a = null, b = null;
-            foreach (ShapedCastle.Station s in all) { b = all.FirstOrDefault(q => q != s && Math.Abs(q.Z - s.Z) < 0.5 && Math.Sqrt((q.X - s.X) * (q.X - s.X) + (q.Y - s.Y) * (q.Y - s.Y)) is double d && d > 0.8 && d < 1.8); if (b != null) { a = s; break; } }
-            if (a == null) { Check.That("two stations beside each other are found", false); return; }
+            foreach (ShapedCastle.Station s in all) { b = all.FirstOrDefault(q => q != s && Math.Abs(q.Z - s.Z) < 0.5 && Math.Sqrt((q.X - s.X) * (q.X - s.X) + (q.Y - s.Y) * (q.Y - s.Y)) is double d && d > 0.8 && d < 1.8 && ShapedCastle.Hides(s, q.X, q.Y, q.Z).Both(s.Sees).Count > 1); if (b != null) { a = s; break; } }
+            if (a == null) { Check.That("two stations are found, one before the other's view", false); return; }
             ShapedPlace At(int station) => new ShapedPlace { X = a.X, Y = a.Y, Z = a.Z, View = 0.2, Station = station };
             double View(ShapedPlace taken)
             {

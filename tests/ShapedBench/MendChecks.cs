@@ -5,8 +5,6 @@ using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Runtime.Remoting.Messaging;
-using System.Runtime.Remoting.Proxies;
 using System.Runtime.Serialization;
 using BannerlordAgents.Battle;
 using HarmonyLib;
@@ -15,14 +13,12 @@ using TaleWorlds.Engine;
 using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
 using Shape = TaleWorlds.MountAndBlade.ArrangementOrder.ArrangementOrderEnum;
-using March = TaleWorlds.MountAndBlade.MovementOrder.MovementOrderEnum;
 
 namespace ShapedBench
 {
     /// <summary>
-    /// The battle's own part of the shaped formation (BattleShaped, BattleHandsShape) with made-up men on made-up ground: the orders go in as the game's menu or an agent gives them, and what is
-    /// looked at is who stands where afterwards. The game's formation and its files are the real ones; only what needs the running engine is answered here. What is private in the module is
-    /// reached by its name, so that the same checks can be run on older code.
+    /// What a fresh reader found in the battle's own part of the shaped formation, in the made-up battle of OrderChecks: my orders go in through the game's own order menu (OrderController), an
+    /// agent's by its words, and what is looked at is who stands where afterwards. What is private in the module is reached by its name, so that the same checks can be run on older code.
     /// </summary>
     internal static class MendChecks
     {
@@ -30,66 +26,81 @@ namespace ShapedBench
 
         internal static void All()
         {
-            Answers();
-            Say("own ground", OwnGround);
-            Say("the same line turned on a wall", Turned);
-            Say("aiming with care", Careful);
-            Say("men without a place", WithoutRoom);
-            Say("facing sent with a march", AlongAMarch);
-            Say("how long a facing holds", Holds);
-            Say("stopped on the way", Stopped);
-            Say("the battle's own turn", OwnTurn);
-            Say("riders", Riders);
-            Say("the key for facing", Key);
-            Say("a scatter without archers", NobodyLeft);
-            Say("the inner edge, bit by bit", Yard);
-            Say("an agent's other words", OtherWords);
-            Say("an error in the shaped part", Errors);
-            Say("the castle looked through later", Later);
+            MadeBattle.Ready();
+            Engine.On("IMBMission.IsPositionInsideBoundaries", a => _ground && ((Vec2)a[1]).Length < 1000);
+            Engine.On("IMBMission.GetStraightPathToTarget", a => { var w = (WorldPosition)a[2]; w.SetVec2((Vec2)a[1]); return w; });   // the game asks this for a click and a drag
+            Engine.On("IMBAgent.GetScriptedFlags", a => Flags.TryGetValue(a[0], out int f) ? f : 0);
+            Engine.On("IMBAgent.SetScriptedFlags", a => { Flags[a[0]] = (int)a[1]; return null; });
+            var h = new Harmony("mend.bench");
+            void In(MethodBase m, string by) { if (m == null) throw new MissingMethodException(by); h.Patch(m, new HarmonyMethod(typeof(MendChecks).GetMethod(by, Any))); }
+            In(typeof(ShapedLine).GetMethod("Plan", Any), nameof(Planning));
+            In(typeof(BattleShaped).GetMethod("Hold", Any), nameof(Holding));
+            In(typeof(ShapedCastle).GetMethod("Look", Any, null, new[] { typeof(int[]), typeof(int), typeof(IShapedGround) }, null), nameof(OneLook));
+            try
+            {
+                Say("own ground", OwnGround);
+                Say("the same line turned on a wall", Turned);
+                Say("aiming with care", Careful);
+                Say("men without a place", WithoutRoom);
+                Say("facing sent with a march", AlongAMarch);
+                Say("how long a facing holds", Holds);
+                Say("stopped on the way", Stopped);
+                Say("the battle's own turn", OwnTurn);
+                Say("riders", Riders);
+                Say("the key for facing", Key);
+                Say("a scatter without archers", NobodyLeft);
+                Say("the inner edge, bit by bit", Yard);
+                Say("an agent's other words", OtherWords);
+                Say("the same line for one who has it and one who hasn't", Joins);
+                Say("an error in the shaped part", Errors);
+                Say("the castle looked through later", Later);
+            }
+            finally { _ground = true; _planning = _holding = null; h.UnpatchAll("mend.bench"); MadeBattle.Over(); }
         }
 
         private static void Say(string what, Action check)
         {
+            _ground = true;
+            _planning = _holding = null;
+            Flags.Clear();
             try { check(); }
-            catch (Exception e)
-            {
-                Exception x = e is TargetInvocationException && e.InnerException != null ? e.InnerException : e;
-                Check.That(what + ": runs to its end", false, x.GetType().Name + ": " + x.Message + " " + (x.StackTrace ?? "").Split('\n').FirstOrDefault()?.Trim());
-            }
+            catch (Exception e) { Check.That(what + ": runs to its end", false, OrderChecks.Told(e is TargetInvocationException && e.InnerException != null ? e.InnerException : e)); }
         }
 
         // ---------------------------------------------------------------- own ground (1)
 
         private static void OwnGround()
         {
-            BattleShaped b = Begin();
-            Formation f = Group(100, Shape.Line);
-            var ring = new List<double[]>();
-            for (int i = 0; i <= 40; i++) { double a = Math.PI * i / 40; ring.Add(new[] { 12 * Math.Cos(a), 12 * Math.Sin(a), 0 }); }
+            var b = new MadeBattle();
+            Formation f = Men(b, 7, 100, false);
+            // a half ring round a breach at 0, 60, its men looking in
+            double[] Round(double r, double degrees) => new[] { r * Math.Cos(degrees * Math.PI / 180), 60 + r * Math.Sin(degrees * Math.PI / 180), 0 };
+            List<double[]> ring = Enumerable.Range(0, 41).Select(i => Round(12, 180.0 * i / 40)).ToList();
             Give(b, Work(b, f, ring, Shape.ShieldWall, new[] { 0.0, -1 }), Shape.ShieldWall, false);
             ToPlaces(f);
             int front = BattleShaped.On(f).Front;
-            Enemies(Enumerable.Range(0, 7).Select(i => Round(10.5, 70 + 6 * i)));
-            Order(b, f, OrderType.LookAtEnemy);
-            Frame(b);
+            Enemies(b, Enumerable.Range(0, 7).Select(i => Round(10.5, 70 + 6 * i)));
+            Check.That("for somebody else the enemy holds that piece of the ring", Work(b, b.Of(0), ring, Shape.ShieldWall, new[] { 0.0, -1 })[0].Plan.Held > 3);
+            Menu(b, f).SetOrder(OrderType.LookAtEnemy);
+            b.Frame(0.02f);
             ShapedHeld h = BattleShaped.On(f);
             Check.That("a ring in contact, told to face the enemy: it doesn't open where he pushes", h != null && h.Front >= front - 1 && h.Plan.Held < 0.5, h == null ? "the line is gone" : h.Front + " of " + front + " at the front, " + h.Plan.Held.ToString("0.0") + " m left to him");
-            Enemies(Enumerable.Range(0, 31).Select(i => Round(10.5, 6 * i)));
-            Order(b, f, OrderType.LookAtEnemy);
-            Frame(b); Frame(b);
+            Enemies(b, Enumerable.Range(0, 31).Select(i => Round(10.5, 6 * i)));
+            Menu(b, f).SetOrder(OrderType.LookAtEnemy);
+            b.Frame(0.02f); b.Frame(0.02f);
             Check.That("with enemies along all of it the ring still stands", BattleShaped.On(f) != null);
-            List<ShapedPart> other = Work(b, f, BattleShaped.On(f)?.Ask.Line ?? ring, Shape.Line, new[] { 0.0, -1 });
-            Check.That("in the other spacing its ground stays its own", other[0].Plan.Why == null && other[0].Plan.Held < 0.5, other[0].Plan.Why ?? other[0].Plan.Held.ToString("0.0") + " m left to him");
+            ShapedPart other = Work(b, f, BattleShaped.On(f)?.Ask.Line ?? ring, Shape.Line, new[] { 0.0, -1 })[0];
+            Check.That("in the other spacing its ground stays its own", other.Plan.Why == null && other.Plan.Held < 0.5, other.Plan.Why ?? other.Plan.Held.ToString("0.0") + " m left to him");
             h = BattleShaped.On(f);
-            _ground = (x, y) => false;
-            Order(b, f, OrderType.LookAtEnemy);
-            Frame(b); Frame(b);
-            Check.That("when it can't be turned the old line stands, and its men look where they looked", h != null && ReferenceEquals(BattleShaped.On(f), h) && f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtDirection && h.Stands());
-            _ground = (x, y) => true;
+            _ground = false;
+            Menu(b, f).SetOrder(OrderType.LookAtEnemy);
+            b.Frame(0.02f); b.Frame(0.02f);
+            Check.That("when it can't be turned the old line stands, and its men look where they looked", h != null && ReferenceEquals(BattleShaped.On(f), h) && h.Stands());
         }
 
         // ---------------------------------------------------------------- who keeps his place, and who aims with care (5, 6)
 
+        /// <summary>Forty shooting places on a walk of 52 m, ten on a tower's top over its middle.</summary>
         private static List<ShapedPlace> Walk()
         {
             var st = new List<ShapedPlace>();
@@ -107,110 +118,103 @@ namespace ShapedBench
 
         private static void Turned()
         {
-            BattleShaped b = Begin();
-            Formation f = Group(50, Shape.Line);
-            foreach (Agent a in Men(f)) Archers.Add(a);
+            var b = new MadeBattle();
+            Formation f = Men(b, 5, 50, true);
             List<ShapedPlace> all = Walk();
             Give(b, OnTheWall(f, all), Shape.Line, false);
             ToPlaces(f);
-            Dictionary<Agent, int> had = Men(f).ToDictionary(a => a, a => all[BattleShaped.On(f).At(a)].Station);
-            foreach (Agent a in Men(f).Where((a, i) => i == 5 || i == 17 || i == 33).ToList()) Fall(f, a);
+            Dictionary<Agent, int> had = Units(f).ToDictionary(a => a, a => all[BattleShaped.On(f).At(a)].Station);
+            foreach (Agent a in Units(f).Where((a, i) => i == 5 || i == 17 || i == 33).ToList()) Fall(a);
             // three have fallen, the three places with the least view with them, and the game has turned the formation already when the order reaches us
             List<ShapedPlace> fresh = all.OrderByDescending(p => p.View).ThenBy(p => p.Station).Take(47).OrderBy(p => p.Along).ToList();
-            Set(f, "FacingOrder", FacingOrder.FacingOrderLookAtEnemy);
+            f.SetFacingOrder(FacingOrder.FacingOrderLookAtEnemy);
             Give(b, OnTheWall(f, fresh), Shape.Line, true);
             ShapedHeld h = BattleShaped.On(f);
-            int moved = Men(f).Count(a => h.At(a) < 0 || fresh[h.At(a)].Station != had[a]);
-            Check.That("a line on a wall, three fallen, told to face the same side: nearly everybody keeps his place", moved <= 6, moved + " of " + f.CountOfUnits + " go to another place");
+            int moved = Units(f).Count(a => h.At(a) < 0 || fresh[h.At(a)].Station != had[a]);
+            Check.That("a line on a wall, three fallen, told to face the same side: nearly everybody keeps his place", f.CountOfUnits == 47 && moved <= 6, moved + " of " + f.CountOfUnits + " go to another place");
         }
 
         private static void Careful()
         {
-            BattleShaped b = Begin();
-            Formation f = Group(50, Shape.Line);
-            foreach (Agent a in Men(f)) Archers.Add(a);
+            var b = new MadeBattle();
+            Formation f = Men(b, 5, 50, true);
             Give(b, OnTheWall(f, Walk()), Shape.Line, false);
-            Check.That("whoever has a shooting place aims with care", Care.Count == 50, Care.Count);
+            Check.That("whoever has a shooting place aims with care", Care() == 50, Care());
             Give(b, Work(b, f, Straight(40), Shape.Line, new[] { 0.0, 1 }), Shape.Line, false);
-            Check.That("after a new line on the ground nobody does any more", Care.Count == 0, Care.Count + " still do");
+            Check.That("after a new line on the ground nobody does any more", Care() == 0, Care() + " still do");
         }
 
         private static void WithoutRoom()
         {
-            BattleShaped b = Begin();
-            Formation f = Group(53, Shape.Line);
-            foreach (Agent a in Men(f)) Archers.Add(a);
+            var b = new MadeBattle();
+            Formation f = Men(b, 5, 53, true);
             Give(b, OnTheWall(f, Walk()), Shape.Line, false);   // three of them found no ground
             ShapedHeld was = BattleShaped.On(f);
-            for (int i = 0; i < 12; i++) Frame(b, 0.6f);
+            for (int i = 0; i < 12; i++) b.Frame(0.6f);
             Check.That("a line isn't laid anew again and again for men who found no room", was != null && ReferenceEquals(BattleShaped.On(f), was));
         }
 
         // ---------------------------------------------------------------- what is an order of facing, and for how long (2, 3)
 
-        /// <summary>Scattered at our places already, each man at a station of his own, a metre apart from x on.</summary>
-        private static void Scatter(BattleShaped b, Formation f, double x = 0)
+        /// <summary>Scattered round x, 0 at our places already, each man with a bow at a station of his own, a metre from the next.</summary>
+        private static void Scatter(MadeBattle b, Formation f, double x = 0)
         {
-            List<Agent> men = Men(f);
+            f.SetArrangementOrder(ArrangementOrder.ArrangementOrderScatter);
+            f.SetMovementOrder(MovementOrder.MovementOrderMove(Spot(b, x, 0)));
+            List<Agent> men = Units(f).Where(a => BattleField.Has(a).Bow).ToList();
             var plan = new ShapedResult { Places = men.Select((a, i) => new ShapedPlace { X = x + i, Y = 0, Z = 0, Fy = 1, View = 0.1, Along = i, Floor = 1, Station = i }).ToList() };
-            foreach (Agent a in men) Archers.Add(a);
-            var h = new ShapedHeld(f, new ShapedAsk { Men = men.Count, Shooters = men.Count, From = new[] { x, 0, 0 } }, plan, Shape.Scatter, true, At);
-            SetIf(h, "Enemy", f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtEnemy);
+            var h = new ShapedHeld(f, new ShapedAsk { Men = f.CountOfUnits, Shooters = men.Count, From = new[] { x, 0, 0 } }, plan, Shape.Scatter, true, b.Shaped.At);
+            Field(h, "Enemy")?.SetValue(h, f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtEnemy);
             Call(b, "Hear", h);
-            Call(null, "Sit", h, men, men.Select((a, i) => i).ToArray());
-            Set(f, "_orderPosition", Spot(x, 0));
+            Call(b, "Sit", h, men, men.Select((a, i) => i).ToArray());
         }
 
         private static void AlongAMarch()
         {
-            BattleShaped b = Begin();
-            Formation f = Group(20, Shape.Scatter);
-            Set(f, "FacingOrder", FacingOrder.FacingOrderLookAtEnemy);
+            var b = new MadeBattle();
+            Formation f = b.Of(5);
+            f.SetFacingOrder(FacingOrder.FacingOrderLookAtEnemy);
             Scatter(b, f);
-            Enemies(new[] { new double[] { 0, 60 } });
-            // a click: the game marches them and says "face the enemy" with it, both with one list of its own
-            var list = new MBList<Formation> { f };
-            Heard(b, f, OrderType.Move, list, Spot(1, 0));
-            Heard(b, f, OrderType.LookAtEnemy, list);
-            Frame(b);
-            Check.That("a click-march that brings \"face the enemy\" along is no order to face him", Told(b).Count == 0);
-            Order(b, f, OrderType.LookAtEnemy);
-            Frame(b);
+            // a click close by: the game marches them there and says "face the enemy" with it
+            WorldPosition near = Spot(b, 1, 0);
+            Menu(b, f).SetOrderWithTwoPositions(OrderType.MoveToLineSegment, near, near);
+            b.Frame(0.02f);
+            Check.That("a click-march that brings \"face the enemy\" along is no order to face him", Told(b).Count == 0 && f.OrderPosition.Distance(near.AsVec2) < 0.1f, Told(b).Count);
+            Menu(b, f).SetOrder(OrderType.LookAtEnemy);
+            b.Frame(0.02f);
             Check.That("given by itself it is one, and \"face the enemy\" stays their ordinary facing", Told(b).Count == 1 && f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtEnemy);
-            Order(b, f, OrderType.LookAtDirection, new Vec2(1, 0));
-            Frame(b);
-            f.SetMovementOrder(Marching(March.Charge));
-            Frame(b);
-            Check.That("told to face a direction and then sent off the wall, they face the enemy again as before", f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtEnemy && !BattleShaped.Scatters(f));
-            // a line I dragged says itself which way it faces
-            f = Group(20, Shape.Scatter);
-            Set(f, "FacingOrder", FacingOrder.FacingOrderLookAtEnemy);
+            Direction(b, f, new Vec2(1, 0));
+            b.Frame(0.02f);
+            bool east = f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtDirection;
+            Menu(b, f).SetOrder(OrderType.Charge);
+            b.Frame(0.02f);
+            Check.That("told to face a direction and then sent off the wall, they face the enemy again as before", east && f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtEnemy && !BattleShaped.Scatters(f));
+
+            // a line I drag says itself which way it faces: to the south here
+            f = b.Of(1);
+            f.SetFacingOrder(FacingOrder.FacingOrderLookAtEnemy);
             Scatter(b, f);
-            list = new MBList<Formation> { f };
-            f.SetMovementOrder(MovementOrder.MovementOrderMove(Spot(40, 40)));
-            Set(f, "FacingOrder", FacingOrder.FacingOrderLookAtDirection(new Vec2(-1, 0)));
-            Heard(b, f, OrderType.Move, list, Spot(40, 40));
-            Heard(b, f, OrderType.LookAtDirection, list, new Vec2(-1, 0));
-            Heard(b, f, OrderType.FormCustom, list, 20f);
-            for (int i = 0; i < 3; i++) Frame(b, 0.6f);
-            Check.That("a line I dragged elsewhere keeps the direction I dragged", f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtDirection && Told(b).Count == 0);
+            Menu(b, f).SetOrderWithTwoPositions(OrderType.MoveToLineSegment, Spot(b, 70, 40), Spot(b, 40, 40));
+            for (int i = 0; i < 3; i++) b.Frame(0.6f);
+            Check.That("a line I drag elsewhere keeps the direction I dragged", f.FacingOrder.OrderEnum == FacingOrder.FacingOrderEnum.LookAtDirection && f.FacingOrder.GetDirection(f).y < -0.9f && Told(b).Count == 0, f.FacingOrder.OrderEnum + " " + f.FacingOrder.GetDirection(f));
         }
 
         private static void Holds()
         {
             foreach (string how in new[] { "a charge", "a march 10 m on", "all of them gone", "a march 1 m on" })
             {
-                BattleShaped b = Begin();
-                Formation f = Group(10, Shape.Scatter);   // scattered in the yard: none of our places
-                f.SetMovementOrder(MovementOrder.MovementOrderMove(Spot(5, 5)));
-                Order(b, f, OrderType.LookAtEnemy);
-                Frame(b);
+                var b = new MadeBattle();
+                Formation f = b.Of(5);   // scattered in the yard: at none of our places
+                f.SetArrangementOrder(ArrangementOrder.ArrangementOrderScatter);
+                f.SetMovementOrder(MovementOrder.MovementOrderMove(Spot(b, 5, 5)));
+                Menu(b, f).SetOrder(OrderType.LookAtEnemy);
+                b.Frame(0.02f);
                 int told = Told(b).Count;
-                if (how == "a charge") f.SetMovementOrder(Marching(March.Charge));
-                else if (how == "a march 10 m on") f.SetMovementOrder(MovementOrder.MovementOrderMove(Spot(15, 5)));
-                else if (how == "a march 1 m on") f.SetMovementOrder(MovementOrder.MovementOrderMove(Spot(6, 5)));
-                else foreach (Agent a in Men(f)) Fall(f, a);
-                Frame(b);
+                if (how == "a charge") Menu(b, f).SetOrder(OrderType.Charge);
+                else if (how == "a march 10 m on") Menu(b, f).SetOrderWithPosition(OrderType.Move, Spot(b, 15, 5));
+                else if (how == "a march 1 m on") Menu(b, f).SetOrderWithPosition(OrderType.Move, Spot(b, 6, 5));
+                else foreach (Agent a in Units(f)) Fall(a);
+                b.Frame(0.02f);
                 int stays = how == "a march 1 m on" ? 1 : 0;
                 Check.That("told to face the enemy, then " + how + ": " + (stays == 1 ? "it still holds" : "it is forgotten"), told == 1 && Told(b).Count == stays, told + ", then " + Told(b).Count);
             }
@@ -220,33 +224,30 @@ namespace ShapedBench
 
         private static void Stopped()
         {
-            BattleShaped b = Begin();
-            Set(b, "_reads", true);   // a castle's battle
-            Formation f = Group(20, Shape.Scatter);
-            f.SetMovementOrder(MovementOrder.MovementOrderMove(Spot(0, 0)));
-            foreach (Agent a in Men(f)) Stand(a, 60, 0, 0);
+            var b = new MadeBattle();
+            Set(b.Shaped, "_reads", true);   // a castle's battle
+            Formation f = b.Of(5);
+            foreach (Agent a in Units(f)) Stand(a, 60, 0, 0);
+            f.ForceCalculateCaches();
             Scatter(b, f);
-            // an agent's "stop": the game has it as a march to where they are
-            f.SetMovementOrder(MovementOrder.MovementOrderMove(Spot(60, 0)));
-            if (typeof(BattleShaped).GetMethod("Stops", Any) != null) Call(b, "Stops", f);
-            Frame(b, 1);
-            var asked = (IDictionary)Get(b, "_later");
-            var ours = (Func<Formation, bool>)Delegate.CreateDelegate(typeof(Func<Formation, bool>), b, typeof(BattleShaped).GetMethod("Scattered", Any));
-            Check.That("an agent's \"stop\" to scattered men on their way: they aren't scattered anew round where they stand", !BattleShaped.Scatters(f) && !asked.Contains(f) && ours(f));
-            f.SetMovementOrder(MovementOrder.MovementOrderMove(Spot(62, 0)));
+            b.Say("{\"formation\": \"" + b.Name(5) + "\", \"do\": \"stop\"}");
+            float to = f.OrderPosition.x;
+            b.Frame(1);
+            var asked = (IDictionary)Get(b.Shaped, "_later");
+            var ours = (Func<Formation, bool>)Delegate.CreateDelegate(typeof(Func<Formation, bool>), b.Shaped, typeof(BattleShaped).GetMethod("Scattered", Any));
+            Check.That("an agent's \"stop\" to scattered men on their way: they aren't scattered anew round where they stand", to > 50 && !BattleShaped.Scatters(f) && !asked.Contains(f) && ours(f), "sent to " + to.ToString("0") + (asked.Contains(f) ? ", places were looked for" : ""));
+            b.Say("{\"formation\": \"" + b.Name(5) + "\", \"do\": \"go\", \"at\": [30, 30]}");
             Check.That("with the next order they are again", !ours(f));
 
-            f = Group(20, Shape.Scatter);
-            f.SetMovementOrder(MovementOrder.MovementOrderMove(Spot(0, 0)));
+            f = b.Of(1);
             Scatter(b, f);
             ToPlaces(f);
-            f.SetMovementOrder(Marching(March.Stop));
-            Frame(b, 1);
+            Menu(b, f).SetOrder(OrderType.StandYourGround);
+            b.Frame(1);
             Check.That("my own \"stop\" to scattered men at their places: they stay there", BattleShaped.Scatters(f));
-            f.SetMovementOrder(MovementOrder.MovementOrderMove(Spot(0, 0)));
-            foreach (Agent a in Men(f)) Stand(a, 60, 0, 0);
-            f.SetMovementOrder(Marching(March.Stop));
-            Frame(b, 1);
+            foreach (Agent a in Units(f)) Stand(a, 60, 0, 0);
+            Menu(b, f).SetOrder(OrderType.StandYourGround);
+            b.Frame(1);
             Check.That("and on their way there they stop", !BattleShaped.Scatters(f));
         }
 
@@ -254,29 +255,26 @@ namespace ShapedBench
 
         private static void OwnTurn()
         {
-            BattleShaped b = Begin();
-            Formation f = Group(40, Shape.Line);
+            var b = new MadeBattle();
+            Formation f = b.Of(0);
             Give(b, Work(b, f, Straight(30), Shape.Line, new[] { 0.0, 1 }), Shape.Line, false);
             ShapedHeld was = BattleShaped.On(f);
-            Order(b, f, OrderType.LookAtDirection, new Vec2(0, -1));
-            Check.That("an order of facing touches nobody in the screen's turn", ReferenceEquals(BattleShaped.On(f), was));
-            Frame(b);
+            Direction(b, f, new Vec2(0, -1));
+            Check.That("an order of facing touches nobody in the screen's turn", was != null && ReferenceEquals(BattleShaped.On(f), was));
+            b.Frame(0.02f);
             Check.That("and is carried out in the battle's next one", BattleShaped.On(f)?.Way.y < -0.9f, BattleShaped.On(f)?.Way.y);
             // the game asks for the places before we have heard of the order
             was = BattleShaped.On(f);
-            Set(f, "FacingOrder", FacingOrder.FacingOrderLookAtEnemy);
+            f.SetFacingOrder(FacingOrder.FacingOrderLookAtEnemy);
             f.Arrangement.OnFormationFrameChanged(true);
             Check.That("asked for the places in between, the line hasn't ended", was != null && !was.Over);
 
-            f = Group(20, Shape.Scatter);
-            f.SetMovementOrder(MovementOrder.MovementOrderMove(Spot(0, 0)));
+            f = b.Of(5);
             Scatter(b, f);
-            object files = Get(f, "_arrangement");
-            Set(f, "_arrangement", null);   // whatever goes wrong while the game gives an order
+            Set(ShapedDoors.Of(f), "Plan", null);   // whatever may be wrong with ours while the game gives an order
             string thrown = null;
-            try { f.SetMovementOrder(Marching(March.Stop)); }
-            catch (Exception e) { thrown = (e.InnerException ?? e).GetType().Name; }
-            Set(f, "_arrangement", files);
+            try { f.SetMovementOrder(MovementOrder.MovementOrderStop); }
+            catch (Exception e) { thrown = OrderChecks.Told(e); }
             Check.That("an order to march never throws into the game", thrown == null, thrown);
         }
 
@@ -284,12 +282,13 @@ namespace ShapedBench
 
         private static void Riders()
         {
-            BattleShaped b = Begin();
-            Formation f = Group(30, Shape.Line);
-            Set(f, "_overridenHasAnyMountedUnit", (bool?)true);
-            Give(b, Work(b, f, Straight(60), Shape.Line, new[] { 0.0, 1 }, true), Shape.Line, false);
+            var b = new MadeBattle();
+            Formation f = b.Of(2);
+            List<ShapedPart> parts = Work(b, f, Straight(60), Shape.Line, new[] { 0.0, 1 }, true);
+            f.SetRidingOrder(RidingOrder.RidingOrderDismount);
+            Give(b, parts, Shape.Line, false);
             Check.That("a line that lets riders dismount is laid for men on foot", BattleShaped.On(f)?.Ask.Mounted == false);
-            Set(f, "RidingOrder", RidingOrder.RidingOrderMount);
+            f.SetRidingOrder(RidingOrder.RidingOrderMount);
             Check.That("once they have mounted again the next line is laid for riders", Work(b, f, Straight(60), Shape.Line, new[] { 0.0, 1 })[0].Ask.Mounted);
         }
 
@@ -303,26 +302,25 @@ namespace ShapedBench
             object order = Activator.CreateInstance(key, "order_toggle_facing");
             // true: it offers a direction next; false: it offers the enemy
             bool Way(Formation x) => (bool)key.GetMethod("GetFormationHasOrder", Any).Invoke(order, new object[] { x });
-            BattleShaped b = Begin();
-            Formation f = Group(40, Shape.Line);
-            Set(f, "FacingOrder", FacingOrder.FacingOrderLookAtEnemy);
+            var b = new MadeBattle();
+            Formation f = b.Of(0);
+            f.SetFacingOrder(FacingOrder.FacingOrderLookAtEnemy);
             Check.That("for men who aren't at our places the key is the game's", Way(f));
             Give(b, Work(b, f, Straight(30), Shape.Line, new[] { 0.0, 1 }), Shape.Line, false);
-            Enemies(new[] { new double[] { 15, 60 } });
             bool first = Way(f);
-            Order(b, f, OrderType.LookAtEnemy);
+            Menu(b, f).SetOrder(OrderType.LookAtEnemy);
             bool at = Way(f);
-            Frame(b);
+            b.Frame(0.02f);
             bool second = Way(f);
-            Order(b, f, OrderType.LookAtDirection, new Vec2(0, 1));
-            Frame(b);
+            Direction(b, f, new Vec2(0, 1));
+            b.Frame(0.02f);
             Check.That("a drawn line: the key offers the enemy, then a direction, then the enemy again", !first && at && second && !Way(f), first + " " + at + " " + second + " " + Way(f));
-            f = Group(20, Shape.Scatter);
-            Set(f, "FacingOrder", FacingOrder.FacingOrderLookAtEnemy);
+            f = b.Of(5);
+            f.SetFacingOrder(FacingOrder.FacingOrderLookAtEnemy);
             Scatter(b, f);
             first = Way(f);
-            Order(b, f, OrderType.LookAtEnemy);
-            Frame(b);
+            Menu(b, f).SetOrder(OrderType.LookAtEnemy);
+            b.Frame(0.02f);
             Check.That("scattered men who were told nothing yet: first the enemy, then a direction", !first && Way(f), first + " " + Way(f));
         }
 
@@ -330,20 +328,23 @@ namespace ShapedBench
 
         private static void NobodyLeft()
         {
-            BattleShaped b = Begin();
-            Formation f = Group(8, Shape.Scatter), other = Group(1, Shape.Line);
+            var b = new MadeBattle();
+            Formation f = b.Of(5);
+            int bows = f.CountOfUnits;
+            for (int i = 0; i < 5; i++) b.Join(f, new Vec3(i, -8), new Vec3(0, 1), false, false, true);
             Scatter(b, f);
-            foreach (Agent a in Men(f).Skip(3)) Archers.Remove(a);
-            Call(null, "Sit", ShapedDoors.Of(f), Men(f), new[] { 0, 1, 2, -1, -1, -1, -1, -1 });
-            foreach (Agent a in Men(f).Take(3).ToList()) { f.Arrangement.RemoveUnit(a); Set(a, "_formation", other); }
-            Frame(b, 1);
-            Check.That("a scatter whose last archers have gone elsewhere: nobody aims with care for its places any more", Care.Count == 0 && ShapedDoors.Of(f)?.Seated.Count == 0, Care.Count + " do, " + ShapedDoors.Of(f)?.Seated.Count + " places are still given");
+            int before = Care();
+            foreach (Agent a in Units(f).Where(a => BattleField.Has(a).Bow).ToList()) a.Formation = b.Of(1);
+            b.Frame(1);
+            Check.That("a scatter whose last archers have gone elsewhere: nobody aims with care for its places any more", before == bows && Care() == 0 && f.CountOfUnits == 5 && ShapedDoors.Of(f)?.Seated.Count == 0, before + " did, " + Care() + " do, " + ShapedDoors.Of(f)?.Seated.Count + " places are still given");
         }
 
         private static int _looks;
+        private static bool OneLook() { _looks++; var t = Stopwatch.StartNew(); while (t.Elapsed.TotalMilliseconds < 1) { } return false; }
+
         private static void Yard()
         {
-            BattleShaped b = Begin();
+            var b = new MadeBattle();
             var castle = (ShapedCastle)FormatterServices.GetUninitializedObject(typeof(ShapedCastle));
             var beside = new Dictionary<long, List<int[]>>();
             foreach (string name in new[] { "_wanted", "_asked" }) { FieldInfo x = typeof(ShapedCastle).GetField(name, Any); x.SetValue(castle, Activator.CreateInstance(x.FieldType)); }
@@ -351,370 +352,184 @@ namespace ShapedBench
             Set(castle, "_offered", Enumerable.Range(0, 100000).Select(i => new[] { i }).ToList());   // the rest of the castle is never through, so that nothing asks this one for more
             MethodInfo square = typeof(ShapedCastle).GetMethod("Key", Any, null, new[] { typeof(double), typeof(double) }, null);
             for (int i = 0; i < 20; i++) beside[(long)square.Invoke(castle, new object[] { 2.0 * i, 0.0 })] = Enumerable.Range(0, 4).Select(k => new[] { -i, k }).ToList();
-            Set(b, "_castle", castle);
-            Formation f = Group(40, Shape.Line);
+            Set(b.Shaped, "_castle", castle);
+            Formation f = b.Of(0);
             _looks = 0;
             List<ShapedPart> parts = Work(b, f, Straight(38), Shape.Line, new[] { 0.0, 1 });
             Check.That("a line beside an inner edge that isn't looked through yet: no more than 2 ms of it in this frame", _looks > 0 && _looks <= 4, _looks + " looks of 1 ms");
             Give(b, parts, Shape.Line, false);
             ShapedHeld was = BattleShaped.On(f);
             int frames = 0, most = 0;
-            while (frames < 400 && ReferenceEquals(BattleShaped.On(f), was)) { _looks = 0; Frame(b); frames++; most = Math.Max(most, _looks); }
+            while (frames < 400 && ReferenceEquals(BattleShaped.On(f), was)) { _looks = 0; b.Frame(0.02f); frames++; most = Math.Max(most, _looks); }
             Check.That("the rest comes in the frames that follow, and then the line is laid once more", most <= 4 && BattleShaped.On(f) != null && !ReferenceEquals(BattleShaped.On(f), was) && !BattleShaped.On(f).Blind, frames + " frames, " + most + " looks at most in one");
             was = BattleShaped.On(f);
-            for (int i = 0; i < 200; i++) Frame(b, 0.05f);
+            for (int i = 0; i < 200; i++) b.Frame(0.05f);
             Check.That("once, and not again and again", ReferenceEquals(BattleShaped.On(f), was));
         }
 
         // ---------------------------------------------------------------- an agent's order (4, 10, 12)
 
-        private static BattleHands _hands;
-
-        private static void Commander(Formation f)
-        {
-            var field = (BattleField)FormatterServices.GetUninitializedObject(typeof(BattleField));
-            Set(field, "_seat", FormatterServices.GetUninitializedObject(typeof(BattleSeat)));
-            Set(field, "Names", new BattleNames());
-            _hands = new BattleHands(Mission.Current, field);
-            _by = f;
-            _lay = null;
-            _laid = 0;
-        }
-
-        private static string Give(BattleOrder o)
-        {
-            o.Formation = "infantry 1";
-            return (string)typeof(BattleHands).GetMethod("Give", Any, null, new[] { typeof(BattleOrder), typeof(BattleMoment), typeof(BattleGround) }, null).Invoke(_hands, new object[] { o, null, null });
-        }
-
-        /// <summary>The same, and an error that came out of it in words.</summary>
-        private static string Tried(BattleOrder o) { try { return Give(o); } catch (Exception e) { return "it threw " + (e.InnerException ?? e).GetType().Name; } }
-
-        private static BattleOrder Line(Action<BattleOrder> with = null)
-        {
-            var o = new BattleOrder { Do = "shape", Shape = "line", Along = new List<BattleSpot> { new BattleSpot { Name = "the ford" } } };
-            with?.Invoke(o);
-            return o;
-        }
+        private static string Line(MadeBattle b, int s, string with = "") => "{\"formation\": \"" + b.Name(s) + "\", \"do\": \"shape\", \"along\": [[60, -40], [60, 40]], \"shape\": \"line\"" + with + "}";
+        private static string Stop(MadeBattle b, int s, string with) => "{\"formation\": \"" + b.Name(s) + "\", \"do\": \"stop\", " + with + "}";
+        private static string Said(MadeBattle b, params string[] orders) { try { return string.Join(" | ", b.Say(orders)); } catch (Exception e) { return "it threw " + OrderChecks.Told(e); } }
 
         private static void OtherWords()
         {
-            BattleShaped b = Begin();
-            Formation f = Group(40, Shape.Line);
-            Commander(f);
-            Check.That("an agent's line is given", Give(Line()) == null && BattleShaped.On(f) != null);
+            var b = new MadeBattle();
+            Formation f = Men(b, 0, 60, false);   // enough to stand shoulder to shoulder along all of it
+            b.Frame(0.02f);
+            string said = Said(b, Line(b, 0));
+            Check.That("an agent's line is given", said.EndsWith(": given") && BattleShaped.On(f) != null, said);
             ShapedHeld h = BattleShaped.On(f);
-            string no = Give(Line(o => o.Shoot = false));
-            Check.That("the same line with \"hold your fire\": they hold it, and nobody is laid out anew", no == null && f.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire && ReferenceEquals(BattleShaped.On(f), h), no);
-            Check.That("word for word once more: as before", Give(Line(o => o.Shoot = false)) == "");
-            Give(new BattleOrder { Do = "stop", Shoot = true });
-            Frame(b);
-            Check.That("\"stop\" with \"shoot\" to men along a line: they shoot, and the line stands", f.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.FireAtWill && ReferenceEquals(BattleShaped.On(f), h));
-            Give(new BattleOrder { Do = "stop", Ride = "dismount" });
-            Frame(b);
-            Check.That("a second \"stop\" with another word: they dismount, and the line still stands", f.RidingOrder.OrderEnum == RidingOrder.RidingOrderEnum.Dismount && ReferenceEquals(BattleShaped.On(f), h));
-            Enemies(new[] { new double[] { 15, -60 } });
-            Give(new BattleOrder { Do = "stop", Face = new BattleFacing { Word = "enemy" } });
-            Frame(b);
-            Check.That("\"stop\" with \"face the enemy\": the line stays and turns to him", BattleShaped.On(f)?.Way.y < -0.9f, BattleShaped.On(f)?.Way.y);
-            no = Give(Line(o => o.Face = new BattleFacing { Dir = new[] { 0.0, 1 } }));
-            Check.That("the same line with another facing: it turns, and keeps its ground", no == null && BattleShaped.On(f)?.Way.y > 0.9f && ReferenceEquals(BattleShaped.On(f).Ask.Line, h.Ask.Line), no ?? BattleShaped.On(f)?.Way.y.ToString());
-            Enemies(Enumerable.Range(0, 60).Select(i => new[] { i * 0.7, 1.5 }));
-            no = Give(Line(o => o.Width = 20));
-            Check.That("with the enemy along all of it and another width it is laid all the same: that ground is its own", no == null && BattleShaped.On(f)?.Plan.Held < 0.5, no);
+            said = Said(b, Line(b, 0, ", \"shoot\": false"));
+            Check.That("the same line with \"hold your fire\": they hold it, and nobody is laid out anew", said.EndsWith(": given") && f.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire && ReferenceEquals(BattleShaped.On(f), h), said);
+            said = Said(b, Line(b, 0, ", \"shoot\": false"));
+            Check.That("word for word once more: as before", said.EndsWith(": as before"), said);
+            said = Said(b, Stop(b, 0, "\"shoot\": true"));
+            b.Frame(0.02f);
+            Check.That("\"stop\" with \"shoot\" to men along a line: they shoot, and the line stands", f.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.FireAtWill && ReferenceEquals(BattleShaped.On(f), h), said);
+            said = Said(b, Stop(b, 0, "\"ride\": \"dismount\""));
+            b.Frame(0.02f);
+            Check.That("a second \"stop\" with another word: they dismount, and the line still stands", f.RidingOrder.OrderEnum == RidingOrder.RidingOrderEnum.Dismount && ReferenceEquals(BattleShaped.On(f), h), said);
+            Enemies(b, new double[0][], -200);
+            said = Said(b, Stop(b, 0, "\"face\": \"enemy\""));
+            b.Frame(0.02f); b.Frame(0.5f);
+            Check.That("\"stop\" with \"face the enemy\": the line stays and turns to him, and the order is still held", BattleShaped.On(f)?.Way.y < -0.9f && b.Hands.Holds(0), said + ", way " + BattleShaped.On(f)?.Way.y);
+            said = Said(b, Line(b, 0, ", \"face\": [1, 0]"));
+            Check.That("the same line with another facing: it turns, and keeps its ground", said.EndsWith(": given") && BattleShaped.On(f)?.Way.y > 0.9f && ReferenceEquals(BattleShaped.On(f).Ask.Line, h.Ask.Line), said + ", way " + BattleShaped.On(f)?.Way.y);
+            Enemies(b, Enumerable.Range(0, 60).Select(i => new[] { i * 1.4 - 42, 61.5, 0 }));
+            said = Said(b, Line(b, 0, ", \"face\": [1, 0], \"width\": 20"));
+            Check.That("with the enemy along all of it and another width it is laid all the same: that ground is its own", said.EndsWith(": given") && BattleShaped.On(f)?.Plan.Held < 0.5, said + ", " + BattleShaped.On(f)?.Plan.Held + " m left to him");
         }
+
+        private static void Joins()
+        {
+            var b = new MadeBattle();
+            Said(b, Line(b, 0));
+            b.Frame(10);
+            string said = Said(b, Line(b, 0, ", \"shoot\": false"), Line(b, 7));
+            double[] Ends(int s) => BattleShaped.On(b.Of(s))?.Plan.Places.Where(p => p.Row == 0).Select(p => p.X).OrderBy(x => x).ToArray() ?? new double[0];
+            double[] first = Ends(0), second = Ends(7);
+            Check.That("one has the line already and gets another word, another one gets the same line in that answer: they share it side by side, the first on the left", first.Length > 0 && second.Length > 0 && first.Last() < second[0] && b.Of(0).FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire,
+                said + (first.Length > 0 && second.Length > 0 ? ", from " + first[0].ToString("0") + " to " + first.Last().ToString("0") + " and from " + second[0].ToString("0") + " to " + second.Last().ToString("0") : ""));
+        }
+
+        private static Action _planning, _holding;
+        private static void Planning() => _planning?.Invoke();
+        private static void Holding() => _holding?.Invoke();
 
         private static void Errors()
         {
-            Begin();
-            Formation f = Group(40, Shape.Line);
-            Commander(f);
-            _lay = (line, look) => throw new InvalidOperationException("made up");
-            string no = Tried(Line());
-            Check.That("an error while an agent's line is worked out: that order is refused, and ours is over for the battle", no != null && !no.StartsWith("it threw") && BattleShaped.Now == null, no);
-            Begin();
-            f = Group(40, Shape.Line);
-            Commander(f);
-            Give(new BattleOrder { Do = "stop", Shoot = true });
-            object was = ((Array)Get(_hands, "_held")).GetValue(f.Index);
-            int asked = 0;
-            _of = p => asked++ < 2 ? At(p) : throw new InvalidOperationException("made up");   // the way there and the middle are known, then it breaks
-            no = Tried(Line());
-            _of = null;
-            Check.That("an error while it is given: the same, and the formation keeps the order it had", no != null && !no.StartsWith("it threw") && BattleShaped.Now == null && was != null && ReferenceEquals(((Array)Get(_hands, "_held")).GetValue(f.Index), was), no);
+            void Broken() => throw new InvalidOperationException("made up");
+            object Held(MadeBattle x, int s) => ((Array)Get(x.Hands, "_held")).GetValue(s);
+            string Go(MadeBattle x, int s) => "{\"formation\": \"" + x.Name(s) + "\", \"do\": \"go\", \"at\": [30, " + (s * 20 - 40) + "]}";
+            foreach (bool given in new[] { false, true })
+            {
+                var b = new MadeBattle();
+                Said(b, Go(b, 0), Go(b, 1));
+                object was = Held(b, 0), other = Held(b, 1);
+                Vec2 to = b.Of(0).OrderPosition;
+                if (given) _holding = Broken; else _planning = Broken;
+                string said = Said(b, Line(b, 0));
+                _planning = _holding = null;
+                Check.That("an error while an agent's line is " + (given ? "given" : "worked out") + ": that order is refused, ours is over for the battle, and every other order stands",
+                    said.Contains(": not given, ") && BattleShaped.Now == null && was != null && ReferenceEquals(Held(b, 0), was) && ReferenceEquals(Held(b, 1), other) && b.Of(0).OrderPosition.Distance(to) < 0.1f, said);
+            }
         }
 
         private static void Later()
         {
-            BattleShaped b = Begin();
-            Set(b, "_reads", true);   // the castle is still being read
-            Formation f = Group(40, Shape.Line);
-            Commander(f);
-            Give(Line());
-            ((Array)Get(_hands, "_held")).SetValue(null, f.Index);   // given once: nobody holds it any more
-            Order(b, f, OrderType.LookAtDirection, new Vec2(0, -1));
-            Frame(b);
-            bool turned = BattleShaped.On(f)?.Way.y < -0.9f;
-            _lay = (line, look) => line.Insert(1, new double[] { 15, 6, 0 });   // now the walls are known: the way between the two places bends
-            Set(b, "_reads", false);
-            _laid = 0;
-            for (int i = 0; i < 10; i++) Frame(b, 0.6f);
+            var b = new MadeBattle();
+            Set(b.Shaped, "_reads", true);   // the castle is still being read
+            Formation f = b.Of(MadeBattle.Guards);
+            // my guards are ordered once: nobody holds the order afterwards
+            string said = Said(b, "{\"formation\": \"" + b.Name(MadeBattle.Guards) + "\", \"do\": \"shape\", \"along\": \"" + MadeBattle.Ridge + "\", \"shape\": \"line\"}");
+            float first = BattleShaped.On(f)?.Middle.AsVec2.y ?? 0;
+            Direction(b, f, new Vec2(0, -1));
+            b.Frame(0.02f);
+            bool turned = BattleShaped.On(f)?.Way.y < -0.9f && !b.Hands.Holds(MadeBattle.Guards);
+            // now the walls are known, and the ridge turns out to lie 20 m farther on
+            b.Hands.Spots = n => new BattleStand { Kind = "place", At = Spot(b, 0, 90), Dir = new Vec2(0, 1), Width = 40 };
+            Set(b.Shaped, "_reads", false);
+            for (int i = 0; i < 10; i++) b.Frame(0.6f);
             ShapedHeld now = BattleShaped.On(f);
-            Check.That("a line given once while the castle was being looked through finds its way along the walls afterwards", now != null && now.Ask.Line.Count == 3 && _laid == 1, now?.Ask.Line.Count + " points, worked out " + _laid + " times");
-            Check.That("and what its men were told to face meanwhile stands", turned && now?.Ask.Look[1] < -0.9, now?.Ask.Look[1]);
+            Check.That("a line given once while the castle was being looked through finds its way by its names afterwards", now != null && Math.Abs(first - 70) < 1 && Math.Abs(now.Middle.AsVec2.y - 90) < 1, said + ", laid at " + first.ToString("0") + ", then at " + now?.Middle.AsVec2.y.ToString("0"));
+            Check.That("and what its men were told to face meanwhile stands", turned && now?.Way.y < -0.9f, now?.Way.y);
         }
 
-        // ---------------------------------------------------------------- a battle with nothing behind it
+        // ---------------------------------------------------------------- orders and men
 
-        private static readonly HashSet<Agent> Archers = new HashSet<Agent>(), Care = new HashSet<Agent>();
-        private static List<double[]> _foes = new List<double[]>();
-        private static Func<double, double, bool> _ground = (x, y) => true;
-        private static Func<ShapedPlace, WorldPosition> _of;
-        private static Formation _by;
-        private static Action<List<double[]>, double[]> _lay;
-        private static int _laid, _men;
+        private static bool _ground = true;
+        private static readonly Dictionary<object, int> Flags = new Dictionary<object, int>();
+        private static int Care() => Flags.Values.Count(f => (f & (int)Agent.AIScriptedFrameFlags.RangerCanMoveForClearTarget) != 0);
 
-        private static BattleShaped Begin()
+        /// <summary>My order menu, with this formation chosen.</summary>
+        private static OrderController Menu(MadeBattle b, Formation f)
         {
-            ShapedDoors.Clear();
-            Archers.Clear();
-            Care.Clear();
-            Enemies(null);
-            Set(Mission.Current, "_cachedMissionTime", 100f);
-            var b = (BattleShaped)Activator.CreateInstance(typeof(BattleShaped), Any, null, new object[] { new BattleOptions() }, null);
-            Set(b, "Mission", Mission.Current);
-            Set(b, "_begun", true);
-            Set(b, "_scene", new ShapedScene(Mission.Current));
-            typeof(BattleShaped).GetProperty("Now", Any).SetValue(null, b);
-            return b;
+            OrderController c = b.Mission.PlayerTeam.PlayerOrderController;
+            foreach (Agent a in Units(f)) Set(a, "_health", 100f);
+            c.ClearSelectedFormations();
+            c.SelectFormation(f);
+            if (!c.SelectedFormations.Contains(f)) throw new InvalidOperationException("the game's menu doesn't let me choose " + b.Name(f.Index));
+            return c;
         }
 
-        private static void Frame(BattleShaped b, float dt = 0.02f)
-        {
-            Set(Mission.Current, "_cachedMissionTime", Mission.Current.CurrentTime + dt);
-            b.OnMissionTick(dt);
-        }
+        private static void Direction(MadeBattle b, Formation f, Vec2 way) { Vec2 to = f.OrderPosition + way * 50; Menu(b, f).SetOrderWithPosition(OrderType.LookAtDirection, Spot(b, to.x, to.y)); }
 
-        private static List<Agent> Men(Formation f) => f.Arrangement.GetAllUnits().Select(u => (Agent)u).ToList();
-        private static double[] Round(double r, double degrees) => new[] { r * Math.Cos(degrees * Math.PI / 180), r * Math.Sin(degrees * Math.PI / 180) };
+        private static List<Agent> Units(Formation f) => f.GetUnitsWithoutDetachedOnes().ToList();
         private static List<double[]> Straight(double l) => new List<double[]> { new double[] { 0, 0, 0 }, new[] { l, 0, 0.0 } };
-        private static void Enemies(IEnumerable<double[]> at) => _foes = at?.ToList() ?? new List<double[]>();
-        private static IDictionary Told(BattleShaped b) => (IDictionary)Get(b, "_toward");
-        private static WorldPosition Spot(double x, double y) => At(new ShapedPlace { X = x, Y = y });
+        private static IDictionary Told(MadeBattle b) => (IDictionary)Get(b.Shaped, "_toward");
+        private static WorldPosition Spot(MadeBattle b, double x, double y) => new WorldPosition(b.Mission.Scene, UIntPtr.Zero, new Vec3((float)x, (float)y), false);
 
-        private static Formation Group(int men, Shape shape)
+        /// <summary>A formation of so many men.</summary>
+        private static Formation Men(MadeBattle b, int slot, int men, bool bows)
         {
-            var f = (Formation)FormatterServices.GetUninitializedObject(typeof(Formation));
-            Set(f, "_overridenHasAnyMountedUnit", (bool?)false);
-            Set(f, "_detachedUnits", new MBList<Agent>());
-            Set(f, "_looseDetachedUnits", new MBList<Agent>());
-            Set(f, "OrderPositionLock", new object());
-            Set(f, "UnitSpacing", ArrangementOrder.GetUnitSpacingOf(shape));
-            object a = FormatterServices.GetUninitializedObject(typeof(ArrangementOrder));
-            typeof(ArrangementOrder).GetField("OrderEnum", Any).SetValue(a, shape);
-            Set(f, "ArrangementOrder", a);
-            Set(f, "_movementOrder", Marching(March.Move));
-            Set(f, "FacingOrder", FacingOrder.FacingOrderLookAtDirection(new Vec2(0, 1)));
-            Set(f, "_orderPosition", Spot(0, 0));
-            Set(f, "Direction", new Vec2(0, 1));
-            var l = new LineFormation(f, true);
-            Set(f, "_arrangement", l);
-            for (int i = 0; i < men; i++)
-            {
-                Agent m = Man(f);
-                Stand(m, i % 10, -5 - i / 10, 0);
-                l.AddUnit(m);
-            }
+            Formation f = b.Of(slot);
+            while (f.CountOfUnits < men) b.Join(f, new Vec3(f.CountOfUnits % 10, -5 - f.CountOfUnits / 10), new Vec3(0, 1), bows, false, !bows);
             return f;
         }
 
-        private static MovementOrder Marching(March m)
+        /// <summary>The enemy's men stand here, and whoever is over far behind.</summary>
+        private static void Enemies(MadeBattle b, IEnumerable<double[]> at, double others = 300)
         {
-            object o = FormatterServices.GetUninitializedObject(typeof(MovementOrder));
-            typeof(MovementOrder).GetField("OrderEnum", Any).SetValue(o, m);
-            return (MovementOrder)o;
+            Team t = b.Mission.DefenderTeam;
+            List<double[]> to = at.ToList();
+            while (t.ActiveAgents.Count < to.Count) b.Join(t.GetFormation(FormationClass.Infantry), new Vec3(0, 300), new Vec3(0, -1), false, false, true);
+            for (int i = 0; i < t.ActiveAgents.Count; i++) if (i < to.Count) Stand(t.ActiveAgents[i], to[i][0], to[i][1], 0); else Stand(t.ActiveAgents[i], i, others, 0);
         }
 
-        private static Agent Man(Formation f)
-        {
-            var a = (Agent)FormatterServices.GetUninitializedObject(typeof(Agent));
-            GC.SuppressFinalize(a);
-            Set(a, "_creationIndex", ++_men);
-            Set(a, "Index", _men);
-            Set(a, "_positionPointer", Memory(16));
-            Set(a, "_statePointer", Memory(4, (int)AgentState.Active));
-            Set(a, "_formation", f);
-            IFormationUnit u = a;
-            u.FormationFileIndex = u.FormationRankIndex = -1;
-            return a;
-        }
-
-        /// <summary>The game keeps where a man is and whether he lives in memory of its own: here is some.</summary>
-        private static UIntPtr Memory(int size, int first = 0) { IntPtr p = Marshal.AllocHGlobal(size); Marshal.WriteInt32(p, first); return new UIntPtr((ulong)p.ToInt64()); }
-
+        /// <summary>The game reads where a man is straight from the engine's memory.</summary>
         private static void Stand(Agent a, double x, double y, double z) => Marshal.StructureToPtr(new Vec3((float)x, (float)y, (float)z), new IntPtr((long)((UIntPtr)Get(a, "_positionPointer")).ToUInt64()), false);
 
         /// <summary>Everybody has walked to his place.</summary>
         private static void ToPlaces(Formation f)
         {
             ShapedHeld h = ShapedDoors.Of(f);
-            foreach (Agent a in Men(f)) { int i = h.At(a); if (i >= 0) Stand(a, h.Plan.Places[i].X, h.Plan.Places[i].Y, h.Plan.Places[i].Z); }
+            foreach (Agent a in Units(f)) { int i = h.At(a); if (i >= 0) Stand(a, h.Plan.Places[i].X, h.Plan.Places[i].Y, h.Plan.Places[i].Z); }
         }
 
-        private static void Fall(Formation f, Agent a) { f.Arrangement.RemoveUnit(a); Set(a, "_formation", null); Set(a, "_statePointer", Memory(4, (int)AgentState.Killed)); }
-
-        // the orders as the game gives them: first the formation has them, then we hear of it
-
-        private static readonly OrderController Menu = (OrderController)FormatterServices.GetUninitializedObject(typeof(OrderController));
-
-        private static void Heard(BattleShaped b, Formation f, OrderType type, MBReadOnlyList<Formation> list, params object[] p)
+        private static void Fall(Agent a)
         {
-            Set(Menu, "_selectedFormations", new MBList<Formation> { f });
-            Call(b, "Heard", type, list ?? Menu.SelectedFormations, Menu, p);
-        }
-
-        private static void Order(BattleShaped b, Formation f, OrderType type, Vec2? way = null)
-        {
-            Set(f, "FacingOrder", way.HasValue ? FacingOrder.FacingOrderLookAtDirection(way.Value) : FacingOrder.FacingOrderLookAtEnemy);
-            Heard(b, f, type, null, way.HasValue ? new object[] { Spot(way.Value.x * 50, way.Value.y * 50) } : new object[0]);
-        }
-
-        private static List<ShapedPart> Work(BattleShaped b, Formation f, List<double[]> line, Shape shape, double[] look, bool dismount = false)
-        {
-            MethodInfo m = typeof(BattleShaped).GetMethod("Work", Any);
-            object[] p = m.GetParameters().Select(x => x.HasDefaultValue ? x.DefaultValue : null).ToArray();
-            p[0] = new List<Formation> { f }; p[1] = line; p[2] = shape; p[3] = look; p[p.Length - 1] = dismount ? f : null;
-            var parts = (List<ShapedPart>)m.Invoke(b, p);
-            if (dismount) Set(f, "RidingOrder", RidingOrder.RidingOrderDismount);
-            return parts;
-        }
-
-        private static void Give(BattleShaped b, List<ShapedPart> parts, Shape shape, bool same)
-        {
-            foreach (ShapedPart x in parts) SetIf(x, "Same", same);
-            MethodInfo m = typeof(BattleShaped).GetMethod("Give", Any);
-            m.Invoke(b, m.GetParameters().Length == 3 ? new object[] { parts, shape, same } : new object[] { parts, shape });
-        }
-
-        // ---------------------------------------------------------------- what the running engine would say
-
-        private static void Answers()
-        {
-            foreach (FieldInfo x in typeof(Mission).Assembly.GetType("TaleWorlds.MountAndBlade.MBAPI", true).GetFields(Any)) if (x.IsStatic && x.FieldType.IsInterface && x.GetValue(null) == null) x.SetValue(null, new Silent(x.FieldType).GetTransparentProxy());
-            var h = new Harmony("shaped.bench.mends");
-            void In(MethodBase m, string by, int first = Priority.Normal) { if (m == null) throw new MissingMethodException("what " + by + " answers"); h.Patch(m, new HarmonyMethod(typeof(MendChecks).GetMethod(by, Any)) { priority = first }); }
-            In(typeof(ShapedScene).GetMethod("Stand", Any), nameof(CanStand));
-            In(typeof(ShapedScene).GetMethod("Free", Any), nameof(Yes));
-            In(typeof(ShapedScene).GetMethod("For", Any), nameof(ForWhom));
-            In(typeof(ShapedScene).GetMethod("Of", Any), nameof(PlaceOf));
-            In(typeof(BattleShaped).GetMethod("Foes", Any), nameof(AllFoes));
-            In(typeof(BattleShaped).GetMethod("Ring", Any), nameof(InTheRing));
-            In(typeof(BattleField).GetMethod("Has", Any), nameof(HasOnHim));
-            In(typeof(Agent).GetMethod("SetPreciseRangedAimingEnabled", Any), nameof(AimsWithCare));
-            foreach (string s in new[] { "ForceUpdateCachedAndFormationValues", "SetFiringOrder", "SetRidingOrder" }) In(typeof(Agent).GetMethod(s, Any), nameof(Nothing));
-            In(typeof(Agent).GetProperty("IsPlayerUnit", Any).GetGetMethod(), nameof(No));
-            In(typeof(Agent).GetProperty("HasShieldCached", Any).GetGetMethod(), nameof(No));
-            In(typeof(Formation).GetMethod("SetMovementOrder", Any), nameof(Marches));
-            In(typeof(Formation).GetMethod("SetArrangementOrder", Any), nameof(Shapes));
-            In(typeof(Formation).GetMethod("SetPositioning", Any), nameof(Placed));
-            In(typeof(Formation).GetMethod("SetFormOrder", Any), nameof(AsWide));
-            In(typeof(Formation).GetMethod("Arrangement_OnShapeChanged", Any), nameof(Nothing));
-            In(typeof(Formation).GetProperty("CurrentPosition", Any).GetGetMethod(), nameof(Somewhere));
-            In(typeof(Formation).GetProperty("OrderGroundPosition", Any).GetGetMethod(), nameof(OnTheGround));
-            In(typeof(MovementOrder).GetMethod("GetPosition", Any), nameof(LeadsTo));
-            InterfaceMapping map = typeof(Formation).GetInterfaceMap(typeof(IFormation));
-            In(map.TargetMethods[Array.FindIndex(map.InterfaceMethods, m => m.Name == nameof(IFormation.BatchUnitPositions))], nameof(Table), Priority.Last);   // the game's own table, where ours doesn't answer
-            In(typeof(BattleCheck).GetMethod("Order", Any), nameof(Fine));
-            In(typeof(BattleField).GetMethod("By", Any), nameof(ByName));
-            In(typeof(BattleHands).GetMethod("Lay", Any), nameof(Laid));
-            In(typeof(BattleHands).GetMethods(Any).First(m => m.Name == "Way" && m.ReturnType == typeof(bool)), nameof(Yes));
-            In(typeof(ShapedCastle).GetMethod("Look", Any, null, new[] { typeof(int[]), typeof(int), typeof(IShapedGround) }, null), nameof(OneLook));
-        }
-
-        /// <summary>One of the ways into the engine: it says nothing to every question.</summary>
-        private sealed class Silent : RealProxy
-        {
-            internal Silent(Type way) : base(way) { }
-            public override IMessage Invoke(IMessage m)
-            {
-                var call = (IMethodCallMessage)m;
-                var method = (MethodInfo)call.MethodBase;
-                ParameterInfo[] p = method.GetParameters();
-                object[] back = call.Args;
-                for (int i = 0; i < p.Length; i++) if (back[i] == null && p[i].ParameterType.IsByRef) back[i] = Empty(p[i].ParameterType.GetElementType());
-                return new ReturnMessage(Empty(method.ReturnType), back, back.Length, call.LogicalCallContext, call);
-            }
-            private static object Empty(Type t) => t != typeof(void) && t.IsValueType ? Activator.CreateInstance(t) : null;
-        }
-
-        private static bool CanStand(double x, double y, double near, out double z, ref bool __result) { z = 0; __result = Math.Abs(near) <= 1.2 && _ground(x, y); return false; }
-        private static bool ForWhom(ShapedScene __instance, ref ShapedScene __result)
-        {
-            var by = (IDictionary)Get(__instance, "_foes");
-            by.Clear();
-            foreach (double[] f in _foes)
-            {
-                object key = typeof(ShapedScene).GetMethod("Key", Any).Invoke(null, new object[] { f[0], f[1] });
-                if (!by.Contains(key)) by[key] = new List<Vec3>();
-                ((List<Vec3>)by[key]).Add(new Vec3((float)f[0], (float)f[1], 0));
-            }
-            __result = __instance;
-            return false;
-        }
-        private static bool PlaceOf(ShapedPlace p, ref WorldPosition __result) { __result = _of != null ? _of(p) : At(p); return false; }
-        private static bool AllFoes(ref List<double[]> __result) { __result = _foes.ToList(); return false; }
-        private static bool InTheRing(ref double[] __result) { __result = new double[] { 0, 0, 0 }; return false; }
-        private static bool HasOnHim(Agent a, ref BattleField.Kit __result) { __result = new BattleField.Kit { Bow = Archers.Contains(a), Arrows = 10 }; return false; }
-        private static bool AimsWithCare(Agent __instance, bool set) { if (set) Care.Add(__instance); else Care.Remove(__instance); return false; }
-        private static bool Nothing() => false;
-        private static bool No(ref bool __result) { __result = false; return false; }
-        private static bool Yes(ref bool __result) { __result = true; return false; }
-        private static bool Fine(ref string __result) { __result = null; return false; }
-        private static bool ByName(ref Formation __result) { __result = _by; return false; }
-        private static bool Somewhere(ref Vec2 __result) { __result = new Vec2(5, -5); return false; }
-        private static bool OnTheGround(ref Vec3 __result) { __result = Vec3.Zero; return false; }
-        private static bool OneLook() { _looks++; var t = Stopwatch.StartNew(); while (t.Elapsed.TotalMilliseconds < 1) { } return false; }
-
-        private static bool Marches(Formation __instance, MovementOrder input)
-        {
-            ((Action<Formation, March>)Get(__instance, "OnBeforeMovementOrderApplied"))?.Invoke(__instance, input.OrderEnum);
-            Set(__instance, "_movementOrder", input);
-            if (input.OrderEnum != March.Move) return false;
-            Set(__instance, "_orderPosition", Get(input, "_position"));
-            __instance.Arrangement.OnFormationFrameChanged(false);   // another place: the game asks for everybody's at once
-            return false;
-        }
-        private static bool Shapes(Formation __instance, ArrangementOrder order) { Set(__instance, "ArrangementOrder", order); Set(__instance, "UnitSpacing", ArrangementOrder.GetUnitSpacingOf(order.OrderEnum)); return false; }
-        private static bool Placed(Formation __instance, WorldPosition? position, Vec2? direction) { if (position.HasValue) Set(__instance, "_orderPosition", position.Value); if (direction.HasValue) Set(__instance, "Direction", direction.Value); return false; }
-        private static bool AsWide(Formation __instance, FormOrder order) { ((LineFormation)__instance.Arrangement).FlankWidth = order.CustomFlankWidth; return false; }
-        private static bool LeadsTo(Formation f, ref Vec2 __result) { __result = f.OrderPosition; return false; }
-        private static bool Table(MBList2D<int> __2, MBList2D<WorldPosition> __3, int __4, int __5, ref bool __result)
-        {
-            for (int f = 0; f < __4; f++) for (int r = 0; r < __5; r++) { __2[f, r] = 2; __3[f, r] = Spot(f, -100 - r); }
-            __result = true;
-            return false;
-        }
-
-        /// <summary>The names of an agent's order become a line: 30 m, looking north, or as a check has it.</summary>
-        private static bool Laid(object[] __args, ref string __result)
-        {
-            object d = __args[3];
-            var line = new List<double[]> { new double[] { 0, 0, 0 }, new double[] { 30, 0, 0 } };
-            double[] look = { 0, 1 };
-            _laid++;
-            _lay?.Invoke(line, look);
-            Set(d, "Line", line);
-            Set(d, "Look", look);
-            Set(d, "Shape", ((BattleOrder)__args[0]).Shape == "shield wall" ? Shape.ShieldWall : Shape.Line);
-            __result = null;
-            return false;
+            a.Formation = null;
+            Marshal.WriteInt32(new IntPtr((long)((UIntPtr)Get(a, "_statePointer")).ToUInt64()), (int)AgentState.Killed);
         }
 
         // ---------------------------------------------------------------- by name
 
-        private static readonly ConstructorInfo Place = typeof(WorldPosition).GetConstructor(Any, null, new[] { typeof(UIntPtr), typeof(UIntPtr), typeof(Vec3), typeof(bool) }, null);
-        /// <summary>A place of the game's without a field behind it.</summary>
-        private static WorldPosition At(ShapedPlace p) => (WorldPosition)Place.Invoke(new object[] { UIntPtr.Zero, UIntPtr.Zero, new Vec3((float)p.X, (float)p.Y, (float)p.Z), true });
+        private static List<ShapedPart> Work(MadeBattle b, Formation f, List<double[]> line, Shape shape, double[] look, bool dismount = false)
+        {
+            MethodInfo m = typeof(BattleShaped).GetMethod("Work", Any);
+            object[] p = m.GetParameters().Select(x => x.HasDefaultValue ? x.DefaultValue : null).ToArray();
+            p[0] = new List<Formation> { f }; p[1] = line; p[2] = shape; p[3] = look; p[p.Length - 1] = dismount ? f : null;
+            return (List<ShapedPart>)m.Invoke(b.Shaped, p);
+        }
+
+        private static void Give(MadeBattle b, List<ShapedPart> parts, Shape shape, bool same)
+        {
+            foreach (ShapedPart x in parts) Field(x, "Same")?.SetValue(x, same);
+            MethodInfo m = typeof(BattleShaped).GetMethod("Give", Any);
+            m.Invoke(b.Shaped, m.GetParameters().Length == 3 ? new object[] { parts, shape, same } : new object[] { parts, shape });
+        }
 
         private static FieldInfo Field(object o, string name)
         {
@@ -722,9 +537,8 @@ namespace ShapedBench
             return null;
         }
         private static void Set(object o, string name, object value) => (Field(o, name) ?? throw new MissingFieldException(o.GetType().Name, name)).SetValue(o, value);
-        private static void SetIf(object o, string name, object value) => Field(o, name)?.SetValue(o, value);
         private static object Get(object o, string name) => (Field(o, name) ?? throw new MissingFieldException(o.GetType().Name, name)).GetValue(o);
-        private static object Call(BattleShaped b, string name, params object[] p)
-            => typeof(BattleShaped).GetMethods(Any).First(m => m.Name == name && m.GetParameters().Length == p.Length && m.GetParameters().Zip(p, (x, v) => v == null || x.ParameterType.IsInstanceOfType(v)).All(good => good)).Invoke(b, p);
+        private static void Call(MadeBattle b, string name, params object[] p)
+            => typeof(BattleShaped).GetMethods(Any).First(m => m.Name == name && m.GetParameters().Length == p.Length && m.GetParameters().Zip(p, (x, v) => x.ParameterType.IsInstanceOfType(v)).All(good => good)).Invoke(b.Shaped, p);
     }
 }
