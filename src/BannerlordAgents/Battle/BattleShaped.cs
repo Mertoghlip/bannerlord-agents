@@ -296,7 +296,8 @@ namespace BannerlordAgents.Battle
             _orders = null;
             _next.Clear();
             _shares.Clear();
-            Relaid = Sighted = null;
+            Relaid = null;
+            Sighted = null;
             ShapedDoors.Clear();
             if (Now == this) Now = null;
         }
@@ -751,7 +752,13 @@ namespace BannerlordAgents.Battle
             _due.Remove(h.F);
             _anew[h.F] = now + (more || blind ? 2 : 4);
             // whoever gave it by names finds its way along the walls only now
-            if (blind) { Sighted?.Invoke(h.F); if (!ReferenceEquals(On(h.F), h)) return; }
+            if (blind)
+            {
+                bool later = false;
+                Sighted?.Invoke(h.F, () => later = true);
+                if (later) { _due.Add(h.F); return; }
+                if (!ReferenceEquals(On(h.F), h)) return;
+            }
             Anew(h, more || blind, thin);
         }
 
@@ -827,7 +834,7 @@ namespace BannerlordAgents.Battle
         /// <summary>A line was laid anew by itself: whoever keeps account of the formation's order learns where its middle is now.</summary>
         internal event Action<Formation> Relaid;
         /// <summary>A line given before the castle was looked through is laid once more now: whoever gave it by names does it, for only he knows them.</summary>
-        internal event Action<Formation> Sighted;
+        internal event Action<Formation, Action> Sighted;
 
         // ---------------------------------------------------------------- told to face something
 

@@ -131,7 +131,7 @@ internal static class ShapedSeats    // on walls: each man his own place
   4. Gaps in the ranks without shooting places, on open ground and on a stretch of wall alike, each on its own floor, the foremost first, whether a man fell there or stepped up from there: the nearest who stands in a rank farther back on that floor comes; the place he leaves is filled in the same way in the next look (battle-shaped.gap-closes). Into the front the nearest with nothing to shoot comes, though an archer stands nearer; an archer only when no such man stands behind (battle-shaped.shields-in-front). Two men never change places for it.
   5. Free places behind the shooters, and gaps in ranks nobody stands behind: the nearest of those who wait comes up.
 
-  A newcomer for whom the line has no free place waits behind the last rank until it is laid anew. Who finds no ground at all stays where he stands, or behind the last rank. Neither is ever sent to the order's point or into the front (battle-shaped.no-place-yet).
+  A newcomer for whom the line has no free place waits behind the last rank until it is laid anew; on a wall he stays where he stands, so that the walk stays free. Who finds no ground at all stays where he stands, and goes behind the last rank only when he is in the way of a place. Neither is ever sent to the order's point or into the front, and each keeps the point he has (battle-shaped.no-place-yet). They count among no places, neither as reached nor as filled.
 
   A place in a rank on open ground is one with `Station` -1, `Floor` 0 and not `Waits`. On a wall it is one with `Station` -1 and not `Waits` whose front, the nearest place of row 0 on the same `Floor`, has no station either; else it lies behind the shooters.
 
@@ -158,11 +158,13 @@ internal static class ShapedSeats    // on walls: each man his own place
 
 ## 6. My hand
 
-- **My look** is that of the camera, taken at each half metre I draw, and its mean counts. That is my character's look when I steer him, and the free camera's while that is on. The arrows of the preview follow it at once.
+- **My look** is that of the camera, taken at each half metre I draw, and its mean counts. That is my character's look when I steer him, and the free camera's while that is on. The arrows of the preview follow it, at most a few pictures later.
 - With the order menu open **F8** opens "Shaped formation"; in it **F1** is shield wall, **F2** line, F9 back. The one used last is chosen. Shield wall stays under Form.
 - While it is chosen, holding the left button and moving draws. A click alone (less than 1.5 m) lays a straight line there, square to my look and as wide as the chosen formations are now. F1 or F2 while the chosen formations stand along a line already: the same line in the other spacing. The game's own drag rests as long, and so do its other meanings of the click (attack what lies under the cursor, use a machine).
 - A small flag shows each place; in a siege its colour says how much of the field is seen from there. Arrows show where the men will look. Men on other floors are told apart. A line of text says how many have a place and where: `31 on the wall, 12 in the tower, 9 wait below`.
-- Letting go gives the order. Leaving the page (Escape, F9, and on foot the right button) while drawing gives nothing, and what lies under the cursor when the button goes up isn't attacked either. Where the mouse shows, before the fight and with the free camera, the right button turns the camera, and no points are taken meanwhile.
+- A line too large for one picture is worked out over several, at most 4 ms in each for all of mine together; until it is whole the last flags stand (battle-shaped.flags-bit-by-bit). While my hand rests it is worked out anew once a second (flags-fresh). Whoever else waits, an agent's order for instance, gets every other picture.
+- F1 or F2 while I draw: only the line under my hand and its flags change. The drawing goes on, and formations that stand along another line stay as they are (battle-shaped.spacing-while-drawing).
+- Letting go gives the order: the very plan the flags showed when nothing has changed since, else the line is worked out to its end first, with everything as it is at that moment (battle-shaped.let-go-as-shown). An error of ours in the menu or while I draw is only noted there; in the battle's next turn the men go back to the game's own ways (battle-shaped.own-turn). Leaving the page (Escape, F9, and on foot the right button) while drawing gives nothing, and what lies under the cursor when the button goes up isn't attacked either. Where the mouse shows, before the fight and with the free camera, the right button turns the camera, and no points are taken meanwhile.
 - **Several formations** share the line side by side in the game's own order, each as much of it as it has men.
 
 ## 7. The agents
@@ -238,6 +240,8 @@ internal sealed class BattleSupplies : MissionLogic
 ## 9. When something fails
 
 - `battle.txt`: `battle_shaped = on|off`, `battle_scatter = on|off`, `scatter_reach = 80` (20 to 200), `battle_supplies = on|off` for stones and barrels. The other settings of this area are fixed in the code; their entries say what they are.
+- A line whose turn to be laid anew was put off, because the picture's time was used up, is laid in one of the next pictures, one formation in each, also when others have used the time by then (battle-shaped.put-off).
+- The way along the walls between two named places is looked for over several pictures, and so is the ground near metres on a wall: until both are known the order waits, and a question gets its answer later (battle-shaped.way-in-steps).
 - One line asks the ground no more than 8,000 times (battle-shaped.looks-most); the front is filled first, then rank by rank, then those who wait, and whoever has no place by then counts in `NoRoom`.
 - An error in stones or barrels ends only these two for the battle, and one line on the screen says so (battle-shaped.supplies-switch).
 - Any other error in ours ends ours for this battle, stones and barrels excepted: every formation goes back to the game's own places at once, its own drag and scatter work as if ours weren't there, and one line on the screen says so.

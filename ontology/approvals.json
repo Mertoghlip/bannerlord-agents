@@ -2399,6 +2399,16 @@
   "on": "2026-12-27",
   "text": "bcf19aff7b2d3e0e"
  },
+ "battle-shaped.flags-bit-by-bit": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "7f45de3bea8d235c"
+ },
+ "battle-shaped.flags-fresh": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "b2797a890b2a7a6a"
+ },
  "battle-shaped.floor": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -2438,6 +2448,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "fb9feaf08c35aaa5"
+ },
+ "battle-shaped.garrison-reaches": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "45ff593480393d56"
  },
  "battle-shaped.gate-first": {
   "by": "battle-agent",
@@ -2484,6 +2499,11 @@
   "on": "2026-12-26",
   "text": "35c286caef162135"
  },
+ "battle-shaped.let-go-as-shown": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "52ec1cbf8abd29f8"
+ },
  "battle-shaped.look-mean": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -2527,7 +2547,7 @@
  "battle-shaped.no-place-yet": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "1d170822ccc34317"
+  "text": "a83eb5460cc908bc"
  },
  "battle-shaped.no-room": {
   "by": "battle-agent",
@@ -2587,7 +2607,7 @@
  "battle-shaped.own-turn": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "dbde7bfa452cea1b"
+  "text": "6497e54b58480995"
  },
  "battle-shaped.page-stays": {
   "by": "battle-agent",
@@ -2603,6 +2623,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "3e4d45242d9f295b"
+ },
+ "battle-shaped.put-off": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "1e98c024867d9c00"
  },
  "battle-shaped.reached": {
   "by": "battle-agent",
@@ -2678,6 +2703,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "bafc69f6fb99d950"
+ },
+ "battle-shaped.spacing-while-drawing": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "8e116d7bc5b03be5"
  },
  "battle-shaped.spacings": {
   "by": "owner",
@@ -2779,10 +2809,20 @@
   "on": "2026-12-27",
   "text": "46e33bbf320b72b5"
  },
+ "battle-shaped.walk-free": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "8e047ec7181c9abc"
+ },
  "battle-shaped.way-counts": {
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "8cd1865c9de6fb54"
+ },
+ "battle-shaped.way-in-steps": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "159a23cc6c23ea72"
  },
  "battle-shaped.who-waits-comes": {
   "by": "battle-agent",

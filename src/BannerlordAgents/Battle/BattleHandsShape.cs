@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using TaleWorlds.Core;
 using TaleWorlds.Engine;
@@ -254,12 +255,15 @@ namespace BannerlordAgents.Battle
         /// The castle is looked through now: a line given before is worked out once more, with its walls and shooting places (battle-shaped.castle-later). One that was given once is nobody's
         /// order any more, but it was named by places, and only here is it known by which. What its men were told to face meanwhile stands.
         /// </summary>
-        private void Sighted(Formation f)
+        /// <remarks>later: its way along the walls is still being looked for, and it is asked for again in the next frame.</remarks>
+        private void Sighted(Formation f, Action later)
         {
             if (f.Team != Own || !_field.Seat.Has(f.Index)) return;
             Held h = _held[f.Index];
             Drawn d = Line(f, h);
             if (d?.Blind != true) return;
+            Stopwatch took = Stopwatch.StartNew();
+            if (!Paved(d.Order, () => took.Elapsed.TotalMilliseconds < OrderMs)) { later(); return; }
             d.Blind = false;
             ShapedHeld told = BattleShaped.On(f);
             var n = new Held { Order = d.Order, Move = MovementOrder.MovementOrderEnum.Move };
@@ -299,8 +303,10 @@ namespace BannerlordAgents.Battle
             if (b.Reading) return null;
             Formation f = _field.By(o.Formation);
             if (f == null || f.CountOfUnits == 0) return new BattleLineTold { Why = "there is no formation called \"" + o.Formation + "\" with men in it" };
-            System.Diagnostics.Stopwatch took = System.Diagnostics.Stopwatch.StartNew();
-            foreach (BattleSpot s in o.Along) if (!Sought(o, s, () => took.Elapsed.TotalMilliseconds < OrderMs)) return null;   // asked once more in the next frame
+            Stopwatch took = Stopwatch.StartNew();
+            Func<bool> time = () => took.Elapsed.TotalMilliseconds < 2 * OrderMs;
+            foreach (BattleSpot s in o.Along) if (!Sought(o, s, time)) return null;   // asked once more in the next frame
+            if (!Paved(o, time)) return null;
             var d = new Drawn();
             string no = Lay(o, f, b.Stations, d);
             if (no != null) return new BattleLineTold { Why = no };
@@ -435,6 +441,44 @@ namespace BannerlordAgents.Battle
             return l;
         }
 
+        /// <summary>The ways along the walls that were looked for in this battle, from one place to another.</summary>
+        private readonly Dictionary<string, ShapedCastle.Route> _routes = new Dictionary<string, ShapedCastle.Route>();
+        private ShapedCastle _routesOf;
+
+        /// <summary>The way from one place of a line to the next along the walls, found or still looked for; null where one of them doesn't lie on them.</summary>
+        private ShapedCastle.Route Route(Point a, Point b, ShapedCastle castle)
+        {
+            if (castle == null || a.Bare || b.Bare || castle.Floor(a.At[0], a.At[1], a.At[2]) == 0 || castle.Floor(b.At[0], b.At[1], b.At[2]) == 0) return null;
+            if (!ReferenceEquals(_routesOf, castle)) { _routes.Clear(); _routesOf = castle; }
+            string key = string.Join(" ", a.At.Concat(b.At).Select(v => Math.Round(v, 2)));
+            if (!_routes.TryGetValue(key, out ShapedCastle.Route r)) _routes[key] = r = castle.Between(a.At, b.At);
+            return r;
+        }
+
+        /// <summary>
+        /// Before a line's own turn: the ways along the walls between its places, a part in each frame. True: they are known, or there is nothing to look for. An error isn't told here: the order
+        /// itself runs into it when its turn comes.
+        /// </summary>
+        private bool Paved(BattleOrder o, Func<bool> time)
+        {
+            try
+            {
+                ShapedCastle castle = BattleShaped.Now?.Stations;
+                Formation f = castle == null || o.Along == null || o.Along.Count < 2 ? null : _field.By(o.Formation);
+                if (f == null || f.CountOfUnits == 0) return true;
+                var d = new Drawn();
+                Point was = null;
+                foreach (BattleSpot s in o.Along)
+                {
+                    if (Put(s, f, castle, d, out Point p) != null) return true;
+                    if (was != null && Route(was, p, castle)?.Work(time) == false) return false;
+                    was = p;
+                }
+            }
+            catch (Exception e) { Diag.Swallowed("the way along the walls between two places", e); }
+            return true;
+        }
+
         /// <summary>From place to place: along the front edge of the walls where both lie on them, else straight.</summary>
         private List<double[]> Through(List<Point> by, ShapedCastle castle)
         {
@@ -443,7 +487,9 @@ namespace BannerlordAgents.Battle
             {
                 double[] a = by[i].At, b = by[i + 1].At;
                 bool bare = by[i].Bare || by[i + 1].Bare;
-                List<double[]> way = !bare && castle != null && castle.Floor(a[0], a[1], a[2]) != 0 && castle.Floor(b[0], b[1], b[2]) != 0 ? castle.Walk(a, b) : null;
+                ShapedCastle.Route along = Route(by[i], by[i + 1], castle);
+                along?.Work(() => true);
+                List<double[]> way = along?.Way?.Select(p => (double[])p.Clone()).ToList();
                 if (bare)
                 {
                     // from the end that has ground: the way back to it begins on the height of the ground, wherever that begins

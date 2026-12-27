@@ -998,9 +998,13 @@ namespace BannerlordAgents.Battle
             foreach (BattleSpot s in (o.Along ?? new List<BattleSpot>()).Concat(new[] { o.At }))
             {
                 BattleSpot spot = s;
-                if (s?.Point != null && s.Of == null) _todo.Enqueue(time => Sought(o, spot, time));
+                if (s?.Point != null && s.Of == null) _todo.Enqueue(_ => Sought(o, spot, Soon));
             }
+            if (o.Along?.Count > 1) _todo.Enqueue(_ => Paved(o, Soon));
         }
+
+        /// <summary>There is time left in this frame to look something up for an order that waits (ms).</summary>
+        private bool Soon() => _all || _sw.Elapsed.TotalMilliseconds < 2 * OrderMs;
 
         /// <summary>True: there is nothing to look for here, or it is found, or there is nothing. An error isn't told here: the order itself runs into it when its turn comes.</summary>
         private bool Sought(BattleOrder o, BattleSpot at, Func<bool> time)

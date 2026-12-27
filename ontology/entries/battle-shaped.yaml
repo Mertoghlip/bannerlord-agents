@@ -22,6 +22,25 @@
   kind: rule
   says: While I draw, a small flag shows each man's place and how much of the field he sees from there, and arrows show which way the men will look. The men move only when I let go.
   uses: [battle-shaped.drawn]
+- id: battle-shaped.let-go-as-shown
+  kind: rule
+  says: What I let go of is what the flags showed, when nothing has changed since. Otherwise the line is worked out to its end first, with everything as it is when I let go.
+  uses: [battle-shaped.preview]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
+- id: battle-shaped.flags-bit-by-bit
+  kind: rule
+  says: The flags of a line too large for one picture come over several. Until then the last ones stand, and an agent's orders get their turn meanwhile.
+  uses: [battle-shaped.preview, battle-shaped.frame-time]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
+- id: battle-shaped.flags-fresh
+  kind: setting
+  says: How often the flags are worked out anew while my hand rests, because the enemy moves and men fall.
+  uses: [battle-shaped.preview]
+  value: 1
+  min: 0.25
+  max: 5
+  unit: s
+  note: Settled by the battle agent's chat on Dec 27, 2026.
 - id: battle-shaped.faces
   kind: rule
   says: "Off the walls the way I look decides which way a line faces: where the free camera looks while I use it, else where my character looks."
@@ -239,6 +258,11 @@
   says: If anything in it fails, the game's own drag and scatter go on as if ours weren't there, and one line on the screen says so. Each of the two can be switched off.
   uses: [battle-shaped.drawn, battle-shaped.scatter]
   note: Settled by the command center on Dec 26, 2026, on my yes.
+- id: battle-shaped.put-off
+  kind: rule
+  says: A line that had to wait with being laid anew because a picture's time was used up is laid in one of the next pictures, one formation in each, also when others have used the time by then.
+  uses: [battle-shaped.frame-time, battle-shaped.laid-anew]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
 - id: battle-shaped.frame-time
   kind: setting
   says: The most time it takes in one picture of the battle, all formations together. While I draw it may take twice as much.
@@ -315,6 +339,11 @@
   says: When I choose the other spacing for men who stand along a line already, the line stays and only the gaps change.
   uses: [battle-shaped.spacings]
   note: Settled by the battle agent's chat on Dec 26, 2026.
+- id: battle-shaped.spacing-while-drawing
+  kind: rule
+  says: Choosing the other spacing while I draw changes only the line under my hand and its flags. The drawing goes on, and men who stand along another line stay as they are.
+  uses: [battle-shaped.other-spacing, battle-shaped.preview]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
 - id: battle-shaped.laid-anew
   kind: rule
   says: The same line is laid anew for the men who are there when more have joined than it has places for, or when a line of one rank has thinned out.
@@ -409,6 +438,16 @@
   uses: [battle-shaped.drawn]
   because: [battle-game.taom-mixed]
   note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
+- id: battle-shaped.garrison-reaches
+  kind: rule
+  says: "Shooting places lie where the garrison gets to on foot: whatever hangs together with the yard, also over ground farther out than we look, and every wall on which the map itself marks a place for an archer."
+  uses: [battle-shaped.any-ground]
+  note: "Settled by the battle agent's chat on Dec 27, 2026: two of five maps looked at had lost a wall with marked places."
+- id: battle-shaped.way-in-steps
+  kind: rule
+  says: The way along the walls between two named places is looked for a little in each picture. Until it is found the order waits, and the battle goes on without a stop.
+  uses: [battle-shaped.frame-time]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
 - id: battle-shaped.castle-later
   kind: rule
   says: A line given while the castle is still being looked through is worked out once more as soon as that is done, also one that was given only once. What its men were told to face meanwhile stands.
@@ -425,6 +464,11 @@
   says: "Archers for whom a line on a wall has no place go to free shooting places close before it: a bastion, a walk a little lower or higher that they can reach on foot. These count like a tower's other floors, and nobody waits below while one is free."
   uses: [battle-shaped.other-floors, battle-shaped.too-many]
   note: Said by the command center on Dec 27, 2026, from my rule for towers, on the tower at Ashúrz, where the bastion before the line stood empty. Made wider the same day, on the covered walk at Ashúrz, where a lower walk before the line stood empty.
+- id: battle-shaped.walk-free
+  kind: rule
+  says: Nobody waits on the walk while the yard has room for him. Where no single block takes all who wait, in a lane for instance, one block stands behind the other.
+  uses: [battle-shaped.too-many]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
 - id: battle-shaped.wait-in-ranks
   kind: rule
   says: Those who wait stand together in ranks near the foot of the stair, off the way up.
@@ -557,7 +601,7 @@
   note: Found on Dec 27, 2026, by a fresh reader.
 - id: battle-shaped.own-turn
   kind: rule
-  says: What I say in the menu about facing, and a line I let go of, is noted at that moment and done in the battle's own next turn.
+  says: What I say in the menu about facing, and a line I let go of, is noted at that moment and done in the battle's own next turn. An error of ours in the menu is only noted there, too.
   note: Found on Dec 27, 2026, by a fresh reader. The game's second thread may be at work while the menu is.
 - id: battle-shaped.floor-number
   kind: rule
@@ -669,7 +713,7 @@
   note: Found on Dec 27, 2026, by a fresh reader. On one map 125 of 128 men on a hillside went to wait, because it counted as a wall.
 - id: battle-shaped.no-place-yet
   kind: rule
-  says: A newcomer for whom a line has no free place waits behind the last rank until it is laid anew. Who finds no ground at all stays where he stands, or waits there too. Neither is ever sent into the front.
+  says: A newcomer for whom a line has no free place waits behind its last rank until it is laid anew, on a wall where he stands. Who finds no ground at all stays where he is. Neither is ever sent into the front.
   uses: [battle-shaped.comes-behind, battle-shaped.too-many]
   note: Settled in the command center's chat on Dec 27, 2026. Until then the game sent them to the order's point, the middle of the front.
 - id: battle-shaped.no-room
