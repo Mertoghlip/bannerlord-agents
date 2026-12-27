@@ -254,6 +254,8 @@ internal sealed class MyPart                                   // what may be ca
 - An error clears what I asked to be told of only when all orders end.
 - The new line has the kind `broken` and names the formation (`MyTold.Formation`).
 - An error while a formation is only looked at counts as inside its order when it is under one, else as outside.
+- Calling men back from a machine as my own hand takes their formation is one of its orders: when that fails, only that ends, and the others are called back all the same.
+- A move of men from one formation to another is one of its orders too, though it names two formations: when it fails, only the move ends, and both formations keep what they had, their orders and whose they are.
 - The three (`battle-lieutenant.our-errors-most`) is fixed in the code, not in `battle.txt`.
 - After the third, whatever I ask for is answered with a refusal that says so: no more orders in this battle.
 

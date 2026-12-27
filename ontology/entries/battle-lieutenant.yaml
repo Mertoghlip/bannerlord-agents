@@ -3,7 +3,7 @@
   kind: rule
   says: When our own code fails while carrying out one of its orders, only that order ends. Its formation is mine again, a line says which one and that the fault is ours, and all its other orders go on.
   uses: [battle-lieutenant.our-error-all, battle-lieutenant.our-error-men]
-  note: "My words, Dec 27, 2026, in the command center's chat: \"End only the order it happened in.\" Until then every failure ended all its orders. One order is what one formation has been given, with the next one it carries; an order for an engine is one of its own."
+  note: "My words, Dec 27, 2026, in the command center's chat: \"End only the order it happened in.\" Until then every failure ended all its orders. One order is what one formation has been given, with the next one it carries; an order for an engine is one of its own. So are, by my reading of these words, calling men back from a machine and a move of men between two formations: when the move fails, both keep what they had."
 - id: battle-lieutenant.our-error-all
   kind: rule
   says: "When our code fails outside any one of its orders, all of them end, its formations are mine again, and a line says so. The same when it has failed too often in a battle, wherever that was: then it gives no more orders in that battle."
