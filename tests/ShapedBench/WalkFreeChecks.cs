@@ -20,6 +20,7 @@ namespace ShapedBench
         {
             Lane();
             Landings();
+            Terraces();
             Ways();
             Town();
             Towers();
@@ -75,8 +76,38 @@ namespace ShapedBench
             Check.That("a small court at the stair's foot, a wide one behind it: nobody waits on the walk", wait.Count > 30 && up == 0 && wide > 10, wait.Count + " wait: " + up + " on the walk, " + wide + " in the wide court, " + (wait.Count - up - wide) + " in the small one");
             // the pieces of yard themselves: only those within the metres asked for, the nearest first
             int from = c.Castle.Near(11, 1.5, 8, 1);
-            List<double[]> near = c.Castle.Yards(new List<int> { from }, 20), all = c.Castle.Yards(new List<int> { from }, 75);
+            List<double[]> near = c.Castle.Yards(new List<int> { from }, c.Castle.Metres(from, 20)), all = c.Castle.Yards(new List<int> { from }, c.Castle.Metres(from, 75));
             Check.That("the yards one gets to on foot: the small one within 20 m, both within 75, the nearest first", near.Count == 1 && near[0][2] > 1 && all.Count == 2 && all[0][2] > 1 && all[1][2] < 1, near.Count + " and " + all.Count);
+        }
+
+        /// <summary>
+        /// Minas Tirith, a wall high over its terraces: the first yard on the way down from the line's middle lies more than 100 m off on foot, and a nearer one 68 m. Nobody is sent farther to wait than 75 m and
+        /// what a block of ranks takes from there (battle-shaped.wait-reach).
+        /// </summary>
+        private static void Terraces()
+        {
+            string game = Environment.GetEnvironmentVariable("BANNERLORD_DIR") ?? @"C:\Program Files (x86)\Steam\steamapps\common\Mount & Blade II Bannerlord", folder = Path.Combine(game, "Modules", "TAOM_Map", "SceneObj", "taom_gondor_town_minas_tirith_forceatmo");
+            if (!Directory.Exists(folder)) { Console.WriteLine("        no map of Minas Tirith here: left out"); return; }
+            ShapedCastle c = ShapedCastle.Read(folder, "level_2 siege", new int[0], out string fault);
+            if (c == null) { Check.That("Minas Tirith can be read", false, fault); return; }
+            var g = new WallLineChecks.Walls { C = c };
+            c.Work(g, () => true);
+            foreach (double[] l in new[] { new[] { 771.06, 512.85, 25.53, 759.73, 524.15, 25.53, 60, 0.71, 0.71 }, new[] { 541.19, 572.8, double.NaN, 525.92, 568.02, double.NaN, 110, 0, 1 } })
+            {
+                var line = new List<double[]>();
+                for (int k = 0; k <= 32; k++)
+                {
+                    double x = l[0] + (l[3] - l[0]) * k / 32, y = l[1] + (l[4] - l[1]) * k / 32;
+                    double[] on = double.IsNaN(l[2]) ? g.Under(x, y) : new[] { x, y, l[2] };
+                    if (on != null) line.Add(on);
+                }
+                ShapedResult r = ShapedLine.Plan(new ShapedAsk { Line = line, Men = (int)l[6], Shooters = (int)l[6], Across = 0.76, Deep = 0.76, Look = new[] { l[7], l[8] } }, g, c);
+                List<ShapedPlace> wait = r.Places.Where(p => p.Waits).ToList();
+                Dictionary<int, float> metres = c.Metres(line.Select(p => c.Near(p[0], p[1], p[2], 1.2)).ToList(), 400);
+                List<float> far = wait.Select(p => { int i = c.Near(p.X, p.Y, p.Z, 1.2); return i >= 0 && metres.TryGetValue(c.Knot(i), out float d) ? d : 400; }).OrderBy(d => d).ToList();
+                Check.That("Minas Tirith, a line at " + l[0].ToString("0") + "," + l[1].ToString("0") + ": nobody goes farther to wait than the yard within 75 m on foot", r.Why == null && far.Count > 10 && far[far.Count - 1] < 95,
+                    r.Why ?? far.Count + " wait, " + (far.Count == 0 ? "" : far[0].ToString("0") + " to " + far[far.Count - 1].ToString("0") + " m off, ") + wait.Count(p => c.IsFloor(c.Near(p.X, p.Y, p.Z, 1.2))) + " of them up on a floor, " + r.NoRoom + " without a place");
+            }
         }
 
         // ---------------------------------------------------------------- room to wait

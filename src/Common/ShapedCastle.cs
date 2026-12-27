@@ -1543,15 +1543,17 @@ namespace BannerlordAgents.Battle
             }
         }
 
-        /// <summary>The pieces of yard one gets to on foot from one of these cells within so many metres, each where one comes to it first, the nearest first (battle-shaped.wait-reach).</summary>
-        internal List<double[]> Yards(List<int> from, double most)
+        /// <summary>This place is among those to which these metres on foot lead (Metres).</summary>
+        internal bool Within(Dictionary<int, float> metres, double x, double y, double z) { int i = Foot(x, y, z); return i >= 0 && metres.ContainsKey(_knot[i]); }
+
+        /// <summary>The pieces of yard one gets to on foot from one of these cells within these metres, each where one comes to it first, the nearest first (battle-shaped.wait-reach).</summary>
+        internal List<double[]> Yards(List<int> from, Dictionary<int, float> metres)
         {
             var l = new List<KeyValuePair<float, int>>();
             var parts = new HashSet<int>();
             foreach (int i in from) if (i >= 0) parts.Add(_part[i]);
             if (parts.Count > 0)
             {
-                Dictionary<int, float> metres = Metres(from, most);
                 foreach (Dictionary<int, int> yard in _yards)
                 {
                     int best = -1;
