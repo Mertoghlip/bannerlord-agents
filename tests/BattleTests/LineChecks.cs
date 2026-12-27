@@ -424,7 +424,8 @@ namespace BattleTests
                 JObject placing = Numbers0();
                 if (unknownHeld == null) placing.Remove("held_by"); else placing["held_by"] = unknownHeld;
                 text = Told(placing);
-                Check(!Regex.IsMatch(text, @"\benem", RegexOptions.IgnoreCase) && Has(text, 82) && Clean(text) == null, "contract, numbers: while the men are still being placed what the enemy holds isn't known: nothing is said of him, " + (unknownHeld == null ? "not in the file" : "null") + " (" + text + ")");
+                string rest = Regex.Replace(text ?? "", @"\bnot known:[^.]*(\.|$)", "", RegexOptions.IgnoreCase);   // told as not known, like every number that is missing; more than that isn't said of him
+                Check(rest != (text ?? "") && !Regex.IsMatch(rest, @"\benem", RegexOptions.IgnoreCase) && Has(text, 82) && Clean(text) == null, "contract, numbers: while the men are still being placed what the enemy holds is told as not known, and nothing else is said of him, " + (unknownHeld == null ? "not in the file" : "null") + " (" + text + ")");
             }
             string thin = Told(With("thin", true)), thick = Told(With("thin", false)), unknown = Told(With("thin", null));
             Regex apart = new Regex(@"\bapart\b|\bthin", RegexOptions.IgnoreCase);
