@@ -392,7 +392,7 @@ namespace BannerlordAgents.Battle
             foreach (Formation f in formations) s.Parts.Add(new ShapedPart { F = f, Ask = Of(f, shape, f == onFoot), Blind = blind });
             s.Parts.RemoveAll(p => p.Ask.Men == 0);
             s.Shares = s.Parts.Count == 1 ? new List<List<double[]>> { line } : ShapedFiles.Share(line, s.Parts.Select(p => p.Ask.Men * p.Ask.Across).ToList(), Gap);
-            s.Taken = Taken(formations);
+            s.Taken = Taken(formations, true);
             return s;
         }
 
@@ -430,8 +430,12 @@ namespace BannerlordAgents.Battle
         /// <summary>The field, remembered from question to question: for as long as I draw one line.</summary>
         internal ShapedMemory Remembered() => new ShapedMemory(_scene);
 
-        /// <summary>The places other formations of ours hold already.</summary>
-        private static List<ShapedPlace> Taken(ICollection<Formation> but) => ShapedDoors.All.Where(h => !h.Over && !but.Contains(h.F)).SelectMany(h => h.Plan.Places).ToList();
+        /// <summary>The places other formations of ours hold already. What the enemy has given his men is his: where they stand is seen (ShapedScene.Held). between: the ground between their men with them.</summary>
+        private static List<ShapedPlace> Taken(ICollection<Formation> but, bool between)
+        {
+            Team own = but.First().Team;
+            return ShapedDoors.All.Where(h => !h.Over && !but.Contains(h.F) && h.F.Team?.IsEnemyOf(own) != true).SelectMany(h => between ? h.Plan.Places.Concat(h.Between) : h.Plan.Places).ToList();
+        }
 
         /// <summary>The order itself. Returns the formations that have it now; the others have no place along the line and keep what they had.</summary>
         internal List<Formation> Give(List<ShapedPart> parts, Shape shape) => Timed(_gives, () => Given(parts, shape));
@@ -1097,7 +1101,7 @@ namespace BannerlordAgents.Battle
             _scene.For(f.Team);
             Vec3 at = f.CreateNewOrderWorldPosition(TaleWorlds.Engine.WorldPosition.WorldPositionEnforcedCache.NavMeshVec3).GetNavMeshVec3();
             if (!at.IsValid || float.IsNaN(at.z)) return;
-            ShapedResult r = ShapedScatter.Plan(at.x, at.y, at.z, a.Men, a.Shooters, _opt.ScatterReach, _scene, castle, Taken(new[] { f }), faces?.What, Time);
+            ShapedResult r = ShapedScatter.Plan(at.x, at.y, at.z, a.Men, a.Shooters, _opt.ScatterReach, _scene, castle, Taken(new[] { f }, false), faces?.What, Time);
             if (r.Why == ShapedScatter.Later) { lock (_asked) _asked.Add(f); return; }
             if (r.Why != null || r.Places.Count == 0) return;
             // the men the game has sent to its own marked spots come back into the ranks: those spots are among our places
@@ -1161,14 +1165,30 @@ namespace BannerlordAgents.Battle
         {
             int has = p.Plan.Places.Count(q => !q.Waits);
             if (p.Plan.Waiting + p.Plan.NoRoom > 0) return has;
+            // its own places are among those that were taken afterwards: they are free for it
+            var own = new HashSet<ShapedPlace>(p.Plan.Places);
+            List<ShapedPlace> others = p.Ask.Taken?.Where(q => !own.Contains(q)).ToList();
             bool walls = p.Plan.Places.Exists(q => q.Station >= 0);
+            int men = p.Ask.Men + 300, shooters = p.Ask.Shooters + 300;
             if (!walls)
             {
                 int front = p.Plan.Places.Count(q => q.Row == 0), ranks = p.Plan.Places.Max(q => q.Row) + 1;
-                return p.Ask.Men <= front ? Math.Max(has, (int)(p.Plan.Stands / p.Ask.Across)) : front * ranks;
+                if (p.Ask.Men > front) return front * ranks;
+                men = (int)(p.Plan.Stands / p.Ask.Across);
+                shooters = Math.Min(men, p.Ask.Shooters);
+                // where others stand along it as well, only what they leave is counted
+                if (men <= has || others?.Exists(q => Beside(p, q)) != true) return Math.Max(has, men);
             }
-            var many = new ShapedAsk { Line = p.Ask.Line, Look = p.Ask.Look, From = p.Ask.From, Edge = p.Ask.Edge, Stays = p.Ask.Stays, Later = p.Ask.Later, Across = p.Ask.Across, Deep = p.Ask.Deep, Mounted = p.Ask.Mounted, Taken = p.Ask.Taken, Side = p.Ask.Side, Men = p.Ask.Men + 300, Shooters = p.Ask.Shooters + 300 };
-            return Math.Max(has, ShapedLine.Plan(many, _scene, Stations).Places.Count(q => !q.Waits));
+            var many = new ShapedAsk { Line = p.Ask.Line, Look = p.Ask.Look, From = p.Ask.From, Edge = p.Ask.Edge, Stays = p.Ask.Stays, Later = p.Ask.Later, Across = p.Ask.Across, Deep = p.Ask.Deep, Mounted = p.Ask.Mounted, Taken = others, Side = p.Ask.Side, Men = men, Shooters = shooters };
+            return Math.Max(has, ShapedLine.Plan(many, _scene, Stations).Places.Count(q => !q.Waits && (walls || q.Row == 0)));
+        }
+
+        /// <summary>This place lies on the line that was asked for.</summary>
+        internal static bool Beside(ShapedPart p, ShapedPlace q)
+        {
+            if (p.Ask.Line == null || p.Ask.Line.Count < 2) return false;
+            ShapedFiles.Metres(p.Ask.Line, q.X, q.Y, out double off);
+            return off < 1;
         }
 
         /// <summary>Its men stand far apart: from one to the next it is more than twice the usual gap (battle-shaped.thin-from). They stand from end to end, so there is one gap less than men.</summary>

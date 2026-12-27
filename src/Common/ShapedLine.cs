@@ -87,6 +87,9 @@ namespace BannerlordAgents.Battle
             }
         }
 
+        /// <summary>Why nobody gets a place where another formation has them all.</summary>
+        internal const string AllHeld = "other men stand along it already";
+
         internal static ShapedResult Plan(ShapedAsk ask, IShapedGround all, ShapedCastle castle)
         {
             var r = new ShapedResult();
@@ -108,7 +111,7 @@ namespace BannerlordAgents.Battle
             r.CanShoot = Math.Min(ask.Shooters, r.CanShoot);
             Wait(ask, ground, castle, way, ok, fill, r);
             r.NoRoom = Math.Max(0, ask.Men - r.Places.Count);
-            if (r.Places.Count == 0) r.Why = fill.Others ? "other men stand along it already" : "nobody can stand along it";
+            if (r.Places.Count == 0) r.Why = fill.Others ? AllHeld : "nobody can stand along it";
             else Order(r, way[way.Count - 1].S);
             return r;
         }

@@ -49,6 +49,7 @@ namespace ShapedBench
             Group("an order that follows, in steps", StepsChecks.All);
             Group("the readers' findings", MendChecks.All);
             Group("held lines", HeldChecks.All);
+            Group("a line others stand on", TakenChecks.All);
             Group("who sees the enemy", SeenChecks.All);
             Group("drawing a line", DrawChecks.All);
             Group("lines and places", LineChecks.All);
