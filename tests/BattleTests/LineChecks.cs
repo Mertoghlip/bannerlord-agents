@@ -402,6 +402,7 @@ namespace BattleTests
             Check(Has(text, 57), "battle-lieutenant.line-asked: forty men and room for 57: how many would fit is what was asked, so the 57 are told (" + text + ")");
             Check(Has(text, 40), "battle-shaped.told-numbers: and that they are 40 (" + text + ")");
             Check(!Regex.IsMatch(text, @"enem[^.]{0,30}\bholds?\b[^.]{0,12}[1-9]", RegexOptions.IgnoreCase), "battle-shaped.told-numbers: nobody waits and the enemy holds nothing: nothing else is said (" + text + ")");
+            Check(!Regex.IsMatch(text, @"\bground\b|\bnowhere\b", RegexOptions.IgnoreCase), "contract, numbers: there is ground for everybody: nothing is said of it (" + text + ")");
             text = Told(With("can_shoot", 0));
             Check(!Has(text, 64) && Regex.IsMatch(text, @"\b(none|nobody|no one|0|not one|no man)\b[^.;,]{0,40}\b(shoot|shot)", RegexOptions.IgnoreCase), "battle-shaped.told-numbers: nobody can shoot from there: that is told, as it is known (" + text + ")");
             JObject none = Numbers0();
