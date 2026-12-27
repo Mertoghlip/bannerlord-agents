@@ -814,9 +814,14 @@
   note: Until Dec 27, 2026, all of them got the middle of the line.
 - id: battle-shaped.taken-line
   kind: rule
-  says: Where other men hold places on a line already, mine get the stretches that are left, each with room for at least two side by side. They never go in between the others. Only free shooting places between another formation's archers may be taken.
+  says: Where a formation of mine holds a line, all of it from first man to last is its own, however few they are; others get what is left beside it. If nothing is left, they wait behind by my own hand; an agent's order is refused, saying who stands there.
   uses: [battle-shaped.same-line]
   note: Settled by the battle agent's chat on Dec 27, 2026.
+- id: battle-shaped.between-archers
+  kind: rule
+  says: "Free shooting places on a wall between another formation's archers may be taken all the same: a wall gives each archer a place of his own, and one that stands empty helps nobody."
+  uses: [battle-shaped.taken-line]
+  note: Settled by the battle agent's chat on Dec 27, 2026; it stood in battle-shaped.taken-line before.
 - id: battle-shaped.first-obstacle
   kind: rule
   says: Behind the front each file ends at the first thing a man can't cross, also at a thin fence or at something solid that the walking ground doesn't know of. So nobody stands behind a ditch, a pond, a wall or a rock.

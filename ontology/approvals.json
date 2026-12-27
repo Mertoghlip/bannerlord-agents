@@ -2269,6 +2269,11 @@
   "on": "2026-12-27",
   "text": "03f0db324a8e4d65"
  },
+ "battle-shaped.between-archers": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "a615fdb1eb8a459e"
+ },
  "battle-shaped.by-hand": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -2862,7 +2867,7 @@
  "battle-shaped.taken-line": {
   "by": "battle-agent",
   "on": "2026-12-27",
-  "text": "a7539fb54c1eb0d4"
+  "text": "a43714587a3a99c2"
  },
  "battle-shaped.thin-from": {
   "by": "battle-agent",

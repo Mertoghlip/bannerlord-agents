@@ -217,7 +217,7 @@ internal static class ShapedSeats    // on walls: each man his own place
 7. **Before the fight** it is carried out when the fight begins. By my own hand it works while I place my men, too.
 8. **My line is my hand's order:** the lieutenant's part is told of it as of any order of mine. When the lieutenant's orders end, a line it gave stands on as if I had drawn it.
 9. **Asked without moving anybody:** `BattleHands.AskLine(order)` gives the numbers of point 5 and the places for the flags; null as long as the castle isn't looked through yet.
-10. **The same line for several** in one answer means: given within three seconds of the battle. A formation that gets a line on which another one stands already gets the places that are left.
+10. **The same line for several** in one answer means: given within three seconds of the battle. A formation that gets a line on which another one stands already gets the places that are left: from the first man to the last the line is the other one's own, however few they are. Free shooting places between archers on a wall may still be taken. If nothing is left, an agent's order is refused with who stands there, and so is a question (battle-shaped.taken-line, between-archers).
 
 ## 8. Stones and arrow barrels
 
