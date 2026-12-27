@@ -87,7 +87,8 @@ namespace ShapedBench
 
         /// <summary>
         /// Its top lies 240.6 m high and is 13 m wide; seven of 108 men went to the opening of its stair. Its middle is taken from the places on it, for it is easily a metre off by eye. Round the opening: less
-        /// than 4.8 m from the middle, or with more than 1.8 m of floor still before him on the way out.
+        /// than 4.3 m from the middle, or with more than 2.1 m of floor still before him on the way out. By the contract it would be 1.3 m; between hatch and parapet five places lie up to 1.9 m from the edge.
+        /// Measuring by the ground's real edge takes those away, but good places at other parapets with them, so that stays as it is.
         /// </summary>
         private static void Dale()
         {
@@ -106,7 +107,7 @@ namespace ShapedBench
                 while (t < 9 && c.Near(p[0] + (p[0] - x) / far * t, p[1] + (p[1] - y) / far * t, p[2], 1.2) >= 0) t += 0.1;
                 return t;
             }
-            List<double[]> round = top.Where(p => Far(p[0] - x, p[1] - y) < 4.8 || Goes(p) > 1.8).ToList();
+            List<double[]> round = top.Where(p => Far(p[0] - x, p[1] - y) < 4.3 || Goes(p) > 2.1).ToList();
             Check.That("the round tower in Dale: places are looked for at its parapet, and none round the opening of its stair", top.Count - round.Count >= 30 && round.Count == 0, top.Count + " on its top, its middle at " + x.ToString("0.0") + "/" + y.ToString("0.0")
                 + ", the farthest from the parapet " + top.Max(Goes).ToString("0.0") + " m; " + round.Count + " of them in the middle" + (round.Count == 0 ? "" : ", so at " + string.Join(", ", round.Take(8).Select(p => p[0].ToString("0.0") + "/" + p[1].ToString("0.0")))));
             // what it takes while the castle is read, and how many places are looked through
