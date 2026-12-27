@@ -44,7 +44,7 @@ namespace SmokeTest
 
             public void Run()
             {
-                foreach (Action part in new Action[] { AsIMeanIt, Castles, NearerEdge, EdgeSaid, Middle, InnerExtras, Pieces, Heights, Roofs, LeftOut, BestView, Views, FourWalls, FloorNumbers, KindsInOrder, TowerFloors, Slit, SlitsAnywhere, Before, BeforeLimits, BehindTheShooters, WhereTheyWait, NoGround, Infantry, HeldByOthers, RingAndRiders, Hillside, HillFort, WithoutStations, WideWalk, DrawnFromEitherEnd, EitherEndByChance, BetweenTwoCourts, RoomBelow, ByChance, TheyBite, RealCastles })
+                foreach (Action part in new Action[] { AsIMeanIt, Castles, NearerEdge, EdgeSaid, Middle, InnerExtras, Pieces, Heights, Roofs, LeftOut, BestView, Views, FourWalls, LargeRings, FloorNumbers, KindsInOrder, TowerFloors, Slit, SlitsAnywhere, Before, BeforeLimits, BehindTheShooters, WhereTheyWait, NoGround, Infantry, HeldByOthers, RingAndRiders, Hillside, HillFort, WithoutStations, WideWalk, DrawnFromEitherEnd, EitherEndByChance, BetweenTwoCourts, RoomBelow, ByChance, TheyBite, RealCastles })
                 {
                     // a part that throws doesn't stop the checks of the others
                     _said = _groups[part.Method.Name] = new Dictionary<string, bool>();
@@ -252,18 +252,22 @@ namespace SmokeTest
 
             private void EdgeSaid()
             {
+                // "edge" lays the line along that edge: the outer parapet, or the edge over the yard, wherever I drew it on the walk
                 foreach (string edge in new[] { "inner", "outer" })
                     foreach (int shooters in new[] { 8, 0 })
                     {
-                        bool inner = edge == "inner"; var wrong = new List<string>(); int men = 0;
-                        foreach (double y in new[] { 1.2, 2.8, 4.3 }) foreach (double[] look in new[] { Out, In, null })
+                        bool inner = edge == "inner"; var looks = new List<string>(); var away = new List<string>(); int men = 0;
+                        foreach (double y in new[] { 1.2, 2.0, 2.8, 3.6, 4.3 }) foreach (double[] look in new[] { Out, In, null })
                             {
-                                List<ShapedPlace> p = Front(Lay(Plain, Ask(OnWalk(36, 56, y), 8, shooters, look, edge))); men += p.Count;
-                                if (p.Count < 8) wrong.Add("only " + p.Count + " places, y " + y);
-                                wrong.AddRange(p.Where(q => inner ? !LooksIn(q) : !LooksOut(q)).Select(q => "y " + N(y) + " " + Say(q)));
-                                if (shooters > 0) wrong.AddRange(p.Where(q => !Shoots(q) || inner && AtOuter(q)).Select(q => "y " + N(y) + " " + Say(q)));
+                                List<ShapedPlace> p = Front(Lay(Plain, Ask(OnWalk(36, 56, y), 8, shooters, look, edge))); men += p.Count; string line = "y " + N(y) + " ";
+                                if (p.Count < 8) { looks.Add("only " + p.Count + " places, " + line); away.Add("only " + p.Count + " places, " + line); }
+                                looks.AddRange(p.Where(q => inner ? !LooksIn(q) : !LooksOut(q)).Select(q => line + Say(q)));
+                                // the walk goes from y = 0.9 to 4.7; a station may lie a little back from its edge
+                                away.AddRange(p.Where(q => (inner ? Keep.Inner - Y(q) : Y(q) - Keep.Outer) > (shooters > 0 ? 1.5 : 1) || Shoots(q) != shooters > 0).Select(q => line + Say(q)));
                             }
-                        Check(wrong.Count == 0, "contract 7.3, battle-shaped.nearer-edge: with \"edge\": \"" + edge + "\" " + (shooters > 0 ? inner ? "archers stand at that edge and look " : "archers stand at stations and look " : "infantry look ") + (inner ? "into the castle" : "out") + ", wherever the line runs on the walk and whichever way I look, also without a look (" + men + " places in 9 lines, " + wrong.Count + " wrong: " + (wrong.FirstOrDefault() ?? "none") + ")");
+                        string who = shooters > 0 ? "archers" : "infantry", tail = " (" + men + " places in 15 lines, ";
+                        Check(looks.Count == 0, "contract 7.3, battle-shaped.nearer-edge: with \"edge\": \"" + edge + "\" " + who + " look " + (inner ? "into the castle" : "out") + ", wherever the line runs on the walk and whichever way I look, also without a look" + tail + looks.Count + " wrong: " + (looks.FirstOrDefault() ?? "none") + ")");
+                        Check(away.Count == 0, "contract 7.3, battle-shaped.nearer-edge: \"edge\": \"" + edge + "\" lays the line along that edge: " + who + " stand " + (inner ? "at the edge over the yard" : "at the outer parapet") + ", wherever the line runs on the walk" + tail + away.Count + " elsewhere: " + (away.FirstOrDefault() ?? "none") + ")");
                     }
                 foreach (double y in new[] { 1.2, 4.3 })
                 {
@@ -980,6 +984,23 @@ namespace SmokeTest
                 Check(floors.Count == 1, "battle-shaped.floor-number: a walk that goes round four walls at one height is one (" + floors.Count + " numbers)");
             }
 
+            private Keep _ring9, _ring20;
+
+            private void LargeRings()
+            {
+                // a ring wall whose walk hangs together all round, like that of Orthanc with its 8,750 m2: no size takes a castle away
+                foreach (var t in new[] { (thick: 12.5, keep: _ring9 ?? (_ring9 = new Keep(ring: 12.5).Read(New(), named: false))), (thick: 27.5, keep: _ring20 ?? (_ring20 = new Keep(ring: 27.5).Read(New(), named: false))) })
+                {
+                    double outer = 110 - Keep.Outer, inner = 110 - t.thick + 0.3, size = 4 * (outer * outer - inner * inner); string what = "a ring wall whose walk hangs together over " + Math.Round(size) + " m2";
+                    Check(t.keep.Castle != null && size > 9000, "battle-shaped.any-ground: " + what + " is a castle (" + (t.keep.Fault ?? "no fault") + ")"); if (t.keep.Castle == null) continue;
+                    for (int side = 0; side < 4; side += 3)
+                    {
+                        double[] a = Keep.OnSide(side, 10, 1.2, 110, 200, 100), b = Keep.OnSide(side, 40, 1.2, 110, 200, 100), over = Keep.OutOf(side); List<ShapedPlace> p = Front(Lay(t.keep, Ask(Line(a[0], a[1], Keep.Walk, b[0], b[1], Keep.Walk), 16, 16, over)));
+                        Check(p.Count == 16 && p.All(q => Shoots(q) && q.Fx * over[0] + q.Fy * over[1] > 0.05), "battle-shaped.any-ground: " + what + " has its stations, " + (side == 0 ? "in the south" : "in the west") + " (" + p.Count(Shoots) + " of 16 archers at one, not looking out: " + Some(p.Where(q => q.Fx * over[0] + q.Fy * over[1] <= 0.05)) + ")");
+                    }
+                }
+            }
+
             private void FloorNumbers()
             {
                 int[] Numbers(IEnumerable<ShapedPlace> l) => l.Select(p => p.Floor).Distinct().ToArray();
@@ -1306,6 +1327,8 @@ namespace SmokeTest
                     ("each man on the four walls has a floor of his own", FourWalls, (a, k) => Each(Real_(a, k), p => p.Floor = p.Station)),
                     ("what others see too counts against a man", Views, (a, k) => { int n = 0; return Each(Real_(a, k), p => p.View /= ++n); }),
                     ("everybody looks 40 degrees to the side of what he sees", Views, (a, k) => Each(Real_(a, k), p => { double x = p.Fx, y = p.Fy; p.Fx = 0.766 * x - 0.643 * y; p.Fy = 0.643 * x + 0.766 * y; })),
+                    ("a floor over 4,000 m2 has no stations", LargeRings, (a, k) => Each(Real_(a, k), p => p.Station = -1)),
+                    ("\"edge\" says only which way they look", EdgeSaid, (a, k) => { ShapedAsk b = Again(a); b.Edge = null; return Each(Real_(b, k), p => { p.Fx = 0; p.Fy = a.Edge == "inner" ? 1 : -1; }); }),
                     ("all floors have one number", FloorNumbers, (a, k) => Each(Real_(a, k), p => p.Floor = 1)),
                     ("the same walk counts as two at every crack", FloorNumbers, (a, k) => Each(Real_(a, k), p => p.Floor = X(p) < 45.3 ? 1 : 2)),
                     ("a man looks to the left of the way the line is drawn", DrawnFromEitherEnd, (a, k) => Each(Real_(a, k), p => { if (a.Line[0][0] > a.Line[a.Line.Count - 1][0]) { p.Fx = -p.Fx; p.Fy = -p.Fy; } })),
@@ -1514,15 +1537,17 @@ namespace SmokeTest
                 /// <param name="terrace">From x = 100 to 150 the walk is 7 m wide.</param>
                 /// <param name="fort">No wall at all: a level hill 8 m high with a steep edge towards the field and a parapet on it.</param>
                 /// <param name="square">Four equal walls round a court instead of the one.</param>
+                /// <param name="ring">Four equal walls of 220 m, so many metres thick, with one walk all round.</param>
                 /// <param name="strip">Men can stand that much farther out on the walk, on both its sides and at its ends, than the castle's file knows.</param>
                 /// <param name="lane">Behind the wall lies no court but a lane so many metres wide; it leads to a court 200 m along the wall.</param>
                 /// <param name="house">On the lane's other side stands a house's wall.</param>
                 /// <param name="corner">The lane goes only 70 m along the wall and turns away from it there, to a court behind the houses.</param>
                 /// <param name="gap">Where the wall itself is broken down, x from and to; null: it is whole.</param>
-                public Keep(double[][] open = null, double[] gap = null, bool stairOnGround = true, bool openStair = true, bool tower = true, bool topStair = true, double[] slits = null, bool hill = false, double[] blind = null, bool terrace = false, bool fort = false, bool square = false, double strip = 0, double lane = 0, bool house = false, bool corner = false, Action<Keep, Floor> more = null)
+                public Keep(double[][] open = null, double[] gap = null, bool stairOnGround = true, bool openStair = true, bool tower = true, bool topStair = true, double[] slits = null, bool hill = false, double[] blind = null, bool terrace = false, bool fort = false, bool square = false, double ring = 0, double strip = 0, double lane = 0, bool house = false, bool corner = false, Action<Keep, Floor> more = null)
                 {
                     if (fort) { Fort(); return; }
                     if (square) { Square(); return; }
+                    if (ring > 0) { Square(110, ring, 235, 200, 100); return; }
                     if (strip > 0) { Strip(strip); return; }
                     if (lane > 0) { Lanes(lane, house, corner); return; }
                     Lay("field", -60, -130, 260, -1.5, 0);
@@ -1554,32 +1579,36 @@ namespace SmokeTest
                     more?.Invoke(this, field);
                 }
 
-                /// <summary>A place on one of the four equal walls: u along it from its middle, y from its outer face inward. Each wall is the first one turned by a quarter about [100, 40].</summary>
-                public static double[] OnSide(int side, double u, double y)
+                /// <summary>A place on one of the four equal walls: u along it from its middle, y from its outer face inward. Each wall is the first one turned by a quarter about the middle, half: from there to its outer face.</summary>
+                public static double[] OnSide(int side, double u, double y, double half = 50, double cx = 100, double cy = 40)
                 {
-                    double v = y - 50;
-                    return side == 0 ? new[] { 100 + u, 40 + v } : side == 1 ? new[] { 100 - v, 40 + u } : side == 2 ? new[] { 100 - u, 40 - v } : new[] { 100 + v, 40 - u };
+                    double v = y - half;
+                    return side == 0 ? new[] { cx + u, cy + v } : side == 1 ? new[] { cx - v, cy + u } : side == 2 ? new[] { cx - u, cy - v } : new[] { cx + v, cy - u };
                 }
                 public static double[] OutOf(int side) => side == 0 ? new[] { 0.0, -1 } : side == 1 ? new[] { 1.0, 0 } : side == 2 ? new[] { 0.0, 1 } : new[] { -1.0, 0 };
 
-                private void Square()
+                /// <param name="half">From the middle of the court to the walls' outer face.</param>
+                /// <param name="thick">How thick the walls are; their walk is 1.2 m narrower.</param>
+                /// <param name="reach">From the middle to the field's end.</param>
+                private void Square(double half = 50, double thick = 5, double reach = 132, double cx = 100, double cy = 40)
                 {
                     // the pieces of ground in the file are equally small on all four sides
-                    _small = new[] { 45.0, 155, -15, 95 };
-                    Floor field = Lay("field", -32, -92, 232, 172, 0), yard = Lay("yard", 55.5, -4.5, 144.5, 84.5, 0);
-                    field.Holes.Add(new[] { 48.5, -11.5, 151.5, 91.5 });
+                    _small = new[] { cx - half - 5, cx + half + 5, cy - half - 5, cy + half + 5 }; _home = new[] { cx, cy };
+                    double court = half - thick - 0.5, inner = thick - 0.3, foot = thick + 5 - half, near = thick + 0.5, far = thick + 2.5;
+                    Floor field = Lay("field", cx - reach, cy - reach, cx + reach, cy + reach, 0), yard = Lay("yard", cx - court, cy - court, cx + court, cy + court, 0);
+                    field.Holes.Add(new[] { cx - half - 1.5, cy - half - 1.5, cx + half + 1.5, cy + half + 1.5 });
                     for (int side = 0; side < 4; side++)
                     {
-                        double[] Turned(double u0, double y0, double u1, double y1) { double[] a = OnSide(side, u0, y0), b = OnSide(side, u1, y1); return new[] { Math.Min(a[0], b[0]), Math.Min(a[1], b[1]), Math.Max(a[0], b[0]), Math.Max(a[1], b[1]) }; }
+                        double[] Turned(double u0, double y0, double u1, double y1) { double[] a = OnSide(side, u0, y0, half, cx, cy), b = OnSide(side, u1, y1, half, cx, cy); return new[] { Math.Min(a[0], b[0]), Math.Min(a[1], b[1]), Math.Max(a[0], b[0]), Math.Max(a[1], b[1]) }; }
                         void Level(string name, double u0, double y0, double u1, double y1, double z, bool shut = false) { double[] r = Turned(u0, y0, u1, y1); Lay(name, r[0], r[1], r[2], r[3], z, 0, shut); }
                         void Block(double u0, double y0, double z0, double u1, double y1, double z1) { double[] r = Turned(u0, y0, u1, y1); Stone(r[0], r[1], z0, r[2], r[3], z1); }
                         // each wall ends where the next begins, so that nothing lies there twice
-                        Block(-50, 0, 0, 45, 5, Walk); Level("walk", -49.1, Outer, 45.3, Inner, Walk);
-                        Block(-50, 0, Walk, 49.5, 0.5, Walk + 0.6); for (double a = 0; a < 99.5; a += 3.1) Block(a - 50, 0, Walk, Math.Min(49.5, a - 48.2), 0.5, Walk + 1.9);
-                        double[] s = Turned(-40, 5.5, -28, 7.5); Ramp("stair", s[0], s[1], s[2], s[3], side < 2 ? 0 : Walk, side < 2 ? Walk : 0, side % 2 == 0 ? 'x' : 'y');
-                        Level("landing", -28, Inner, -26, 7.5, Walk); yard.Holes.Add(Turned(-40, 5.5, -26, 7.5)); Level("under the stair", -36, 5.5, -26, 7.5, 0); Level("under the stair", -40, 5.5, -36, 7.5, 0, true);
-                        for (int i = 0; i < 12; i++) Block(i - 40, 5.5, Math.Max(0, i * Walk / 12 - 0.5), i - 39, 7.5, i * Walk / 12 - 0.2);
-                        Block(-28, 5, Walk - 0.5, -26, 7.5, Walk - 0.2);
+                        Block(-half, 0, 0, half - thick, thick, Walk); Level("walk", Outer - half, Outer, half - inner, inner, Walk);
+                        Block(-half, 0, Walk, half - 0.5, 0.5, Walk + 0.6); for (double a = 0; a < 2 * half - 0.5; a += 3.1) Block(a - half, 0, Walk, Math.Min(half - 0.5, a - half + 1.8), 0.5, Walk + 1.9);
+                        double[] s = Turned(foot, near, foot + 12, far); Ramp("stair", s[0], s[1], s[2], s[3], side < 2 ? 0 : Walk, side < 2 ? Walk : 0, side % 2 == 0 ? 'x' : 'y');
+                        Level("landing", foot + 12, inner, foot + 14, far, Walk); yard.Holes.Add(Turned(foot, near, foot + 14, far)); Level("under the stair", foot + 4, near, foot + 14, far, 0); Level("under the stair", foot, near, foot + 4, far, 0, true);
+                        for (int i = 0; i < 12; i++) Block(foot + i, near, Math.Max(0, i * Walk / 12 - 0.5), foot + i + 1, far, i * Walk / 12 - 0.2);
+                        Block(foot + 12, thick, Walk - 0.5, foot + 14, far, Walk - 0.2);
                     }
                 }
                 /// <summary>Where the file's pieces of ground are at most 2 m long, x and y from and to; elsewhere 8 m.</summary>
