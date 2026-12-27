@@ -129,7 +129,7 @@ namespace ShapedBench
                 for (int q = 0; q < (cut ? 3 : 4); q++)
                 {
                     double[] p = Turned(x, y, (4 - q) % 4);
-                    if (p[0] > 14.4 && p[1] > -8 && p[1] < 5.199) return Math.Max(0, Math.Min(high, high - (4 - p[1]) * 0.5));
+                    if (p[0] > 14.4 && p[1] > 4 - 2 * high && p[1] < 5.199) return Math.Max(0, Math.Min(high, high - (4 - p[1]) * 0.5));
                 }
                 return 0;
             }
