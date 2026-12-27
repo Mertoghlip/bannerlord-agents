@@ -214,8 +214,12 @@ namespace SmokeTest
                     }
                 });
                 if (castle && !storming) SupplyStand(H, 106, -78);
+                _seen.Clear();
                 BattleSupplies.Attach(_m);
-                Calls.Clear(); _seen.Clear();
+                BattleSupplies[] mine = ((IList)_m.MissionBehaviors).OfType<BattleSupplies>().ToArray();
+                foreach (BattleSupplies s in mine) s.EarlyStart();   // the game starts whatever is added while a battle is made with this call, and with no other
+                _supplyComes = mine.Length + " added" + string.Concat(_seen.Where(x => !x.StartsWith("MissingField")).Take(2).Select(x => ", thrown inside: " + x));
+                Calls.Clear(); _seen.Clear(); Screen.Clear();
             }
 
             private void SupplyFrames(int n, Action each = null)
@@ -231,6 +235,7 @@ namespace SmokeTest
 
             // ---------- what is seen of it ----------
 
+            private string _supplyComes = "";   // what came of adding it to the battle
             private static List<KeyValuePair<Agent, ArrowBarrel>> SupplyAway() { var all = new List<KeyValuePair<Agent, ArrowBarrel>>(); if (BattleSupplies.Now?.Away != null) all.AddRange(BattleSupplies.Now.Away); return all; }
             private static List<KeyValuePair<Formation, StonePile>> SupplyThrowing() { var all = new List<KeyValuePair<Formation, StonePile>>(); if (BattleSupplies.Now?.Throwing != null) all.AddRange(BattleSupplies.Now.Throwing); return all; }
             /// <summary>Whom the game itself knows as on his way to a barrel or at it.</summary>
@@ -240,7 +245,7 @@ namespace SmokeTest
                 BattleSupplies s = BattleSupplies.Now;
                 string barrel(ArrowBarrel b) => b == null ? "no barrel" : b == _supplyNear ? "the near barrel" : b == _supplyFar ? "the far barrel" : "another barrel";
                 string[] thrown = _seen.Where(x => !x.StartsWith("MissingField")).Take(2).ToArray();
-                return (s == null ? "no part for stones and barrels" : s.Off ? "off" : "on") + "; away: " + All0(SupplyAway().Select(p => "a man of " + (p.Key?.Formation == null ? "none" : NameOf(p.Key.Formation)) + " to " + barrel(p.Value))) + "; throwing: " + All0(SupplyThrowing().Select(p => NameOf(p.Key)))
+                return (s == null ? "no part for stones and barrels (" + _supplyComes + ")" : s.Off ? "off" : "on") + "; away: " + All0(SupplyAway().Select(p => "a man of " + (p.Key?.Formation == null ? "none" : NameOf(p.Key.Formation)) + " to " + barrel(p.Value))) + "; throwing: " + All0(SupplyThrowing().Select(p => NameOf(p.Key)))
                      + (_machines ? "; at the pile: " + Crew(_stones) : "") + "; on my screen: " + All0(Screen) + (_supplyOut == null ? "" : "; let out into the game: " + _supplyOut.GetType().Name + ": " + _supplyOut.Message) + (thrown.Length == 0 ? "" : "; thrown inside: " + All0(thrown));
             }
 
