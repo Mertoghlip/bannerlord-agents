@@ -43,6 +43,7 @@ namespace ShapedBench
             Group("the order for a line", OrderChecks.All);
             Group("the words of an order for a line", OrderWordsChecks.All);
             Group("an error of ours", OneOrderChecks.All);
+            Group("which way they look", LookChecks.All);
             Group("the readers' findings", MendChecks.All);
             Group("held lines", HeldChecks.All);
             Group("drawing a line", DrawChecks.All);
