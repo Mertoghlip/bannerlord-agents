@@ -18,6 +18,10 @@ namespace ShapedBench
 
         /// <summary>half: so far the ground reaches to each side. floor: its height, NaN where there is none. inside: the castle's own ground.</summary>
         internal MadeCastle(double half, Func<double, double, double> floor, Func<double, double, bool> inside, IEnumerable<double[]> blocks)
+            : this(half, (x, y) => { double h = floor(x, y); return double.IsNaN(h) ? new double[0] : new[] { h }; }, inside, blocks, null, null) { }
+
+        /// <summary>The same with several floors at one point. gates, marks: x, y, z and the way each looks.</summary>
+        internal MadeCastle(double half, Func<double, double, double[]> floors, Func<double, double, bool> inside, IEnumerable<double[]> blocks, IEnumerable<double[]> gates, IEnumerable<double[]> marks)
         {
             Blocks.AddRange(blocks);
             const double size = 0.4;
@@ -29,10 +33,11 @@ namespace ShapedBench
             for (int k = 0; k < n * n; k++)
             {
                 _c.First[k] = cell.Count;
-                double x = -half + (k % n + 0.5) * size, y = -half + (k / n + 0.5) * size, h = floor(x, y);
-                if (double.IsNaN(h)) continue;
-                cell.Add(k); z.Add((float)h); mark.Add((byte)(inside(x, y) ? 1 : 0));
+                double x = -half + (k % n + 0.5) * size, y = -half + (k / n + 0.5) * size;
+                foreach (double h in floors(x, y)) { cell.Add(k); z.Add((float)h); mark.Add((byte)(inside(x, y) ? 1 : 0)); }
             }
+            if (gates != null) _c.Gates.AddRange(gates);
+            if (marks != null) _c.Marks.AddRange(marks);
             _c.First[n * n] = _c.N = cell.Count;
             _c.Cell = cell.ToArray(); _c.Z = z.ToArray(); _c.Digit = mark.ToArray(); _c.Bare = new float[_c.N];
             _c.Link = Enumerable.Repeat(-1, 8 * _c.N).ToArray();
@@ -41,8 +46,10 @@ namespace ShapedBench
                 {
                     int x = _c.Cell[i] % n + StepX[d], y = _c.Cell[i] / n + StepY[d];
                     if (x < 0 || y < 0 || x >= n || y >= n) continue;
-                    int j = _c.First[y * n + x];
-                    if (j == _c.First[y * n + x + 1] || Math.Abs(_c.Z[i] - _c.Z[j]) >= (d < 2 ? 0.55 : 0.75)) continue;
+                    int j = -1;
+                    double most = d < 2 ? 0.55 : 0.75;
+                    for (int o = _c.First[y * n + x]; o < _c.First[y * n + x + 1]; o++) if (Math.Abs(_c.Z[i] - _c.Z[o]) < most) { most = Math.Abs(_c.Z[i] - _c.Z[o]); j = o; }
+                    if (j < 0) continue;
                     _c.Link[8 * i + d] = j;
                     _c.Link[8 * j + d + 4] = i;
                 }
@@ -136,6 +143,28 @@ namespace ShapedBench
             return new MadeCastle(70, Floor, (x, y) => Far(x, y) < 19.6, blocks);
         }
 
+        /// <summary>
+        /// A room 8 m above a passage 4 m wide that leads out through a wall, a stair up to it from the yard, and in its floor a narrow opening to the left of the passage's middle: through it one sees the
+        /// passage from about 2.5 to 5 m before the gate. Behind it a place the map marks for an archer; it faces the wall.
+        /// </summary>
+        internal static MadeCastle Gatehouse(bool marked)
+        {
+            double[] Floors(double x, double y)
+            {
+                var l = new List<double>();
+                if (x > 8 || x > -20 && Math.Abs(y) < 2 || x > -20 && x < -3 && Math.Abs(y) < 14) l.Add(0);       // the field, the passage, the yard
+                if (x > -3 && x < 6.8 && Math.Abs(y) < 4 && !(x > 1 && x < 1.8 && y > 0.4 && y < 2)) l.Add(8);
+                if (x > -20 && x < -3 && y > 2 && y < 4 && l.Count > 0) l[0] = Math.Max(0, 8 - Math.Max(0, -3 - x) * 0.5);      // the stair
+                return l.ToArray();
+            }
+            var blocks = new List<double[]>
+            {
+                new[] { 7.0, -30, 0, 8, -2, 14 }, new[] { 7.0, 2, 0, 8, 30, 14 }, new[] { 7.0, -2, 4, 8, 2, 14 },                                     // the wall, with the gate's opening
+                new[] { -3.0, -4, 7.6, 1, 4, 7.95 }, new[] { 1.6, -4, 7.6, 7, 4, 7.95 }, new[] { 1.0, -4, 7.6, 1.6, 0.5, 7.95 }, new[] { 1.0, 2, 7.6, 1.6, 4, 7.95 }      // the room's floor round the opening
+            };
+            return new MadeCastle(60, Floors, (x, y) => x < 7.5, blocks, new[] { new double[] { 0, 0, 0, 1, 0 } }, marked ? new[] { new[] { 0.55, 1.25, 8, 1, 0 } } : null);
+        }
+
         /// <summary>A tower's closed floor, 2.8 m wide and 8 m up, with a slit of 30 cm in the middle of each wall.</summary>
         internal static MadeCastle Slits()
         {
@@ -163,6 +192,24 @@ namespace ShapedBench
             Tower();
             Beside();
             Cut();
+            Marked();
+        }
+
+        /// <summary>What the map marks for an archer is a shooting place at its own point; and what he sees of a gate through an opening in the floor counts, also beside the passage's middle.</summary>
+        private static void Marked()
+        {
+            MadeCastle without = MadeCastle.Gatehouse(false), with = MadeCastle.Gatehouse(true);
+            ShapedCastle.Station s = with.Castle.Stations.FirstOrDefault(q => Math.Abs(q.X - 0.55) < 0.01 && Math.Abs(q.Y - 1.25) < 0.01);
+            Check.That("a place the map marks for an archer above a gate is a shooting place at its own point", s != null && Math.Abs(s.Z - 8) < 0.01, with.Castle.Stations.Count + " places, " + without.Castle.Stations.Count + " without the mark");
+            Check.That("from there he sees the ground before the gate through the opening in the floor", s != null && s.Gate > 0, s == null ? "no place" : s.Gate.ToString("0.000"));
+            ShapedResult r = ShapedScatter.Plan(0, 1, 8, 1, 1, 80, with, with.Castle);
+            Check.That("a scatter given above the gate sends a man there", s != null && r.Places.Count == 1 && r.Places[0].Station == s.Number, r.Why ?? r.Places.Count + " places");
+            // the enemy right under him: he counts for the man at the opening, and for nobody at a parapet
+            var under = new ShapedToward(new List<double[]> { new[] { 4.0, 1 } }, null);
+            Check.That("told to face the enemy: one who stands under the opening counts for the man above it", s != null && under.Counts(s) == 1 && under.Looks(s) != null && under.Looks(s)[0] > 0.9);
+            MadeCastle walls = MadeCastle.Square(6);
+            ShapedCastle.Station edge = walls.Castle.Stations.First(q => !q.Inside && q.X > 18.8 && Math.Abs(q.Y) < 5);
+            Check.That("told to face the enemy: one who stands right under a wall doesn't count for the man on it", new ShapedToward(new List<double[]> { new[] { edge.X + 3, edge.Y } }, null).Counts(edge) == 0);
         }
 
         /// <summary>A wall that hangs together with nothing: nobody gets there, so nobody is sent there.</summary>

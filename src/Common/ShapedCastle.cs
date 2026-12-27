@@ -96,6 +96,7 @@ namespace BannerlordAgents.Battle
         private int _fx, _fy;
         private List<int[]> _offered;                  // for each man's room the cells he could stand on, the best guess first
         private int _next;
+        private readonly Dictionary<int[], double[]> _marked = new Dictionary<int[], double[]>();      // for a man's room the place in it that the map marks for an archer
         private readonly Dictionary<long, List<int[]>> _inside = new Dictionary<long, List<int[]>>();   // the same over the yard, by squares of 2 m
         private readonly List<Station> _stations = new List<Station>();
         private readonly Dictionary<long, List<Station>> _at = new Dictionary<long, List<Station>>();
@@ -671,21 +672,23 @@ namespace BannerlordAgents.Battle
         /// </summary>
         private void Offer()
         {
+            long Of(int i) { return ((long)((X(i) - _x0) / Mesh) << 40) | ((long)((Y(i) - _y0) / Mesh) << 20) | (long)_floor[i]; }
             var squares = new Dictionary<long, List<int>>();
             for (int i = 0; i < _c.N; i++)
             {
                 if (_floor[i] == 0 || _scrap[_floor[i]] || !Reached(i) || _c.Clear[i] < 0.3f || _c.Clear[i] > Rim || _side[0][i] == None && _side[1][i] == None) continue;
-                long key = ((long)((X(i) - _x0) / Mesh) << 40) | ((long)((Y(i) - _y0) / Mesh) << 20) | (long)_floor[i];
+                long key = Of(i);
                 if (!squares.TryGetValue(key, out List<int> l)) squares[key] = l = new List<int>();
                 l.Add(i);
             }
             _offered = new List<int[]>();
+            var rooms = new Dictionary<long, int[]>();
             foreach (List<int> l in squares.Values)
             {
                 // nearest the edge first, with room for a man before him
                 l.Sort((a, b) => { int d = Math.Abs(_c.Clear[a] - 0.45f).CompareTo(Math.Abs(_c.Clear[b] - 0.45f)); return d != 0 ? d : a.CompareTo(b); });
                 int[] outer = l.FindAll(i => _side[0][i] != None).ToArray(), inner = l.FindAll(i => _side[1][i] != None).ToArray();
-                if (outer.Length > 0) _offered.Add(outer);
+                if (outer.Length > 0) { _offered.Add(outer); rooms[Of(outer[0])] = outer; }
                 if (inner.Length == 0) continue;
                 // wanted from a line up to 2 m off
                 for (int u = -1; u <= 1; u++)
@@ -695,6 +698,14 @@ namespace BannerlordAgents.Battle
                         if (!_inside.TryGetValue(key, out List<int[]> beside)) _inside[key] = beside = new List<int[]>();
                         beside.Add(inner);
                     }
+            }
+            // what the map marks for an archer, at its own exact point: a hand's breadth beside it one can miss a slit, and at the rim of an opening in the floor nothing else shows that one sees out
+            foreach (double[] k in _c.Marks)
+            {
+                int i = Near(k[0], k[1], k[2], 1.2);
+                if (i < 0 || _floor[i] == 0 || _scrap[_floor[i]] || !Reached(i)) continue;
+                if (!rooms.TryGetValue(Of(i), out int[] room) || _marked.ContainsKey(room)) _offered.Add(room = new[] { i });
+                _marked[room] = k;
             }
             _offered.Sort((a, b) => a[0].CompareTo(b[0]));
         }
@@ -745,6 +756,9 @@ namespace BannerlordAgents.Battle
         /// <summary>Of the cells in one man's room the one with a free line straight ahead: a gap in the teeth is hardly wider than two men.</summary>
         private void Look(int[] cells, int side, IShapedGround ground)
         {
+            if (side == 0 && _marked.TryGetValue(cells, out double[] mark) && ground.Stand(mark[0], mark[1], mark[2], out double at)
+                && Look(Near(mark[0], mark[1], mark[2], 1.2), mark[0], mark[1], at, side, ShapedToward.Direction(mark[3], mark[4]), true, ground)) return;
+            if (_side[side][cells[0]] == None) return;
             int first = -1;
             double z = 0;
             foreach (int i in cells)
@@ -759,17 +773,17 @@ namespace BannerlordAgents.Battle
                 z = on;
                 break;
             }
-            if (first >= 0) Look(first, X(first), Y(first), z, side, ground);
+            if (first >= 0) Look(first, X(first), Y(first), z, side, _side[side][first], false, ground);
         }
 
-        private void Look(int i, double x, double y, double z, int side, IShapedGround ground)
+        /// <summary>Asks what a man sees there who looks this way. True: it is a station. marked: the map marks it for an archer.</summary>
+        private bool Look(int i, double x, double y, double z, int side, int ahead, bool marked, IShapedGround ground)
         {
             float[] ends = _far[side];
             var s = new Station { Cell = i, Floor = _floor[i], X = x, Y = y, Z = z, Inside = side == 1 };
             double eye = z + Eye, sum = 0, fx = 0, fy = 0, below = side == 0 ? z + 6 : z - Above;
             int with = 0;
             var there = new Sight();
-            int ahead = _side[side][i];
             for (int n = -Wide; n <= Wide; n++)
                 for (int b = 0; b < Bands; b++)
                 {
@@ -780,7 +794,7 @@ namespace BannerlordAgents.Battle
                     sum += ends[q];
                     with++;
                 }
-            if (with < 2) return;
+            if (with < 2) return false;
             s.Field = with;
             s.Low = sum / with;
             // is the place open at all: every other direction, to the farthest ground. A man behind a tooth is told from one in a gap by that alone. When all are shut one
@@ -798,7 +812,8 @@ namespace BannerlordAgents.Battle
                 }
                 if (any || turn > 0) continue;
                 Lines++;
-                if (!ground.Free(x, y, eye, x + Dx[ahead] * 2.6, y + Dy[ahead] * 2.6, eye + (s.Low + Breast - eye) / Reach[Bands - 1] * 2.6)) return;
+                if (ground.Free(x, y, eye, x + Dx[ahead] * 2.6, y + Dy[ahead] * 2.6, eye + (s.Low + Breast - eye) / Reach[Bands - 1] * 2.6)) continue;
+                if (!marked || GateView(s, ground) <= 0) return false;      // a marked place at an opening in the floor has a wall before it, and the gate below
             }
             for (int n = -Wide; n <= Wide; n++)
             {
@@ -815,16 +830,16 @@ namespace BannerlordAgents.Battle
                 }
             }
             if (side == 0) s.Gate = GateView(s, ground);
-            if (s.Gate < 0.25) Seams(s, ends, ground);
-            if (s.Sees.Count < 2 && s.Gate < 0.25) return;
+            if (s.Gate <= 0) Seams(s, ends, ground);
+            if (s.Sees.Count < 2 && s.Gate <= 0) return false;
             for (int k = 0; k < Ways; k++) for (int b = 0; b < Bands; b++) if (s.Sees.Has(k * Bands + b)) { fx += Dx[k]; fy += Dy[k]; }     // where he looks: what is left to see, seams not counted
             double l = Math.Sqrt(fx * fx + fy * fy);
             if (l > 0.3) { s.Fx = fx / l; s.Fy = fy / l; }
             else { s.Fx = Dx[ahead]; s.Fy = Dy[ahead]; }
-            if (s.Gate < 0.25 && Narrow(s, ends, ground))
+            if (s.Gate <= 0 && Narrow(s, ends, ground))
             {
                 // a slit gives a view only to the man right at it
-                if (_fall[side][i] > AtSlit) return;
+                if (!marked && _fall[side][i] > AtSlit) return false;
                 s.Slit = true;
             }
             s.Number = _stations.Count;
@@ -832,6 +847,7 @@ namespace BannerlordAgents.Battle
             long key = Key(x, y);
             if (!_at.TryGetValue(key, out List<Station> beside)) _at[key] = beside = new List<Station>();
             beside.Add(s);
+            return true;
         }
 
         /// <summary>In how many directions he sees out.</summary>
@@ -886,7 +902,7 @@ namespace BannerlordAgents.Battle
             return ground.Free(x, y, eye, tx, ty, ends[Square(tx, ty)] + Breast);
         }
 
-        /// <summary>How much he sees of the gateway and the ground before it: 0, or a quarter for each of four points.</summary>
+        /// <summary>How much he sees of the gateway and the ground before it: 0, or an eighth for each of eight points.</summary>
         private double GateView(Station s, IShapedGround ground)
         {
             double best = 0;
@@ -900,14 +916,17 @@ namespace BannerlordAgents.Battle
                     Lines++;
                     if (ground.Free(s.X, s.Y, s.Z + Eye, p[0], p[1], p[2] + Breast)) seen++;
                 }
-                best = Math.Max(best, seen / 4.0);
+                best = Math.Max(best, seen / (double)Before(g).Length);
             }
             return best;
         }
 
         private readonly Dictionary<double[], double[][]> _before = new Dictionary<double[], double[][]>();
 
-        /// <summary>Four points from the gateway 15 m out to the field.</summary>
+        /// <summary>
+        /// Eight points from the gateway 15 m out to the field, by turns to the left and to the right of its middle, as far aside as the gateway is wide: through an opening in the floor above one
+        /// sees only a piece of the passage, and whoever storms fills its width.
+        /// </summary>
         private double[][] Before(double[] g)
         {
             if (_before.TryGetValue(g, out double[][] p)) return p;
@@ -921,14 +940,23 @@ namespace BannerlordAgents.Battle
                 if (k >= 0 && _field[k]) back++;
             }
             if (ahead == 0 && back > 0) { dx = -dx; dy = -dy; }
-            p = new double[4][];
-            for (int n = 0; n < 4; n++)
+            double left = Aside(g, dx, dy, -dy, dx), right = Aside(g, dx, dy, dy, -dx);
+            p = new double[8][];
+            for (int n = 0; n < p.Length; n++)
             {
-                double t = n * GateAhead / 3, x = g[0] + dx * t, y = g[1] + dy * t;
+                double t = n * GateAhead / (p.Length - 1), off = 0.6 * (n % 2 == 0 ? left : -right), x = g[0] + dx * t - dy * off, y = g[1] + dy * t + dx * off;
                 int j = Near(x, y, g[2], 4);
                 p[n] = new[] { x, y, j >= 0 ? _c.Z[j] : g[2] };
             }
             return _before[g] = p;
+        }
+
+        /// <summary>So many metres to this side of a gateway's middle one can walk, a step before the gate; 4 at most.</summary>
+        private double Aside(double[] g, double dx, double dy, double nx, double ny)
+        {
+            double far = 0.4;
+            for (double t = 0.4; t <= 4 && Near(g[0] + dx + nx * t, g[1] + dy + ny * t, g[2], 1.2) >= 0; t += 0.4) far = t;
+            return far;
         }
 
         private long Key(double x, double y) { return ((long)Math.Floor((x - _x0) / 2) << 32) ^ (uint)(int)Math.Floor((y - _y0) / 2); }
