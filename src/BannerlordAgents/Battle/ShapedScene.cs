@@ -81,7 +81,17 @@ namespace BannerlordAgents.Battle
         }
 
         public bool Free(double ax, double ay, double az, double bx, double by, double bz)
-            => !_mission.Scene.RayCastForClosestEntityOrTerrain(new Vec3((float)ax, (float)ay, (float)az), new Vec3((float)bx, (float)by, (float)bz), out float _, 0.01f, BodyFlags.CommonCollisionExcludeFlagsForMissile);
+            => !_mission.Scene.RayCastForClosestEntityOrTerrain(Over(ax, ay, az), Over(bx, by, bz), out float _, 0.01f, BodyFlags.CommonCollisionExcludeFlagsForMissile);
+
+        /// <summary>
+        /// Here and there the walking ground lies half a metre to a metre under the earth on which the men stand: a point meant at a man's knee or breast would lie in the earth, and nothing would be free
+        /// from there. Such a point is taken as high over the earth as a man's middle.
+        /// </summary>
+        private Vec3 Over(double x, double y, double z)
+        {
+            float earth = _mission.Scene.GetTerrainHeight(new Vec2((float)x, (float)y));
+            return new Vec3((float)x, (float)y, earth > z - 0.3 && earth < z + 1 ? earth + 0.8f : (float)z);
+        }
 
         public bool Held(double x, double y, double z)
         {
