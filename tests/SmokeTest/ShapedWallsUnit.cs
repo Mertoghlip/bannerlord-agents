@@ -490,12 +490,23 @@ namespace SmokeTest
             private Keep _roofed;
             private void Roofs()
             {
-                // the wall beyond its broken part has no stair of its own here: nobody gets to its walk, nor onto the roof 4 m above it
-                Keep cut = _cutOff ?? (_cutOff = new Keep(gap: new[] { 45.0, 57 }, secondStair: false, tower: false, more: (c, f) => { c.Lay("roof", 100, Keep.Outer, 120, Keep.Inner, 12); c.Stone(100, 0, 11.6, 120, 5, 11.95); }).Read(New()));
-                foreach (int shooters in new[] { 0, 10 })
+                // the wall beyond its broken part, from x = 57 on, has no stair of its own here: nobody gets to its walk, nor onto the roof 4 m above it, from x = 57 to 77
+                Keep cut = _cutOff ?? (_cutOff = new Keep(gap: new[] { 45.0, 57 }, secondStair: false, tower: false, more: (c, f) => { c.Lay("roof", 57, Keep.Outer, 77, Keep.Inner, 12); c.Stone(57, 0, 11.6, 77, 5, 11.95); }).Read(New()));
+                foreach (int shooters in new[] { 0, 1 })
                 {
-                    ShapedResult r = Lay(cut, Ask(Line(102, 1.2, 12, 118, 1.2, 12), 10, shooters, Out)); List<ShapedPlace> p = r.Places ?? new List<ShapedPlace>();
-                    Check(!p.Any(q => q.Z > 11), "battle-shaped.roof: the walk under a roof is meant also when nobody gets to that walk on foot either: nobody is placed on the roof, " + (shooters > 0 ? "archers" : "infantry") + " (" + Told(r) + "; on it " + Some(p.Where(q => q.Z > 11)) + ")");
+                    string kind = shooters > 0 ? ", archers" : ", infantry";
+                    // that walk is meant, but nobody gets a place where he can't go: a line that lies there with its whole length has none, and says why
+                    ShapedResult r = Lay(cut, Ask(Line(59, 1.2, 12, 75, 1.2, 12), 10, 10 * shooters, Out)); List<ShapedPlace> p = r.Places ?? new List<ShapedPlace>();
+                    Check(p.Count == 0, "battle-shaped.roof: over a walk nobody can reach on foot that walk is meant, and nobody gets a place there, on the roof or anywhere else" + kind + " (" + Some(p) + ")");
+                    Check(!string.IsNullOrEmpty(r.Why), "battle-shaped.roof: and the result says why the whole line has no places" + kind + " (" + (string.IsNullOrEmpty(r.Why) ? "nothing said" : r.Why) + ")");
+                    // a line of which only its second half lies there: 14.8 m on the walk with a stair, the gap, 18 m under the roof
+                    foreach (int men in new[] { 12, 90 })
+                    {
+                        r = Lay(cut, Ask(Line(30, 1.2, 8, 44.8, 1.2, 8, 57.2, 1.2, 12, 75, 1.2, 12), men, men * shooters, Out)); p = r.Places ?? new List<ShapedPlace>(); List<ShapedPlace> wrong = p.Where(q => X(q) > 45.1 && q.Z > 1 || !cut.Reached(q.X, q.Y, q.Z)).ToList(); int none = NoRoom(r) ?? 0;
+                        string told = " (" + Told(r) + ", NoRoom " + (NoRoom(r)?.ToString() ?? "not there") + ", left out " + N(r.LeftOut) + " of " + N(r.Length) + " m; ";
+                        Check(p.Count(q => !q.Waits && X(q) < 45.1 && Math.Abs(q.Z - 8) < 0.1) >= Math.Min(men, 8) && wrong.Count == 0, "battle-shaped.roof: of a line with one piece over such a walk only the other piece gets places, " + men + kind + told + "where nobody can go: " + Some(wrong) + ")");
+                        Check(p.Count + none >= men && r.LeftOut > 28, "battle-shaped.roof: nobody is lost without a word: every man has a place he can reach or is counted in NoRoom, and LeftOut tells the piece and the gap, " + men + kind + told + p.Count + " places for " + men + " men)");
+                    }
                 }
                 // a roof over the walk from x = 100 to 120, on which one could stand but which no way leads to; elsewhere the roof is only what the cursor says
                 Keep k = _roofed ?? (_roofed = new Keep(more: (c, f) => { c.Lay("roof", 100, Keep.Outer, 120, Keep.Inner, 12); c.Stone(100, 0, 11.6, 120, 5, 11.95); }).Read(New()));
