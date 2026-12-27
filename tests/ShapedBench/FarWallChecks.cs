@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using BannerlordAgents.Battle;
+using BannerlordAgents.Common;
+
+namespace ShapedBench
+{
+    /// <summary>
+    /// Walls far from every gate have as much field before them as others (battle-shaped.best-view, field); each slit gets its man as long as men are left (slit); no large castle is lost to a limit;
+    /// and an order on a stair counts its metres from there.
+    /// </summary>
+    internal static class FarWallChecks
+    {
+        private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
+        internal static void All()
+        {
+            Far();
+            Slits();
+            Behind();
+            Large();
+            Stair();
+        }
+
+        private static T Of<T>(object o, string field) => (T)o.GetType().GetField(field, Any).GetValue(o);
+
+        private static string Folder(string scene)
+        {
+            string game = Environment.GetEnvironmentVariable("BANNERLORD_DIR") ?? @"C:\Program Files (x86)\Steam\steamapps\common\Mount & Blade II Bannerlord";
+            string folder = new[] { "SandBoxCore", "SandBox", "TAOM_Map" }.Select(m => Path.Combine(game, "Modules", m, "SceneObj", scene)).FirstOrDefault(Directory.Exists);
+            if (folder == null) Console.WriteLine("        no map " + scene + " here: left out");
+            return folder;
+        }
+
+        /// <summary>A real map's ground with nothing on it that hides the view.</summary>
+        private sealed class Bare : IShapedGround
+        {
+            internal ShapedCastle C;
+            public bool Stand(double x, double y, double near, out double z) { int i = C.Near(x, y, near, 1.2); z = i < 0 ? 0 : C.Place(i)[2]; return i >= 0; }
+            public bool Free(double ax, double ay, double az, double bx, double by, double bz) => true;
+            public bool Held(double x, double y, double z) => false;
+        }
+
+        /// <summary>The map of my storm of December 25: how much field each shooting place is credited with, against the map's own faces, which know no limit.</summary>
+        private static void Far()
+        {
+            string folder = Folder("empire_castle_g");
+            if (folder == null) return;
+            var ground = new CastleGround(folder, "level_3 siege", new[] { 28, 71, 81, 91 }, null, null, 60);
+            var c = (ShapedCastle)typeof(ShapedCastle).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)[0].Invoke(new object[] { ground.Ground() });
+            typeof(ShapedCastle).GetMethod("Lay", Any).Invoke(c, null);
+            c.Work(new Bare { C = c }, () => true);
+            // the largest piece of ground that isn't inside, by squares of 8 m
+            var faces = Of<List<int[]>>(ground, "_faces");
+            var groups = Of<List<int>>(ground, "_faceGroup");
+            var v = Of<float[]>(ground, "_v");
+            int[] piece = MapReach.Pieces(v, faces, i => groups[i] % 10 != 1);
+            int field = Enumerable.Range(0, piece.Length).Where(i => piece[i] >= 0).GroupBy(i => piece[i]).OrderByDescending(g => g.Sum(i => MapReach.Area(v, faces[i]))).First().Key;
+            var at = new Dictionary<long, List<int>>();
+            long Key(double x, double y) => (long)Math.Floor(x / 8) * 100000 + (long)Math.Floor(y / 8);
+            for (int i = 0; i < piece.Length; i++)
+            {
+                if (piece[i] != field) continue;
+                double x0 = faces[i].Min(k => v[3 * k]), x1 = faces[i].Max(k => v[3 * k]), y0 = faces[i].Min(k => v[3 * k + 1]), y1 = faces[i].Max(k => v[3 * k + 1]);
+                for (double x = Math.Floor(x0 / 8) * 8; x <= x1; x += 8)
+                    for (double y = Math.Floor(y0 / 8) * 8; y <= y1; y += 8) { if (!at.TryGetValue(Key(x, y), out List<int> l)) at[Key(x, y)] = l = new List<int>(); l.Add(i); }
+            }
+            bool On(double x, double y, double below)
+            {
+                if (!at.TryGetValue(Key(x, y), out List<int> l)) return false;
+                foreach (int i in l)
+                    for (int t = 1; t + 1 < faces[i].Length; t++)
+                    {
+                        int a = 3 * faces[i][0], b = 3 * faces[i][t], d = 3 * faces[i][t + 1];
+                        double area = (v[b] - v[a]) * (double)(v[d + 1] - v[a + 1]) - (v[b + 1] - v[a + 1]) * (double)(v[d] - v[a]);
+                        if (Math.Abs(area) < 1e-9) continue;
+                        double p = ((v[b] - x) * (v[d + 1] - y) - (v[b + 1] - y) * (v[d] - x)) / area, q = ((v[d] - x) * (v[a + 1] - y) - (v[d + 1] - y) * (v[a] - x)) / area, r = 1 - p - q;
+                        if (p >= 0 && q >= 0 && r >= 0 && p * v[a + 2] + q * v[b + 2] + r * v[d + 2] <= below) return true;
+                    }
+                return false;
+            }
+            var mains = Of<List<double[]>>(ground, "_mains");
+            byte[] ahead = Of<byte[][]>(c, "_side")[0];
+            int near = 0, far = 0, poor = 0;
+            double gotNear = 0, gotFar = 0, rightNear = 0, rightFar = 0;
+            foreach (ShapedCastle.Station s in c.Stations)
+            {
+                double[] middle = c.Place(s.Cell);
+                if (s.Inside || ahead[s.Cell] == 255 || Math.Abs(middle[0] - s.X) + Math.Abs(middle[1] - s.Y) > 0.01) continue;      // a place the map marks looks as the map says
+                double away = mains.Min(m => Math.Sqrt((m[0] - s.X) * (m[0] - s.X) + (m[1] - s.Y) * (m[1] - s.Y)));
+                if (away > 40 && away < 90) continue;
+                int right = 0;
+                for (int n = -5; n <= 5; n++)
+                    foreach (double reach in new double[] { 15, 30, 50, 80 }) { double turn = (ahead[s.Cell] + n) * Math.PI / 12; if (On(s.X + Math.Cos(turn) * reach, s.Y + Math.Sin(turn) * reach, s.Z + 6)) right++; }
+                if (right < 4) continue;
+                if (away <= 40) { near++; gotNear += s.Field; rightNear += right; continue; }
+                far++; gotFar += s.Field; rightFar += right;
+                if (s.Field < 0.8 * right) poor++;
+            }
+            Check.That("a castle's walls more than 90 m from every gate and breach are credited with the field that lies before them", far >= 20 && gotFar >= 0.95 * rightFar && poor * 20 <= far,
+                far + " places, " + (gotFar / Math.Max(1, rightFar)).ToString("0.00") + " of the right field, " + poor + " with less than 0.8; close to the gates " + near + " places, " + (gotNear / Math.Max(1, rightNear)).ToString("0.00"));
+        }
+
+        /// <summary>A walk behind a wall shut up to 3 m, with seven slits of 30 cm, 1.4 m from one to the next.</summary>
+        private static void Slits()
+        {
+            double Floor(double x, double y)
+            {
+                if (Math.Abs(y) > 60 || x > 7.6 && x < 8) return double.NaN;
+                if (x > 8 || x < 1.6) return 0;
+                if (x > 3.2) return 6;
+                return y > -13 && y < 1.2 ? Math.Max(0, Math.Min(6, 6 + y * 0.5)) : double.NaN;
+            }
+            List<double> slits = Enumerable.Range(0, 7).Select(i => 5 + 1.4 * i).ToList();
+            var blocks = new List<double[]> { new[] { 3.2, -60, 0, 8, 60, 5.95 }, new[] { 7.6, -60, 5.95, 8, 60, 6.85 }, new[] { 7.6, -60, 8.3, 8, 60, 9 } };
+            for (int i = 0; i <= slits.Count; i++) blocks.Add(new[] { 7.6, i == 0 ? -60 : slits[i - 1] + 0.15, 5.95, 8, i == slits.Count ? 60 : slits[i] - 0.15, 9 });
+            var c = new MadeCastle(70, Floor, (x, y) => x < 7.8, blocks);
+            List<ShapedCastle.Station> outer = c.Castle.Stations.Where(s => !s.Inside).ToList();
+            var fill = new ShapedFill(0.7, null, c.Castle);
+            fill.Take(outer, 200, null, null, 0);
+            int held = slits.Count(y => fill.Chosen.Any(m => Math.Abs(m.Y - y) < 0.5)), more = slits.Count(y => fill.Chosen.Count(m => Math.Abs(m.Y - y) < 0.5) > 1);
+            Check.That("seven slits side by side and archers enough: a man at each, and one only", held == 7 && more == 0 && fill.Chosen.Count == 7, held + " of 7 held, " + fill.Chosen.Count + " men; places at " + string.Join(" ", outer.Select(s => s.Y.ToString("0.0")).Distinct()));
+        }
+
+        /// <summary>A slit whose man stands in the view of one in a gap: he takes more than he sees, and gets it all the same, but last.</summary>
+        private static void Behind()
+        {
+            ShapedCastle.Station At(double x, double y, bool slit, params int[] ways)
+            {
+                var s = new ShapedCastle.Station { X = x, Y = y, Z = 6, Fx = Math.Cos(ways[0] * Math.PI / 12), Fy = Math.Sin(ways[0] * Math.PI / 12), Field = 44, Low = 0, Slit = slit };
+                foreach (int k in ways) for (int b = 0; b < (slit ? 2 : 4); b++) s.Sees.Set(k * ShapedCastle.Bands + b);
+                return s;
+            }
+            ShapedCastle.Station gap = At(0, 0, false, 0, 1, 23, 2, 22, 3, 21), one = At(0.9, 0, true, 6), other = At(20, 0, false, 0, 1, 23);
+            var fill = new ShapedFill(0.7, null);
+            fill.Take(new[] { one, gap, other }, 3, null, null, 0);
+            Check.That("a slit in another man's view is filled when men are left, after all the others", fill.Chosen.Count == 3 && ReferenceEquals(fill.Chosen[2].At, one), fill.Chosen.Count + " men, the slit " + (fill.Chosen.FindIndex(m => ReferenceEquals(m.At, one)) + 1) + ".");
+            fill = new ShapedFill(0.7, null);
+            fill.Take(new[] { one, gap, other }, 2, null, null, 0);
+            Check.That("a slit in another man's view: with two men it isn't filled", fill.Chosen.Count == 2 && fill.Chosen.All(m => !ReferenceEquals(m.At, one)));
+        }
+
+        /// <summary>Isengard's ring wall is one floor of more than 8,000 m2, wide enough that its middle lies far from any low ground.</summary>
+        private static void Large()
+        {
+            string folder = Folder("taom_isengard_town_orthanc_forceatmo");
+            if (folder == null) return;
+            ShapedCastle c = ShapedCastle.Read(folder, "level_3 siege", new int[0], out string fault);
+            if (c == null) { Check.That("Isengard can be read", false, fault); return; }
+            var cells = Of<CastleCells>(c, "_c");
+            bool[] up = Of<bool[]>(c, "_up"), built = Of<bool[]>(c, "_built"), stair = Of<bool[]>(c, "_stair"), field = Of<bool[]>(c, "_field");
+            var done = new bool[cells.N];
+            var parts = new List<int[]>();             // of each built floor how many cells it has, and how many of them count as one
+            for (int i = 0; i < cells.N; i++)
+            {
+                if (done[i] || !built[i] || stair[i] || field[i]) continue;
+                var now = new Stack<int>();
+                now.Push(i);
+                done[i] = true;
+                int all = 0, on = 0;
+                while (now.Count > 0)
+                {
+                    int k = now.Pop();
+                    all++;
+                    if (up[k]) on++;
+                    for (int d = 0; d < 8; d++) { int j = cells.Link[8 * k + d]; if (j >= 0 && !done[j] && built[j] && !stair[j] && !field[j]) { done[j] = true; now.Push(j); } }
+                }
+                parts.Add(new[] { all, on });
+            }
+            int[] ring = parts.Where(p => p[1] * 4 >= p[0]).OrderByDescending(p => p[0]).FirstOrDefault() ?? new int[2];
+            Check.That("Isengard: the ring wall is a floor from edge to edge, however large it is", ring[0] * 0.16 > 5000 && ring[1] == ring[0], (ring[1] * 0.16).ToString("0") + " of " + (ring[0] * 0.16).ToString("0") + " m2 count as a floor");
+        }
+
+        /// <summary>An order given halfway up a stair: the archers go where it leads, and the nearest place is the one nearest on foot, not the one right above. And a place may see nothing but a gate's ground.</summary>
+        private static void Stair()
+        {
+            MadeCastle c = MadeCastle.Square(6);
+            ShapedResult r = ShapedScatter.Plan(15.2, -2, 3, 30, 30, 80, c, c.Castle);
+            ShapedPlace first = r.Places.OrderBy(p => p.Along).FirstOrDefault();
+            Check.That("an order on a stair: its metres on foot count from the stair, up to its head and on from there", r.Why == null && first != null && first.X > 16 && first.Y > 1 && first.Along > 4, r.Why ?? "the nearest place at " + first.X.ToString("0.0") + "," + first.Y.ToString("0.0") + ", " + first.Along.ToString("0.0") + " m on foot");
+            MadeCastle gate = MadeCastle.Gatehouse(true);
+            r = ShapedScatter.Plan(0, 1, 8, 1, 1, 80, gate, gate.Castle);
+            Check.That("a place that sees only a gate's ground is a shooting place with a view of nothing", r.Places.Count == 1 && r.Places[0].Station >= 0 && r.Places[0].View == 0 && r.CanShoot == 1, r.Why ?? "view " + r.Places[0].View.ToString("0.000"));
+        }
+    }
+}

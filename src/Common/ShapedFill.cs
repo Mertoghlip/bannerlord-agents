@@ -126,8 +126,14 @@ namespace BannerlordAgents.Battle
                 }
         }
 
-        /// <summary>One man to a slit: two of them so near to each other look through the same one, when they look the same way. A small tower has one in each of its sides.</summary>
-        private static bool Same(Man m, ShapedCastle.Station s) { return m.At.Fx * s.Fx + m.At.Fy * s.Fy > 0.7 && (m.X - s.X) * (m.X - s.X) + (m.Y - s.Y) * (m.Y - s.Y) < 4 && Math.Abs(m.Z - s.Z) < 1.8; }
+        /// <summary>One man to a slit: two of them look through the same one when it is at one place for both. Where that isn't known: so near to each other, and looking the same way.</summary>
+        private static bool Same(Man m, ShapedCastle.Station s)
+        {
+            if (Math.Abs(m.Z - s.Z) >= 1.8) return false;
+            double[] a = m.At.Slot, b = s.Slot;
+            if (a != null && b != null) return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) < 0.8 * 0.8;
+            return m.At.Fx * s.Fx + m.At.Fy * s.Fy > 0.7 && (m.X - s.X) * (m.X - s.X) + (m.Y - s.Y) * (m.Y - s.Y) < 4;
+        }
 
         /// <summary>Nobody stands closer than allowed.</summary>
         internal bool Room(double x, double y, double z) { return !Stands(x, y, z, _apart, false); }
@@ -179,7 +185,8 @@ namespace BannerlordAgents.Battle
                     if (m.At != null) lost += ShapedCastle.Hides(m.At, s.X, s.Y, s.Z).Both(m.Now).Count / (double)m.At.Field;
                 }
                 double view = sees.Count / (double)s.Field, adds = view - lost, gate = AtGate(s, true), weight = adds + extra[i] + gate;
-                if (adds + Math.Max(0, extra[i]) + gate < Least) continue;
+                // a slit with a free line is filled as long as men are left, also when its man stands in another's view: it comes last by its weight, but it comes
+                if ((s.Slit ? view : adds) + Math.Max(0, extra[i]) + gate < Least) continue;
                 if (heap.Count > 0 && heap.Top > weight + 1e-9) { heap.Push(i, weight); continue; }
                 var man = new Man { At = s, X = s.X, Y = s.Y, Z = s.Z, View = Math.Max(0, adds), Now = sees };
                 foreach (Man m in _beside) if (m.At != null) m.Now = m.Now.Without(ShapedCastle.Hides(m.At, s.X, s.Y, s.Z));
