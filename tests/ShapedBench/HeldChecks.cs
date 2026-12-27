@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using BannerlordAgents.Battle;
 using HarmonyLib;
+using TaleWorlds.Core;
 using TaleWorlds.Engine;
 using TaleWorlds.Library;
 using TaleWorlds.MountAndBlade;
@@ -80,7 +81,8 @@ namespace ShapedBench
             return false;
         }
 
-        /// <summary>Everybody without a place, where the game would send him, by each of the doors at which it asks: they must say the same. Null: they don't.</summary>
+        private static string _differ;
+        /// <summary>Everybody without a place, where the game would send him, by each of the doors at which it asks: they must say the same. Null: they don't, and _differ says how.</summary>
         private static Dictionary<Agent, Vec2> Sent(Formation f)
         {
             ShapedHeld h = BattleShaped.On(f);
@@ -88,7 +90,18 @@ namespace ShapedBench
             foreach (Agent a in Units(f).Where(a => h.At(a) < 0))
             {
                 Vec2 flag = f.GetOrderPositionOfUnit(a).AsVec2;
-                if (!a.GetBaseFormationFrame(out WorldPosition frame, out Vec2 way) || frame.AsVec2.Distance(flag) > 0.01f || !way.IsValid || f.GetCurrentGlobalPositionOfUnit(a, true).Distance(a.Position.AsVec2) > 0.01f) return null;
+                // the game has a frame only for a man who walks on land; the made-up ones are neither there nor in the water
+                var mode = new IntPtr((long)((UIntPtr)Get(a, "_movementModePointer")).ToUInt64());
+                byte was = Marshal.ReadByte(mode);
+                Marshal.WriteByte(mode, (byte)AgentMovementMode.Land);
+                bool has = a.GetBaseFormationFrame(out WorldPosition frame, out Vec2 way);
+                Marshal.WriteByte(mode, was);
+                Vec2 on = f.GetCurrentGlobalPositionOfUnit(a, true), stands = a.Position.AsVec2;
+                if (!has || frame.AsVec2.Distance(flag) > 0.01f || !way.IsValid || on.Distance(stands) > 0.01f)
+                {
+                    _differ = "he stands at " + stands + ", his frame " + (has ? "" : "(none) ") + frame.AsVec2 + " looking " + way + ", his flag " + flag + ", on the march " + on;
+                    return null;
+                }
                 to[a] = flag;
             }
             return to;
@@ -108,7 +121,7 @@ namespace ShapedBench
             ShapedHeld h = BattleShaped.On(f);
             Check.That("on a narrow dam not everybody finds ground", h != null && h.Plan.Places.Count >= 10 && h.Plan.Places.Count < 30, h?.Plan.Places.Count + " places for 30");
             Dictionary<Agent, Vec2> to = Sent(f);
-            Check.That("whoever finds none: the game hears the same of him at each of its questions", to != null);
+            Check.That("whoever finds none: the game hears the same of him at each of its questions", to != null, _differ);
             if (to == null) return;
             Check.That("he stays where he stands, and never goes into the front", to.Count == 30 - h.Plan.Places.Count && to.All(a => a.Value.Distance(a.Key.Position.AsVec2) < 0.1f) && to.Values.All(v => Off(f, v) > 1), to.Count + " of them, the nearest " + to.Values.Min(v => Off(f, v)).ToString("0.0") + " m from the front");
             foreach (Agent a in to.Keys) Stand(a, a.Position.x + 1, a.Position.y);   // somebody has pushed them a step aside
@@ -129,11 +142,11 @@ namespace ShapedBench
             int spare = Math.Max(0, BattleShaped.On(f).Plan.Places.Count - f.CountOfUnits);   // a rank may have more places than men
             for (int i = 0; i < spare + 5; i++) b.Join(f, new Vec3(8 + i, 20), new Vec3(0, 1), false, false, true);
             Dictionary<Agent, Vec2> to = Sent(f);
-            Check.That("some join a line that has no place for them yet: nobody goes into the front, also not before we have looked after them", to != null && to.Count >= 5 && to.Values.All(v => Off(f, v) > 1), to == null ? "the game hears different things" : to.Count + " of them, " + (to.Count == 0 ? 0 : to.Values.Min(v => Off(f, v))).ToString("0.0") + " m from the nearest place");
+            Check.That("some join a line that has no place for them yet: nobody goes into the front, also not before we have looked after them", to != null && to.Count >= 5 && to.Values.All(v => Off(f, v) > 1), to == null ? _differ : to.Count + " of them, " + (to.Count == 0 ? 0 : to.Values.Min(v => Off(f, v))).ToString("0.0") + " m from the nearest place");
             Frame(b, 1); Frame(b, 1);   // a few find their point in each look
             to = Sent(f);
             double last = BattleShaped.On(f).Plan.Places.Min(p => p.Y);
-            Check.That("then they wait behind the last rank, each at a point of his own", to != null && to.Count >= 5 && to.Values.All(v => v.y < last - 1 && v.y > last - 6 && Off(f, v) > 1) && Closest(to.Values) > 1, to == null ? "the game hears different things" : string.Join(", ", to.Values.Select(v => v.x.ToString("0.0") + " " + v.y.ToString("0.0"))) + "; the last rank at " + last.ToString("0.0"));
+            Check.That("then they wait behind the last rank, each at a point of his own", to != null && to.Count >= 5 && to.Values.All(v => v.y < last - 1 && v.y > last - 6 && Off(f, v) > 1) && Closest(to.Values) > 1, to == null ? _differ : string.Join(", ", to.Values.Select(v => v.x.ToString("0.0") + " " + v.y.ToString("0.0"))) + "; the last rank at " + last.ToString("0.0"));
             Frame(b, 1);
             Dictionary<Agent, Vec2> later = Sent(f);
             Check.That("and keep it", to != null && later != null && to.All(a => later.TryGetValue(a.Key, out Vec2 v) && v.Distance(a.Value) < 0.01f));
@@ -149,7 +162,7 @@ namespace ShapedBench
             for (int i = 0; i < 3; i++) b.Join(f, new Vec3(20 + i, -30), new Vec3(0, 1), true, false, false);
             Frame(b, 1);
             to = Sent(f);
-            Check.That("on a wall whoever joins stays below meanwhile", to != null && to.Count == 3 && to.All(a => a.Value.Distance(a.Key.Position.AsVec2) < 0.1f), to == null ? "the game hears different things" : to.Count + " of them, " + (to.Count == 0 ? 0 : to.Values.Min(v => Off(f, v))).ToString("0.0") + " m from the nearest place");
+            Check.That("on a wall whoever joins stays below meanwhile", to != null && to.Count == 3 && to.All(a => a.Value.Distance(a.Key.Position.AsVec2) < 0.1f), to == null ? _differ : to.Count + " of them, " + (to.Count == 0 ? 0 : to.Values.Min(v => Off(f, v))).ToString("0.0") + " m from the nearest place");
         }
 
         // ---------------------------------------------------------------- a march that is announced and not given yet
