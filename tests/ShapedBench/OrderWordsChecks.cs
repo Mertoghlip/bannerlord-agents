@@ -131,8 +131,10 @@ namespace ShapedBench
             if (a.Faults.Count > 0 || a.Orders.Count != 1) return string.Join("; ", a.Faults);
             string no = BattleCheck.Order(a.Orders[0], b.Now(), b.Ground);
             if (no != null) return no;
-            told = b.Hands.AskLine(a.Orders[0]);
-            return told == null ? "nothing is told" : told.Why;
+            // null: ask again with the next frame. Ground near metres on a wall is looked for over several of them
+            told = null;
+            for (int frame = 0; told == null && frame < 100; frame++) told = b.Hands.AskLine(a.Orders[0]);
+            return told == null ? "nothing is told in a hundred frames" : told.Why;
         }
 
         /// <summary>A name to look at, in a question and then in an order. good: both are answered; else both are refused, and by that name.</summary>

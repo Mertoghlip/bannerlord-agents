@@ -153,7 +153,7 @@ namespace ShapedBench
         private static void Reading() { if (_field) throw new InvalidOperationException(Ours); }
 
         private static Formation _looked, _sending;
-        private static void Looking(Formation f) { if (f != null && f == _looked) throw new InvalidOperationException(Ours); }
+        private static void Looking(Formation f) { if (f == null || f != _looked) return; _looked = null; throw new InvalidOperationException(Ours); }   // once
         private static void Sending(Formation __instance) { if (__instance == _sending) throw new InvalidOperationException(Ours); }
 
         /// <summary>A formation can't even be looked at: under an order that is that order's failure, else nobody's, and then all end.</summary>
@@ -257,6 +257,7 @@ namespace ShapedBench
         private static void Said()
         {
             var book = new BattleMyMen(MyLevel.Orders);
+            book.Fight = true;
             book.Failed("left ballista", "left ballista: aim at their tower", Broken.Engine, 10);
             MyTold t = book.Told().Single();
             Check.That("an engine's order that fails", t.Formation == null && t.Text == "left ballista: our own code failed at \"aim at their tower\", so that order is over and it chooses its own targets again. The others go on.", t.Text);
