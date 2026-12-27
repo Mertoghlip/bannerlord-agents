@@ -176,7 +176,6 @@ namespace SmokeTest
                 Thing box = Put(97, -76, "volumebox");
                 var kids = new List<Thing> { box };
                 SupplyKids[PointerOf(NoEngine.Things.Values.First(x => x.Scripts.Contains(_stones)))] = kids;
-                Set(_stones, "ThrowingPointTag", "throwing");
                 Set(below, "VolumeBox", On<VolumeBox>(box)); Set(below, "Timer", timer);
                 areas.Add(below);
                 for (int i = 0; i < 2; i++)
@@ -210,7 +209,7 @@ namespace SmokeTest
                 ((IList)_m.MissionBehaviors).Add(_supplyShaped); ((IList)_m.MissionLogics).Add(_supplyShaped);
                 Set(typeof(BattleShaped), "Now", _supplyShaped);
                 Hand(OrderType.StandYourGround, I, R, C, H);
-                Frames(35);   // an order of my lieutenant's right after mine would count as older than mine
+                for (int i = 0; i < 35; i++) { Frames(1); _supplyShaped.OnMissionTick(0.1f); }   // an order of my lieutenant's right after mine would count as older than mine, and the part for lines has to have seen a picture
                 _lieutenant.Since();
                 Quietly(() =>
                 {
