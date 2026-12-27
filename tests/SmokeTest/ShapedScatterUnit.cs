@@ -57,14 +57,7 @@ namespace SmokeTest
                 public IList<ShapedPlace> Taken; public ShapedToward Toward;
                 public Ask With(Action<Ask> change) { var a = (Ask)MemberwiseClone(); change(a); return a; }
                 public int Shoot => Shooters ?? Men;
-                private ShapedResult Once() => ShapedScatter.Plan(X, Y, Z, Men, Shoot, Reach, G, C, Taken, Toward);
-                /// <summary>The lines to the enemy may be asked over several pictures (battle-shaped.face-lines); so a question about him that brings nothing yet is put again a few times.</summary>
-                public ShapedResult Plan()
-                {
-                    ShapedResult r = Once();
-                    for (int i = 0; i < 50 && Toward != null && Shoot > 0 && (r?.Places == null || r.Places.Count == 0); i++) r = Once();
-                    return r;
-                }
+                public ShapedResult Plan() => ShapedScatter.Plan(X, Y, Z, Men, Shoot, Reach, G, C, Taken, Toward);
                 public override string ToString() => Where + ", " + (Shooters == null ? Men + " men" : Shooters + " shooters of " + Men + " men") + ", reach " + N(Reach);
 
                 private static readonly Dictionary<(Ground, double, double, double, double), Way> Ways = new Dictionary<(Ground, double, double, double, double), Way>();
@@ -1011,6 +1004,21 @@ namespace SmokeTest
                 List<double[]> crowd = Block(290, 290, 400); Ask large = corner.With(q => { q.Toward = new ShapedToward(crowd, null); q.Where += ", four hundred enemies in the north-east"; });
                 int see = Of(large.Plan()).Count(p => SeesOf(_keep, p, crowd) > 0.33), can = Of(large.With(q => q.Men = 3000).Plan()).Count(p => SeesOf(_keep, p, crowd) > 0.33);
                 Check(can > 0 && see >= 0.75 * Math.Min(12, can), "battle-shaped.face-lines: also of four hundred enemies twelve men at the corner choose the places that see many (" + see + " of them see a third or more, " + can + " places do)");
+
+                // the lines to him asked a few at a time, over many pictures, with one and the same ShapedToward
+                foreach (int few in new[] { 5, 60 })
+                {
+                    var him = new ShapedToward(Block(300, 220, 50), null); ShapedResult r = null; int calls = 0; string early = null;
+                    do
+                    {
+                        int left = few;
+                        r = ShapedScatter.Plan(corner.X, corner.Y, corner.Z, corner.Men, corner.Shoot, corner.Reach, corner.G, corner.C, null, him, () => left-- > 0); calls++;
+                        if (r?.Why == ShapedScatter.Later && Of(r).Count > 0) early = early ?? Of(r).Count + " places at call " + calls;
+                    } while (r?.Why == ShapedScatter.Later && calls < 20000);
+                    Check(calls > 2 && early == null && Of(r).Count > 0, "battle-shaped.face-lines: with time for " + few + " questions in each picture there are no places until all lines to the enemy are asked, and the reason says so; then they come (" + (early ?? calls + " calls, then " + Of(r).Count + " places, " + (r?.Why ?? "no reason")) + ")");
+                    string other = Alike(Of(r), Of(corner.With(q => q.Toward = new ShapedToward(Block(300, 220, 50), null)).Plan()));
+                    Check(other == null, "battle-shaped.face-lines: and they are the places that come out when all is asked at one go (" + (other ?? "the same " + Of(r).Count) + ")");
+                }
 
                 // 120 m: from the east wall nobody in the field beyond x 372 counts
                 Ask wall = On("on the east wall", 248, 225, 8, 40, 25); List<ShapedPlace> alone = Of(wall.Plan());
