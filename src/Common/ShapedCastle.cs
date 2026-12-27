@@ -764,7 +764,8 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>
-        /// The cells near an edge, by squares of the mesh and by floors: each square can hold one man, and one of its cells looks out best. Only on floors one gets to on foot from the inside.
+        /// The cells near an edge, by squares of the mesh and by floors: each square can hold one man, and one of its cells looks out best. Only on floors one gets to on foot from the inside, and not on a
+        /// stair's last steps, which hang together with the walk above.
         /// </summary>
         private void Offer()
         {
@@ -772,7 +773,7 @@ namespace BannerlordAgents.Battle
             var squares = new Dictionary<long, List<int>>();
             for (int i = 0; i < _c.N; i++)
             {
-                if (_floor[i] == 0 || _scrap[_floor[i]] || !Reached(i) || _c.Clear[i] < 0.3f || _c.Clear[i] > Rim || _side[0][i] == None && _side[1][i] == None) continue;
+                if (_floor[i] == 0 || _steps[i] || _scrap[_floor[i]] || !Reached(i) || _c.Clear[i] < 0.3f || _c.Clear[i] > Rim || _side[0][i] == None && _side[1][i] == None) continue;
                 long key = Of(i);
                 if (!squares.TryGetValue(key, out List<int> l)) squares[key] = l = new List<int>();
                 l.Add(i);
