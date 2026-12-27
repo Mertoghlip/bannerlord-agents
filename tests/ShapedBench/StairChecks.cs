@@ -63,7 +63,10 @@ namespace ShapedBench
             Check.That(over + " lines over a stair: its metres count as left out", less == 0, less + " tell less" + (short1 == null ? "" : ", so " + short1));
         }
 
-        /// <summary>Two to twelve archers on 24 m of a straight wall that has a gap in its teeth every two metres: each has his own piece of the line.</summary>
+        /// <summary>
+        /// Two to twelve archers on 24 m of a straight wall: each has his own piece of the line. The places from which most is seen lie four metres apart there, six or seven of them on the line; with more
+        /// archers than that it is these places that say how even the others can stand.
+        /// </summary>
         private static void Few()
         {
             MadeCastle c = MadeCastle.TwoGates(false);
@@ -75,10 +78,10 @@ namespace ShapedBench
                 {
                     ShapedResult r = Plan(c, Line(c, 7, from, 7, from + 24), men, men);
                     List<double> at = r.Places.Where(p => p.Station >= 0).Select(p => p.Y - from).OrderBy(y => y).ToList();
-                    int[] thirds = Enumerable.Range(0, 3).Select(k => at.Count(y => y > 8 * k - 0.5 && y < 8 * k + 8.5)).ToArray();       // a gap can lie right between two thirds: then it counts in both
+                    int[] thirds = Enumerable.Range(0, 3).Select(k => at.Count(y => (k == 0 || y > 8 * k - 0.5) && (k == 2 || y < 8 * k + 8.5))).ToArray();       // a place right between two thirds counts in both
                     double piece = 24.0 / men, widest = at.Count == 0 ? 24 : Math.Max(at[0], Math.Max(24 - at[at.Count - 1], Enumerable.Range(1, at.Count - 1).Select(i => at[i] - at[i - 1]).DefaultIfEmpty(0).Max()));
                     if (men == 3 && from == -20) three = string.Join(", ", thirds);
-                    if (at.Count != men || widest > 1.5 * piece + 1 || thirds.Any(t => t < men / 3)) bad.Add(men + " from " + from + ": " + string.Join(", ", thirds) + " in the thirds, at " + string.Join(" ", at.Select(y => y.ToString("0.0"))));
+                    if (at.Count != men || widest > Math.Max(1.5 * piece, 4) + 1 || thirds.Any(t => t < men / 3 - (men > 6 ? 1 : 0))) bad.Add(men + " from " + from + ": " + string.Join(", ", thirds) + " in the thirds, at " + string.Join(" ", at.Select(y => y.ToString("0.0"))));
                 }
             Check.That("two to twelve archers on 24 m of wall stand evenly from end to end", bad.Count == 0, bad.Count == 0 ? "three: " + three : bad.Count + ", so " + string.Join(" | ", bad.Take(4)));
         }
