@@ -310,7 +310,7 @@
   kind: rule
   says: On a wall, a line drawn nearer to the side that faces the castle is filled there first, with men who look inward. Only the extras go to the side that looks out from the castle.
   uses: [battle-shaped.drawn]
-  note: "My words, Dec 26, 2026, in the command center's chat: \"if the line is drawn closer to the side of the wall that faces the castle, first place men on that part of the wall looking inward, and only place the extras on the side that is looking outwards from the castle.\""
+  note: "My words, Dec 26, 2026, in the command center's chat: \"if the line is drawn closer to the side of the wall that faces the castle, first place men on that part of the wall looking inward, and only place the extras on the side that is looking outwards from the castle.\" What counts is where the line was drawn, not that the walk gets wider beside it (walk-widens, Dec 27)."
 - id: battle-shaped.ring
   kind: rule
   says: "An arc drawn round a breach surrounds whoever comes through: everybody in it faces the breach, its ends close up to the wall, and further ranks stand behind on the outside."
@@ -335,7 +335,12 @@
   kind: rule
   says: Along a line on a wall archers shoot from the edge they look over. From the far side of the walk one can see out as well, but nobody is placed there.
   uses: [battle-shaped.nearer-edge]
-  note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks.
+  note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks. A parapet with a bank close outside, hardly lower than the walk, is an edge too.
+- id: battle-shaped.walk-widens
+  kind: rule
+  says: Where a line along one edge of a wall runs into a tower or onto a wider walk, its men keep that edge as long as the line itself goes on beside it. Only where the line is drawn nearer to the other edge does that one count.
+  uses: [battle-shaped.nearer-edge]
+  note: "Settled by the command center's chat and the battle agent's chat on Dec 27, 2026: what counts is where I drew the line, not that the walk got wider beside it. The other way, each piece of three metres going by its nearer edge alone, turned the men in a tower to look into the castle."
 - id: battle-shaped.one-side
   kind: rule
   says: "On a wall with the same kind of ground on both sides each longer piece of a line looks over one edge, archers and infantry alike: the nearer one in the mean, and where both are as near the one my look leans to."
@@ -536,6 +541,15 @@
   says: Nobody waits on the walk while the yard has room for him. Where no single block takes all who wait, in a lane for instance, one block stands behind the other.
   uses: [battle-shaped.too-many]
   note: Settled by the battle agent's chat on Dec 27, 2026, after a reader's finding.
+- id: battle-shaped.wait-reach
+  kind: setting
+  says: "How far on foot from the nearest point of a line on a wall the yard may lie for those who wait: the nearest piece with room first, then the next. Who finds none within that stays on the walk."
+  uses: [battle-shaped.walk-free]
+  value: 75
+  min: 20
+  max: 150
+  unit: m
+  note: Settled by the command center's chat on Dec 27, 2026, on two castles where a yard 28 to 45 m away stayed empty.
 - id: battle-shaped.wait-in-ranks
   kind: rule
   says: Those who wait stand together in ranks near the foot of the stair, off the way up.

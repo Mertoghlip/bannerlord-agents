@@ -1060,6 +1060,8 @@ namespace BannerlordAgents.Battle
         {
             if (o == null) return true;
             if (o.Do == "shape" && Placed) return false;
+            // what needs no ground worked out, a charge above all, doesn't wait for another formation's search (battle-orders.when-it-ends)
+            if ((o.Along == null || o.Along.Count == 0) && (o.At?.Point == null || o.At.Of != null)) return true;
             if (_afterAt != _mission.CurrentTime) { _afterAt = _mission.CurrentTime; _after.Reset(); }
             if (_after.Elapsed.TotalMilliseconds > OrderMs) return false;
             _after.Start();

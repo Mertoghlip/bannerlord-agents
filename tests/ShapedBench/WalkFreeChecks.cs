@@ -19,6 +19,7 @@ namespace ShapedBench
         internal static void All()
         {
             Lane();
+            Landings();
             Ways();
             Town();
             Towers();
@@ -51,6 +52,32 @@ namespace ShapedBench
         }
 
         private static double Off(double[] a, double[] b) => Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
+
+        /// <summary>
+        /// The stair from the walk comes down to a small court with room for a few, and from there more steps lead to a wide one. Whoever doesn't find room in the small one goes on to the wide one
+        /// (battle-shaped.wait-reach).
+        /// </summary>
+        private static void Landings()
+        {
+            double[] Floors(double x, double y)
+            {
+                if (y > 0 && y < 3 && Math.Abs(x) < 20) return new double[] { 8 };
+                if (y > 3.4) return new double[] { 0 };
+                if (x > 10 && x < 12 && y <= 0 && y > -12) return new[] { 8 + y * 0.5 };
+                if (x > 8 && x < 14 && y <= -12 && y > -18) return new double[] { 2 };
+                if (x >= 14 && x < 18 && y > -16 && y < -14) return new[] { 2 - (x - 14) * 0.5 };
+                return x >= 18 && x < 60 && y > -40 && y < -4 ? new double[] { 0 } : new double[0];
+            }
+            var c = new MadeCastle(72, Floors, (x, y) => y < 3.2, new double[0][], null, null);
+            ShapedResult r = ShapedLine.Plan(new ShapedAsk { Line = new List<double[]> { new[] { -18, 2.5, 8.0 }, new[] { 18, 2.5, 8.0 } }, Men = 110, Shooters = 110, Across = 1.52, Deep = 1.56, Look = new double[] { 0, 1 } }, c, c.Castle);
+            List<ShapedPlace> wait = r.Places.Where(p => p.Waits).ToList();
+            int up = wait.Count(p => p.Z > 7), wide = wait.Count(p => p.Z < 1);
+            Check.That("a small court at the stair's foot, a wide one behind it: nobody waits on the walk", wait.Count > 30 && up == 0 && wide > 10, wait.Count + " wait: " + up + " on the walk, " + wide + " in the wide court, " + (wait.Count - up - wide) + " in the small one");
+            // the pieces of yard themselves: only those within the metres asked for, the nearest first
+            int from = c.Castle.Near(11, 1.5, 8, 1);
+            List<double[]> near = c.Castle.Yards(new List<int> { from }, 20), all = c.Castle.Yards(new List<int> { from }, 75);
+            Check.That("the yards one gets to on foot: the small one within 20 m, both within 75, the nearest first", near.Count == 1 && near[0][2] > 1 && all.Count == 2 && all[0][2] > 1 && all[1][2] < 1, near.Count + " and " + all.Count);
+        }
 
         // ---------------------------------------------------------------- room to wait
 
