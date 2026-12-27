@@ -246,7 +246,7 @@ namespace BannerlordAgents.Battle
                 }
                 BattleFormation f = a[0] is string s ? _now.OwnBy(s) ?? _now.TheirsBy(s) : null;
                 if (BattleMoment.Gone(f)) f = null;
-                if (string.Equals(fn, "gone", StringComparison.OrdinalIgnoreCase)) return f == null;
+                if (string.Equals(fn, "gone", StringComparison.OrdinalIgnoreCase)) return f == null && _now.NotRead(a[0]) ? (object)null : f == null;
                 if (f == null) return null;
                 switch (fn.ToLowerInvariant())
                 {

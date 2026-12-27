@@ -97,13 +97,13 @@ namespace BannerlordAgents.Battle
             if (_given.Remove(n)) Tell("broken", n + " is yours again: something else changed its order", n);
         }
 
-        /// <summary>Our own code failed at this order: only that one is over, and as after an order of my own no older word moves these men any more. A move of men leaves both its formations what they had.</summary>
-        internal void Failed(string name, string said, Broken what, double t)
+        /// <summary>Our own code failed at this order: only that one is over, and as after an order of my own no older word moves these men any more. A move of men leaves both its formations what they had. went: how many had gone over by then.</summary>
+        internal void Failed(string name, string said, Broken what, double t, int went = 0)
         {
             bool formation = what == Broken.Order;
             string n = N(name), words = said.StartsWith(n + ": ", StringComparison.OrdinalIgnoreCase) ? said.Substring(n.Length + 2) : said;
             if (formation) { _hand[n] = _hand.TryGetValue(n, out double was) ? Math.Max(was, t) : t; _ours.Add(n); Lose(n); }
-            Tell("broken", n + ": our own code failed at \"" + words + "\", so that order is over and " + (formation ? "the formation is yours" : what == Broken.Engine ? Fight ? "it chooses its own targets again" : "it stands as it is now" : "both formations keep what they had") + ". The others go on.", what == Broken.Engine ? null : n);
+            Tell("broken", n + ": our own code failed at \"" + words + "\", so that order is over and " + (formation ? "the formation is yours" : what == Broken.Engine ? Fight ? "it chooses its own targets again" : "it stands as it is now" : went == 0 ? "both formations keep what they had" : went + (went == 1 ? " man had gone over by then and stays there" : " men had gone over by then and stay there") + "; both formations keep their orders") + ". The others go on.", what == Broken.Engine ? null : n);
         }
 
         internal void Gone(string name) => Lose(N(name));

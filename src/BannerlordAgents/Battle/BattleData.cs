@@ -42,6 +42,8 @@ namespace BannerlordAgents.Battle
         /// other floors of a tower the line passes, and in the fight how many have a free shot at this moment. There counts the places taken. Null without such an order.
         /// </summary>
         public int? Places, CanShoot, Waiting, OtherFloors, FreeShots;
+        /// <summary>Of that line: its men for whom there is no ground at all, not even to wait. They stay where they stand, and don't count among those who wait.</summary>
+        public int? NoRoom;
         public string WaitAt;
         /// <summary>Of that line, in metres: its length, how much of it the enemy holds, and how much offers no ground. Thin: its men stand far apart.</summary>
         public double? Length, HeldBy, LeftOut;
@@ -103,6 +105,10 @@ namespace BannerlordAgents.Battle
         /// <summary>In a siege: the castle's sides, and of each machine, gate and engine whether it still works (contract battle-my-sieges). Not written: they are read anew at each look.</summary>
         [Newtonsoft.Json.JsonIgnore] public List<BattleCastleSide> Sides;
         [Newtonsoft.Json.JsonIgnore] public Dictionary<string, bool> Works;
+
+        /// <summary>Formations of its own that couldn't be looked at just now, by name; null when there are none. They are neither there nor gone.</summary>
+        [Newtonsoft.Json.JsonIgnore] public HashSet<string> Unread;
+        internal bool NotRead(object name) => Unread != null && name is string s && Unread.Contains(s.Trim());
 
         /// <summary>Gone: not there, or no man left. A number that isn't known (-1) is not gone.</summary>
         internal static bool Gone(BattleFormation f) => f == null || f.Men == 0;

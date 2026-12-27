@@ -133,9 +133,41 @@ namespace BannerlordAgents.Battle
                 _own = Gave;
                 double ms = _clock.Elapsed.TotalMilliseconds + _seen;
                 _ms += ms; _frames++; _worst = Math.Max(_worst, ms);
+                _draws.Now += _seen;
+                foreach (Load l in new[] { _draws, _gives, _lays }) l.Picture();
             }
             catch (Exception e) { Fail("a frame of the battle", e); }
         }
+
+        /// <summary>One kind of our work, for the log: its worst picture (ms), and in how many it took more than drawing may.</summary>
+        private sealed class Load
+        {
+            private readonly string _name;
+            private double _worst;
+            private int _over;
+            internal double Now;                       // in this picture so far
+            internal Load(string name) { _name = name; }
+            internal void Picture() { _worst = Math.Max(_worst, Now); if (Now > DrawMost) _over++; Now = 0; }
+            public override string ToString() => _name + " " + N(_worst) + " ms (" + _over + ")";
+        }
+        private readonly Load _draws = new Load("drawing"), _gives = new Load("giving"), _lays = new Load("laying anew");
+        private Load _load;
+
+        /// <summary>Counts what this takes. A part of something larger counts there: the places that are given to a line laid anew belong to laying it anew.</summary>
+        private T Timed<T>(Load l, Func<T> work)
+        {
+            if (_load != null) return work();
+            _load = l;
+            double from = _clock.Elapsed.TotalMilliseconds;
+            try { return work(); }
+            finally { l.Now += _clock.Elapsed.TotalMilliseconds - from; _load = null; }
+        }
+
+        /// <summary>This much of my drawing is done in the battle's own turn.</summary>
+        internal void Drawn(Action work) => Timed(_draws, () => { work(); return true; });
+
+        /// <summary>What all this has taken, for the log at the battle's end.</summary>
+        private string Times() => N(_ms / _frames) + " ms a frame, " + N(_worst) + " at most, over " + _frames + " frames; the worst frame for " + _draws + ", " + _gives + ", " + _lays + ", in brackets how many took it more than " + N(DrawMost) + " ms";
 
         /// <summary>The screen's part has taken so long (ms).</summary>
         internal void Took(double ms) => _screen += ms;
@@ -271,7 +303,7 @@ namespace BannerlordAgents.Battle
             _castle.Work(_scene, () => t.Elapsed.TotalMilliseconds < most && !_castle.Want(Nothing));
             _beside += t.Elapsed.TotalMilliseconds;
             if (own != null) _scene.For(own);
-            return _castle.Want(Nothing);
+            return _castle.Want(line);
         }
 
         /// <summary>The castle's shooting places, once all of them are looked through; null before that and where there is no castle.</summary>
@@ -285,7 +317,7 @@ namespace BannerlordAgents.Battle
         protected override void OnEndMission()
         {
             base.OnEndMission();
-            if (_frames > 0) Log.Line(What + ": " + N(_ms / _frames) + " ms a frame, " + N(_worst) + " at most, over " + _frames + " frames");
+            if (_frames > 0) Log.Line(What + ": " + Times());
             Gone();
         }
 
@@ -343,9 +375,12 @@ namespace BannerlordAgents.Battle
         /// </summary>
         internal List<ShapedPart> Work(IList<Formation> formations, List<double[]> line, Shape shape, double[] look, double[] from, string edge, double most = FrameMost, Formation onFoot = null)
         {
-            ShapedSketch s = Sketch(formations, line, shape, look, from, edge, most, onFoot);
-            More(s);
-            return s.Parts;
+            return Timed(_gives, () =>
+            {
+                ShapedSketch s = Sketch(formations, line, shape, look, from, edge, most, onFoot);
+                More(s);
+                return s.Parts;
+            });
         }
 
         /// <summary>The same, begun: who stands along it, and which piece of the line is whose. The places come with More.</summary>
@@ -362,7 +397,9 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>Goes on with it, and says whether it is whole. known: the ground as it was asked before, with the time of this turn; null: all of it at once.</summary>
-        internal bool More(ShapedSketch s, ShapedMemory known = null)
+        internal bool More(ShapedSketch s, ShapedMemory known = null) => Timed(_gives, () => Goes(s, known));
+
+        private bool Goes(ShapedSketch s, ShapedMemory known)
         {
             if (_out || s.Next >= s.Parts.Count) return true;
             if (s.Side == null || s.Side.Walls != (Stations != null)) s.Side = Settled(s);
@@ -375,17 +412,20 @@ namespace BannerlordAgents.Battle
                 {
                     ShapedPart p = s.Parts[s.Next];
                     ShapedAsk a = p.Ask;
-                    a.Line = s.Shares[s.Next]; a.Look = s.Look; a.From = s.From; a.Edge = s.Edge; a.Taken = s.Taken; a.Side = s.Side; a.Later = p.Blind;
+                    a.Line = s.Shares[s.Next]; a.Look = s.Look; a.From = s.From; a.Edge = s.Edge; a.Taken = s.Taken; a.Side = s.Side; a.Later = p.Blind || known != null;   // while I draw a plan is broken off once the picture's time is up, and a shooting place in the middle of being looked through would be lost for the whole battle
                     a.Stays = true;                    // an agent's line has been laid along its edge already
                     ShapedResult plan = a.Line == null ? new ShapedResult { Why = "its share of the line is too short" } : ShapedLine.Plan(a, known ?? (IShapedGround)_scene, Stations);
-                    if (known != null && known.Short) return false;
                     p.Plan = plan;
                     s.Taken.AddRange(plan.Places);
                 }
             }
+            catch (ShapedLate) { return false; }
             finally { _scene.Ours(null); }
             return true;
         }
+
+        /// <summary>Men are still being placed: what counts as held is the ground outside the zone for it then, and nothing is said of the enemy (battle-shaped.face-known).</summary>
+        internal static bool Placing => Now != null && BattleSeat.Placed(Now.Mission);
 
         /// <summary>The field, remembered from question to question: for as long as I draw one line.</summary>
         internal ShapedMemory Remembered() => new ShapedMemory(_scene);
@@ -394,7 +434,9 @@ namespace BannerlordAgents.Battle
         private static List<ShapedPlace> Taken(ICollection<Formation> but) => ShapedDoors.All.Where(h => !h.Over && !but.Contains(h.F)).SelectMany(h => h.Plan.Places).ToList();
 
         /// <summary>The order itself. Returns the formations that have it now; the others have no place along the line and keep what they had.</summary>
-        internal List<Formation> Give(List<ShapedPart> parts, Shape shape)
+        internal List<Formation> Give(List<ShapedPart> parts, Shape shape) => Timed(_gives, () => Given(parts, shape));
+
+        private List<Formation> Given(List<ShapedPart> parts, Shape shape)
         {
             var given = new List<Formation>();
             if (_out) return given;
@@ -763,7 +805,7 @@ namespace BannerlordAgents.Battle
                 if (later) { _due.Add(h.F); return; }
                 if (!ReferenceEquals(On(h.F), h)) return;
             }
-            Anew(h, more || blind, thin);
+            Timed(_lays, () => { Anew(h, more || blind, thin); return true; });
         }
 
         /// <summary>
@@ -1125,7 +1167,7 @@ namespace BannerlordAgents.Battle
                 int front = p.Plan.Places.Count(q => q.Row == 0), ranks = p.Plan.Places.Max(q => q.Row) + 1;
                 return p.Ask.Men <= front ? Math.Max(has, (int)(p.Plan.Stands / p.Ask.Across)) : front * ranks;
             }
-            var many = new ShapedAsk { Line = p.Ask.Line, Look = p.Ask.Look, From = p.Ask.From, Edge = p.Ask.Edge, Stays = p.Ask.Stays, Across = p.Ask.Across, Deep = p.Ask.Deep, Mounted = p.Ask.Mounted, Taken = p.Ask.Taken, Side = p.Ask.Side, Men = p.Ask.Men + 300, Shooters = p.Ask.Shooters + 300 };
+            var many = new ShapedAsk { Line = p.Ask.Line, Look = p.Ask.Look, From = p.Ask.From, Edge = p.Ask.Edge, Stays = p.Ask.Stays, Later = p.Ask.Later, Across = p.Ask.Across, Deep = p.Ask.Deep, Mounted = p.Ask.Mounted, Taken = p.Ask.Taken, Side = p.Ask.Side, Men = p.Ask.Men + 300, Shooters = p.Ask.Shooters + 300 };
             return Math.Max(has, ShapedLine.Plan(many, _scene, Stations).Places.Count(q => !q.Waits));
         }
 
@@ -1153,10 +1195,13 @@ namespace BannerlordAgents.Battle
             b.Places = Math.Max(h.Room ?? of, of);
             b.Arrived = Reached(b.There.Value, of);
             b.CanShoot = Math.Min(h.Plan.CanShoot, h.ShootersNow);
-            b.Waiting = Math.Max(0, h.F.CountOfUnitsWithoutDetachedOnes - of);
+            int without = 0;
+            foreach (Agent a in h.F.GetUnitsWithoutDetachedOnes()) if (h.At(a) < 0 && !a.IsPlayerUnit) without++;
+            b.NoRoom = Math.Min(h.Plan.NoRoom, without);   // whoever joined since waits for the line to be laid anew
+            b.Waiting = Math.Max(0, h.F.CountOfUnitsWithoutDetachedOnes - of - b.NoRoom.Value);
             b.WaitAt = b.Waiting > 0 ? h.WaitAt ?? "behind" : null;
             b.OtherFloors = h.Plan.OtherFloors;
-            b.Length = Math.Round(h.Plan.Length); b.HeldBy = Math.Round(h.Plan.Held); b.LeftOut = Math.Round(h.Plan.LeftOut);
+            b.Length = Math.Round(h.Plan.Length); b.HeldBy = Placing ? (double?)null : Math.Round(h.Plan.Held); b.LeftOut = Math.Round(h.Plan.LeftOut);
             b.Thin = Thin(p);
             if (!fight || h.Plan.CanShoot == 0 || !h.F.Team.Mission.IsDeploymentFinished) return;
             int free = 0;

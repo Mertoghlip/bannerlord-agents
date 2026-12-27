@@ -37,6 +37,7 @@ namespace ShapedBench
                 Say("an error in the screen's turn", ScreenError);
                 Say("a plan over several pictures", InTurns);
                 Say("the flags while I draw", Pictures);
+                Say("what each kind of work takes", Loads);
                 Say("letting go", LetGo);
                 Say("an agent's word while I draw", Others);
                 Say("the other spacing while I draw", Spacing);
@@ -103,7 +104,9 @@ namespace ShapedBench
                 {
                     int from = g.Asked;
                     t.GetMethod("Turn", Any).Invoke(known, new object[] { (Func<bool>)(() => g.Asked - from < 400) });
-                    r = ShapedLine.Plan(ask, (IShapedGround)known, null);
+                    // broken off as soon as the time is up; older code went on to the end
+                    try { r = ShapedLine.Plan(ask, (IShapedGround)known, null); }
+                    catch (Exception e) when (e.GetType().Name == "ShapedLate") { }
                     goes = (bool)t.GetProperty("Short", Any).GetValue(known);
                     most = Math.Max(most, g.Asked - from);
                 }
@@ -134,6 +137,33 @@ namespace ShapedBench
             took?.Invoke(b.Shaped, new object[] { 500.0 });
             Frame(b);
             Check.That("the longest picture counts the screen's part of the drawing", took != null && (double)Get(b.Shaped, "_worst") >= 500);
+        }
+
+        /// <summary>The log says at the battle's end what drawing, giving and laying anew took in their worst picture, each by itself, and how often each took more than its share.</summary>
+        private static void Loads()
+        {
+            MethodInfo times = typeof(BattleShaped).GetMethod("Times", Any);
+            Check.That("the log tells drawing, giving and laying anew apart", times != null);
+            if (times == null) return;
+            var b = new MadeBattle();
+            Formation f = Men(b, 0, 60);
+            double Worst(string load) => (double)Get(Get(b.Shaped, load), "_worst");
+            int Over(string load) => (int)Get(Get(b.Shaped, load), "_over");
+            object v = Drawing(b, f, 60);
+            _slow = 40;
+            int pictures = Until(b, v).Count;
+            double drew = Worst("_draws");
+            Check.That("the flags of a line count as drawing and nothing else", drew > 4 && Over("_draws") > 0 && Over("_draws") <= pictures && Worst("_gives") == 0 && Worst("_lays") == 0, times.Invoke(b.Shaped, null));
+            Set(null, "_now", null);
+            Give(b, f, 60, Shape.Line);
+            _slow = 0;
+            Frame(b);
+            double gave = Worst("_gives");
+            Check.That("a line that is given counts as giving", gave > 4 && Over("_gives") == 1 && Worst("_draws") == drew && Worst("_lays") == 0, times.Invoke(b.Shaped, null));
+            Men(b, 0, 90);
+            _slow = 40;
+            for (int i = 0; i < 300 && Worst("_lays") == 0; i++) Frame(b);
+            Check.That("ten and more who come: the line laid anew counts by itself, its places with it", Worst("_lays") > 4 && Over("_lays") >= 1 && Worst("_gives") == gave && BattleShaped.On(f)?.Plan.Places.Count >= 90, times.Invoke(b.Shaped, null));
         }
 
         /// <summary>What I let go of is what the flags showed (battle-shaped.preview).</summary>

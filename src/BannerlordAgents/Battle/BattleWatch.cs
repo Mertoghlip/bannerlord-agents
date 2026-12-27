@@ -134,7 +134,7 @@ namespace BannerlordAgents.Battle
                     return double.IsNaN(x) || double.IsNaN(y) ? (object)null : fn == "abs" ? Math.Abs(x) : fn == "min" ? Math.Min(x, y) : Math.Max(x, y);
                 }
                 BattleFormation f = By(a[0]);
-                if (fn == "gone") return f == null;
+                if (fn == "gone") return f == null && _now.NotRead(a[0]) ? (object)null : f == null;
                 if (f == null) return null;
                 switch (fn)
                 {

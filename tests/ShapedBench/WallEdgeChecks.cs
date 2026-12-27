@@ -151,9 +151,9 @@ namespace ShapedBench
         // ---------------------------------------------------------------- by an order
 
         /// <summary>A battle in a square castle whose walls have been looked through.</summary>
-        private static MadeBattle InCastle()
+        internal static MadeBattle InCastle(double high = 8)
         {
-            MadeCastle c = MadeCastle.Square(8);
+            MadeCastle c = MadeCastle.Square(high);
             var b = new MadeBattle();
             double[] Cell(double x, double y) { for (double z = 8; z > -3; z -= 2) { int i = c.Castle.Near(x, y, z, 1.2); if (i >= 0) return c.Castle.Place(i); } return null; }
             MadeBattle.Here = (x, y) => Math.Max(Math.Abs(x), Math.Abs(y)) > 60 || Cell(x, y) != null;

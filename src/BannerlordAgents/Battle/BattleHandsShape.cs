@@ -258,7 +258,7 @@ namespace BannerlordAgents.Battle
         /// The castle is looked through now: a line given before is worked out once more, with its walls and shooting places (battle-shaped.castle-later). One that was given once is nobody's
         /// order any more, but it was named by places, and only here is it known by which. What its men were told to face meanwhile stands.
         /// </summary>
-        /// <remarks>later: its way along the walls is still being looked for, and it is asked for again in the next frame.</remarks>
+        /// <remarks>later: what it needs to know of the ground is still being looked for, and it is asked for again in the next frame.</remarks>
         private void Sighted(Formation f, Action later)
         {
             if (f.Team != Own || !_field.Seat.Has(f.Index)) return;
@@ -266,7 +266,7 @@ namespace BannerlordAgents.Battle
             Drawn d = Line(f, h);
             if (d?.Blind != true) return;
             Stopwatch took = Stopwatch.StartNew();
-            if (!Paved(d.Order, () => took.Elapsed.TotalMilliseconds < OrderMs)) { later(); return; }
+            if (!Known(d.Order, () => took.Elapsed.TotalMilliseconds < OrderMs)) { later(); return; }
             d.Blind = false;
             ShapedHeld told = BattleShaped.On(f);
             var n = new Held { Order = d.Order, Move = MovementOrder.MovementOrderEnum.Move };
@@ -307,9 +307,7 @@ namespace BannerlordAgents.Battle
             Formation f = _field.By(o.Formation);
             if (f == null || f.CountOfUnits == 0) return new BattleLineTold { Why = "there is no formation called \"" + o.Formation + "\" with men in it" };
             Stopwatch took = Stopwatch.StartNew();
-            Func<bool> time = () => took.Elapsed.TotalMilliseconds < 2 * OrderMs;
-            foreach (BattleSpot s in o.Along) if (!Sought(o, s, time)) return null;   // asked once more in the next frame
-            if (!Paved(o, time)) return null;
+            if (!Known(o, () => took.Elapsed.TotalMilliseconds < 2 * OrderMs)) return null;   // asked once more in the next frame
             var d = new Drawn();
             string no = Lay(o, f, b.Stations, d);
             if (no != null) return new BattleLineTold { Why = no };
@@ -319,8 +317,8 @@ namespace BannerlordAgents.Battle
             ShapedPlace m = Middle(p.Plan);
             return new BattleLineTold
             {
-                Formation = o.Formation, Men = p.Ask.Men, Places = b.Room(p), CanShoot = p.Plan.CanShoot, Waiting = p.Plan.Waiting + p.Plan.NoRoom, OtherFloors = p.Plan.OtherFloors, Arrows = p.Ask.Shooters,
-                WaitAt = WaitName(p.Plan), Length = Math.Round(p.Plan.Length), HeldBy = Math.Round(p.Plan.Held), LeftOut = Math.Round(p.Plan.LeftOut), Thin = BattleShaped.Thin(p),
+                Formation = o.Formation, Men = p.Ask.Men, Places = b.Room(p), CanShoot = p.Plan.CanShoot, Waiting = p.Plan.Waiting, NoRoom = p.Plan.NoRoom, OtherFloors = p.Plan.OtherFloors, Arrows = p.Ask.Shooters,
+                WaitAt = WaitName(p.Plan), Length = Math.Round(p.Plan.Length), HeldBy = BattleShaped.Placing ? (double?)null : Math.Round(p.Plan.Held), LeftOut = Math.Round(p.Plan.LeftOut), Thin = BattleShaped.Thin(p),
                 Stands = p.Plan.Places.Take(p.Ask.Men).Select(q => new[] { q.X, q.Y, q.Z }).ToList(), At = new[] { m.X, m.Y, m.Z }, Face = new[] { m.Fx, m.Fy }
             };
         }
@@ -365,8 +363,18 @@ namespace BannerlordAgents.Battle
         {
             BattleStand to = StandAt(name) ?? (Castle != null && BattleCheck.IsSide(name) && Castle.PlaceOf(name) is string place ? Castle.Stand(place) : null);
             if (to != null) return to.At.AsVec2;
-            if ((_field.TheirsBy(name) ?? _field.By(name)) is Formation f && f.CountOfUnits > 0) return f.CurrentPosition;
+            if ((Theirs(name) ?? _field.By(name)) is Formation f && f.CountOfUnits > 0) return f.CurrentPosition;
             return Castle?.Things().FirstOrDefault(t => BattleText.Same(t.Name, name)) is BattleThing thing ? new Vec2((float)thing.X, (float)thing.Y) : (Vec2?)null;
+        }
+
+        /// <summary>
+        /// A formation of theirs by its name, as long as whoever orders or asks may know where it stands. Else null, as if nobody had that name: an answer would tell that it is there
+        /// (battle-shaped.face-known). The enemy's agent knows nothing of mine before the fight, and I nothing of theirs while the game hides them from me.
+        /// </summary>
+        private Formation Theirs(string name)
+        {
+            Formation f = _field.TheirsBy(name);
+            return f == null || !_field.Seat.Sees(f) || Book == null && BattleSeat.Placed(_mission) ? null : f;
         }
 
         /// <summary>From here to the nearest enemy formation that is seen from this side; null while there is none.</summary>
@@ -407,6 +415,7 @@ namespace BannerlordAgents.Battle
             }
             else
             {
+                if (s.Of != null && _field.By(s.Of) == null && Theirs(s.Of) == null) return "there is no formation called \"" + s.Of + "\" to stand beside";
                 v = s.Point != null ? _field.ToMap(s.Point) : Beside(s, f);
                 if (!_mission.IsPositionInsideBoundaries(v)) return s + " lies outside the field";
                 good = Good(s.Of != null ? _field.By(s.Of) ?? _field.TheirsBy(s.Of) ?? f : f, v, out w);
@@ -436,7 +445,10 @@ namespace BannerlordAgents.Battle
         /// <summary>One place with a length of its own: on a wall or a tower the outer edge of its floor, elsewhere straight across the way it looks, as wide as it is, or as the formation.</summary>
         private List<double[]> One(BattleOrder o, Formation f, ShapedCastle castle, Point p)
         {
-            if (castle != null && castle.Floor(p.At[0], p.At[1], p.At[2]) != 0 && castle.Outer(p.At[0], p.At[1], p.At[2]) is List<double[]> edge && edge.Count > 1)
+            ShapedCastle.Outline along = Edge(p, castle);
+            along?.Work(() => true);
+            List<double[]> edge = along?.Way?.Select(q => (double[])q.Clone()).ToList();
+            if (edge?.Count > 1)
                 return p.Stand?.Kind == "place" && p.Stand.Width > 2 && !o.Width.HasValue ? ShapedFiles.Trim(edge, p.Stand.Width.Value, p.At) : edge;
             Vec2 way = p.Stand != null && p.Stand.Dir.Length > 0.5f ? p.Stand.Dir : Enemy(p.At) is double[] e ? new Vec2((float)e[0], (float)e[1]).Normalized() : f.Direction;
             double wide = o.Width ?? (p.Stand?.Width > 2 ? p.Stand.Width.Value : f.Width);
@@ -445,30 +457,50 @@ namespace BannerlordAgents.Battle
             return l;
         }
 
-        /// <summary>The ways along the walls that were looked for in this battle, from one place to another.</summary>
+        /// <summary>The ways along the walls that were looked for in this battle, from one place to another, and the outer edges of walls and towers named alone.</summary>
         private readonly Dictionary<string, ShapedCastle.Route> _routes = new Dictionary<string, ShapedCastle.Route>();
+        private readonly Dictionary<string, ShapedCastle.Outline> _edges = new Dictionary<string, ShapedCastle.Outline>();
         private ShapedCastle _routesOf;
+
+        /// <summary>What was looked for on another castle's ground doesn't count.</summary>
+        private void On(ShapedCastle castle)
+        {
+            if (ReferenceEquals(_routesOf, castle)) return;
+            _routes.Clear();
+            _edges.Clear();
+            _routesOf = castle;
+        }
+
+        /// <summary>The outer edge of the wall or the tower on which this place lies, found or still looked for; null where it lies on none.</summary>
+        private ShapedCastle.Outline Edge(Point p, ShapedCastle castle)
+        {
+            if (castle == null || castle.Floor(p.At[0], p.At[1], p.At[2]) == 0) return null;
+            On(castle);
+            string key = string.Join(" ", p.At.Select(v => Math.Round(v, 2)));
+            if (!_edges.TryGetValue(key, out ShapedCastle.Outline e)) _edges[key] = e = castle.OutlineAt(p.At[0], p.At[1], p.At[2]);
+            return e;
+        }
 
         /// <summary>The way from one place of a line to the next along the walls, found or still looked for; null where one of them doesn't lie on them.</summary>
         private ShapedCastle.Route Route(Point a, Point b, ShapedCastle castle)
         {
             if (castle == null || a.Bare || b.Bare || castle.Floor(a.At[0], a.At[1], a.At[2]) == 0 || castle.Floor(b.At[0], b.At[1], b.At[2]) == 0) return null;
-            if (!ReferenceEquals(_routesOf, castle)) { _routes.Clear(); _routesOf = castle; }
+            On(castle);
             string key = string.Join(" ", a.At.Concat(b.At).Select(v => Math.Round(v, 2)));
             if (!_routes.TryGetValue(key, out ShapedCastle.Route r)) _routes[key] = r = castle.Between(a.At, b.At);
             return r;
         }
 
         /// <summary>
-        /// Before a line's own turn: the ways along the walls between its places, a part in each frame. True: they are known, or there is nothing to look for. An error isn't told here: the order
-        /// itself runs into it when its turn comes.
+        /// Before a line's own turn: the ways along the walls between its places, or the outer edge of the one it names alone, a part in each frame. True: they are known, or there is nothing to look for.
+        /// An error isn't told here: the order itself runs into it when its turn comes.
         /// </summary>
         private bool Paved(BattleOrder o, Func<bool> time)
         {
             try
             {
                 ShapedCastle castle = BattleShaped.Now?.Stations;
-                Formation f = castle == null || o.Along == null || o.Along.Count < 2 ? null : _field.By(o.Formation);
+                Formation f = castle == null || o.Along == null || o.Along.Count == 0 ? null : _field.By(o.Formation);
                 if (f == null || f.CountOfUnits == 0) return true;
                 var d = new Drawn();
                 Point was = null;
@@ -478,6 +510,7 @@ namespace BannerlordAgents.Battle
                     if (was != null && Route(was, p, castle)?.Work(time) == false) return false;
                     was = p;
                 }
+                if (o.Along.Count == 1 && Edge(was, castle)?.Work(time) == false) return false;
             }
             catch (Exception e) { Diag.Swallowed("the way along the walls between two places", e); }
             return true;
