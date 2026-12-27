@@ -44,13 +44,17 @@ namespace ShapedBench
             Group("the words of an order for a line", OrderWordsChecks.All);
             Group("an error of ours", OneOrderChecks.All);
             Group("which way they look", LookChecks.All);
+            Group("which floor and which edge of a wall", WallEdgeChecks.All);
             Group("the readers' findings", MendChecks.All);
             Group("held lines", HeldChecks.All);
+            Group("who sees the enemy", SeenChecks.All);
             Group("drawing a line", DrawChecks.All);
             Group("lines and places", LineChecks.All);
+            Group("the edge over the yard", InnerEdgeChecks.All);
             Group("stones and barrels", SupplyChecks.All);
             Group("marching past a pile, and late in a frame", PassingChecks.All);
             Group("the walk stays free", WalkFreeChecks.All);
+            Group("few archers on a wall, and stairs", StairChecks.All);
             Group("walls far from the gate", FarWallChecks.All);
             Console.WriteLine(Check.Passed + " passed, " + Check.Failed + " failed");
             Console.Out.Flush();
