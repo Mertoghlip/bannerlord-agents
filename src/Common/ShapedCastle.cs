@@ -14,7 +14,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The field is asked for in this many directions and at these distances: each pair is one bit of what a man sees.</summary>
         internal const int Ways = 24, Bands = 4;
         /// <summary>He looks so many directions to each side of straight ahead: 75 degrees.</summary>
-        private const int Wide = 5;
+        internal const int Wide = 5;
         internal static readonly double[] Reach = { 15, 30, 50, 80 };
         internal static readonly double[] Dx = new double[Ways], Dy = new double[Ways];
         /// <summary>A man's eye and the breast he aims at, above the ground; and how high a man stands in another's way.</summary>
@@ -84,6 +84,7 @@ namespace BannerlordAgents.Battle
             internal int Number, Cell, Floor;
             internal bool Inside;                      // he looks down into the yard, not out to the field
             internal double X, Y, Z, Fx, Fy;
+            internal int Out;                          // the direction straight over the wall
             internal double Low;                       // the field's height before him, for the slope of his look
             internal Sight Sees;
             internal int Field;                        // how many bits have field at all, seen or not
@@ -824,7 +825,7 @@ namespace BannerlordAgents.Battle
         private bool Look(int i, double x, double y, double z, int side, int ahead, bool marked, IShapedGround ground)
         {
             float[] ends = _far[side];
-            var s = new Station { Cell = i, Floor = _floor[i], X = x, Y = y, Z = z, Inside = side == 1 };
+            var s = new Station { Cell = i, Floor = _floor[i], X = x, Y = y, Z = z, Out = ahead, Inside = side == 1 };
             double eye = z + Eye, sum = 0, fx = 0, fy = 0, below = side == 0 ? z + 6 : z - Above;
             int with = 0;
             var there = new Sight();

@@ -211,6 +211,9 @@ namespace BannerlordAgents.Battle
         private List<ShapedPlace> _last;
         internal readonly HashSet<ShapedPlace> Shut = new HashSet<ShapedPlace>();
 
+        /// <summary>The numbers of the places whose ground is gone since they were given: nobody is sent there any more.</summary>
+        internal readonly HashSet<int> Gone = new HashSet<int>();
+
         // ---------------------------------------------------------------- who shoots
 
         internal bool Shoots(Agent a) => _shooters.Contains(a.Index);

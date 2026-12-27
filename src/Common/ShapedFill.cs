@@ -32,6 +32,8 @@ namespace BannerlordAgents.Battle
         /// nothing: men would be sent there past the wall between.
         /// </summary>
         internal ICollection<double[]> Gates;
+        /// <summary>Whether a man can still stand at a place: the wall under it can have been shot down since the castle was looked through. Asked once, right before it is given. Null: it isn't asked.</summary>
+        internal Func<ShapedCastle.Station, bool> Firm;
 
         /// <summary>1 and how much he sees of the ground at a gate that is meant; 0: nothing of it. past: only what those who stand beside him already leave him.</summary>
         private double AtGate(ShapedCastle.Station s, bool past)
@@ -181,6 +183,7 @@ namespace BannerlordAgents.Battle
                 double view = sees.Count / (double)s.Field, adds = view - lost, gate = AtGate(s, true), weight = adds + extra[i] + gate;
                 if (adds + Math.Max(0, extra[i]) + gate < Least) continue;
                 if (heap.Count > 0 && heap.Top > weight + 1e-9) { heap.Push(i, weight); continue; }
+                if (Firm != null && !Firm(s)) continue;
                 var man = new Man { At = s, X = s.X, Y = s.Y, Z = s.Z, View = Math.Max(0, adds), Now = sees };
                 foreach (Man m in _beside) if (m.At != null) m.Now = m.Now.Without(ShapedCastle.Hides(m.At, s.X, s.Y, s.Z));
                 Put(man);
