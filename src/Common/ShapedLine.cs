@@ -43,6 +43,7 @@ namespace BannerlordAgents.Battle
         private const double OneSided = 0.05;         // a line whose looks together come to less than this of its length has no side that lies behind the whole of it: a ring that is closed
 
         private const int MostLooks = 8000;            // so often one plan asks the ground, no more
+        private const int MostRays = 600;              // and so often whether something solid stands between two men: farther back its files go by the ground alone
 
         private enum Kind { Open, Outer, Inner }
 
@@ -53,10 +54,10 @@ namespace BannerlordAgents.Battle
         private sealed class Looks : IShapedGround
         {
             private readonly IShapedGround _ground;
-            private int _left = MostLooks;
+            private int _left = MostLooks, _rays = MostRays;
             internal Looks(IShapedGround ground) { _ground = ground; }
             public bool Stand(double x, double y, double near, out double z) { z = near; return _left-- > 0 && _ground.Stand(x, y, near, out z); }
-            public bool Free(double ax, double ay, double az, double bx, double by, double bz) { return _left-- > 0 && _ground.Free(ax, ay, az, bx, by, bz); }
+            public bool Free(double ax, double ay, double az, double bx, double by, double bz) { return _rays-- <= 0 || _ground.Free(ax, ay, az, bx, by, bz); }
             public bool Held(double x, double y, double z) { return _ground.Held(x, y, z); }
         }
 
