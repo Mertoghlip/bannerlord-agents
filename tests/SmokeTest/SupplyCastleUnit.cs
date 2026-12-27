@@ -94,6 +94,7 @@ namespace SmokeTest
                 h.Patch(AccessTools.Method(typeof(BattleAgent).Assembly.GetType("BannerlordAgents.Ui"), "Say"), prefix: Mine("Shown"));
                 h.Patch(AccessTools.Method(typeof(NoEngine), "OfThings"), postfix: Mine("SupplyEngine"));
                 h.Patch(AccessTools.Method(typeof(VolumeBox), "HasAgentsInAttackerSide"), prefix: Mine("SupplyBelow"));
+                h.Patch(AccessTools.Method(typeof(Formation), "GetOrderPositionOfUnit"), prefix: Mine("SupplySent"));
                 var sizes = (float[])typeof(ManagedParameters).GetFields(All).First(f => f.FieldType == typeof(float[])).GetValue(ManagedParameters.Instance);   // how broad a man and a horse are, for the lines
                 sizes[(int)ManagedParametersEnum.BipedalRadius] = 0.38f; sizes[(int)ManagedParametersEnum.QuadrupedalRadius] = 0.76f;
                 ShapedDoors.Install();
@@ -238,17 +239,15 @@ namespace SmokeTest
                 Calls.Clear(); _seen.Clear(); Screen.Clear();
             }
 
-            /// <summary>What the game does each frame for a formation that is sent somewhere, and the bench doesn't: its men's places go with its order.</summary>
-            private void SupplyPlaces() => Quietly(() =>
+            /// <summary>Where a man has his place while his formation is sent somewhere: the game reckons it from the ground, which the bench has not, and answers with where he stands. Here it is the order's own point.</summary>
+            private static bool SupplySent(Formation __instance, ref WorldPosition __result)
             {
-                foreach (FormationClass k in new[] { I, R, C, H })
-                {
-                    if (Does(F(k)) != "Move" || ShapedDoors.Of(F(k)) != null) continue;
-                    MovementOrder o = F(k).GetReadonlyMovementOrderReference();
-                    WorldPosition to = o.CreateNewOrderWorldPositionMT(F(k), WorldPosition.WorldPositionEnforcedCache.None);
-                    if (to.IsValid) F(k).SetPositioning(to, null, null);
-                }
-            });
+                if (Does(__instance) != "Move" || ShapedDoors.Of(__instance) != null) return true;
+                Vec2 to = __instance.GetReadonlyMovementOrderReference().GetPosition(__instance);
+                if (!to.IsValid) return true;
+                __result = new WorldPosition(Mission.Current.Scene, new UIntPtr(7), new Vec3(to.x, to.y, 5), true);
+                return false;
+            }
             /// <summary>How far from the pile the nearest and the farthest of its men have their places, as the game says it.</summary>
             private string SupplyFar(FormationClass k)
             {
@@ -261,7 +260,6 @@ namespace SmokeTest
                 for (; n > 0; n--)
                 {
                     Frames(1);
-                    SupplyPlaces();
                     try { _supplyShaped?.OnMissionTick(0.1f); } catch (Exception e) { _out = _out ?? e; }
                     try { BattleSupplies.Now?.OnMissionTick(0.1f); } catch (Exception e) { _supplyOut = _supplyOut ?? e; }
                     each?.Invoke();
