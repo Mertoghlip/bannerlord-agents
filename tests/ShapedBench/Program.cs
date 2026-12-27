@@ -46,7 +46,7 @@ namespace ShapedBench
             Group("the readers' findings", MendChecks.All);
             Group("lines and places", LineChecks.All);
             Group("stones and barrels", SupplyChecks.All);
-            Console.WriteLine(Check.Passed + " passed, " + Check.Failed + " failed" + (Check.Open > 0 ? ", " + Check.Open + " open" : ""));
+            Console.WriteLine(Check.Passed + " passed, " + Check.Failed + " failed");
             Console.Out.Flush();
             // some of the game's objects made here have nothing behind them: their clean-up at the end must not run
             Process.GetCurrentProcess().Kill();
