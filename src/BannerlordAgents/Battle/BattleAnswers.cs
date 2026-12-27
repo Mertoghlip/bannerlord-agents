@@ -136,7 +136,8 @@ namespace BannerlordAgents.Battle
         private static readonly string[] Edges = { "inner", "outer" };
         internal static readonly string[] Shapes = { "line", "shield wall", "loose", "circle", "square", "wedge", "column", "scattered" };
         internal static readonly string[] Kinds = { "shield", "spear", "javelins", "bow", "mounted", "foot" };
-        private static readonly string[] Rides = { "mount", "dismount", "free" }, Sides = { "left", "middle", "right", "gate" }, FaceWords = { "enemy", "ahead", "back" }, Besides = { "ahead of", "behind", "left of", "right of" };
+        private static readonly string[] Rides = { "mount", "dismount", "free" }, FaceWords = { "enemy", "ahead", "back" }, Besides = { "ahead of", "behind", "left of", "right of" };
+        internal static readonly string[] Sides = { "left", "middle", "right", "gate" };
         /// <summary>Each thing to do, and what it needs.</summary>
         internal static readonly Dictionary<string, string> Needs = new Dictionary<string, string>
         {
@@ -320,8 +321,8 @@ namespace BannerlordAgents.Battle
         {
             JToken t = Field(o, "face");
             BattleFacing f = Facing(t);
-            // a line's men may look at a place or a side; whether there is one of that name is seen when the line is laid
-            if (f == null && Is(Text(Field(o, "do")), "shape") && Text(t) is string at) f = new BattleFacing { At = at.Trim() };
+            // a line's men may look at a place, a side or a formation; whether there is one of that name BattleCheck says
+            if (f == null && t?.Type == JTokenType.String && Is(Text(Field(o, "do")), "shape") && Text(t) is string at) f = new BattleFacing { At = at };
             if (t != null && f == null) a.Faults.Add((who ?? "an order") + ": the facing can't be read");
             return f;
         }
@@ -404,7 +405,9 @@ namespace BannerlordAgents.Battle
 
         private static string Shape(JObject o, string who, BattleAnswer a)
         {
-            string said = Text(Field(o, "shape"));
+            JToken t = Field(o, "shape");
+            if (t is JContainer) { a.Faults.Add((who ?? "an order") + ": \"shape\" can't be read: it is one word, such as \"line\""); return null; }
+            string said = Text(t);
             if (said == null) return null;
             string s = OneOf(said, Shapes);
             if (s == null) a.Faults.Add((who ?? "an order") + ": there is no shape called \"" + said + "\"");
@@ -506,8 +509,22 @@ namespace BannerlordAgents.Battle
             if (o.Do == "shoot from" && o.At?.Name != null && ground?.By(o.At.Name) is BattleThing from && from.Kind != "post" && from.Kind != "place") return "men shoot from a post or a place, and " + o.At.Name + " is neither";
             if (o.Fit && !((ground?.By(o.At?.Name)?.Width ?? -1) > 0)) return "\"fit\" needs a named place whose width is known, and that of " + (o.At == null ? "the place" : o.At.ToString()) + " isn't";
             foreach (BattleSpot s in o.Along ?? new List<BattleSpot>()) if (Spot(s, now, ground) is string no) return no;
-            return Spot(o.At, now, ground) ?? Width(o.Width);
+            return Looks(o.Face?.At, now, ground) ?? Spot(o.At, now, ground) ?? Width(o.Width);
         }
+
+        /// <summary>
+        /// What the men of a line shall look at by its name: a place, a side of the castle, or a formation whose place whoever asks may know. A formation of theirs that can't be seen is as
+        /// unknown as a name nobody has: else the answer would tell that it is there (battle-shaped.face-known).
+        /// </summary>
+        private static string Looks(string name, BattleMoment now, BattleGround ground)
+        {
+            if (name == null || ground != null && (Known(name, ground) || ground.Siege && IsSide(name) && ground.Things?.Any(t => BattleText.Same(t.Side, ground.SideOf(name))) == true)) return null;
+            BattleFormation f = now.OwnBy(name) ?? now.TheirsBy(name);
+            return BattleMoment.Gone(f) ? "there is nothing called \"" + name + "\" here to look at" : f.At == null ? "it is not known where " + name + " stands" : null;
+        }
+
+        /// <summary>A side of the castle by its word: left, middle, right, or gate for the one the gate is on.</summary>
+        internal static bool IsSide(string name) => BattleAnswers.Sides.Any(s => BattleText.Same(s, name));
 
         /// <summary>An order for an engine of its own. Whose a gate, ram or tower is the ground doesn't say: the castle's part asks that once more.</summary>
         internal static string Engine(BattleEngineOrder o, BattleMoment now, BattleGround ground)

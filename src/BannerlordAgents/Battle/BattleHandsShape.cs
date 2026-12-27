@@ -37,6 +37,8 @@ namespace BannerlordAgents.Battle
             public List<ShapedPart> Parts;
             /// <summary>Given while the castle wasn't looked through yet: it is worked out once more when it is.</summary>
             public bool Blind;
+            /// <summary>What was found as its places were looked up, for whoever ordered it: an end that lies elsewhere now, and those on no ground.</summary>
+            public readonly List<string> Says = new List<string>(), Bare = new List<string>();
         }
 
         internal static string LineKey(BattleOrder o) => LinePlaces(o) + "|" + o.Shape + "|" + o.Width + "|" + o.Face + "|" + o.Edge;
@@ -66,7 +68,7 @@ namespace BannerlordAgents.Battle
         {
             BattleShaped b = BattleShaped.Now;
             if (b == null || !b.Lines) return NoLine;
-            if (!ReferenceEquals(_relays, b)) { _relays = b; b.Relaid += Relaid; b.Sighted += Sighted; }
+            Listens(b);
             var d = new Drawn { Order = o, Since = _mission.CurrentTime, No = ++_ordered, Blind = b.Reading };
             string no = Lay(o, f, b.Stations, d);
             if (no != null) return no;
@@ -87,7 +89,30 @@ namespace BannerlordAgents.Battle
             h.Drawn = d;
             h.At = b.At(Middle(mine.Plan));
             h.Dir = Vec2.Zero;
+            if (told != null) return null;   // the castle is looked through only now: all this has been told
+            foreach (string s in d.Says) Tell(s);
+            double left = Math.Round(d.Parts.Sum(p => p.Plan.LeftOut)), all = Math.Round(d.Parts.Sum(p => p.Plan.Length));
+            if (d.Bare.Count > 0 && left > 0) Tell(o.Said + ": nobody can stand at " + string.Join(" and ", d.Bare) + "; " + BattleText.N(left) + " of the line's " + BattleText.N(all) + " m have no ground and are left out");
             return null;
+        }
+
+        private void Listens(BattleShaped b) { if (!ReferenceEquals(_relays, b)) { _relays = b; b.Relaid += Relaid; b.Sighted += Sighted; } }
+
+        /// <summary>
+        /// Told to stop. Along a line at which most of its places are taken it stands on, and the others still walk up; on the way there all stop where they are and the line is over, and a
+        /// shape said with it ends it in any case (battle-shaped.ends, stop-on-the-way). Whose hand gave the line doesn't matter.
+        /// </summary>
+        private void Halt(BattleOrder o, Formation f, Held h)
+        {
+            ShapedHeld on = BattleShaped.On(f);
+            if (on == null) { Rest(f, h, _held[f.Index]); return; }
+            Ours(() => { h.Lined = o.Shape == null && on.Stands(false) && BattleShaped.Reached(on); return null; });   // an error of ours there ends the line, and they stop all the same
+            if (!h.Lined) { Still(f, h); return; }
+            Listens(BattleShaped.Now);
+            h.Post = Stays(f, _held[f.Index]) is Held line && line.Drawn != null ? line : null;
+            h.At = on.Middle;
+            h.Dir = on.Way;
+            if (o.Width.HasValue || o.Fit) Tell(o.Said + ": it stays along its line as that is, so the width said with it is left out");
         }
 
         private static ShapedPlace Middle(ShapedResult r)
@@ -193,12 +218,12 @@ namespace BannerlordAgents.Battle
             if (f.Team != Own || !_field.Seat.Has(f.Index)) return;
             Held h = _held[f.Index];
             Drawn d = Line(f, h);
-            if (d == null) return;
             ShapedHeld on = BattleShaped.On(f);
-            d.Parts = new List<ShapedPart> { new ShapedPart { F = f, Ask = on.Ask, Plan = on.Plan, Same = true, Blind = on.Blind, Told = on.Told } };
-            if (h == null) return;
+            if (d != null) d.Parts = new List<ShapedPart> { new ShapedPart { F = f, Ask = on.Ask, Plan = on.Plan, Same = true, Blind = on.Blind, Told = on.Told } };
+            // told to stop it still stands along its line, also along one I drew
+            if (h == null || on == null || d == null && !h.Lined) return;
             Stands(f, h, on);
-            if (h.Drawn == null) Stands(f, h.Post, on);   // told to stop it still stands along its line
+            if (h.Drawn == null && h.Post?.Drawn != null) Stands(f, h.Post, on);
         }
 
         /// <summary>
@@ -261,7 +286,8 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- from names to a line
 
-        private sealed class Point { public double[] At; public BattleStand Stand; }
+        /// <summary>Bare: nobody can stand there. Its height isn't the ground's then, and the line finds its own on the way to it.</summary>
+        private sealed class Point { public double[] At; public BattleStand Stand; public bool Bare; }
 
         /// <summary>The line itself, which way the men look and how close they stand. Null, or why it can't be had.</summary>
         private string Lay(BattleOrder o, Formation f, ShapedCastle castle, Drawn d)
@@ -270,7 +296,7 @@ namespace BannerlordAgents.Battle
             var by = new List<Point>();
             foreach (BattleSpot s in o.Along)
             {
-                string no = Put(s, f, castle, out Point p);
+                string no = Put(s, f, castle, d, out Point p);
                 if (no != null) return no;
                 by.Add(p);
             }
@@ -281,11 +307,9 @@ namespace BannerlordAgents.Battle
             double[] mid = line[line.Count / 2];
             if (o.Face?.At != null)
             {
-                BattleStand to = StandAt(o.Face.At) ?? (Castle?.PlaceOf(o.Face.At) is string place ? Castle.Stand(place) : null);
-                Formation at = to != null ? null : _field.TheirsBy(o.Face.At) ?? _field.By(o.Face.At);
-                if (to == null && at == null) return "there is no place called \"" + o.Face.At + "\" to look at";
-                Vec2 there = to != null ? to.At.AsVec2 : at.CurrentPosition;
-                d.Look = new double[] { there.x - mid[0], there.y - mid[1] };
+                Vec2? there = Seen(o.Face.At);
+                if (there == null) return "there is nothing called \"" + o.Face.At + "\" here to look at";
+                d.Look = new double[] { there.Value.x - mid[0], there.Value.y - mid[1] };
             }
             else if (o.Face != null && !BattleText.Same(o.Face.Word, "enemy")) { Vec2 v = Direction(o.Face); d.Look = new double[] { v.x, v.y }; }
             else d.Look = Enemy(mid) ?? new double[] { f.Direction.x, f.Direction.y };
@@ -294,7 +318,16 @@ namespace BannerlordAgents.Battle
             return null;
         }
 
-        /// <summary>From here to the nearest enemy formation; null while none is on the field.</summary>
+        /// <summary>Where that lies which the men shall look at: a place, a side of the castle, a formation, or a thing of the castle's. Whether whoever orders it may know of it BattleCheck has asked.</summary>
+        private Vec2? Seen(string name)
+        {
+            BattleStand to = StandAt(name) ?? (Castle != null && BattleCheck.IsSide(name) && Castle.PlaceOf(name) is string place ? Castle.Stand(place) : null);
+            if (to != null) return to.At.AsVec2;
+            if ((_field.TheirsBy(name) ?? _field.By(name)) is Formation f && f.CountOfUnits > 0) return f.CurrentPosition;
+            return Castle?.Things().FirstOrDefault(t => BattleText.Same(t.Name, name)) is BattleThing thing ? new Vec2((float)thing.X, (float)thing.Y) : (Vec2?)null;
+        }
+
+        /// <summary>From here to the nearest enemy formation that is seen from this side; null while there is none.</summary>
         private double[] Enemy(double[] from)
         {
             double least = double.MaxValue;
@@ -304,7 +337,7 @@ namespace BannerlordAgents.Battle
                 if (t == null || !t.IsEnemyOf(Own)) continue;
                 foreach (Formation x in t.FormationsIncludingEmpty)
                 {
-                    if (x.CountOfUnits == 0) continue;
+                    if (x.CountOfUnits == 0 || !_field.Seat.Sees(x)) continue;
                     double dx = x.CurrentPosition.x - from[0], dy = x.CurrentPosition.y - from[1], far = dx * dx + dy * dy;
                     if (far < least) { least = far; way = new[] { dx, dy }; }
                 }
@@ -312,28 +345,37 @@ namespace BannerlordAgents.Battle
             return way;
         }
 
-        /// <summary>One place of the line, on its own floor. A gate's is the walk above it, for a line leads along walls and not through gates.</summary>
-        private string Put(BattleSpot s, Formation f, ShapedCastle castle, out Point p)
+        /// <summary>
+        /// One place of the line, on its own floor. A gate's is the walk above it, for a line leads along walls and not through gates. Where nobody can stand the line only has a gap, and the
+        /// order is given (battle-shaped.end-without-ground); metres inside a castle go to the nearest ground first.
+        /// </summary>
+        private string Put(BattleSpot s, Formation f, ShapedCastle castle, Drawn d, out Point p)
         {
             p = null;
             WorldPosition w;
+            Vec2 v;
             BattleStand stand = null;
+            bool good = true;
             if (s.Name != null)
             {
                 stand = StandAt(s.Name);
                 if (stand == null) return "there is no place called \"" + s.Name + "\" here";
                 w = stand.At;
+                v = w.AsVec2;
             }
             else
             {
-                Vec2 v = s.Point != null ? _field.ToMap(s.Point) : Beside(s, f);
-                if (Inside(s, v, Ground(v))) { if (!Castle.OnTheGround(f, v, out w)) return "nobody can stand on the ground at " + s + "; a place on a wall is named, not given in metres"; }
-                else if (!Good(s.Of != null ? _field.By(s.Of) ?? _field.TheirsBy(s.Of) ?? f : f, v, out w)) return "nobody can stand at " + s;
+                v = s.Point != null ? _field.ToMap(s.Point) : Beside(s, f);
+                if (!_mission.IsPositionInsideBoundaries(v)) return s + " lies outside the field";
+                good = Good(s.Of != null ? _field.By(s.Of) ?? _field.TheirsBy(s.Of) ?? f : f, v, out w);
+                // metres of its own inside the castle: the ground there, never a wall
+                if (Inside(s, v, w) && !(good = Castle.OnTheGround(f, v, out w)) && NearGround(s, f, v, out w) is string taken) { d.Says.Add(taken); good = true; }
             }
-            Vec3 g = w.GetGroundVec3();
-            if (float.IsNaN(g.z)) return "nobody can stand at " + s;
-            p = new Point { At = new double[] { g.x, g.y, g.z }, Stand = stand };
-            if (castle != null && stand?.Kind == "wall" && castle.Floor(g.x, g.y, g.z) == 0) p.At = Above(castle, p.At) ?? p.At;
+            Vec3 g = good ? w.GetGroundVec3() : Vec3.Invalid;
+            good &= !float.IsNaN(g.z);
+            if (!good) { g = new Vec3(v.x, v.y, _mission.Scene.GetTerrainHeight(v)); d.Bare.Add(s.ToString()); }
+            p = new Point { At = new double[] { g.x, g.y, g.z }, Stand = stand, Bare = !good };
+            if (good && castle != null && stand?.Kind == "wall" && castle.Floor(g.x, g.y, g.z) == 0) p.At = Above(castle, p.At) ?? p.At;
             return null;
         }
 
@@ -362,13 +404,20 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>From place to place: along the front edge of the walls where both lie on them, else straight.</summary>
-        private static List<double[]> Through(List<Point> by, ShapedCastle castle)
+        private List<double[]> Through(List<Point> by, ShapedCastle castle)
         {
             var l = new List<double[]>();
             for (int i = 0; i + 1 < by.Count; i++)
             {
                 double[] a = by[i].At, b = by[i + 1].At;
-                List<double[]> way = castle != null && castle.Floor(a[0], a[1], a[2]) != 0 && castle.Floor(b[0], b[1], b[2]) != 0 ? castle.Walk(a, b) : null;
+                bool bare = by[i].Bare || by[i + 1].Bare;
+                List<double[]> way = !bare && castle != null && castle.Floor(a[0], a[1], a[2]) != 0 && castle.Floor(b[0], b[1], b[2]) != 0 ? castle.Walk(a, b) : null;
+                if (bare)
+                {
+                    // from the end that has ground: the way back to it begins on the height of the ground, wherever that begins
+                    way = by[i].Bare ? Stepped(b, a) : Stepped(a, b);
+                    if (by[i].Bare) way.Reverse();
+                }
                 if (way == null || way.Count < 2)
                 {
                     // the height between two points far apart is found step by step, and not by one leap
@@ -378,6 +427,22 @@ namespace BannerlordAgents.Battle
                     for (int k = 0; k <= steps; k++) way.Add(new[] { a[0] + (b[0] - a[0]) * k / steps, a[1] + (b[1] - a[1]) * k / steps, a[2] + (b[2] - a[2]) * k / steps });
                 }
                 l.AddRange(l.Count == 0 ? way : way.Skip(1));
+            }
+            return l;
+        }
+
+        /// <summary>Straight to a place on no ground, in steps of about 3 m: each on the ground there, and where there is none as high as the one before.</summary>
+        private List<double[]> Stepped(double[] from, double[] to)
+        {
+            double dx = to[0] - from[0], dy = to[1] - from[1], z = from[2];
+            int steps = Math.Max(1, (int)(Math.Sqrt(dx * dx + dy * dy) / 3));
+            var l = new List<double[]>();
+            for (int k = 0; k <= steps; k++)
+            {
+                double x = from[0] + dx * k / steps, y = from[1] + dy * k / steps;
+                var p = new WorldPosition(_mission.Scene, UIntPtr.Zero, new Vec3((float)x, (float)y, (float)z), false);
+                if (_mission.IsOrderPositionAvailable(in p, Own) && p.GetNavMeshZ() is float h && !float.IsNaN(h)) z = h;
+                l.Add(new[] { x, y, z });
             }
             return l;
         }

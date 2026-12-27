@@ -407,6 +407,7 @@ namespace ShapedBench
             string no = Give(Line(o => o.Shoot = false));
             Check.That("the same line with \"hold your fire\": they hold it, and nobody is laid out anew", no == null && f.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire && ReferenceEquals(BattleShaped.On(f), h), no);
             Check.That("word for word once more: as before", Give(Line(o => o.Shoot = false)) == "");
+            ToPlaces(f);   // on the way there the line would be over (battle-shaped.stop-on-the-way)
             Give(new BattleOrder { Do = "stop", Shoot = true });
             Frame(b);
             Check.That("\"stop\" with \"shoot\" to men along a line: they shoot, and the line stands", f.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.FireAtWill && ReferenceEquals(BattleShaped.On(f), h));

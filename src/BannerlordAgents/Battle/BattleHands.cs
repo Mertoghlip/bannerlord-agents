@@ -75,6 +75,8 @@ namespace BannerlordAgents.Battle
             public Held Post;
             /// <summary>At least a handful of its men stood at the place at the last count.</summary>
             public bool Handful;
+            /// <summary>Told to stop, it stands on along its line, whoever gave it that line (battle-shaped.ends).</summary>
+            public bool Lined;
         }
 
         private readonly Mission _mission;
@@ -565,11 +567,7 @@ namespace BannerlordAgents.Battle
                     if (h.Entity == null) Rest(f, h, _held[f.Index]);
                     break;
                 case "charge" when Castle != null && Castle.ChargeOpensGates(f): return "too few of theirs are inside, and on a charge your men would open your own gates";
-                case "stop":
-                    h.Move = MovementOrder.MovementOrderEnum.Move;
-                    Rest(f, h, _held[f.Index]);
-                    if (h.Post?.Drawn != null && (o.Shape != null || o.Width.HasValue || o.Fit)) Tell(o.Said + ": it stays along its line as that is, so the shape and the width said with it are left out");
-                    break;
+                case "stop": h.Move = MovementOrder.MovementOrderEnum.Move; Halt(o, f, h); break;
                 case "charge": h.Move = MovementOrder.MovementOrderEnum.Charge; break;
                 case "advance": h.Move = MovementOrder.MovementOrderEnum.Advance; break;
                 case "fall back": h.Move = MovementOrder.MovementOrderEnum.FallBack; break;
@@ -677,7 +675,7 @@ namespace BannerlordAgents.Battle
             Leaves(f, h.Machine, n.Machine);
             h.Go = n.Go;
             h.Post = n.Post;
-            h.Now = o; h.NowOver = false; h.NowReady = false; h.Move = n.Move; h.At = n.At; h.Target = n.Target; h.Whom = n.Whom; h.Entity = n.Entity; h.Machine = n.Machine; h.Width = n.Width; h.Dir = n.Dir; h.CloseAt = 0; h.Files = 0; h.Room = n.Room; h.CountAt = 0; h.AtPlace = false; h.Drawn = n.Drawn;
+            h.Now = o; h.NowOver = false; h.NowReady = false; h.Move = n.Move; h.At = n.At; h.Target = n.Target; h.Whom = n.Whom; h.Entity = n.Entity; h.Machine = n.Machine; h.Width = n.Width; h.Dir = n.Dir; h.CloseAt = 0; h.Files = 0; h.Room = n.Room; h.CountAt = 0; h.AtPlace = false; h.Drawn = n.Drawn; h.Lined = n.Lined;
             if (_held[f.Index] == h) Going(f, h, o, now);
             if (f.IsAIControlled) f.SetControlledByAI(false);
             Apply(f, h);
@@ -698,6 +696,7 @@ namespace BannerlordAgents.Battle
         {
             Leaves(f, h.Machine, null);
             Rest(f, h, h);
+            h.Lined = h.Post?.Drawn != null;   // nobody told it to stop: on its way to a line it goes on
             h.Go = null;
             h.Now = new BattleOrder { Formation = h.Order.Formation, Do = "stop" };
             h.NowOver = true; h.NowReady = false; h.Move = MovementOrder.MovementOrderEnum.Move; h.Target = null; h.Whom = null; h.Entity = null; h.Machine = null; h.Width = null; h.CloseAt = 0; h.Files = 0; h.Room = null; h.Drawn = null;
@@ -716,7 +715,7 @@ namespace BannerlordAgents.Battle
         {
             BattleOrder o = h.Now ?? h.Order;
             // told to stop while it stands along a line: it stays along it
-            bool lined = o?.Do == "stop" && h.Post?.Drawn != null && BattleShaped.On(f) != null;
+            bool lined = o?.Do == "stop" && h.Lined && BattleShaped.On(f) != null;
             if (o?.Do == "shape" && h.Drawn != null || lined)
             {
                 if (!lined) Give(f, h);
@@ -730,6 +729,8 @@ namespace BannerlordAgents.Battle
                 h.Took = f.GetReadonlyMovementOrderReference().OrderEnum;
                 return;
             }
+            // on the way to a line, or with another shape, the line is over: also when they stop so near to its middle that the game would take it for the same march
+            if (o?.Do == "stop" && !h.Lined) BattleShaped.On(f)?.End();
             if (o != null && o.Fit && h.Width.HasValue) Fit(f, h, o);
             else if (o != null) Look(f, o.Shape, o.Ride, o.Shoot, o.Width, o.Face);
             if (o != null && o.Face == null && h.Dir.Length > 0.5f) f.SetFacingOrder(FacingOrder.FacingOrderLookAtDirection(h.Dir));
@@ -836,13 +837,19 @@ namespace BannerlordAgents.Battle
         private void Hold(Formation f)
         {
             if (f.IsAIControlled) f.SetControlledByAI(false);
-            var h = new Held { Move = MovementOrder.MovementOrderEnum.Move, At = Here(f) };
-            // on a narrow wall the middle of its front may lie beside the walk: there a named place close by is taken, at its own height
-            BattleStand s = Castle != null && Castle.Inside(f) && !Firm(f, h.At) ? Castle.Nearest(f, Near) : null;
-            if (s != null) { h.At = s.At; h.Dir = s.Dir; }
-            else if (Castle != null && !Firm(f, h.At)) h.At = f.CachedMedianPosition;
+            var h = new Held { Move = MovementOrder.MovementOrderEnum.Move };
+            Still(f, h);
             _held[f.Index] = h;
             Apply(f, h);
+        }
+
+        /// <summary>Where it stands. On a narrow wall the middle of its front may lie beside the walk: there a named place close by is taken, at its own height.</summary>
+        private void Still(Formation f, Held h)
+        {
+            h.At = Here(f);
+            if (Castle == null || Firm(f, h.At)) return;
+            BattleStand s = Castle.Inside(f) ? Castle.Nearest(f, Near) : null;
+            if (s != null) { h.At = s.At; h.Dir = s.Dir; } else h.At = f.CachedMedianPosition;
         }
 
         /// <summary>Men can stand there, on the level on which the formation stands.</summary>
@@ -898,16 +905,10 @@ namespace BannerlordAgents.Battle
             bool metres = Inside(at, v, h.At) || (Castle != null && at.Point != null && at.Of == null && !good && Castle.InsideCastle(Ground(v)));
             if (metres && !Castle.OnTheGround(f, v, out h.At))
             {
-                for (float r = 3f; r <= Near; r += 3f)
-                    for (int i = 0; i < 12; i++)
-                    {
-                        double a = i * Math.PI / 6;
-                        var w = new Vec2(v.x + r * (float)Math.Cos(a), v.y + r * (float)Math.Sin(a));
-                        if (!_mission.IsPositionInsideBoundaries(w) || !Castle.OnTheGround(f, w, out h.At) || !Way(f, h.At)) continue;
-                        Tell(_field.Name(f) + " can't stand on the ground at " + at + ": " + BattleText.At(_field.FromMap(w)) + " is taken instead");
-                        return null;
-                    }
-                return "nobody can stand on the ground at " + at + " or near it; a place on a wall is named, not given in metres";
+                string taken = NearGround(at, f, v, out h.At);
+                if (taken == null) return "nobody can stand on the ground at " + at + " or near it; a place on a wall is named, not given in metres";
+                Tell(taken);
+                return null;
             }
             if (metres) return Way(f, h.At) ? null : "there is no way to " + at + " for it as things stand";
             if (good && Way(f, h.At)) return null;
@@ -922,6 +923,20 @@ namespace BannerlordAgents.Battle
                     return null;
                 }
             return "nobody can stand at " + at + " or within " + Near + " m of it, or there is no way there";
+        }
+
+        /// <summary>Metres inside a castle where only a wall is: the nearest ground close by, in words for whoever gave them. Null: there is none (battle-siege.metres-inside).</summary>
+        private string NearGround(BattleSpot at, Formation f, Vec2 v, out WorldPosition p)
+        {
+            for (float r = 3f; r <= Near; r += 3f)
+                for (int i = 0; i < 12; i++)
+                {
+                    double a = i * Math.PI / 6;
+                    var w = new Vec2(v.x + r * (float)Math.Cos(a), v.y + r * (float)Math.Sin(a));
+                    if (_mission.IsPositionInsideBoundaries(w) && Castle.OnTheGround(f, w, out p) && Way(f, p)) return _field.Name(f) + " can't stand on the ground at " + at + ": " + BattleText.At(_field.FromMap(w)) + " is taken instead";
+                }
+            p = WorldPosition.Invalid;
+            return null;
         }
 
         private bool Inside(BattleSpot at, Vec2 v, WorldPosition p) => Castle != null && at.Point != null && at.Of == null && (Castle.InsideCastle(Ground(v)) || Castle.InsideCastle(p));
