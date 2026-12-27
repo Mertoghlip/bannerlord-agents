@@ -547,6 +547,11 @@
   says: "When a formation on a wall has foot soldiers too, they may stand up to three deep behind the shooters, as many as there are of them. Archers never stand deeper than the one row there: they wait, also when such a place falls free."
   uses: [battle-shaped.too-many, battle-shaped.archer-by-man]
   note: Written down on Dec 27, 2026, when contract and code were compared. Foot soldiers are of use there as soon as somebody climbs up.
+- id: battle-shaped.ground-gone
+  kind: rule
+  says: Before a man is sent to a place on a wall, also when he follows one who fell, it is asked once whether one can still stand there. If the wall under it is gone, nobody is sent there any more.
+  uses: [battle-shaped.own-place]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks.
 - id: battle-shaped.comes-behind
   kind: rule
   says: When a place in the row behind the shooters falls free, one who waits below comes up to it. Whoever joins later goes there too, or waits. A man with nothing to shoot gets a shooting place only when nothing else is left, also when the line is given.
@@ -797,6 +802,11 @@
   says: "Told to face the enemy, scattered men choose their places anew, once: where the enemy stands at that moment counts as much as the view, and they look at him. Whoever stands well stays. Nobody walks later because the enemy shifts."
   uses: [battle-shaped.face-enemy, battle-shaped.own-place]
   note: The command center's reading of my words, Dec 27, 2026. To be put right if I meant only that the men turn their heads.
+- id: battle-shaped.face-lines
+  kind: rule
+  says: Told to face the enemy, a place counts by how many of them it has a free line to, asked line by line as they stand at that moment. Until all lines are asked, everybody stays where he is.
+  uses: [battle-shaped.face-anew, battle-shaped.frame-time]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks.
 - id: battle-shaped.face-again
   kind: rule
   says: Told once more to face the enemy, by my hand or by an agent in the same words as before, scattered men choose anew by where he stands now. It is the one order that counts when it is given again unchanged.

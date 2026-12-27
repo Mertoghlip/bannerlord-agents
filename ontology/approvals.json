@@ -2359,6 +2359,11 @@
   "on": "2026-12-27",
   "text": "017941a7a1d656ef"
  },
+ "battle-shaped.face-lines": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "cad9cc8086b5a9bf"
+ },
  "battle-shaped.face-undone": {
   "by": "battle-agent",
   "on": "2026-12-27",
@@ -2493,6 +2498,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "2581d2af1d4d45c0"
+ },
+ "battle-shaped.ground-gone": {
+  "by": "battle-agent",
+  "on": "2026-12-27",
+  "text": "9f2ce3f566d8b99e"
  },
  "battle-shaped.guards-line": {
   "by": "battle-agent",
