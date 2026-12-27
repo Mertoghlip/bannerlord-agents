@@ -251,7 +251,7 @@ namespace SmokeTest
                 NoScripts();
                 Listen();
                 ForSupplies();
-                foreach (Action part in new Action[] { SupplyBoth, SupplyErrorAtOnce, SupplyErrorLater, SupplyErrorAndLines, SupplyNextBattle, SupplyWhoIsFilled, SupplyTheirsAlone, SupplyPileOfAnOrder, SupplyPileOrderedLater, SupplyTakesThemAlong, SupplyTooLong, SupplyAnotherBarrel, SupplyNewOrder }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)))
+                foreach (Action part in new Action[] { SupplyBoth, SupplyErrorAtOnce, SupplyErrorLater, SupplyErrorAndLines, SupplyNextBattle, SupplyWhoIsFilled, SupplyTheirsAlone, SupplyPileOfAnOrder, SupplyPileOrderedLater, SupplyTakesThemAlong, SupplyAllGo, SupplyMarchesPast, SupplyTooLong, SupplyAnotherBarrel, SupplyNewOrder }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)))
                     try { part(); }
                     catch (Exception e) { _check(false, "contract 8: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _now = null;
@@ -473,6 +473,69 @@ namespace SmokeTest
                     }
                     else _check(threw && at, "battle-shaped.stones-back: heavy infantry throws and is " + what + ", no farther than men may be sent from: they go on throwing (" + say + ")");
                 }
+            }
+
+            /// <summary>Men of this formation whom the game knows as at the pile or on their way to it.</summary>
+            private int SupplyAtPile(FormationClass k) => _stones.StandingPoints.Count(p => p.UserAgent?.Formation == F(k) || p.MovingAgent?.Formation == F(k));
+            private string SupplyRanks(FormationClass k) => F(k).CountOfUnits + " men, " + F(k).CountOfDetachedUnits + " of them out of the ranks, " + SupplyAtPile(k) + " at the pile or on their way to it";
+
+            /// <summary>
+            /// The heavy infantry throws; then it is sent 157 m away, and every one of its men goes. For half a minute nobody is sent back, also when a formation taken off a pile could be sent there again.
+            /// Nobody walks on this bench: its men stay near the pile the whole time, with attackers under it.
+            /// </summary>
+            private void SupplyAllGo()
+            {
+                const string to = "battle-shaped.stones-back: a formation throws and is sent to a spot 157 m from the pile";
+                SupplyBattle(true, false);
+                SupplyUnder(true);
+                int all = F(H).CountOfUnits, most = 0;
+                SupplyFrames(30, () => most = Math.Max(most, Math.Max(SupplyAtPile(H), F(H).CountOfDetachedUnits)));
+                bool threw = Works(_stones, H) && SupplyThrowing().Any(p => p.Key == F(H));
+                _check(threw && most > 0, "battle-shaped.stones: before the order it is put to the pile, and men of it leave the ranks for it; without this the rest says nothing (" + most + " at most; " + SupplyRanks(H) + "; " + SupplyState() + ")");
+                Give(Orders(Order(H, "'do': 'go', 'at': 'behind the left wall'")));
+                SupplyFrames(15);
+                _check(threw && F(H).CountOfUnits == all && F(H).CountOfDetachedUnits == 0 && SupplyAtPile(H) == 0, to + ": all its men go, none is left at the pile (" + SupplyRanks(H) + "; " + SupplyState() + ")");
+                int frame = 0, back = -1, men = 0;
+                SupplyFrames(300, () =>
+                {
+                    frame++;
+                    int now = Math.Max(SupplyAtPile(H), F(H).CountOfDetachedUnits);
+                    men = Math.Max(men, now);
+                    if (back < 0 && (now > 0 || Works(_stones, H) || SupplyThrowing().Any(p => p.Key == F(H)))) back = frame;
+                });
+                _check(threw && back < 0, to + ": in the thirty seconds after it nobody is sent back (" + (back < 0 ? "never" : "after " + (1.5 + back / 10.0).ToString("0.0", CultureInfo.InvariantCulture) + " s, " + men + " men at most") + "; " + SupplyRanks(H) + "; " + SupplyState() + ")");
+            }
+
+            /// <summary>The heavy infantry is on its way to a place 157 m from the pile, and its way leads past the pile, under which attackers stand: from 43 m before it to 43 m behind it at 4 m a second.</summary>
+            private void SupplyMarchesPast()
+            {
+                SupplyBattle(true, false);
+                SupplyStand(H, 106, -120);
+                Give(Orders(Order(H, "'do': 'go', 'at': 'behind the left wall'")));
+                string told = Does(F(H));
+                SupplyFrames(20);
+                SupplyUnder(true);
+                int lost = 0, most = 0; float at = 0; bool put = false;
+                for (float y = -120; y <= -34; y += 2)
+                {
+                    SupplyStand(H, 106, y);
+                    SupplyFrames(5, () =>
+                    {
+                        int now = Math.Max(SupplyAtPile(H), F(H).CountOfDetachedUnits);
+                        bool here = now > 0 || Works(_stones, H) || SupplyThrowing().Any(p => p.Key == F(H));
+                        if (here) { if (!put) at = y; put = true; lost++; most = Math.Max(most, now); }
+                    });
+                }
+                _check(!put, "battle-shaped.stones-back: a formation that only marches past a pile, on its way to a place 157 m from it, loses nobody to it, though attackers stand under it (" + (put ? "put to it first with its men " + Math.Abs(at + 77).ToString("0", CultureInfo.InvariantCulture) + " m " + (at < -77 ? "before" : "behind") + " it, for " + (lost / 10.0).ToString("0.0", CultureInfo.InvariantCulture) + " s in all, " + most + " men at most" : "never put to it") + "; its order " + told + "; " + SupplyRanks(H) + "; " + SupplyState() + ")");
+
+                // the same way, but told to stop beside the pile: then it stands there, and throws
+                SupplyBattle(true, false);
+                SupplyStand(H, 106, -120);
+                SupplyUnder(true);
+                SupplyStand(H, 106, -78);
+                Hand(OrderType.StandYourGround, H);
+                SupplyFrames(30);
+                _check(Works(_stones, H) && SupplyThrowing().Any(p => p.Key == F(H)), "battle-shaped.stones: the same formation, come the same way and told to stop beside the pile, is put to it (" + SupplyRanks(H) + "; " + SupplyState() + ")");
             }
 
             // ---------- back in time ----------
