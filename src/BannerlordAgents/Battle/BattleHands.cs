@@ -47,6 +47,10 @@ namespace BannerlordAgents.Battle
             public int Slow;
             /// <summary>It is time to read its rules.</summary>
             public bool Due;
+            /// <summary>What comes next, the next step's order or the one after this, while its ground is still looked for (Follows); null: nothing waits.</summary>
+            public BattleOrder Coming;
+            /// <summary>Why it has ended, while what comes after it still waits: until then the formation goes on with what it does. null: it hasn't.</summary>
+            public string Ends;
             /// <summary>Steps of a written order whose order was refused, or whose place was moved: told once each, however often the step gives it.</summary>
             public readonly HashSet<string> Refused = new HashSet<string>(), Moved = new HashSet<string>(), Narrow = new HashSet<string>();
             /// <summary>One of the game's ready ways carries it out: the formation's AI stays on (sieges). Without an order: it goes on in the way the game had it in.</summary>
@@ -134,7 +138,7 @@ namespace BannerlordAgents.Battle
             foreach (BattleOrder o in a.Orders)
             {
                 BattleOrder order = o;
-                Seek(order);
+                Seek(order, now, ground);
                 _todo.Enqueue(_ => { string no = Give(order, now(), ground); if (string.IsNullOrEmpty(no)) Carried(); Tell(order.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no)); return true; });
             }
         }
@@ -289,6 +293,7 @@ namespace BannerlordAgents.Battle
         /// <summary>One held formation's turn: its order ends, its rules are read, its line closes up. False: nothing more is to be looked at for it this time.</summary>
         private bool Turn(Formation f, Held h, Func<BattleMoment> now, Func<BattleMoment> withMen, BattleGround ground, bool look)
         {
+            if (h.Ends != null) { End(f, h, h.Ends, now, ground); return false; }
             if (h.Ready)
             {
                 string done = look && h.Order != null ? Done(f, h) : null;
@@ -301,14 +306,16 @@ namespace BannerlordAgents.Battle
                 if (!h.NowReady && !h.NowOver && h.Now.Do != "go" && h.Now.Do != "shape" && Over(f, h) != null) Stand(f, h);
                 // its rules may give a line: after one that was given in this frame they are read in the next
                 h.Due |= look;
-                if (h.Due && !Placed) { h.Due = false; Run(f, h, h.Rules.LooksAtMen ? withMen() : now(), ground); }
+                // while the order of its next step waits for its ground they aren't read: it would be given twice, or lost
+                if (h.Coming is BattleOrder step) { if (Follows(step)) { h.Coming = null; Step(f, h, step, now(), ground); } }
+                else if (h.Due && !Placed) { h.Due = false; Run(f, h, h.Rules.LooksAtMen ? withMen() : now(), ground); }
                 if (_held[f.Index] != h) return false;
                 if (h.NowReady) { if (!f.IsAIControlled) AiOn(f); return false; }
             }
             else
             {
                 string over = Over(f, h);
-                if (over != null) { if (h.Order.Then?.Do != "shape" || !Placed) End(f, h, over, now, ground); return false; }
+                if (over != null) { End(f, h, over, now, ground); return false; }
             }
             if (h.CloseAt > 0 && _mission.CurrentTime >= h.CloseAt)
             {
@@ -434,6 +441,10 @@ namespace BannerlordAgents.Battle
             return new Held { Order = go, Key = Key(go), Move = MovementOrder.MovementOrderEnum.Move, At = s.At, Dir = s.Dir, Room = s.Room, Anew = true };
         }
 
+        /// <summary>
+        /// Its order has ended, and the next one begins. That one's ground is looked for first, a part in each frame: until it is known the formation goes on with what it does, and nothing is said yet
+        /// (battle-shaped.way-in-steps).
+        /// </summary>
         private void End(Formation f, Held h, string why, Func<BattleMoment> now, BattleGround ground)
         {
             string name = _field.Names.Own(f.Index, BattleField.Kind(f)), line = h.Order.Said + " ended: " + why;
@@ -441,15 +452,17 @@ namespace BannerlordAgents.Battle
             // no way in is left: what was to follow a storm can't
             bool stuck = BattleSiegeOrders.Ours(h.Order.Rules) != null && BattleSiegeOrders.NoWay(why);
             if (stuck) next = null;
+            if (next != null)
+            {
+                next.Formation = name;
+                if (h.Ends == null) { h.Ends = why; h.Coming = First(next, now, ground); }
+                if (!Follows(h.Coming)) return;
+            }
             MyTold said = Ended(f, h, why, now);
             // a place that its men hold is kept, whatever ended the order. Only a storm without a way in stands where it is
             Held stays = BattleSiegeOrders.NoWay(why) ? null : Stays(f, h);
             string no = null, stands = stays == null ? "it holds its ground" : stays.Drawn != null ? "it stays along its line" : "it stays at " + stays.Order.At.Name;
-            if (next != null)
-            {
-                next.Formation = name;
-                no = Give(next, now(), ground);
-            }
+            if (next != null) no = Give(next, now(), ground);
             if (next == null || !string.IsNullOrEmpty(no)) { Leaves(f, h.Machine, null); if (stays == null) Hold(f); else { _held[f.Index] = stays; if (stays.Anew) Apply(f, stays); } }
             if (said != null)
             {
@@ -656,18 +669,19 @@ namespace BannerlordAgents.Battle
             if (h.Now?.Help == true && Castle != null) (h.Joined ?? (h.Joined = new List<UsableMachine>())).AddRange(Castle.Helps(f, h.Now.At?.Name));
             foreach (string c in run.Calls) Thing("asked", h.Order.Formation, h.Order.Formation + " calls: " + c);
             if (run.Ended != null) { End(f, h, run.Ended, () => now, ground); return; }
-            if (run.Give != null)
-            {
-                string no = Inner(f, h, run.Give, now, ground);
-                if (no != null)
-                {
-                    h.Rules.Refused();   // a way that isn't there yet can be there at the next try
-                    if (h.Refused.Add(h.Rules.Step)) Tell(h.Order.Said + ", step " + h.Rules.Step + ": " + run.Give.Words + " can't be done, " + no);
-                    Stand(f, h);
-                }
-            }
+            if (run.Give != null) { if (Follows(run.Give)) Step(f, h, run.Give, now, ground); else h.Coming = run.Give; }
             h.Slow = took > RuleMs ? h.Slow + 1 : 0;
             if (h.Slow >= SlowLooks) End(f, h, "its rules took too much of the game's time", () => now, ground);
+        }
+
+        /// <summary>The order of its rules' step is given. When it can't be done the formation stands where it is until the rules go on.</summary>
+        private void Step(Formation f, Held h, BattleOrder o, BattleMoment now, BattleGround ground)
+        {
+            string no = Inner(f, h, o, now, ground);
+            if (no == null) return;
+            h.Rules.Refused();   // a way that isn't there yet can be there at the next try
+            if (h.Refused.Add(h.Rules.Step)) Tell(h.Order.Said + ", step " + h.Rules.Step + ": " + o.Words + " can't be done, " + no);
+            Stand(f, h);
         }
 
         /// <summary>A step's order for the game. One that asks for what the formation is doing already isn't given again.</summary>
@@ -991,20 +1005,67 @@ namespace BannerlordAgents.Battle
             return true;
         }
 
-        /// <summary>Before an order's own turn: the ground near its metres on a wall is looked for, a part in each frame, so that its turn takes no longer than any other's.</summary>
-        private void Seek(BattleOrder o)
+        /// <summary>
+        /// Before an order's own turn: what it needs to know of the ground is looked for, a part in each frame, so that its turn takes no longer than any other's; of a written order what its first step
+        /// needs. An error isn't told here: the order itself runs into it.
+        /// </summary>
+        private void Seek(BattleOrder o, Func<BattleMoment> now, BattleGround ground)
         {
-            if (Castle == null) return;
-            foreach (BattleSpot s in (o.Along ?? new List<BattleSpot>()).Concat(new[] { o.At }))
+            if (Castle == null && BattleShaped.Now?.Stations == null) return;
+            BattleOrder first = null;
+            bool read = false;
+            _todo.Enqueue(_ =>
             {
-                BattleSpot spot = s;
-                if (s?.Point != null && s.Of == null) _todo.Enqueue(_ => Sought(o, spot, Soon));
-            }
-            if (o.Along?.Count > 1) _todo.Enqueue(_ => Paved(o, Soon));
+                if (!read)
+                {
+                    read = true;
+                    try { first = First(o, now, ground); }
+                    catch (Exception e) { Diag.Swallowed("the first step of a written order", e); }
+                }
+                return Known(first, Soon);
+            });
+        }
+
+        /// <summary>What an order begins with: a written one with its first step's order, as its rules would give it now. Null: nothing can be said.</summary>
+        private BattleOrder First(BattleOrder o, Func<BattleMoment> now, BattleGround ground)
+        {
+            if (Castle != null && Book != null) o = BattleSiegeOrders.Instead(o) ?? o;
+            if (o.Do != "rules") return o;
+            BattleWritten def = Written(o.Rules);
+            if (def == null) return null;
+            BattleMoment then = now();
+            return BattleRunner.Start(def, o, then, out string _, ground, Castle?.Storms)?.Look(then, false).Give;
         }
 
         /// <summary>There is time left in this frame to look something up for an order that waits (ms).</summary>
         private bool Soon() => _all || _sw.Elapsed.TotalMilliseconds < 2 * OrderMs;
+
+        /// <summary>What an order needs of the ground is known: the ground near metres on a wall, and its line's ways along the walls. Else it is looked for on, as long as there is time.</summary>
+        private bool Known(BattleOrder o, Func<bool> time)
+        {
+            if (o == null) return true;
+            foreach (BattleSpot s in (o.Along ?? new List<BattleSpot>()).Concat(new[] { o.At })) if (s?.Point != null && s.Of == null && !Sought(o, s, time)) return false;
+            return Paved(o, time);
+        }
+
+        /// <summary>How long it has taken in this frame to look things up for orders that come after others, for all formations together; and which frame that is.</summary>
+        private readonly Stopwatch _after = new Stopwatch();
+        private float _afterAt = -1;
+
+        /// <summary>
+        /// What comes next can be given in this frame: its ground is known, and when it is a line nobody else has got his places yet. It isn't looked for in the queue of orders: while something waits there
+        /// nobody's order is looked after.
+        /// </summary>
+        private bool Follows(BattleOrder o)
+        {
+            if (o == null) return true;
+            if (o.Do == "shape" && Placed) return false;
+            if (_afterAt != _mission.CurrentTime) { _afterAt = _mission.CurrentTime; _after.Reset(); }
+            if (_after.Elapsed.TotalMilliseconds > OrderMs) return false;
+            _after.Start();
+            try { return Known(o, () => _after.Elapsed.TotalMilliseconds < OrderMs); }
+            finally { _after.Stop(); }
+        }
 
         /// <summary>True: there is nothing to look for here, or it is found, or there is nothing. An error isn't told here: the order itself runs into it when its turn comes.</summary>
         private bool Sought(BattleOrder o, BattleSpot at, Func<bool> time)
