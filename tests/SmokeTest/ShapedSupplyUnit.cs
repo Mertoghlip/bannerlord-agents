@@ -566,7 +566,7 @@ namespace SmokeTest
 
             public void Run()
             {
-                foreach (Action part in new Action[] { TheNearest, ByItsNearestMan, HowNear, HeightCounts, EnoughMen, EmptyOnes, WhoTheyAre, EquallyNear, ByChance, OtherOrder, TheSameAgain }) SupplyMade.Part("Stones", part);
+                foreach (Action part in new Action[] { TheNearest, ByItsNearestMan, HowNear, HeightCounts, EnoughMen, EmptyOnes, WhoTheyAre, EquallyNear, WhoLeaves, ByChance, OtherOrder, TheSameAgain }) SupplyMade.Part("Stones", part);
             }
 
             private static SupplyMan M(double x, double y = 0, double z = 0, bool bow = false, int arrows = 0, bool enemy = false) => new SupplyMan { X = x, Y = y, Z = z, Bow = bow, Arrows = arrows, Enemy = enemy };
@@ -668,6 +668,44 @@ namespace SmokeTest
                 Check(got >= 1 && got <= 3, Pile + ": three formations equally near, a fourth farther: one of the three, whichever (" + got + ")");
                 Is(Pile, "two equally near, the first has too few men: the second", 1, 2, F(M(8)), F(M(-8), M(-9)));
                 Is(Pile, "two equally near, the second has too few men: the first", 0, 2, F(M(-8), M(-9)), F(M(8)));
+            }
+
+            /// <summary>SupplyMan.Leaves, by its name: the contract has it since Dec 27, a build may not have it yet.</summary>
+            private static readonly FieldInfo LeavesField = typeof(SupplyMan).GetField("Leaves", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            private static SupplyMan L(double x, double y = 0, double z = 0) { SupplyMan m = M(x, y, z); LeavesField.SetValue(m, true); return m; }
+
+            /// <summary>Whose own place lies farther than 25 m from the pile isn't near it, wherever he is at that moment; among the men of his formation he counts.</summary>
+            private void WhoLeaves()
+            {
+                const string id = "battle-shaped.stones-passing";
+                Check(LeavesField != null && LeavesField.FieldType == typeof(bool), "contract 8: SupplyMan says of each man whether his own place lies away from the pile, Leaves (" + (LeavesField == null ? "not built yet" : LeavesField.FieldType.Name) + ")");
+                if (LeavesField == null) return;
+                Is(id, "five men 3 to 7 m from the pile, all on their way to a place far from it: nobody throws", -1, 2, F(L(3), L(4), L(5), L(6), L(7)));
+                Is(id, "the same at a pile with one place: nobody", -1, 1, F(L(3), L(4), L(5), L(6), L(7)));
+                Is(id, "they pass, and another formation stands at its place 20 m from the pile: that one", 1, 2, F(L(3), L(4), L(5)), Row(20, 4));
+                Is(id, "they pass, and the only other one stands 26 m from the pile: nobody", -1, 2, F(L(3), L(4), L(5)), Row(26, 4));
+                Is(id, "a long line: the places of two of its men lie beside the pile, those of ten others far from it, its middle too: it throws", 0, 2, F(M(4), M(9), L(28), L(33), L(38), L(43), L(48), L(53), L(58), L(63), L(68), L(73)));
+                Is(id, "a single man's place lies beside the pile, the others' far from it, and the pile has two places: those count among the men, so it throws", 0, 2, F(M(4), L(28), L(33)));
+                Is(id, "a single man in all, his place beside the pile, two places: too few", -1, 2, F(M(4)));
+                Is(id, "one formation has a man 3 m from the pile who goes elsewhere and one 12 m from it who stays, another stands 8 m from it: whoever leaves isn't the nearest, so the other", 1, 2, F(L(3), M(12), M(13)), Row(8, 3));
+                Is(id, "the same, and the other stands 15 m from it: the one whose man stays 12 m from it", 0, 2, F(L(3), M(12), M(13)), Row(15, 3));
+                Is(id, "whoever stays stands 26 m from the pile, whoever leaves 2 m from it: nobody", -1, 2, F(L(2), L(3), M(26), M(27)));
+                // by chance: the same as if whoever leaves stood a kilometre away
+                var dice = new Random(27);
+                var wrong = new List<string>();
+                int threw = 0, turned = 0, crowds = SupplyMade.Crowds / 4;
+                for (int i = 0; i < crowds; i++)
+                {
+                    IList<SupplyMan>[] all = Crowd(dice, 0, 0, 0);
+                    int before = Ask(2, 0, 0, 0, all);
+                    foreach (IList<SupplyMan> f in all) { int all1 = dice.Next(3); foreach (SupplyMan m in f) if (all1 == 0 || all1 == 1 && dice.Next(2) == 0) LeavesField.SetValue(m, true); }
+                    IList<SupplyMan>[] far = all.Select(f => (IList<SupplyMan>)f.Select(m => (bool)LeavesField.GetValue(m) ? M(1000 + m.X, m.Y, m.Z, m.Bow, m.Arrows, m.Enemy) : m).ToList()).ToArray();
+                    int a = Ask(2, 0, 0, 0, all), b = Ask(2, 0, 0, 0, far);
+                    if (a >= 0) threw++;
+                    if (a != before) turned++;
+                    if (a != b) wrong.Add("castle " + i + ": " + a + ", with those who leave a kilometre away " + b);
+                }
+                Check(wrong.Count == 0 && turned > 0, id + ": " + crowds + " castles by chance, somebody throws in " + threw + ", and in " + turned + " it is another formation or none because of those who leave: always the same as if these stood far away (" + SupplyMade.Wrong(wrong) + ")");
             }
 
             private static IList<SupplyMan>[] Crowd(Random dice, double x, double y, double z)
