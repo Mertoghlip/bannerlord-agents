@@ -103,7 +103,7 @@ namespace BannerlordAgents.Battle
         private readonly CastleCells _c;
         private readonly double _x0, _y0;
         private bool[] _field, _stair, _up, _built;
-        private bool[] _steps;                         // what stays free as a stair: with its first and last steps, which part no floors
+        private bool[] _steps;                         // what stays free as a stair: with its first and last steps, which part no floors, and the ground so close under it that nobody stands upright there
         private float[] _climb;                        // how much the ground rises about each cell, 0.8 m to each side
         private readonly byte[][] _side = new byte[2][];        // for floors: the direction in which the ground falls away, 0 towards the field, 1 towards the yard
         private readonly float[][] _fall = new float[2][];      // and how far off that edge is (metres)
@@ -365,6 +365,7 @@ namespace BannerlordAgents.Battle
                     }
                 now = next;
             }
+            for (int i = 0; i + 1 < _c.N; i++) if (_steps[i + 1] && _c.Cell[i] == _c.Cell[i + 1] && _c.Z[i + 1] - _c.Z[i] < 2) _steps[i] = true;
         }
 
         /// <summary>
