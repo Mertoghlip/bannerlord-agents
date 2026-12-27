@@ -81,16 +81,15 @@ namespace ShapedBench
         {
             foreach (bool first in new[] { true, false })
                 Each("the same line in one answer, " + (first ? "my guards named first" : "my guards named last"), (b, s) => Share(b, first ? new[] { MadeBattle.Guards, s } : new[] { s, MadeBattle.Guards }, Wall), Places.Where(s => s != MadeBattle.Guards));
-            Each("the same line in one answer for all nine, my guards in the middle", (b, s) => Share(b, new[] { 0, 1, 2, 3, MadeBattle.Guards, 4, 5, 6, 7 }, "\"along\": [[60, -200], [60, 200]], \"shape\": \"line\"", false), new[] { MadeBattle.Guards });
-            // open: BattleHands.Shaped goes by when each got its line, and orders carried out in one frame all got it at the same moment. From the third on they stand by their places then
-            Each("the same line for three in one answer: they stand in the order of their orders", (b, s) => Share(b, new[] { MadeBattle.Guards, s, s == 7 ? 6 : s + 1 }, Wall), Places.Where(s => s != MadeBattle.Guards), true);
+            Each("the same line in one answer for all nine, my guards in the middle", (b, s) => Share(b, new[] { 0, 1, 2, 3, MadeBattle.Guards, 4, 5, 6, 7 }, "\"along\": [[60, -200], [60, 200]], \"shape\": \"line\""), new[] { MadeBattle.Guards });
+            Each("the same line for three in one answer: they stand in the order of their orders", (b, s) => Share(b, new[] { MadeBattle.Guards, s, s == 7 ? 6 : s + 1 }, Wall), Places.Where(s => s != MadeBattle.Guards));
         }
 
-        private static string Share(MadeBattle b, int[] who, string line, bool ordered = true)
+        private static string Share(MadeBattle b, int[] who, string line)
         {
             Shape shape = line.Contains("shield wall") ? Shape.ShieldWall : Shape.Line;
             if (Given(b.Say(who.Select(s => MadeBattle.Order(b.Name(s), line)).ToArray()), who.Length) is string no) return no;
-            return Beside(b, who, ordered) ?? who.Select(s => Lined(b, s, shape) ?? Later(b, s, shape)).FirstOrDefault(x => x != null) ?? Beside(b, who, ordered);
+            return Beside(b, who) ?? who.Select(s => Lined(b, s, shape) ?? Later(b, s, shape)).FirstOrDefault(x => x != null) ?? Beside(b, who);
         }
 
         /// <summary>The line is laid anew: for more men, for the one beside them, and because a third one joins it.</summary>
@@ -125,7 +124,7 @@ namespace ShapedBench
                 b.Frame(1);
                 if (Given(b.Say(MadeBattle.Order(b.Name(s), Wall)), 1) is string later) return later;
                 var all = new[] { MadeBattle.Guards, with, s };
-                return Beside(b, all, false) ?? all.Select(x => Lined(b, x, Shape.ShieldWall) ?? Later(b, x, Shape.ShieldWall)).FirstOrDefault(x => x != null);
+                return Beside(b, all) ?? all.Select(x => Lined(b, x, Shape.ShieldWall) ?? Later(b, x, Shape.ShieldWall)).FirstOrDefault(x => x != null);
             }, Places.Where(s => s != MadeBattle.Guards));
         }
 
@@ -151,7 +150,7 @@ namespace ShapedBench
         /// <summary>What can't be is refused in words, and nothing ends.</summary>
         private static void Refused()
         {
-            Each("a line that leads off the field is refused in words", (b, s) => No(b.Say(MadeBattle.Order(b.Name(s), "\"along\": [[60, 0], [5000, 0]]")), "nobody can stand at") ?? (BattleShaped.On(b.Of(s)) == null ? null : "they stand along it all the same"));
+            Each("a line that leads off the field is refused in words", (b, s) => No(b.Say(MadeBattle.Order(b.Name(s), "\"along\": [[60, 0], [5000, 0]]")), "outside the field") ?? (BattleShaped.On(b.Of(s)) == null ? null : "they stand along it all the same"));
             var guards = new[] { MadeBattle.Guards };
             Each("my guards get no line when my words don't name them", (b, s) => { b.Named = false; return No(b.Say(MadeBattle.Order(b.Name(s), Wall)), "only ordered when your words name them"); }, guards);
             Each("my guards get the line and not the order after it", (b, s) =>
@@ -211,8 +210,10 @@ namespace ShapedBench
         // ---------------------------------------------------------------- what is looked at
 
         /// <summary>One line of the bench for all nine: whoever fails is named with what was wrong. check: null when all is well; s: the formation's place.</summary>
-        /// <remarks>open: known not to be so yet. It is told and not counted as failed; once it is so it counts as passed.</remarks>
-        private static void Each(string what, Func<MadeBattle, int, string> check, IEnumerable<int> places = null, bool open = false)
+        private static void Each(string what, Func<MadeBattle, int, string> check, IEnumerable<int> places = null) => Told("the order \"shape\", " + what, check, places);
+
+        /// <summary>theirs: the enemy's agent gives the orders, to its own formations.</summary>
+        internal static void Told(string what, Func<MadeBattle, int, string> check, IEnumerable<int> places = null, bool theirs = false)
         {
             var bad = new SortedDictionary<string, List<string>>();
             int n = 0, wrong = 0;
@@ -221,16 +222,14 @@ namespace ShapedBench
             {
                 n++;
                 string no;
-                try { var b = new MadeBattle(); no = check(b, s) ?? b.Broken(); }
+                try { var b = new MadeBattle(theirs); no = check(b, s) ?? b.Broken(); }
                 catch (Exception e) { first = first ?? e; no = Told(e) + ". In a battle this ends all of my lieutenant's orders"; }
                 if (no == null) continue;
                 wrong++;
                 if (!bad.TryGetValue(no, out List<string> who)) bad[no] = who = new List<string>();
                 who.Add(s == MadeBattle.Guards ? "my guards (place 9)" : "place " + s);
             }
-            string told = (n - wrong) + " of " + n + string.Concat(bad.Select(x => "; " + string.Join(", ", x.Value) + ": " + x.Key));
-            if (!open || wrong == 0) Check.That("the order \"shape\", " + what, wrong == 0, told);
-            else { Check.Open++; Console.WriteLine("  OPEN  the order \"shape\", " + what + ": " + told); }
+            Check.That(what, wrong == 0, (n - wrong) + " of " + n + string.Concat(bad.Select(x => "; " + string.Join(", ", x.Value) + ": " + x.Key)));
             if (first != null && Shown.Add(Told(first))) Console.WriteLine("        " + string.Join(" <- ", first.StackTrace.Split('\n').Take(6).Select(l => System.Text.RegularExpressions.Regex.Match(l, @"at ([\w.`<>]+)").Groups[1].Value)));
         }
         /// <summary>Of each error the way it came is shown once.</summary>
@@ -243,11 +242,11 @@ namespace ShapedBench
             return e.GetType().Name + " (" + e.Message + ")" + (at == null ? " " + e.StackTrace : " in " + at.GetMethod().DeclaringType.Name + "." + at.GetMethod().Name + ", " + System.IO.Path.GetFileName(at.GetFileName()) + ":" + at.GetFileLineNumber());
         }
 
-        private static string Given(List<string> told, int orders) => told.Count == orders && told.All(l => l.EndsWith(": given")) ? null : "not given: " + (told.Count == 0 ? "nothing was told" : string.Join(" | ", told));
+        internal static string Given(List<string> told, int orders) => told.Count == orders && told.All(l => l.EndsWith(": given")) ? null : "not given: " + (told.Count == 0 ? "nothing was told" : string.Join(" | ", told));
         private static string No(List<string> told, string words) => told.Count == 1 && told[0].Contains(": not given, ") && told[0].Contains(words) ? null : "told was: " + string.Join(" | ", told);
 
         /// <summary>The formation stands along its line: the game holds the order, and every man has a place of his own.</summary>
-        private static string Lined(MadeBattle b, int s, Shape shape)
+        internal static string Lined(MadeBattle b, int s, Shape shape)
         {
             Formation f = b.Of(s);
             ShapedHeld on = BattleShaped.On(f);
@@ -262,10 +261,14 @@ namespace ShapedBench
         }
 
         /// <summary>Four seconds on it is still so, and nobody was told that somebody else had changed the order.</summary>
-        private static string Later(MadeBattle b, int s, Shape shape)
+        internal static string Later(MadeBattle b, int s, Shape shape) => Quiet(b) ?? (Lined(b, s, shape) is string no ? "four seconds later: " + no : null);
+
+        /// <summary>Four seconds go by, and nobody is told that an order ended or was changed.</summary>
+        internal static string Quiet(MadeBattle b)
         {
             for (int i = 0; i < 8; i++) b.Frame(0.5f);
-            return b.Book.Told().FirstOrDefault(t => t.Kind != "line") is MyTold t0 ? "told to me: " + t0.Text : Lined(b, s, shape) is string no ? "four seconds later: " + no : null;
+            string told = b.Book.Told().FirstOrDefault(t => t.Kind != "line")?.Text ?? b.Hands.TakeThings().FirstOrDefault();
+            return told == null ? null : "told: " + told;
         }
 
         /// <summary>The men walk to their places: then the field counts all of them there.</summary>
@@ -278,7 +281,7 @@ namespace ShapedBench
         }
 
         /// <summary>Ten men more: within three seconds the line has a place for each.</summary>
-        private static string More(MadeBattle b, int s)
+        internal static string More(MadeBattle b, int s)
         {
             Formation f = b.Of(s);
             ShapedHeld was = BattleShaped.On(f);
@@ -323,6 +326,13 @@ namespace ShapedBench
         internal const string Ridge = "the ridge";
         /// <summary>Whether my words named my guards; and whether my lieutenant's part looks over its formations in each frame.</summary>
         internal bool Named = true, Follow = true;
+        /// <summary>The enemy's agent commands, in the army I fight; and whether the fight has begun for it, for before that it isn't told where mine stand.</summary>
+        internal readonly bool Theirs;
+        internal bool Fight = true;
+        /// <summary>The ground of the battle at hand: where one can stand, how high it is, and what of it lies inside a castle.</summary>
+        internal static Func<double, double, bool> Here, Inside;
+        internal static Func<double, double, double> High;
+        private static void Plainly() { Here = (x, y) => true; Inside = (x, y) => false; High = (x, y) => 0; }
         internal static int Fought;
         /// <summary>What the game was told, formation by formation, in the order in which it came.</summary>
         internal static readonly List<KeyValuePair<Formation, string>> Calls = new List<KeyValuePair<Formation, string>>();
@@ -403,14 +413,18 @@ namespace ShapedBench
             });
             Engine.On("IMBAgent.GetWorldPosition", a => new WorldPosition(Flat, UIntPtr.Zero, Of(a[0]).Stands, false));
             Engine.On("IMBAgent.GetLookDirection", a => Of(a[0]).Looks);
-            Engine.On("IScene.WorldPositionValidateZ", a => { var w = (WorldPosition)a[0]; w.SetVec3(new UIntPtr(5), new Vec3(w.AsVec2, 0), true); a[0] = w; return null; });
+            Engine.On("IScene.WorldPositionValidateZ", a => { var w = (WorldPosition)a[0]; w.SetVec3(new UIntPtr(Here(w.X, w.Y) ? 5u : 0u), new Vec3(w.AsVec2, (float)High(w.X, w.Y)), true); a[0] = w; return null; });
+            Engine.On("IScene.GetTerrainHeight", a => (float)High(((Vec2)a[1]).x, ((Vec2)a[1]).y));
+            Engine.On("IScene.GetNavigationMeshForPosition", a => { a[2] = Inside(((Vec3)a[1]).x, ((Vec3)a[1]).y) ? 1 : 2; return new UIntPtr(5); });
             Engine.On("IScene.GetNavMeshFaceIndex3", a => { a[1] = new PathFaceRecord(3, 1, 1); return null; });
             Engine.On("IMBWorld.GetGlobalTime", a => Mission.Current.CurrentTime);
             Engine.On("IScene.DoesPathExistBetweenPositions", a => true);
         }
 
-        internal MadeBattle()
+        internal MadeBattle(bool theirs = false)
         {
+            Theirs = theirs;
+            Plainly();
             Mission = new Mission(new MissionInitializerRecord("a made field"), null, false);
             GC.SuppressFinalize(Mission);
             typeof(Mission).GetField("_current", Any).SetValue(null, Mission);
@@ -419,7 +433,7 @@ namespace ShapedBench
             Set(Mission, "_missionMode", MissionMode.Battle);
             Set(Mission, "IsDeploymentFinished", true);
             Set(Mission, "_cachedMissionTime", 100f);
-            Team mine = Mission.Teams.Add(BattleSideEnum.Attacker), theirs = Mission.Teams.Add(BattleSideEnum.Defender);
+            Team mine = Mission.Teams.Add(BattleSideEnum.Attacker), enemy = Mission.Teams.Add(BattleSideEnum.Defender);
             Mission.PlayerTeam = mine;
             var ahead = new Vec3(0, 1);
             Agent me = Join(mine.GetFormation((FormationClass)General), new Vec3(0, -20), ahead, false, false, true);
@@ -430,12 +444,12 @@ namespace ShapedBench
             for (int s = 0; s < men.Length; s++)
                 for (int i = 0; i < men[s]; i++) Join(mine.GetFormation((FormationClass)s), new Vec3(s * 25 - 112 + i % 10, -(i / 10) * 1.5f), ahead, s == 1 || s == 3 || s == 5, s == 2 || s == 3, i % 2 == 0);
             for (int s = 0; s < 3; s++)
-                for (int i = 0; i < 8; i++) Join(theirs.GetFormation((FormationClass)s), new Vec3(s * 40 - 40 + i % 8, 200 + i / 8), -ahead, s == 1, false, true);
+                for (int i = 0; i < 8; i++) Join(enemy.GetFormation((FormationClass)s), new Vec3(s * 40 - 40 + i % 8, 200 + i / 8), -ahead, s == 1, false, true);
             mine.BodyGuardFormation = mine.GetFormation((FormationClass)Guards);
             mine.GeneralAgent = me;
             foreach (Formation f in mine.FormationsIncludingSpecialAndEmpty) f.PlayerOwner = me;
 
-            Field = new BattleField(Mission, BattleSeat.My(Mission));
+            Field = new BattleField(Mission, Theirs ? BattleSeat.Enemy(Mission) : BattleSeat.My(Mission));
             Field.SetFrame(false);
             Field.Refresh();
             Ground = new BattleGround { Scene = "a made field", X = Field.Frame.X, Y = Field.Frame.Y, Ax = Field.Frame.Ax, Ay = Field.Frame.Ay };
@@ -444,9 +458,10 @@ namespace ShapedBench
             Mission.AddMissionBehavior(Shaped);
             typeof(BattleShaped).GetProperty(nameof(BattleShaped.Now), Any).SetValue(null, Shaped);
             Ground.Things.Add(new BattleThing { Name = Ridge, Kind = "place", X = 0, Y = 70, Width = 40 });
-            Hands = new BattleHands(Mission, Field) { Book = Book, Spots = n => BattleText.Same(n, Ridge) ? new BattleStand { Kind = "place", At = new WorldPosition(Flat, UIntPtr.Zero, new Vec3(0, 70), false), Dir = new Vec2(0, 1), Width = 40 } : null };
+            Hands = new BattleHands(Mission, Field) { Book = Theirs ? null : Book, Spots = n => BattleText.Same(n, Ridge) ? new BattleStand { Kind = "place", At = new WorldPosition(Flat, UIntPtr.Zero, new Vec3(0, 70), false), Dir = new Vec2(0, 1), Width = 40 } : null };
             _failed = null;
             Fought++;
+            if (Theirs) Hands.TakeOver();
             Frame(0.02f);
         }
 
@@ -460,6 +475,7 @@ namespace ShapedBench
             Set(Mission, "_cachedMissionTime", Mission.CurrentTime + dt);
             Field.NewFrame();
             Shaped.OnMissionTick(dt);
+            if (Theirs) { Hands.Work(false); Hands.Watch(Now, Ground, true); return; }
             Whose();
             Hands.GoBack();
             Hands.Work(false);
@@ -474,22 +490,34 @@ namespace ShapedBench
         private static void Failing(Exception __1) => _failed = OrderChecks.Told(__1);
 
         /// <summary>Every man of it stands where his place is.</summary>
-        internal void Walk(Formation f)
+        internal void Walk(Formation f, int but = 0)
         {
-            foreach (Agent a in f.GetUnitsWithoutDetachedOnes().ToList())
+            foreach (Agent a in f.GetUnitsWithoutDetachedOnes().Skip(but).ToList())
                 if (BattleShaped.On(f).Frame(a, out WorldPosition at, out Vec2 _)) Men[(ulong)a.Index].Stands = at.GetGroundVec3();
+            f.ForceCalculateCaches();
         }
+
+        /// <summary>A whole formation is somewhere else at once.</summary>
+        internal void Shift(Formation f, float x, float y)
+        {
+            foreach (Agent a in f.GetUnitsWithoutDetachedOnes().ToList()) Men[(ulong)a.Index].Stands += new Vec3(x, y);
+            f.ForceCalculateCaches();
+        }
+
+        /// <summary>The middle of its men.</summary>
+        internal static Vec2 Middle(Formation f) => f.GetAveragePositionOfUnits(false, false);
 
         /// <summary>The last battle is over: the checks after these begin with none.</summary>
         internal static void Over()
         {
+            Plainly();
             ShapedDoors.Clear();
             typeof(BattleShaped).GetProperty(nameof(BattleShaped.Now), Any).SetValue(null, null);
             new Harmony("order.bench").UnpatchAll("order.bench");
             _hears = false;
         }
 
-        internal BattleMoment Now() => Field.Moment(false, true, null);
+        internal BattleMoment Now() => Field.Moment(false, !Theirs || Fight, null);
 
         /// <summary>The formations I command go into the book (BattleMine.WhoseMen).</summary>
         private void Whose()
@@ -501,6 +529,7 @@ namespace ShapedBench
         /// <summary>An answer of my lieutenant's with these orders, after words of mine that named my guards. Gives what became of each.</summary>
         internal List<string> Say(params string[] orders)
         {
+            if (Theirs) { Hands.Take(BattleAnswers.Read("{\"orders\": [" + string.Join(", ", orders) + "]}"), Now, Ground); Hands.Work(true); return Hands.TakeTold(); }
             BattleAnswer a = BattleAnswers.Read("{\"guards\": " + (Named ? "true" : "false") + ", \"orders\": [" + string.Join(", ", orders) + "]}", true);
             MyPart p = Book.Take(a, Mission.CurrentTime, Now());
             var told = new List<string>(p.Refused);

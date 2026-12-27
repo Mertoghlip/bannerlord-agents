@@ -11,8 +11,12 @@ namespace ShapedBench
     /// <summary>Finds the game's files in the install, then runs the checks; nothing of the game itself is started.</summary>
     internal static class Program
     {
-        private static int Main()
+        /// <summary>Words of the groups to run, such as "findings"; none: all of them.</summary>
+        private static string[] _only;
+
+        private static int Main(string[] args)
         {
+            _only = args;
             if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("BANNERLORD_AGENTS_ROOT"))) { Console.WriteLine("BANNERLORD_AGENTS_ROOT isn't set: nothing is run, so that no running game's folder is touched"); return 9; }
             string game = Environment.GetEnvironmentVariable("BANNERLORD_DIR");
             for (var d = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory); d != null; d = d.Parent)
@@ -37,6 +41,7 @@ namespace ShapedBench
         {
             // the made-up battle first: the game's classes mustn't be touched before its engine is in place
             Group("the order for a line", OrderChecks.All);
+            Group("the words of an order for a line", OrderWordsChecks.All);
             Group("an error of ours", OneOrderChecks.All);
             Group("the readers' findings", MendChecks.All);
             Group("lines and places", LineChecks.All);
@@ -51,6 +56,7 @@ namespace ShapedBench
         /// <summary>One that stops half way doesn't keep the others from being run.</summary>
         private static void Group(string what, Action all)
         {
+            if (_only.Length > 0 && !_only.Any(what.Contains)) return;
             var t = Stopwatch.StartNew();
             try { all(); }
             catch (Exception e) { Console.WriteLine("  FAIL  " + what + ", stopped: " + e); Check.Failed++; }
@@ -60,8 +66,7 @@ namespace ShapedBench
 
     internal static class Check
     {
-        /// <summary>Open: known not to be so yet, told each time and not counted as failed.</summary>
-        internal static int Passed, Failed, Open;
+        internal static int Passed, Failed;
         internal static void That(string what, bool good, object told = null)
         {
             if (good) Passed++; else Failed++;
