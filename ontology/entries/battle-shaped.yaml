@@ -301,6 +301,11 @@
   says: "When an agent names an edge of a wall, its line lies along that edge: at the outer one the men stand at the outer parapet, also when the places it named lie at the inner edge."
   uses: [battle-shaped.nearer-edge]
   note: Settled in the command center's chat on Dec 27, 2026, after the blind checks.
+- id: battle-shaped.stair-opening
+  kind: rule
+  says: "An opening in a floor for a stair is no edge of it: nobody on a tower's top looks across it as if the field or the yard began there. A yard between two walls is an edge, however narrow."
+  uses: [battle-shaped.nearer-edge]
+  note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks.
 - id: battle-shaped.nearer-edge
   kind: rule
   says: On a wall, a line drawn nearer to the side that faces the castle is filled there first, with men who look inward. Only the extras go to the side that looks out from the castle.
