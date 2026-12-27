@@ -18,6 +18,7 @@ namespace ShapedBench
             About();
             Corner();
             Chance();
+            Stairs();
             Trailing();
         }
 
@@ -99,6 +100,46 @@ namespace ShapedBench
             }
             Check.That("two hundred walks made up by chance: everybody has a place of his own", twice == 0, twice + " walks");
             Check.That("two hundred walks made up by chance: nobody has to pass a man who stands already", pass == 0, pass + " men on " + walks + " walks" + which);
+        }
+
+        /// <summary>
+        /// Two hundred stairs made up by chance: gentle or steep, straight up to the walk, slantwise or along the wall beside it, and all of it turned and moved somewhere on the map, also where its
+        /// numbers are below nothing. Nobody stands on the walk yet. On the last steps two men stand hardly lower than the walk.
+        /// </summary>
+        private static void Stairs()
+        {
+            var chance = new Random(41);
+            double Any(double from, double to) => from + chance.NextDouble() * (to - from);
+            int pass = 0, walks = 0, first = 0, twice = 0;
+            string which = "";
+            for (int run = 0; run < 200; run++)
+            {
+                double corner = run % 2 == 0 ? 99 : Any(20, 32), length = corner < 99 ? corner + Any(12, 24) : Any(20, 32), door;
+                do door = Any(0, length); while (Math.Abs(door - corner) < 4);
+                int n = (int)(length / Any(1.2, 2.2)) + 1, men = n - (run % 4 < 2 ? 0 : chance.Next(n / 4));
+                double[] at = At(door, corner);
+                // the stair's top lies beside the walk, and from there it leads down to any side of the yard
+                double aside = Any(0.8, 1.8), way = Any(-Math.PI / 2, Math.PI / 2), nx = -at[3], ny = at[2], dx = nx * Math.Cos(way) + at[2] * Math.Sin(way), dy = ny * Math.Cos(way) + at[3] * Math.Sin(way);
+                double steep = Any(0.4, 1.1), start = Any(0.05, 0.6), gap = Any(0.6, 1.1), turn = Any(0, 2 * Math.PI), mx = Any(-300, 300), my = Any(-300, 300);
+                double[] Map(double x, double y) => new[] { x * Math.Cos(turn) - y * Math.Sin(turn) + mx, x * Math.Sin(turn) + y * Math.Cos(turn) + my };
+                double[] later = Enumerable.Range(0, men).Select(i => start + gap * i).ToArray();
+                List<ShapedPlace> places = Places(n, length, corner);
+                foreach (ShapedPlace p in places)
+                {
+                    double[] to = Map(p.X, p.Y), looks = Map(p.X + p.Fx, p.Y + p.Fy);
+                    p.X = to[0]; p.Y = to[1]; p.Fx = looks[0] - to[0]; p.Fy = looks[1] - to[1];
+                }
+                int[] who = Who(places, later.Select(d => { double[] to = Map(at[0] + nx * aside + dx * d, at[1] + ny * aside + dy * d); return new[] { to[0], to[1], Math.Max(0, High - steep * d) }; }).ToList());
+                if (who.Any(p => p < 0) || who.Distinct().Count() != who.Length) { twice++; continue; }
+                double[] along = who.Select(p => places[p].Along).ToArray();
+                int bad = Pass(along, later.Select(d => door).ToArray(), later);
+                if (Enumerable.Range(1, men - 1).Any(m => (along[m] - door) * (along[0] - door) > 0 && Math.Abs(along[m] - door) > Math.Abs(along[0] - door))) first++;
+                if (bad == 0) continue;
+                pass += bad;
+                if (walks++ < 6) which += ", stair " + run + " " + bad;
+            }
+            Check.That("two hundred stairs made up by chance: nobody has to pass a man who stands already", pass == 0 && twice == 0, pass + " men on " + walks + " walks" + which);
+            Check.That("two hundred stairs made up by chance: nobody goes farther than the first man on his side", first == 0, first + " times");
         }
 
         // ---------------------------------------------------------------- the castle knows the ways on foot

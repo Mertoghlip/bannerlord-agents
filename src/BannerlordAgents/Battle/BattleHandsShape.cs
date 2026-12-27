@@ -119,9 +119,14 @@ namespace BannerlordAgents.Battle
             if (o.Width.HasValue || o.Fit) Tell(o.Said + ": it stays along its line as that is, so the width said with it is left out");
         }
 
-        /// <summary>Why nobody of it gets a place along the line; null when somebody does. Where all would only wait, others hold the whole of it.</summary>
-        private static string NoPlace(ShapedPart p)
-            => p == null ? "it has no men" : p.Plan.Why ?? (p.Plan.Places.TrueForAll(q => q.Waits) ? "other men stand along it already" : null);
+        /// <summary>Why nobody of it gets a place along the line; null when somebody does. Where all would only wait, others hold the whole of it, and they are named (battle-shaped.taken-line).</summary>
+        private string NoPlace(ShapedPart p)
+        {
+            if (p == null) return "it has no men";
+            if (p.Plan.Why != null ? p.Plan.Why != ShapedLine.AllHeld : !p.Plan.Places.TrueForAll(q => q.Waits)) return p.Plan.Why;
+            List<string> who = ShapedDoors.All.Where(h => h.F != p.F && h.F.Team == Own && !h.Over && h.Plan.Places.Exists(q => !q.Waits && BattleShaped.Beside(p, q))).Select(h => _field.Name(h.F)).ToList();
+            return who.Count == 0 ? ShapedLine.AllHeld : "all its places are held already, by " + string.Join(" and ", who);
+        }
 
         private static ShapedPlace Middle(ShapedResult r)
         {
@@ -317,8 +322,8 @@ namespace BannerlordAgents.Battle
             ShapedPlace m = Middle(p.Plan);
             return new BattleLineTold
             {
-                Formation = o.Formation, Men = p.Ask.Men, Places = b.Room(p), CanShoot = p.Plan.CanShoot, Waiting = p.Plan.Waiting + p.Plan.NoRoom, OtherFloors = p.Plan.OtherFloors, Arrows = p.Ask.Shooters,
-                WaitAt = WaitName(p.Plan), Length = Math.Round(p.Plan.Length), HeldBy = Math.Round(p.Plan.Held), LeftOut = Math.Round(p.Plan.LeftOut), Thin = BattleShaped.Thin(p),
+                Formation = o.Formation, Men = p.Ask.Men, Places = b.Room(p), CanShoot = p.Plan.CanShoot, Waiting = p.Plan.Waiting, NoRoom = p.Plan.NoRoom, OtherFloors = p.Plan.OtherFloors, Arrows = p.Ask.Shooters,
+                WaitAt = WaitName(p.Plan), Length = Math.Round(p.Plan.Length), HeldBy = BattleShaped.Placing ? (double?)null : Math.Round(p.Plan.Held), LeftOut = Math.Round(p.Plan.LeftOut), Thin = BattleShaped.Thin(p),
                 Stands = p.Plan.Places.Take(p.Ask.Men).Select(q => new[] { q.X, q.Y, q.Z }).ToList(), At = new[] { m.X, m.Y, m.Z }, Face = new[] { m.Fx, m.Fy }
             };
         }
@@ -363,8 +368,18 @@ namespace BannerlordAgents.Battle
         {
             BattleStand to = StandAt(name) ?? (Castle != null && BattleCheck.IsSide(name) && Castle.PlaceOf(name) is string place ? Castle.Stand(place) : null);
             if (to != null) return to.At.AsVec2;
-            if ((_field.TheirsBy(name) ?? _field.By(name)) is Formation f && f.CountOfUnits > 0) return f.CurrentPosition;
+            if ((Theirs(name) ?? _field.By(name)) is Formation f && f.CountOfUnits > 0) return f.CurrentPosition;
             return Castle?.Things().FirstOrDefault(t => BattleText.Same(t.Name, name)) is BattleThing thing ? new Vec2((float)thing.X, (float)thing.Y) : (Vec2?)null;
+        }
+
+        /// <summary>
+        /// A formation of theirs by its name, as long as whoever orders or asks may know where it stands. Else null, as if nobody had that name: an answer would tell that it is there
+        /// (battle-shaped.face-known). The enemy's agent knows nothing of mine before the fight, and I nothing of theirs while the game hides them from me.
+        /// </summary>
+        private Formation Theirs(string name)
+        {
+            Formation f = _field.TheirsBy(name);
+            return f == null || !_field.Seat.Sees(f) || Book == null && BattleSeat.Placed(_mission) ? null : f;
         }
 
         /// <summary>From here to the nearest enemy formation that is seen from this side; null while there is none.</summary>
@@ -405,6 +420,7 @@ namespace BannerlordAgents.Battle
             }
             else
             {
+                if (s.Of != null && _field.By(s.Of) == null && Theirs(s.Of) == null) return "there is no formation called \"" + s.Of + "\" to stand beside";
                 v = s.Point != null ? _field.ToMap(s.Point) : Beside(s, f);
                 if (!_mission.IsPositionInsideBoundaries(v)) return s + " lies outside the field";
                 good = Good(s.Of != null ? _field.By(s.Of) ?? _field.TheirsBy(s.Of) ?? f : f, v, out w);

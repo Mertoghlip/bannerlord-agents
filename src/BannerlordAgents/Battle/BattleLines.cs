@@ -13,6 +13,8 @@ namespace BannerlordAgents.Battle
         public string Id, Why, Name, Formation, WaitAt;
         /// <summary>Places: for how many there is room in this spacing, on other floors too, also when the formation has fewer.</summary>
         public int? Men, Places, CanShoot, Waiting, OtherFloors, Arrows;
+        /// <summary>For how many men there is no ground at all, not even to wait.</summary>
+        public int? NoRoom;
         /// <summary>Metres: its length, what the enemy holds of it, and what offers no ground.</summary>
         public double? Length, HeldBy, LeftOut;
         public bool? Thin;
@@ -22,7 +24,7 @@ namespace BannerlordAgents.Battle
 
         internal static BattleLineTold Of(BattleFormation f) => new BattleLineTold
         {
-            Formation = f.Name, Men = f.Men, Places = f.Places, CanShoot = f.CanShoot, Waiting = f.Waiting, WaitAt = f.WaitAt, OtherFloors = f.OtherFloors, Arrows = f.Arrows, Length = f.Length, HeldBy = f.HeldBy,
+            Formation = f.Name, Men = f.Men, Places = f.Places, CanShoot = f.CanShoot, Waiting = f.Waiting, NoRoom = f.NoRoom, WaitAt = f.WaitAt, OtherFloors = f.OtherFloors, Arrows = f.Arrows, Length = f.Length, HeldBy = f.HeldBy,
             LeftOut = f.LeftOut, Thin = f.Thin
         };
     }
@@ -74,11 +76,13 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>How many of its places its men can take: all of them, or as many as it has men.</summary>
-        internal static int Wanted(BattleFormation f) => f.Men < 0 ? f.Places ?? 0 : Math.Min(f.Places ?? 0, f.Men - Math.Max(0, f.Waiting ?? 0));
+        internal static int Wanted(BattleFormation f) => f.Men < 0 ? f.Places ?? 0 : Math.Min(f.Places ?? 0, f.Men - Math.Max(0, f.Waiting ?? 0) - Math.Max(0, f.NoRoom ?? 0));
 
         /// <summary>", 26 wait at the yard"; "" when nobody waits.</summary>
-        internal static string Waits(int? waiting, string at)
-            => !(waiting > 0) ? "" : ", " + waiting + (waiting == 1 ? " waits" : " wait") + (at == null ? "" : BattleText.Same(at, "behind") ? " behind it" : at.StartsWith("behind ", StringComparison.OrdinalIgnoreCase) ? " " + at : " at " + BattleArrivals.The(at));
+        /// <remarks>none: for how many there is no ground at all; ", 6 find no ground there" after it.</remarks>
+        internal static string Waits(int? waiting, string at, int? none = null)
+            => (!(waiting > 0) ? "" : ", " + waiting + (waiting == 1 ? " waits" : " wait") + (at == null ? "" : BattleText.Same(at, "behind") ? " behind it" : at.StartsWith("behind ", StringComparison.OrdinalIgnoreCase) ? " " + at : " at " + BattleArrivals.The(at)))
+               + (!(none > 0) ? "" : ", " + none + (none == 1 ? " finds no ground there" : " find no ground there"));
 
         /// <summary>"along the left wall, the gate and spot 3"; when a point is in it, only how long it is.</summary>
         internal static string Along(IEnumerable<BattleSpot> along, double? length)
@@ -92,7 +96,7 @@ namespace BannerlordAgents.Battle
         /// <summary>"archers 3 along the left wall: 82 of 108 men have a place, 64 of them can shoot from there, 9 of them on other floors, 26 wait at the yard. The enemy holds 12 of its 60 m."</summary>
         internal static string Words(string who, string along, BattleLineTold t)
         {
-            int men = t.Men ?? -1, places = t.Places ?? 0, waiting = Math.Max(0, t.Waiting ?? 0), have = men < 0 ? places : Math.Max(0, Math.Min(places, men - waiting));
+            int men = t.Men ?? -1, places = t.Places ?? 0, waiting = Math.Max(0, t.Waiting ?? 0), none = Math.Max(0, t.NoRoom ?? 0), have = men < 0 ? places : Math.Max(0, Math.Min(places, men - waiting - none));
             string s = who + " " + along + ": ";
             if (have == 0) s += "nobody finds a place";
             else
@@ -102,7 +106,7 @@ namespace BannerlordAgents.Battle
                 else if (t.CanShoot == 0 && t.Arrows > 0) s += ", none of them can shoot from there";
                 if (t.OtherFloors > 0) s += ", " + t.OtherFloors + " of them on other floors";
             }
-            s += Waits(waiting, t.WaitAt) + ".";
+            s += Waits(waiting, t.WaitAt, none) + ".";
             if (t.HeldBy >= 1) s += " The enemy holds " + BattleText.N(t.HeldBy.Value) + (t.Length > 0 ? " of its " + BattleText.N(t.Length.Value) : "") + " m.";
             if (t.Thin == true && have > 0) s += " They stand far apart.";
             return s;

@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using System.Runtime.Serialization;
 using BannerlordAgents.Battle;
 using HarmonyLib;
 using TaleWorlds.Core;
@@ -35,6 +36,7 @@ namespace ShapedBench
                 Say("men without ground", NoGround);
                 Say("men who join", Joined);
                 Say("a march announced", Announced);
+                Say("the enemy before the fight", Hidden);
             }
             finally { _slow = false; _ground = null; h.UnpatchAll("held.bench"); MadeBattle.Over(); }
         }
@@ -45,6 +47,31 @@ namespace ShapedBench
             _ground = null;
             try { check(); }
             catch (Exception e) { Check.That(what + ": runs to its end", false, OrderChecks.Told(e is TargetInvocationException && e.InnerException != null ? e.InnerException : e)); }
+        }
+
+        // ---------------------------------------------------------------- before the fight nothing is told of the enemy
+
+        /// <summary>
+        /// While men are being placed the game hides the other army from me when I attack, and the enemy's agent isn't told where mine stand. A question for a line that names one of its formations is
+        /// refused by that name, also when nobody has looked at the question before; and nothing is said of what the enemy holds (battle-shaped.face-known).
+        /// </summary>
+        private static void Hidden()
+        {
+            foreach (bool theirs in new[] { false, true })
+            {
+                var b = new MadeBattle(theirs);
+                string who = (theirs ? "the enemy's agent" : "my lieutenant") + ": ", enemy = b.Now().Theirs[0].Name, mine = b.Name(0);
+                BattleLineTold Ask(string rest) => b.Hands.AskLine(BattleAnswers.Read("{\"orders\": [" + MadeBattle.Order(mine, rest) + "]}").Orders[0]);
+                const string own = "\"along\": [[60, -40], [60, 40]]";
+                string faces = own + ", \"face\": \"" + enemy + "\"", beside = "\"along\": [[60, -40], {\"behind\": \"" + enemy + "\", \"by\": 5}]";
+                BattleLineTold open = Ask(faces), to = Ask(beside), plain = Ask(own);
+                Check.That(who + "in the fight a line may face or go by one of their formations", open?.Why == null && to?.Why == null && plain?.HeldBy != null, (open?.Why ?? "faces it") + ", " + (to?.Why ?? "goes by it"));
+                MadeBattle.Set(b.Mission, "IsDeploymentFinished", false);
+                b.Mission.MissionBehaviors.Add((MissionBehavior)FormatterServices.GetUninitializedObject(typeof(BattleDeploymentMissionController)));
+                BattleLineTold shut = Ask(faces), not = Ask(beside), still = Ask(own);
+                Check.That(who + "before the fight that name is refused, in a facing and in a place", shut?.Why?.Contains(enemy) == true && not?.Why?.Contains(enemy) == true && not.Length == null, (shut?.Why ?? "numbers are told") + "; " + (not?.Why ?? "numbers are told"));
+                Check.That(who + "and a line without such a name is told, but not what the enemy holds of it", still != null && still.Why == null && still.Places > 0 && still.HeldBy == null, still?.Why ?? "places " + still?.Places + ", held " + still?.HeldBy);
+            }
         }
 
         // ---------------------------------------------------------------- a look at its men takes longer than a frame has
@@ -120,6 +147,12 @@ namespace ShapedBench
             Give(b, Work(b, f, Line(20)));
             ShapedHeld h = BattleShaped.On(f);
             Check.That("on a narrow dam not everybody finds ground", h != null && h.Plan.Places.Count >= 10 && h.Plan.Places.Count < 30, h?.Plan.Places.Count + " places for 30");
+            var row = new BattleFormation { Name = b.Name(0), Men = 30 };
+            BattleShaped.Row(h, row, false);
+            int none = h.Plan.NoRoom, has = 30 - none;
+            string words = BattleLines.Words(row.Name, "along its line", BattleLineTold.Of(row));
+            Check.That("the row says for how many there is no ground, and doesn't count them as waiting", none > 0 && row.NoRoom == none && row.Waiting == h.Plan.Waiting && row.Places == has - h.Plan.Waiting, "places " + row.Places + ", waiting " + row.Waiting + ", no ground " + row.NoRoom + " of " + none);
+            Check.That("and so do the words I read", words.Contains((has - h.Plan.Waiting) + " of 30 men have a place") && words.Contains(none + " find no ground there"), words);
             Dictionary<Agent, Vec2> to = Sent(f);
             Check.That("whoever finds none: the game hears the same of him at each of its questions", to != null, _differ);
             if (to == null) return;
@@ -130,6 +163,21 @@ namespace ShapedBench
             Check.That("his point is his from then on", later != null && to.All(a => later.TryGetValue(a.Key, out Vec2 v) && v.Distance(a.Value) < 0.01f));
             BattleShaped.There(h, out int of);
             Check.That("and he doesn't count as one who has a place", of == h.Plan.Places.Count(p => !p.Waits), of + " of " + h.Plan.Places.Count);
+
+            // they stand on the dam itself, some of them in others' places, and there is no ground behind it; then there is
+            b = new MadeBattle();
+            f = Men(b, 0, 30, false);
+            men = Units(f);
+            for (int i = 0; i < men.Count; i++) Stand(men[i], i * 0.68, 60);
+            Give(b, Work(b, f, Line(20)));
+            Frame(b, 1);
+            to = Sent(f);
+            Dictionary<Agent, Vec2> way = to?.Where(a => Off(f, a.Value) < 0.6).ToDictionary(a => a.Key, a => a.Value);
+            _ground = (x, y) => Math.Abs(y - 60) < 0.7 && x > -1 && x < 21 || y < 59.4 && y > 40;
+            for (int i = 0; i < 12; i++) Frame(b, 1);
+            later = Sent(f);
+            Check.That("one who stands in another's place without ground behind him goes back as soon as there is some", way != null && way.Count > 0 && later != null && way.Keys.All(a => later.TryGetValue(a, out Vec2 v) && Off(f, v) > 0.6 && v.y < 59.5),
+                way == null || later == null ? _differ : way.Count + " stood in the way; now " + string.Join(" ", way.Keys.Take(4).Select(a => later.TryGetValue(a, out Vec2 v) ? v.x.ToString("0.0") + "," + v.y.ToString("0.0") : "has a place")));
         }
 
         private static void Joined()

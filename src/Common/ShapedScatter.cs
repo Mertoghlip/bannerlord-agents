@@ -156,6 +156,7 @@ namespace BannerlordAgents.Battle
             if (castle == null || !castle.Ready) { r.Why = "the castle isn't looked through yet"; return r; }
             int start = castle.Meant(x, y, z);
             if (!castle.IsFloor(start)) { r.Why = "no wall walk and no tower within 6 m"; return r; }
+            if (castle.Unreached(start)) { r.Why = ShapedCastle.NoWay; return r; }
             // the gates it is given at: an outer and an inner one can both be near. Any other gate in reach is not meant
             var gates = new List<double[]>();
             foreach (double[] g in castle.Gates) if ((g[0] - x) * (g[0] - x) + (g[1] - y) * (g[1] - y) < AtGate * AtGate) gates.Add(g);
