@@ -284,7 +284,11 @@ namespace BannerlordAgents.Battle
             {
                 Formation f = Of(s);
                 try { Row(m, s, f, withMen, order); }
-                catch (Exception e) { if (Unreadable?.Invoke(f, e) != true) throw; }
+                catch (Exception e)
+                {
+                    if (Unreadable?.Invoke(f, e) != true) throw;
+                    if (Names.Has(s) is string n) (m.Unread = m.Unread ?? new HashSet<string>(StringComparer.OrdinalIgnoreCase)).Add(n);
+                }
             }
             Others(m, seen);
             return m;
