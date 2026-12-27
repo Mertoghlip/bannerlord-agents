@@ -198,6 +198,8 @@ namespace SmokeTest
                 ((IList)_m.MissionBehaviors).Add(_supplyShaped); ((IList)_m.MissionLogics).Add(_supplyShaped);
                 Set(typeof(BattleShaped), "Now", _supplyShaped);
                 Hand(OrderType.StandYourGround, I, R, C, H);
+                Frames(35);   // an order of my lieutenant's right after mine would count as older than mine
+                _lieutenant.Since();
                 Quietly(() =>
                 {
                     SupplySouls();
