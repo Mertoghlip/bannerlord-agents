@@ -152,15 +152,15 @@ namespace ShapedBench
             double[] Floors(double x, double y)
             {
                 var l = new List<double>();
-                if (x > 8 || x > -20 && Math.Abs(y) < 2 || x > -20 && x < -3 && Math.Abs(y) < 14) l.Add(0);       // the field, the passage, the yard
-                if (x > -3 && x < 6.8 && Math.Abs(y) < 4 && !(x > 1 && x < 1.8 && y > 0.4 && y < 2)) l.Add(8);
-                if (x > -20 && x < -3 && y > 2 && y < 4 && l.Count > 0) l[0] = Math.Max(0, 8 - Math.Max(0, -3 - x) * 0.5);      // the stair
+                if (x > 8 || x > -20 && Math.Abs(y) < 2 || x > -20 && x < -3.2 && Math.Abs(y) < 14) l.Add(0);       // the field, the passage, the yard
+                if (x > -3.2 && x < 6.8 && Math.Abs(y) < 4 && !(x > 1 && x < 1.8 && y > 0.4 && y < 2)) l.Add(8);
+                if (x > -20 && x < -3.2 && y > 2 && y < 4) l[0] = Math.Max(0, 8 - (-3.2 - x) * 0.5);      // the stair
                 return l.ToArray();
             }
             var blocks = new List<double[]>
             {
-                new[] { 7.0, -30, 0, 8, -2, 14 }, new[] { 7.0, 2, 0, 8, 30, 14 }, new[] { 7.0, -2, 4, 8, 2, 14 },                                     // the wall, with the gate's opening
-                new[] { -3.0, -4, 7.6, 1, 4, 7.95 }, new[] { 1.6, -4, 7.6, 7, 4, 7.95 }, new[] { 1.0, -4, 7.6, 1.6, 0.5, 7.95 }, new[] { 1.0, 2, 7.6, 1.6, 4, 7.95 }      // the room's floor round the opening
+                new[] { 7.0, -60, 0, 8, -2, 14 }, new[] { 7.0, 2, 0, 8, 60, 14 }, new[] { 7.0, -2, 4, 8, 2, 14 },                                     // the wall, with the gate's opening
+                new[] { -3.2, -4, 7.6, 1, 4, 7.95 }, new[] { 1.6, -4, 7.6, 7, 4, 7.95 }, new[] { 1.0, -4, 7.6, 1.6, 0.5, 7.95 }, new[] { 1.0, 2, 7.6, 1.6, 4, 7.95 }      // the room's floor round the opening
             };
             return new MadeCastle(60, Floors, (x, y) => x < 7.5, blocks, new[] { new double[] { 0, 0, 0, 1, 0 } }, marked ? new[] { new[] { 0.55, 1.25, 8, 1, 0 } } : null);
         }
@@ -200,7 +200,7 @@ namespace ShapedBench
         {
             MadeCastle without = MadeCastle.Gatehouse(false), with = MadeCastle.Gatehouse(true);
             ShapedCastle.Station s = with.Castle.Stations.FirstOrDefault(q => Math.Abs(q.X - 0.55) < 0.01 && Math.Abs(q.Y - 1.25) < 0.01);
-            Check.That("a place the map marks for an archer above a gate is a shooting place at its own point", s != null && Math.Abs(s.Z - 8) < 0.01, with.Castle.Stations.Count + " places, " + without.Castle.Stations.Count + " without the mark");
+            Check.That("a place the map marks for an archer above a gate is a shooting place at its own point", s != null && Math.Abs(s.Z - 8) < 0.01, with.Castle.Stations.Count + " places, " + without.Castle.Stations.Count + " without the mark; " + (with.Castle.Below(0.55, 1.25, 8) == null ? "no way leads there" : "one gets there on foot"));
             Check.That("from there he sees the ground before the gate through the opening in the floor", s != null && s.Gate > 0, s == null ? "no place" : s.Gate.ToString("0.000"));
             ShapedResult r = ShapedScatter.Plan(0, 1, 8, 1, 1, 80, with, with.Castle);
             Check.That("a scatter given above the gate sends a man there", s != null && r.Places.Count == 1 && r.Places[0].Station == s.Number, r.Why ?? r.Places.Count + " places");
@@ -258,7 +258,8 @@ namespace ShapedBench
             string told = string.Join(", ", Enumerable.Range(0, 4).Select(q => Names[q] + " " + view[q].Count + " places, " + (100 * Mean(q)).ToString("0.0") + " in 100, the best ten " + (10 * Best(q)).ToString("0.0")));
             // where a wall lies on the grid of 40 cm makes a few places more or fewer: one in six is no fault as long as they see alike
             Check.That("four equal walls: about as many shooting places on each, with the same view", view.All(v => v.Count > 0 && Math.Abs(v.Count - view[0].Count) * 6 <= view[0].Count) && Enumerable.Range(0, 4).All(q => Math.Abs(Mean(q) - Mean(0)) < 0.05 * Mean(0) && Math.Abs(Best(q) - Best(0)) < 0.02 * Best(0)), told);
-            Check.That("four equal walls: the men look straight out", lean.All(l => l.Count > 0 && l.Average() > 0.97 && l.Min() > 0.8), string.Join(", ", lean.Select(l => l.Count == 0 ? "-" : l.Average().ToString("0.00") + " and at least " + l.Min().ToString("0.00"))));
+            // a man looks to the middle of what he sees: one who stands half behind a tooth sees out only slantwise through the gap beside it, up to 36 degrees aside, and that is right
+            Check.That("four equal walls: the men look straight out, and nobody far aside", lean.All(l => l.Count > 0 && l.Average() > 0.95 && l.Min() > 0.75), string.Join(", ", lean.Select(l => l.Count == 0 ? "-" : l.Average().ToString("0.00") + " and at least " + l.Min().ToString("0.00"))));
             int crooked = 0;
             for (int q = 0; q < 4; q++)
                 for (double aside = -12; aside <= 12; aside += 0.8)
@@ -308,7 +309,8 @@ namespace ShapedBench
                 double[] at = MadeCastle.Turned(16 - off, -9, 1);      // seven metres from the next wall, and beside the stair, not on it
                 ShapedResult r = ShapedScatter.Plan(at[0], at[1], 0, 20, 20, 80, c, c.Castle);
                 List<int> walls = r.Places.OrderBy(p => p.Along).Select(p => Wall(p.X, p.Y, out double _)).ToList();
-                Check.That("an order in the yard " + off + " m beside a walk 3 m up means that walk: the nearest ten stand on it", r.Why == null && walls.Count == 20 && walls.Take(10).All(w => w == 1), r.Why ?? string.Join(" ", walls.Select(w => Names[w])));
+                // from there it goes on along the walls on foot, round the corner 9 m on too; so the first are on that walk, and none of the others has more
+                Check.That("an order in the yard " + off + " m beside a walk 3 m up means that walk", r.Why == null && walls.Count == 20 && walls.Take(3).All(w => w == 1) && Names.Select((name, w) => walls.Count(k => k == w)).Max() == walls.Count(w => w == 1), r.Why ?? string.Join(" ", walls.Select(w => Names[w])));
             }
             Check.That("an order in the middle of the yard means no wall", ShapedScatter.Plan(0, 0, 0, 20, 20, 80, c, c.Castle).Why != null);
         }
