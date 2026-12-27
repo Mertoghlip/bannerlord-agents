@@ -17,6 +17,59 @@ namespace ShapedBench
             Stairs();
             Passage();
             Length();
+            Through();
+        }
+
+        /// <summary>
+        /// A straight wall with a walk 5.5 m wide and 8 m up; it runs through a tower 10 m wide, whose top lies 4 m higher, so that over the tower the cursor hits its top. Three hundred lines by chance along
+        /// it, some with a steady hand, some with corners, some with a shaking one: none is told longer than its points lie apart as seen from above, but for the 1.5 m by which each end may go on.
+        /// </summary>
+        private static void Through()
+        {
+            double[] Floors(double x, double y)
+            {
+                var l = new List<double>();
+                if (Math.Abs(x) < 60 && y > 0 && y < 5.5) l.Add(8);
+                else if (y > 6.2 && (Math.Abs(x) > 5.4 || y > 7.2)) l.Add(0);
+                else if (y < 0 && y > -30 && Math.Abs(x) < 60) l.Add(y > -1.6 && x > 10 && x < 27.2 ? Math.Min(8, (x - 10) * 0.5) : 0);
+                if (Math.Abs(x) < 5 && y > -1 && y < 6.8) l.Add(12);
+                return l.ToArray();
+            }
+            var blocks = new List<double[]> { new[] { -60.0, 0, 0, 60, 6, 7.95 }, new[] { -60.0, 5.6, 7.95, 60, 6, 8.7 }, new[] { -5.0, -1, 11.6, 5, 6.8, 11.95 } };
+            for (int x = -59; x < 60; x += 2) if (Math.Abs(x) > 5) blocks.Add(new[] { x - 0.57, 5.6, 7.95, x + 0.57, 6, 10.2 });
+            var c = new MadeCastle(70, Floors, (x, y) => y < 5.8, blocks, null, null);
+            c.Castle.Work(c, () => true);
+            var chance = new Random(12);
+            double Any(double from, double to) => from + (to - from) * chance.NextDouble();
+            double longest = -99, drawnThen = 0, toldThen = 0;
+            int lines = 0, apart = 0;
+            string where = "";
+            for (int n = 0; n < 300; n++)
+            {
+                double from = n == 0 ? 32.5 : Any(20, 45), to = n == 0 ? -32.5 : Any(-45, -20), y = 1.87;
+                int points = (int)Math.Round((from - to) / 0.5);
+                double[] corners = Enumerable.Range(0, 11).Select(i => i == 0 ? y : Any(1, 4.6)).ToArray();
+                var line = new List<double[]>();
+                double last = 8;
+                for (int i = 0; i <= points; i++)
+                {
+                    double x = from + (to - from) * i / points, at = 10.0 * i / points;
+                    int k = Math.Min(9, (int)at);
+                    y = n % 3 == 2 ? Math.Max(1, Math.Min(4.6, y + Any(-0.45, 0.45))) : n % 3 == 1 ? corners[k] + (corners[k + 1] - corners[k]) * (at - k) : 2.8 + 1.8 * Math.Sin(at * 0.6 + n);
+                    for (double z = 16; z > -3; z -= 1) { int cell = c.Castle.Near(x, y, z, 1.2); if (cell < 0) continue; last = c.Castle.Place(cell)[2]; break; }
+                    line.Add(new[] { x, y, last });
+                }
+                double drawn = Enumerable.Range(1, points).Sum(i => Math.Sqrt((line[i][0] - line[i - 1][0]) * (line[i][0] - line[i - 1][0]) + (line[i][1] - line[i - 1][1]) * (line[i][1] - line[i - 1][1])));
+                ShapedResult r = ShapedLine.Plan(new ShapedAsk { Line = line, Men = 123, Shooters = n % 2 == 0 ? 61 : 123, Across = 1.52, Deep = 1.56, Look = new double[] { 0, 1 } }, c, c.Castle);
+                if (r.Why != null) continue;
+                lines++;
+                if (Math.Abs(r.Stands + r.LeftOut + r.Held - r.Length) > 1e-6) apart++;
+                if (r.Length - drawn <= longest) continue;
+                longest = r.Length - drawn; drawnThen = drawn; toldThen = r.Length;
+                where = "from " + from.ToString("0.0") + " to " + to.ToString("0.0");
+            }
+            Check.That(lines + " lines along a wall and through its tower: none is told longer than it was drawn, seen from above, but for its two ends", lines > 280 && longest < 3.01, "at most " + longest.ToString("0.00") + " m more: " + toldThen.ToString("0.00") + " told for " + drawnThen.ToString("0.00") + " drawn, " + where);
+            Check.That(lines + " lines along a wall and through its tower: what can be stood on, is left out and is held adds up to the whole", lines > 280 && apart == 0, apart + " don't");
         }
 
         /// <summary>
