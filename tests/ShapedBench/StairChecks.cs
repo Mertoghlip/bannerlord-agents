@@ -5,13 +5,55 @@ using BannerlordAgents.Battle;
 
 namespace ShapedBench
 {
-    /// <summary>Few archers on a long piece of wall (battle-shaped.fewer, best-view), and lines over a castle's stairs (battle-shaped.left-out).</summary>
+    /// <summary>
+    /// Few archers on a long piece of wall (battle-shaped.fewer, best-view), lines over a castle's stairs (battle-shaped.left-out), who gets a slit at the end of a passage (battle-shaped.slit), and how a
+    /// line's length is measured (battle-shaped.told-numbers).
+    /// </summary>
     internal static class StairChecks
     {
         internal static void All()
         {
             Few();
             Stairs();
+            Passage();
+            Length();
+        }
+
+        /// <summary>
+        /// A passage in a tower, 2 m wide and 8 m long, with two slits of 30 cm in the wall at its end. From farther back one sees out through them, too, with a wall of one's own close by; but each slit has one
+        /// man, right behind it, and nobody else gets a place for it.
+        /// </summary>
+        private static void Passage()
+        {
+            var blocks = new List<double[]>
+            {
+                new[] { -1.0, 0, 0, 1, 8, 7.9 }, new[] { -1.6, -0.6, 11, 1.6, 8.6, 11.4 }, new[] { -1.6, -0.6, 0, -1, 8.6, 11 }, new[] { 1.0, -0.6, 0, 1.6, 8.6, 11 }, new[] { -1.6, -0.6, 0, 1.6, 0, 11 },
+                new[] { -1.0, 8, 0, 1, 8.6, 8.8 }, new[] { -1.0, 8, 10.4, 1, 8.6, 11 }, new[] { -1.0, 8, 8.8, -0.65, 8.6, 10.4 }, new[] { -0.35, 8, 8.8, 0.35, 8.6, 10.4 }, new[] { 0.65, 8, 8.8, 1, 8.6, 10.4 }
+            };
+            var c = new MadeCastle(70, (x, y) => Math.Abs(x) < 1 && y > 0 && y < 8 ? 8 : y > 8.6 ? 0 : double.NaN, (x, y) => y < 8.6, blocks);
+            c.Castle.Work(c, () => true);
+            List<ShapedCastle.Station> all = c.Castle.Stations.Where(s => !s.Inside).ToList(), back = all.Where(s => s.Y < 5.5).ToList();
+            Check.That("a passage with two slits at its end: from farther back nobody has a shooting place through them", all.Count > 0 && back.Count == 0, all.Count + " places, " + back.Count + " of them more than 2.5 m back, at " + string.Join(" ", back.Select(s => (8 - s.Y).ToString("0.0"))));
+            var fill = new ShapedFill(0.7, null, c.Castle);
+            fill.Take(all, 10, null, null, 0);
+            Check.That("a passage with two slits at its end and ten archers: one man at each slit", fill.Chosen.Count == 2 && fill.Chosen.Any(m => m.X < 0) && fill.Chosen.Any(m => m.X > 0), fill.Chosen.Count + " men, at " + string.Join(" ", fill.Chosen.Select(m => m.X.ToString("0.0") + "/" + m.Y.ToString("0.0"))));
+        }
+
+        /// <summary>
+        /// Through the yard, up onto a wall 8 m high and along it: 53 m as seen from above. What it takes to climb doesn't count, neither in the whole nor in the parts that can be stood on and are left out, and
+        /// the men's places along the line go by the same metres.
+        /// </summary>
+        private static void Length()
+        {
+            MadeCastle c = MadeCastle.Square(8);
+            c.Castle.Work(c, () => true);
+            List<double[]> line = Line(c, -12, -10, 12, -10);
+            line.AddRange(Line(c, 12.5, -10, 19, -10));
+            line.AddRange(Line(c, 19, -9.5, 19, 12));
+            ShapedResult r = Plan(c, line, 30, 10);
+            double most = r.Places.Where(p => p.Row == 0 && !p.Waits).Select(p => p.Along).DefaultIfEmpty(0).Max();
+            Check.That("a line up onto a wall is as long as it is seen from above, and its parts add up to it", Math.Abs(r.Length - 53) < 0.6 && Math.Abs(r.Stands + r.LeftOut + r.Held - r.Length) < 1e-6 && most <= r.Length + 0.01 && most > 40,
+                r.Length.ToString("0.00") + " m told for 53 drawn; " + r.Stands.ToString("0.00") + " to stand on, " + r.LeftOut.ToString("0.00") + " left out, " + r.Held.ToString("0.00") + " held; the last man at " + most.ToString("0.0"));
         }
 
         private static ShapedResult Plan(MadeCastle c, List<double[]> line, int men, int shooters) => ShapedLine.Plan(new ShapedAsk { Line = line, Men = men, Shooters = shooters, Across = 1.52, Deep = 1.56, Look = new double[] { 1, 0 } }, c, c.Castle);
