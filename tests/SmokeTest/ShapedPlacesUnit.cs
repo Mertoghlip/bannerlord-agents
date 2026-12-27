@@ -34,9 +34,10 @@ namespace SmokeTest
                 public Func<double, double, double[]> Floors = (x, y) => new[] { 5.0 };
                 public Func<double, double, bool> Hole = (x, y) => false;
                 public Func<double, double, double, bool> Enemy = (x, y, z) => false;
+                public int Asked;
                 public bool Stand(double x, double y, double near, out double z)
                 {
-                    z = 0;
+                    z = 0; Asked++;
                     if (Hole(x, y)) return false;
                     double best = double.MaxValue;
                     foreach (double f in Floors(x, y)) if (Math.Abs(f - near) <= 1.2 && Math.Abs(f - near) < best) { best = Math.Abs(f - near); z = f; }
@@ -44,8 +45,8 @@ namespace SmokeTest
                 }
                 /// <summary>Something solid between two spots, though men can stand on both sides of it.</summary>
                 public Func<double, double, double, double, bool> Wall = (ax, ay, bx, by) => false;
-                public bool Free(double ax, double ay, double az, double bx, double by, double bz) => !Wall(ax, ay, bx, by);
-                public bool Held(double x, double y, double z) => Enemy(x, y, z);
+                public bool Free(double ax, double ay, double az, double bx, double by, double bz) { Asked++; return !Wall(ax, ay, bx, by); }
+                public bool Held(double x, double y, double z) { Asked++; return Enemy(x, y, z); }
                 public bool Good(double x, double y, double z) => Stand(x, y, z, out double at) && !Enemy(x, y, at);
             }
 
@@ -53,8 +54,9 @@ namespace SmokeTest
             private readonly Action<bool, string> _check;
             private readonly int _lines;
             private readonly HashSet<string> _failed = new HashSet<string>(), _said = new HashSet<string>();
+            private readonly Dictionary<string, string> _found = new Dictionary<string, string>();
             private readonly List<string> _threw = new List<string>();
-            private int _asked;
+            private int _asked, _looks;   // _looks: how often the last question made the build ask the ground
 
             public OpenLines(Func<ShapedAsk, IShapedGround, ShapedResult> plan, Action<bool, string> check, int lines) { _plan = plan; _check = check; _lines = lines; }
 
@@ -73,7 +75,7 @@ namespace SmokeTest
             private void Say(bool ok, string what, string found)
             {
                 _said.Add(what);
-                if (!ok) _failed.Add(what);
+                if (!ok) { _failed.Add(what); _found[what] = found; }
                 _check(ok, what + " (" + found + ")");
             }
 
@@ -110,9 +112,10 @@ namespace SmokeTest
             private ShapedResult Plan(List<double[]> line, int men, double[] look, Ground g = null, double[] me = null, double across = 1, double deep = 1.5, IList<ShapedPlace> taken = null) => Plan(Ask(line, men, look, me, across, deep, taken), g);
             private ShapedResult Plan(ShapedAsk ask, Ground g = null)
             {
-                ShapedResult r = null; string fault = null; _asked++;
-                try { r = _plan(ask, g ?? new Ground()); if (r == null) fault = "no answer"; }
+                ShapedResult r = null; string fault = null; _asked++; g = g ?? new Ground(); int before = g.Asked;
+                try { r = _plan(ask, g); if (r == null) fault = "no answer"; }
                 catch (Exception e) { fault = e.GetType().Name + ": " + e.Message + " " + (e.StackTrace ?? "").Split('\n').FirstOrDefault()?.Trim(); }
+                _looks = g.Asked - before;
                 if (fault != null) _threw.Add((ask.Line == null ? "no line" : ask.Line.Count + " points") + ", " + ask.Men + " men: " + fault);
                 r = r ?? new ShapedResult { Why = fault };
                 r.Places = r.Places ?? new List<ShapedPlace>();
@@ -121,7 +124,9 @@ namespace SmokeTest
 
             private static List<ShapedPlace> Front(ShapedResult r) => r.Places.Where(p => p.Row == 0 && !p.Waits).ToList();
             private static List<ShapedPlace> Stand(ShapedResult r) => r.Places.Where(p => !p.Waits).ToList();
-            private static string Rows(ShapedResult r) => (r.Places.Count == 0 ? "no places" : string.Join(", ", Stand(r).GroupBy(p => p.Row).OrderBy(g => g.Key).Take(12).Select(g => g.Count()))) + (r.Places.Any(p => p.Waits) ? ", " + r.Places.Count(p => p.Waits) + " wait" : "") + (r.Why == null ? "" : ", why: " + r.Why);
+            private static string Rows(ShapedResult r) => (r.Places.Count == 0 ? "no places" : string.Join(", ", Stand(r).GroupBy(p => p.Row).OrderBy(g => g.Key).Take(12).Select(g => g.Count()))) + (r.Places.Any(p => p.Waits) ? ", " + r.Places.Count(p => p.Waits) + " wait" : "") + ((NoRoom(r) ?? 0) > 0 ? ", " + NoRoom(r) + " without a place" : "") + (r.Why == null ? "" : ", why: " + r.Why);
+            /// <summary>Where they are, roughly.</summary>
+            private static string Lie(IEnumerable<ShapedPlace> places) { ShapedPlace[] p = places.ToArray(); return p.Length == 0 ? "nobody" : p.Length + " men, from " + N(p.Min(q => q.X)) + "/" + N(p.Min(q => q.Y)) + " to " + N(p.Max(q => q.X)) + "/" + N(p.Max(q => q.Y)); }
             /// <summary>The nearest two men on one floor.</summary>
             private static double Closest(IEnumerable<ShapedPlace> places, IEnumerable<ShapedPlace> others = null)
             {
@@ -429,14 +434,25 @@ namespace SmokeTest
                 // whoever finds no room in the ranks waits farther back, wherever there is ground, and never two on one spot
                 foreach (var (what, men, hole) in new (string, int, Func<double, double, bool>)[]
                 {
-                    ("a strip of 17 m behind the front, and 400 men", 400, (x, y) => y < -0.7 && (x < 9.75 || x > 26.75)), ("a strip of 10 m behind the front that ends 25 m back", 100, (x, y) => y < -0.7 && (x < 9.75 || x > 20.25 || y < -25)),
-                    ("a river of 6 m behind the whole front, and ground beyond it", 100, (x, y) => y < -0.7 && y > -6.7), ("a river of 20 m behind the whole front, and ground beyond it", 100, (x, y) => y < -0.7 && y > -20.7)
+                    ("a strip of 17 m behind the front, and 400 men", 400, (x, y) => y < -0.7 && (x < 9.75 || x > 26.75)), ("a strip of 10 m behind the front that ends 25 m back", 100, (x, y) => y < -0.7 && (x < 9.75 || x > 20.25 || y < -25))
                 })
                 {
                     var g = new Ground { Hole = hole }; r = Plan(line, men, L(0, 1), g); List<ShapedPlace> waits = r.Places.Where(p => p.Waits).ToList();
                     Say(waits.Count > 1 && waits.Count >= r.Waiting && r.Waiting == men - Stand(r).Count && waits.All(p => g.Good(p.X, p.Y, p.Z) && p.Y < -0.5), "contract 2, whoever waits: " + what + ": they wait on ground behind the front, each with a place", Rows(r) + "; " + r.Waiting + " are said to wait, " + waits.Count(p => !g.Good(p.X, p.Y, p.Z)) + " on no ground, " + waits.Count(p => p.Y >= -0.5) + " not behind it");
                     Say(waits.Count > 1 && Closest(r.Places) >= 0.9 - 0.001, "contract 2, whoever waits: " + what + ": there is ground farther back, so no two are closer than 0.9 of a metre", N(Closest(r.Places)) + " m");
                 }
+                // a river nobody can cross right behind the front, without an end: ground that can't be reached on foot is none, and before the front nobody waits
+                foreach (double broad in new[] { 6.0, 20 })
+                {
+                    var g = new Ground { Hole = (x, y) => y < -0.7 && y > -0.7 - broad }; r = Plan(line, 100, L(0, 1), g); string at = "a river of " + N(broad) + " m behind the front that never ends, and 100 men: ", spots = "those who wait: " + Lie(r.Places.Where(p => p.Waits)) + "; " + Rows(r);
+                    Say(Front(r).Count >= 60 && r.Places.All(p => p.Y < 0.1), "contract 2, no room: " + at + "nobody waits before the front, on the enemy's side", spots);
+                    Say(Front(r).Count >= 60 && !r.Places.Any(p => p.Y < -0.7), "contract 9.1: " + at + "nobody is sent to the other bank, which can't be reached on foot", spots);
+                    Say(Front(r).Count >= 60 && r.Places.Count == Front(r).Count && NoRoom(r) == 100 - r.Places.Count, "battle-shaped.no-room: " + at + "there is no ground farther back, so whoever has no place at the front is counted", Nr(r) + ", " + r.Waiting + " are said to wait; " + spots);
+                }
+                var round = new Ground { Hole = (x, y) => y < -0.7 && y > -6.7 && x > -6 && x < 66 };
+                r = Plan(line, 100, L(0, 1), round); int asked = _looks; List<ShapedPlace> rest = r.Places.Where(p => p.Waits).ToList();
+                Say(Front(r).Count >= 60 && r.Places.All(p => p.Y < 0.1 && round.Good(p.X, p.Y, p.Z)), "contract 2, no room: a river of 6 m behind the front with a way round both its ends: whoever waits has ground, and not before the front", "those who wait: " + Lie(rest) + "; " + Rows(r));
+                Say(r.Places.Count >= 100, "battle-shaped.no-room: a river of 6 m behind the front with a way round both its ends: there is ground farther back that can be reached on foot, so each of 100 men has a place", "those who wait: " + Lie(rest) + "; " + Rows(r) + "; the ground was asked " + asked + " times");
                 foreach (var (wide, more) in new[] { (17.0, false), (24.0, true) })
                 {
                     var g = new Ground { Hole = (x, y) => y < -0.7 && (x < 9.75 || x > 9.75 + wide) };
@@ -452,10 +468,13 @@ namespace SmokeTest
                     Say(front >= 60 && second == men - front && r.Waiting == 0, "contract 2, ranks: " + men + " men, and a pond behind the middle of the line: whoever finds no place at the front stands in the second rank beside the pond, which has room for 36", Rows(r) + "; " + r.Waiting + " wait");
                 }
                 // a small ring I stand in: the ranks grow shorter towards the middle
-                r = Plan(Arc(9, -175, 175), 150, L(1, 0), null, P(0, 0));
+                // (at a metre from man to man its ranks have room for about 190)
+                r = Plan(Arc(9, -175, 175), 250, L(1, 0), null, P(0, 0));
                 int[] each = Stand(r).GroupBy(p => p.Row).OrderBy(g => g.Key).Select(g => g.Count()).ToArray();
                 Say(each.Length >= 4 && each.Skip(3).Take(Math.Max(0, each.Length - 4)).All(c => c * 3 >= each[0]), "contract 2, ranks: a ring of 9 m I stand in: from the fourth rank on nobody stands behind a rank that holds less than a third of the front's number", Rows(r));
-                Say(r.Waiting == 150 - each.Sum() && r.Waiting > 0 && r.Places.Count >= 150, "contract 2, ranks: a ring of 9 m I stand in: whoever finds no room in its ranks waits", Rows(r) + "; " + r.Waiting + " are said to wait");
+                int without = NoRoom(r) ?? 0;
+                Say(each.Sum() < 250 && r.Waiting + without == 250 - each.Sum() && r.Places.Count >= 250 - without, "contract 2, ranks: a ring of 9 m I stand in, and 250 men: whoever finds no room in its ranks waits, or is counted as without ground", Rows(r) + "; " + r.Waiting + " are said to wait");
+                Say(each.Length > 0 && r.Places.All(p => Far(p.X, p.Y, 0, 0) < 9.1), "contract 2, no room: a ring of 9 m I stand in, and 250 men: nobody waits outside of it, before the front", r.Places.Count(p => Far(p.X, p.Y, 0, 0) >= 9.1) + " do; " + Rows(r));
                 Say(Closest(Stand(r)) >= 0.9 - 0.001, "contract 2, ranks: a ring of 9 m I stand in: no two in its ranks closer than 0.9 of a metre", N(Closest(Stand(r))));
                 var half = new Ground { Hole = (x, y) => y < -1 && y > -2.4 && x < 30 };
                 r = Plan(line, 150, L(0, 1), half);
@@ -503,7 +522,9 @@ namespace SmokeTest
                     Say(Front(r).Count >= holds && Front(r).Count <= holds + 1, "battle-shaped.spacings: " + at + "the front of 60 m holds " + holds + " or one more", Rows(r));
                     Say(r.Places.Count >= 250 && r.Places.All(p => Math.Abs(p.Y + deep * p.Row) < 0.1), "battle-shaped.spacings: " + at + "each rank stands that far behind the one before", string.Join(", ", r.Places.GroupBy(p => p.Row).OrderBy(g => g.Key).Take(4).Select(g => N(g.Average(p => p.Y)))));
                     ShapedResult c = Plan(Drawn(P(0, 0), P(25, 0), P(25, 25), P(0, 25)), 250, L(1, 0), null, null, across, deep);
-                    Say(Closest(Stand(c)) >= 0.9 * Math.Min(across, deep) - 0.001 && c.Places.Count >= 250, "contract 2, ranks: " + at + "round two corners no two are closer than 0.9 of the less of the two", N(Closest(Stand(c))) + " m; " + Rows(c));
+                    int looks = _looks;
+                    Say(Stand(c).Count > 1 && Closest(Stand(c)) >= 0.9 * Math.Min(across, deep) - 0.001, "contract 2, ranks: " + at + "round two corners no two are closer than 0.9 of the less of the two", N(Closest(Stand(c))) + " m; " + Rows(c));
+                    Say(c.Places.Count >= 250, "battle-shaped.no-room: " + at + "round two corners, on open ground without an end: each of 250 men has a place, in a rank or to wait", Rows(c) + "; the ground was asked " + looks + " times");
                 }
             }
 
@@ -516,6 +537,8 @@ namespace SmokeTest
                         ShapedResult r = Plan(line, men, L(-0.3, 1)); List<double[]> w = Walk(line);
                         double[] s = Front(r).Select(p => Nearest(w, p.X, p.Y)[3]).OrderBy(v => v).ToArray(), steps = s.Skip(1).Select((v, i) => v - s[i]).ToArray();
                         double step = l / (men - 1), room = Math.Max(0.2, Math.Min(0.5, 0.15 * step));
+                        // two men on both sides of a right angle are 0.9 m apart only when 1.27 m of the line lie between them
+                        if (line == corner) room = Math.Max(room, 0.9 * Math.Sqrt(2) - step + 0.1);
                         Say(r.Places.Count == men && s.Length == men && s[0] < 0.3 + room && s[s.Length - 1] > l - 0.3 - room && steps.All(v => Math.Abs(v - step) <= room), "battle-shaped.fewer: " + men + " men on " + what + " for sixty: one row, evenly from end to end", Rows(r) + (s.Length < 2 ? "" : "; from " + N(s[0]) + " to " + N(s[s.Length - 1]) + ", " + N(steps.Min()) + " to " + N(steps.Max()) + " m apart"));
                     }
                 foreach (var (what, line) in new[] { ("a straight line", straight), ("round a corner", corner), ("a ring", Arc(10, -170, 170)) })
@@ -721,12 +744,12 @@ namespace SmokeTest
             private void Ends()
             {
                 var walls = new Ground { Hole = (x, y) => x < 0 || x > 40 };
-                foreach (double off in new[] { 0.6, 1.0, 1.4 })
+                foreach (double off in new[] { 0.6, 1.2, 1.4 })
                     foreach (int men in new[] { 12, 60 })
                     {
                         ShapedResult r = Plan(Drawn(P(off, 0), P(40 - off, 0)), men, L(0, 1), walls);
                         double a = Front(r).Select(p => p.X).DefaultIfEmpty(99).Min(), b = 40 - Front(r).Select(p => p.X).DefaultIfEmpty(-99).Max();
-                        Say(a < 0.99 && b < 0.99 && r.Places.All(p => !walls.Hole(p.X, p.Y)), "contract 2, a ring: both ends lie " + N(off) + " m from a wall, " + men + " men: the line goes on up to it, and nobody slips past", "the outermost stand " + N(a) + " and " + N(b) + " m from it");
+                        Say(a < 1.005 && b < 1.005 && r.Places.All(p => !walls.Hole(p.X, p.Y)), "contract 2, a ring: both ends lie " + N(off) + " m from a wall, " + men + " men: the line goes on up to it, and nobody slips past", "the outermost stand " + N(a) + " and " + N(b) + " m from it");
                     }
                 ShapedResult far = Plan(Drawn(P(2, 0), P(38, 0)), 60, L(0, 1), walls);
                 Say(Front(far).Count > 0 && Front(far).Min(p => p.X) > 1.9 && Front(far).Max(p => p.X) < 38.1, "contract 2, a ring: the ends lie 2 m from a wall: the line stays as I drew it", N(Front(far).Select(p => p.X).DefaultIfEmpty(0).Min()) + " to " + N(Front(far).Select(p => p.X).DefaultIfEmpty(0).Max()));
@@ -746,7 +769,7 @@ namespace SmokeTest
                         double worst = Worst(Stand(r).Where(p => p.Y > 1.5), p => ToMiddle(p));
                         Say(worst > 0.96, "battle-shaped.ring: " + at + "everybody faces the breach", N(worst));
                         double left = Front(r).Where(p => p.X < 0).Select(p => p.Y).DefaultIfEmpty(99).Min(), right = Front(r).Where(p => p.X > 0).Select(p => p.Y).DefaultIfEmpty(99).Min();
-                        Say(left < 0.99 && right < 0.99, "battle-shaped.ring: " + at + "its ends close up to the wall", "the last men stand " + N(left) + " and " + N(right) + " m from it");
+                        Say(left < 1.005 && right < 1.005, "battle-shaped.ring: " + at + "its ends close up to the wall", "the last men stand " + N(left) + " and " + N(right) + " m from it");
                         Say(r.Places.Count >= men && r.Places.All(p => g.Good(p.X, p.Y, p.Z)), "contract 9.1: " + at + "each has a place on ground", Rows(r));
                         Say(r.Places.Count > 0 && Stand(r).Where(p => p.Row > 0 && p.Y > 1.5).All(p => Math.Abs(Far(p.X, p.Y, 0, 0) - 12 - 1.5 * p.Row) < 0.25), "battle-shaped.ring: " + at + "further ranks stand behind on the outside", Rows(r));
                     }
@@ -949,6 +972,7 @@ namespace SmokeTest
                     var g = new Ground { Hole = hole }; r = Plan(line, men, look, g); string at = what + ": ";
                     Say(r.Why == null && Front(r).Count >= 60 && r.Places.All(p => g.Good(p.X, p.Y, p.Z)) && Closest(r.Places) >= 0.9 - 0.001, "battle-shaped.no-room: " + at + "whoever has a place has it on ground and for himself", Rows(r) + "; " + r.Places.Count(p => !g.Good(p.X, p.Y, p.Z)) + " on no ground, the nearest two " + N(Closest(r.Places)) + " m apart");
                     Say(r.Places.Count < men && NoRoom(r) == men - r.Places.Count && r.Waiting == r.Places.Count(p => p.Waits), "battle-shaped.no-room: " + at + "whoever finds no ground gets no place and is counted, and he doesn't count as one who waits", r.Places.Count + " places, " + Nr(r) + ", " + r.Waiting + " are said to wait");
+                    if (men == 100) continue;   // on the dam every spot is close to a man of the front
                     double empty = 0; for (double x = 0; x <= 60; x += 0.5) for (double y = -8; y <= 0; y += 0.5) if (g.Good(x, y, 5)) empty = Math.Max(empty, r.Places.Select(p => Far(p.X, p.Y, x, y)).DefaultIfEmpty(99).Min());
                     Say(empty < 3, "battle-shaped.no-room: " + at + "nobody goes without a place while ground lies empty", "the emptiest spot is " + N(empty) + " m from the next man");
                 }
@@ -975,7 +999,8 @@ namespace SmokeTest
             private void LastRank()
             {
                 List<double[]> line = Drawn(P(0, 0), P(60, 0)); double[] look = L(0, 1);
-                foreach (var (what, hole) in new (string, Func<double, double, bool>)[] { ("free ground behind", (x, y) => false), ("a pond behind the middle", (x, y) => y < -0.7 && x > 18 && x < 42), ("a pond behind the left third", (x, y) => y < -0.7 && x < 20), ("two ponds behind", (x, y) => y < -0.7 && (x > 10 && x < 20 || x > 35 && x < 50)) })
+                // room: the metres free behind the front, so the men a rank has room for
+                foreach (var (what, room, hole) in new (string, int, Func<double, double, bool>)[] { ("free ground behind", 60, (x, y) => false), ("a pond behind the middle", 36, (x, y) => y < -0.7 && x > 18 && x < 42), ("a pond behind the left third", 40, (x, y) => y < -0.7 && x < 20), ("two ponds behind", 35, (x, y) => y < -0.7 && (x > 10 && x < 20 || x > 35 && x < 50)) })
                 {
                     var g = new Ground { Hole = hole }; List<ShapedPlace> full = Stand(Plan(line, 1000, look, g)); int[] holds = Enumerable.Range(0, 4).Select(k => full.Count(p => p.Row == k)).ToArray();
                     var gaps = new List<string>(); var aside = new List<string>();
@@ -989,6 +1014,7 @@ namespace SmokeTest
                         int left = all.Count(x => x < mine.Min() - 0.3), right = all.Count(x => x > mine.Max() + 0.3);
                         if (Math.Abs(left - right) > 1 || all.Length - left - right != mine.Length) aside.Add(men + " men: rank " + (last + 1) + " has " + mine.Length + " between " + N(mine.Min()) + " and " + N(mine.Max()) + ", " + left + " places free to the left of them, " + right + " to the right");
                     }
+                    Say(holds.Skip(1).All(h => h >= room - 3), "contract 2, ranks: " + what + ": each rank has places for as many as the ground has room for", string.Join(", ", holds) + ", and behind the front there is room for " + room);
                     Say(holds.All(h => h > 0) && gaps.Count == 0, "contract 2, ranks: " + what + ": every place in a rank is filled before the next begins", gaps.Count == 0 ? "ranks of " + string.Join(", ", holds) : gaps.Count + " of 7: " + string.Join(" | ", gaps.Take(3)));
                     Say(holds.All(h => h > 0) && aside.Count == 0, "contract 2, ranks: " + what + ": a rank that isn't full stands about the middle of the places it has", aside.Count == 0 ? "seven numbers of men" : aside.Count + " of 7: " + string.Join(" | ", aside.Take(3)));
                 }
@@ -1011,11 +1037,12 @@ namespace SmokeTest
                 {
                     // free: how many ranks stand before it
                     ("a ditch half a metre wide between the first and the second rank", 1, new Ground { Hole = (x, y) => y < -0.5 && y > -1 && x > 20 && x < 40 }), ("a ditch half a metre wide between the second and the third rank", 2, new Ground { Hole = (x, y) => y < -2 && y > -2.5 && x > 20 && x < 40 }),
-                    ("a wall with ground right on both sides of it", 1, new Ground { Wall = (ax, ay, bx, by) => (ay + 0.75) * (by + 0.75) < 0 && (ax + bx) / 2 > 20 && (ax + bx) / 2 < 40 })
+                    ("a wall 0.3 m thick", 1, new Ground { Hole = (x, y) => y < -0.6 && y > -0.9 && x > 20 && x < 40, Wall = (ax, ay, bx, by) => (ay + 0.75) * (by + 0.75) < 0 && (ax + bx) / 2 > 20 && (ax + bx) / 2 < 40 }),
+                    ("a wall that only IShapedGround.Free tells of, with ground right on both sides", 1, new Ground { Wall = (ax, ay, bx, by) => (ay + 0.75) * (by + 0.75) < 0 && (ax + bx) / 2 > 20 && (ax + bx) / 2 < 40 })
                 })
                 {
                     ShapedResult r = Plan(line, 260, L(0, 1), g); int behind = Stand(r).Count(p => p.Row >= free && p.X > 21 && p.X < 39), next = Stand(r).Count(p => p.Row == free && (p.X < 19 || p.X > 41));
-                    Say(Front(r).Count >= 60 && behind == 0, "battle-shaped.first-obstacle: " + what + ", behind the middle third: nobody stands behind it in a rank", behind + " do, " + Rows(r));
+                    Say(Front(r).Count >= 60 && behind == 0, "battle-shaped.first-obstacle: " + what + ", behind the middle third: nobody stands behind it in a rank", behind + " do, " + Rows(r) + "; the ranks behind it: " + Lie(Stand(r).Where(p => p.Row >= free && p.X > 21 && p.X < 39)));
                     Say(next >= 36 && (free == 1 || Stand(r).Count(p => p.Row == 1 && p.X > 21 && p.X < 39) >= 16), "battle-shaped.first-obstacle: " + what + ", behind the middle third: before it and beside it the ranks go on", next + " beside it, " + Rows(r));
                 }
                 var edge = new Ground { Floors = (x, y) => new[] { y < -2 ? 2.0 : 5 } };
@@ -1065,7 +1092,8 @@ namespace SmokeTest
                     foreach (double off in offs)
                     {
                         List<ShapedPlace> f = Front(Plan(Drawn(P(off, 0), P(40 - off, 0)), men, L(0, 1), walls)); double a = f.Select(p => p.X).DefaultIfEmpty(99).Min(), b = 40 - f.Select(p => p.X).DefaultIfEmpty(-99).Max();
-                        if (a > 0.99 || b > 0.99) open.Add("ends " + N(off) + " m from it: the outermost " + N(a) + " and " + N(b));
+                        // the line is filled a metre from man to man, so the last one may stand up to his own metre from the wall
+                        if (a > 1.005 || b > 1.005) open.Add("ends " + N(off) + " m from it: the outermost " + N(a) + " and " + N(b));
                     }
                     Say(open.Count == 0, "contract 2, a ring: " + men + " men: the ends close up to a wall for every distance below 1.5 m", open.Count == 0 ? offs.Length + " distances" : open.Count + " of " + offs.Length + " don't: " + string.Join(" | ", open.Take(4)));
                 }
@@ -1092,16 +1120,17 @@ namespace SmokeTest
                 double side = flat ? q.Look[1] >= 0 ? 1 : -1 : outward ? -1 : 1, length = hi - lo;   // side: 1 where the men's right hand is where the metres grow
                 if (flat && fault == "a piece drawn twice counts twice") { hi = lo + drawn; length = drawn; }
                 Func<double, double, double[]> at = (s, back) => flat ? new[] { s, -side * back, 0, side } : new[] { (r0 + (outward ? -back : back)) * Math.Cos(s / r0), (r0 + (outward ? -back : back)) * Math.Sin(s / r0), (outward ? 1 : -1) * Math.Cos(s / r0), (outward ? 1 : -1) * Math.Sin(s / r0) };
-                double reach = fault == "the ends close up only below 1.3 m" ? 1.3 : 1.5;
+                double reach = fault == "the ends close up only below 1.3 m" ? 1.3 : fault == "the ends go on up to 2 m" ? 2 : 1.5; bool alone = fault == "nobody gets a place behind the front";
                 if (flat) foreach (int end in new[] { -1, 1 }) for (double d = 0.005; d < reach; d += 0.005) if (!g.Stand((end < 0 ? lo : hi) + end * d, 0, 5, out _)) { if (end < 0) lo -= d - 0.005; else hi += d - 0.005; break; }
                 var placed = new List<ShapedPlace>(); IList<ShapedPlace> others = q.Taken ?? new List<ShapedPlace>();
                 Func<double, double, bool> free = (x, y) => g.Good(x, y, 5) && others.All(o => Far(o.X, o.Y, x, y) >= least);
                 var runs = new List<double[]>(); int n = (int)Math.Round((hi - lo) / 0.05);
                 for (int i = 0; i <= n; i++) { double s = lo + (hi - lo) * i / Math.Max(1, n); double[] p = at(s, 0); if (!free(p[0], p[1])) continue; if (runs.Count > 0 && s - runs[runs.Count - 1][1] < 0.06) runs[runs.Count - 1][1] = s; else runs.Add(new[] { s, s }); }
-                if (others.Count > 0 && fault != "a man goes in between the others") runs.RemoveAll(a => a[1] - a[0] < across - 0.01);
+                if (others.Count > 0 && fault != "a man goes in between the others") runs.RemoveAll(a => a[1] - a[0] < (fault == "a stretch of four metres is passed over" ? 5 : across - 0.01));
                 List<double> files = runs.SelectMany(a => Enumerable.Range(0, (int)Math.Floor((a[1] - a[0]) / across + 0.001) + 1).Select(i => a[0] + i * across)).ToList();
                 Action<double, int, double> put = (s, row, z) => { double[] p = at(s, row * deep); placed.Add(new ShapedPlace { X = p[0], Y = p[1], Z = z, Fx = p[2], Fy = p[3], Row = row, Station = -1, Along = side > 0 ? s - lo : hi - s }); };
-                if (files.Count > q.Men)
+                if (files.Count > q.Men && fault == "few men stand at one end") foreach (double s in files.Take(q.Men)) put(s, 0, 5);
+                else if (files.Count > q.Men)
                 {
                     double all = runs.Sum(a => a[1] - a[0]);
                     for (int i = 0; i < q.Men; i++) { double t = q.Men == 1 ? all / 2 : all * i / (q.Men - 1); foreach (double[] a in runs) { if (t <= a[1] - a[0] + 1e-6 || a == runs[runs.Count - 1]) { put(a[0] + t, 0, 5); break; } t -= a[1] - a[0]; } }
@@ -1114,7 +1143,7 @@ namespace SmokeTest
                     for (int t = 1; t <= (int)Math.Round(row * deep / 0.1); t++) { double[] p = at(s, t * 0.1); if (!g.Stand(p[0], p[1], z, out double next) || !g.Free(was[0], was[1], z + 1, p[0], p[1], next + 1)) return double.NaN; z = next; was = p; }
                     return z;
                 };
-                for (int row = 1; row < 60 && placed.Count < q.Men && files.Count > 0; row++)
+                for (int row = 1; row < 60 && placed.Count < q.Men && files.Count > 0 && !alone; row++)
                 {
                     if (!flat && outward && r0 - row * deep <= 0 && fault != "ranks go on past the centre") break;
                     var can = new List<double>();
@@ -1126,7 +1155,7 @@ namespace SmokeTest
                     foreach (double s in can) put(s, row, way(s, row));
                 }
                 int front = Math.Max(1, placed.Count(p => p.Row == 0)), after = placed.Count == 0 ? 0 : placed.Max(p => p.Row) + 1; var wait = new List<ShapedPlace>();
-                for (int k = 0; k < 60 && placed.Count + wait.Count < q.Men; k++)
+                for (int k = 0; k < 60 && placed.Count + wait.Count < q.Men && !alone; k++)
                     for (double x = flat ? lo : -60; x <= (flat ? hi : -25) && placed.Count + wait.Count < q.Men; x += 1)
                     {
                         double y = flat ? -side * (deep + k) : k - 30;
@@ -1135,6 +1164,7 @@ namespace SmokeTest
                 int without = q.Men - placed.Count - wait.Count;
                 if (without > 0 && placed.Count > 0 && fault == "whoever finds no room shares the middle") for (; without > 0; without--) wait.Add(new ShapedPlace { X = (lo + hi) / 2, Y = 0, Z = 5, Fy = side, Waits = true, Station = -1 });
                 for (int i = 0; i < wait.Count; i++) wait[i].Row = after + i / front;
+                if (fault == "a man on a piece drawn twice looks back") placed[0].Fy = -placed[0].Fy;
                 int turned = fault == "each row stands from right to left" ? -1 : 1;
                 var a1 = new ShapedResult
                 {
@@ -1170,7 +1200,7 @@ namespace SmokeTest
                     ("they stand a tenth too close", (a, g) => real(with(a, b => { b.Across *= 0.88; b.Deep *= 0.88; }), g), t => new Action[] { t.Spacing, t.Riders, t.ByChance }),
                     ("two men a little too close", (a, g) => spoil(a, g, (r, q) => { if (r.Places.Count > 5) { r.Places[4].X += (r.Places[3].X - r.Places[4].X) * 0.15; r.Places[4].Y += (r.Places[3].Y - r.Places[4].Y) * 0.15; } }), t => new Action[] { t.Spacing, t.Bends }),
                     ("the ranks half as deep again", (a, g) => real(with(a, b => b.Deep *= 1.5), g), t => new Action[] { t.Ranks, t.RanksOfRings, t.Breach }),
-                    ("one man has no place", (a, g) => spoil(a, g, (r, q) => { while (r.Places.Count >= q.Men && r.Places.Count > 0) r.Places.RemoveAt(r.Places.Count - 1); }), t => new Action[] { t.Ranks, t.Fewer, t.Odd, t.ByChance }),
+                    ("one man has no place", (a, g) => spoil(a, g, (r, q) => { while (r.Places.Count >= q.Men && r.Places.Count > 0) r.Places.RemoveAt(r.Places.Count - 1); }), t => new Action[] { t.Ranks, t.Fewer, t.Odd, t.Spacing, t.ByChance }),
                     ("a gap of three men in the front", (a, g) => spoil(a, g, (r, q) => { List<ShapedPlace> f = Front(r).OrderBy(p => p.Along).ToList(); if (f.Count > 15) foreach (ShapedPlace p in f.Skip(5).Take(3)) r.Places.Remove(p); }), t => new Action[] { t.Straight, t.Bends, t.Ponds, t.ByChance }),
                     ("the front stands half a metre beside the line", (a, g) => spoil(a, g, (r, q) => { foreach (ShapedPlace p in r.Places) { p.X += 0.5 * p.Fx; p.Y += 0.5 * p.Fy; } }), t => new Action[] { t.Straight, t.Bends, t.ByChance }),
                     ("the list isn't in the order of the rows", (a, g) => spoil(a, g, (r, q) => r.Places.Reverse()), t => new Action[] { t.Ranks, t.ByChance }),
@@ -1184,6 +1214,8 @@ namespace SmokeTest
                     ("the men stand as high as the cursor", (a, g) => spoil(a, g, (r, q) => { List<double[]> w = Walk(q.Line); foreach (ShapedPlace p in r.Places) p.Z = Nearest(w, p.X, p.Y)[2]; }), t => new Action[] { t.Heights, t.Roofs, t.Hillside }),
                     ("a stair is left out in the open", (a, g) => spoil(a, g, (r, q) => { int n = r.Places.RemoveAll(p => Math.Abs(its(g).Floors(p.X + 0.5, p.Y).Last() - its(g).Floors(p.X - 0.5, p.Y).Last()) > 0.6); r.LeftOut += n; r.Stands -= n; }), t => new Action[] { t.Stairs }),
                     ("the men on the steps all stand at one height", (a, g) => spoil(a, g, (r, q) => { foreach (ShapedPlace p in r.Places) if (p.Z > 5.2) p.Z = 8; }), t => new Action[] { t.Stairs }),
+                    ("whoever finds no room is sent over the river", (a, g) => spoil(a, g, (r, q) => { if (its(g).Hole(-500, -3) && its(g).Hole(500, -3)) r.Places.Add(new ShapedPlace { X = 30, Y = -40, Z = 5, Fy = 1, Waits = true, Station = -1, Row = r.Places.Last().Row + 1 }); }), t => new Action[] { t.RanksEnd }),
+                    ("one who waits stands outside the ring", (a, g) => spoil(a, g, (r, q) => { if (Math.Abs(Far(q.Line[0][0], q.Line[0][1], 0, 0) - 9) < 0.1) r.Places.Add(new ShapedPlace { X = 30, Y = 0, Z = 5, Fx = 1, Waits = true, Station = -1, Row = r.Places.Last().Row + 1 }); }), t => new Action[] { t.RanksEnd }),
                     ("a slope before archers counts as a wall", (a, g) => spoil(a, g, (r, q) =>
                     {
                         ShapedPlace m = r.Places[0];
@@ -1228,14 +1260,16 @@ namespace SmokeTest
                     (null, t => new Action[] { t.NoGround, t.RowOrder, t.LastRank, t.PastCentre, t.OnFoot, t.Stretches, t.DrawnTwice, t.EveryEnd }),
                     ("whoever finds no room isn't counted", t => new Action[] { t.NoGround }), ("whoever finds no room shares the middle", t => new Action[] { t.NoGround }), ("each row stands from right to left", t => new Action[] { t.RowOrder }), ("the last men stand about the middle of the whole line", t => new Action[] { t.LastRank }),
                     ("a rank begins before the one before it is full", t => new Action[] { t.LastRank }), ("ranks go on past the centre", t => new Action[] { t.PastCentre }), ("a file goes on behind an obstacle", t => new Action[] { t.OnFoot }), ("a man goes in between the others", t => new Action[] { t.Stretches }),
-                    ("mine take the others' spacing", t => new Action[] { t.Stretches }), ("a piece drawn twice counts twice", t => new Action[] { t.DrawnTwice }), ("the ends close up only below 1.3 m", t => new Action[] { t.EveryEnd })
+                    ("mine take the others' spacing", t => new Action[] { t.Stretches }), ("a piece drawn twice counts twice", t => new Action[] { t.DrawnTwice }), ("the ends close up only below 1.3 m", t => new Action[] { t.EveryEnd }),
+                    ("the ends go on up to 2 m", t => new Action[] { t.EveryEnd }), ("nobody gets a place behind the front", t => new Action[] { t.NoGround, t.LastRank, t.OnFoot }), ("a stretch of four metres is passed over", t => new Action[] { t.Stretches }),
+                    ("few men stand at one end", t => new Action[] { t.Stretches }), ("a man on a piece drawn twice looks back", t => new Action[] { t.DrawnTwice })
                 })
                 {
                     var own = new OpenLines((a, g) => Own(a, (Ground)g, what), (ok, text) => { }, 0); string broke = null;
                     try { foreach (Action part in parts(own)) part(); } catch (Exception e) { broke = e.GetType().Name + ": " + e.Message; }
                     if (own._threw.Count > 0) broke = own._threw[0];
                     if (what == null) never.UnionWith(own._said); else never.ExceptWith(own._failed);
-                    if (what == null) check(broke == null && own._failed.Count == 0, "the checks themselves: a stand-in of my own keeps everything settled on Dec 27, so it can be kept (" + (broke ?? (own._failed.Count == 0 ? own._asked + " asked" : own._failed.Count + " fail: " + string.Join(" | ", own._failed.Take(6)))) + ")");
+                    if (what == null) check(broke == null && own._failed.Count == 0, "the checks themselves: a stand-in of my own keeps everything settled on Dec 27, so it can be kept (" + (broke ?? (own._failed.Count == 0 ? own._asked + " asked" : own._failed.Count + " fail: " + string.Join(" | ", own._failed.Take(6).Select(f => f + " (" + own._found[f] + ")")))) + ")");
                     else check(broke == null && own._failed.Count > 0, "the checks themselves: my stand-in with the fault \"" + what + "\" is noticed (" + (broke ?? own._failed.Count + " checks fail") + ")");
                 }
                 Console.WriteLine("        of the checks tried on my stand-in " + never.Count + " are tripped by none of its faults" + (never.Count == 0 ? "" : ": " + string.Join(" | ", never)));
