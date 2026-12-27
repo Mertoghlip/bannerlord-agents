@@ -296,6 +296,11 @@
   says: "A line I draw is an order of my own hand: my lieutenant learns of it like of any other and lets that formation go."
   uses: [battle-shaped.drawn, battle-lieutenant.my-hand]
   note: Settled by the lieutenant's chat and the battle agent's on Dec 26, 2026.
+- id: battle-shaped.edge-said
+  kind: rule
+  says: "When an agent names an edge of a wall, its line lies along that edge: at the outer one the men stand at the outer parapet, also when the places it named lie at the inner edge."
+  uses: [battle-shaped.nearer-edge]
+  note: Settled in the command center's chat on Dec 27, 2026, after the blind checks.
 - id: battle-shaped.nearer-edge
   kind: rule
   says: On a wall, a line drawn nearer to the side that faces the castle is filled there first, with men who look inward. Only the extras go to the side that looks out from the castle.
@@ -470,10 +475,19 @@
   note: Found on Dec 27, 2026, when a fresh reader went through the code; never seen in a battle, because nothing of it had run yet.
 - id: battle-shaped.slit
   kind: rule
-  says: A slit gets one man, right behind it. The others go where they see more.
+  says: A slit gets one man, right behind it. As long as men are left no slit with a free line stays empty, also when its man sees little or stands in another's view. The others go where they see more.
   uses: [battle-shaped.best-view]
   because: [battle-game.slits]
   note: Found on Dec 27, 2026, on the first tower drawn floor by floor (Ashúrz, between the gate and the breach).
+- id: battle-shaped.floor-most
+  kind: setting
+  says: How large a floor may be, with all that hangs together with it without a stair. It only keeps a whole built-up town from counting as one wall; no real castle may come near it.
+  uses: [battle-shaped.not-a-hillside]
+  value: 30000
+  min: 10000
+  max: 100000
+  unit: m2
+  note: "Settled in the command center's chat on Dec 27, 2026: with a limit of 4,000 the ring wall of Isengard, 8,750 m2 in one piece, was no wall, and Orthanc had no castle."
 - id: battle-shaped.bastion
   kind: rule
   says: "Archers for whom a line on a wall has no place go to free shooting places close before it: a bastion, a walk a little lower or higher that they can reach on foot. These count like a tower's other floors, and nobody waits below while one is free."
@@ -559,6 +573,11 @@
   min: 80
   max: 200
   unit: m
+- id: battle-shaped.from-the-stair
+  kind: rule
+  says: From an order that lies on a stair the way on foot counts from there, up and down alike.
+  uses: [battle-shaped.scatter-reach]
+  note: Settled in the command center's chat on Dec 27, 2026, after the blind checks.
 - id: battle-shaped.way-counts
   kind: setting
   says: What ten metres on foot from the point of the order count against a place in a scatter, in hundredths of the field a man sees from there. Of two places with the same view the nearer is filled first.

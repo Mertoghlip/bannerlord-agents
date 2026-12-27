@@ -48,6 +48,7 @@ namespace ShapedBench
             Group("held lines", HeldChecks.All);
             Group("drawing a line", DrawChecks.All);
             Group("lines and places", LineChecks.All);
+            Group("the edge over the yard", InnerEdgeChecks.All);
             Group("stones and barrels", SupplyChecks.All);
             Group("marching past a pile, and late in a frame", PassingChecks.All);
             Group("the walk stays free", WalkFreeChecks.All);

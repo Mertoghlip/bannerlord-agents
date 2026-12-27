@@ -111,7 +111,7 @@ namespace BannerlordAgents.Battle
         private int _next;
         private readonly Dictionary<int[], double[]> _marked = new Dictionary<int[], double[]>();      // for a man's room the place in it that the map marks for an archer
         private readonly Dictionary<long, List<int[]>> _inside = new Dictionary<long, List<int[]>>();   // the same over the yard, by squares of 2 m
-        private readonly List<Station> _stations = new List<Station>();
+        private List<Station> _stations = new List<Station>();
         private readonly Dictionary<long, List<Station>> _at = new Dictionary<long, List<Station>>();
 
         /// <summary>The sight lines over the field are through.</summary>
@@ -811,6 +811,14 @@ namespace BannerlordAgents.Battle
                 }
             }
             return _wanted.Count == 0;
+        }
+
+        /// <summary>The same, and looked for at once: whoever plans a line has the places over the yard beside it, also when nobody has asked for them before.</summary>
+        internal void Yard(IList<double[]> line, IShapedGround ground)
+        {
+            if (Want(line)) return;
+            _stations = new List<Station>(_stations);          // whoever goes through them now goes on through those he had: the new ones come after them, and no number changes
+            while (_wanted.Count > 0) Look(_wanted.Dequeue(), 1, ground);
         }
 
         /// <summary>

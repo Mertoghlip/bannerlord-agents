@@ -93,6 +93,7 @@ namespace BannerlordAgents.Battle
             if (ask.Men <= 0) { r.Why = "nobody is there to stand"; return r; }
             r.NoRoom = ask.Men;
             if (ask.Line == null || ask.Line.Count < 2) { r.Why = "a line needs two points"; return r; }
+            if (castle != null && !ask.Later) castle.Yard(ask.Line, all);
             List<Point> way = Follow(ask, ground, castle, r);
             Levels(way, r);
             Ends(way, ground, castle, r);
@@ -1193,7 +1194,7 @@ namespace BannerlordAgents.Battle
         /// <summary>The same order for some of the men.</summary>
         private static ShapedAsk Part(ShapedAsk ask, int men, int shooters)
         {
-            return new ShapedAsk { Line = ask.Line, Men = men, Shooters = shooters, Across = ask.Across, Deep = ask.Deep, Mounted = ask.Mounted, Look = ask.Look, From = ask.From, Edge = ask.Edge, Taken = ask.Taken, Side = ask.Side };
+            return new ShapedAsk { Line = ask.Line, Men = men, Shooters = shooters, Across = ask.Across, Deep = ask.Deep, Mounted = ask.Mounted, Look = ask.Look, From = ask.From, Edge = ask.Edge, Taken = ask.Taken, Side = ask.Side, Later = ask.Later };
         }
 
         /// <summary>Stretches of the line on a wall, 3 m or longer, with no station beside them.</summary>
