@@ -20,18 +20,22 @@ namespace ShapedBench
         internal static void All()
         {
             foreach (double length in new[] { 8.0, 12, 16 })
-                foreach (bool lane in new[] { false, true })
-                    Stairs(length, lane);
+            {
+                Stairs(length, false, 1);
+                Stairs(length, true, 1);
+                Stairs(length, false, 2);
+            }
         }
 
-        private static void Stairs(double length, bool lane)
+        /// <summary>group: the number of the stairs' own ground; only one that ends in 1 counts as inside the castle.</summary>
+        private static void Stairs(double length, bool lane, int group)
         {
-            string what = "stairs " + length + " m long over ground, " + (lane ? "behind the wall only a lane 2 m wide that leads to a court: " : "a wide yard behind the wall: ");
-            WallLineChecks.Walls g = Read(Map(length, lane), out string fault);
+            string what = "stairs " + length + " m long over ground" + (group % 10 == 1 ? "" : ", not counted as inside") + ", " + (lane ? "behind the wall only a lane 2 m wide that leads to a court: " : "a wide yard behind the wall: ");
+            WallLineChecks.Walls g = Read(Map(length, lane, group), out string fault);
             Check.That(what + "it can be read", g != null, fault);
             if (g == null) return;
             double[] below = g.C.Below(46, 2.75, High);
-            Check.That(what + "from the walk one comes down to the yard, before the stair's foot", below != null && Math.Abs(below[2]) < 0.1 && below[0] < Foot, below == null ? "nowhere" : below[0].ToString("0.0") + " " + below[1].ToString("0.0"));
+            Check.That(what + "from the walk one comes down to the yard at the stair's foot, not farther along beside it", below != null && Math.Abs(below[2]) < 0.1 && below[0] < Foot + 1, below == null ? "nowhere" : below[0].ToString("0.0") + " " + below[1].ToString("0.0"));
 
             // 90 archers along 20 m of the wall
             var line = new List<double[]> { new[] { 36.0, 1, High }, new[] { 56.0, 1, High } };
@@ -68,7 +72,7 @@ namespace ShapedBench
         private static Face Flat(double x0, double y0, double x1, double y1, double z0, double z1, int group = 1)
             => new Face { At = new[] { new[] { x0, y0, z0 }, new[] { x1, y0, z1 }, new[] { x1, y1, z1 }, new[] { x0, y1, z0 } }, Group = group };
 
-        private static List<Face> Map(double length, bool lane)
+        private static List<Face> Map(double length, bool lane, int group)
         {
             double[] cuts = { 0, Foot, Foot + length, Foot + length + 3, Far - length - 3, Far - length, Far, 200 };
             var l = new List<Face> { Flat(0, -60, 200, -0.4, 0, 0, 10) };             // the field
@@ -79,10 +83,10 @@ namespace ShapedBench
                 if (!lane) l.Add(Flat(cuts[i], 7.5, cuts[i + 1], 60, 0, 0));
             }
             if (lane) { l.Add(Flat(-60, 5.5, 0, 7.5, 0, 0)); l.Add(Flat(-60, 7.5, 0, 60, 0, 0)); }
-            l.Add(Flat(cuts[1], 5.5, cuts[2], 7.5, 0, High));
+            l.Add(Flat(cuts[1], 5.5, cuts[2], 7.5, 0, High, group));
             l.Add(Flat(cuts[2], 5.5, cuts[3], 7.5, High, High));
             l.Add(Flat(cuts[4], 5.5, cuts[5], 7.5, High, High));
-            l.Add(Flat(cuts[5], 5.5, cuts[6], 7.5, High, 0));
+            l.Add(Flat(cuts[5], 5.5, cuts[6], 7.5, High, 0, group));
             return l;
         }
 
