@@ -44,6 +44,33 @@ namespace BannerlordAgents.WarRoom
                 Check(first == both && between == both && last == both, "orders.read-alone: an order that can't be read takes no map from a sound one [" + b + "]: first " + first + " / between " + between + " / last " + last);
                 Check(alone == "", "orders.unreadable: it is no pick itself [" + b + "]: " + alone);
             }
+            // a wrong number at the order's top counts as well: such an order gets no map and takes none from a sound one; a remark there doesn't matter, nor a number of another order's
+            foreach (string wrong in new[] { "\"much\"", "[1]", "{\"a\": 1}", "true", "\"1,5\"" })
+            {
+                string b = "{\"lord\": \"lord_b\", \"do\": \"besiege\", \"at\": \"castle_z\", \"storm\": " + wrong + "}";
+                string first = Picks("[" + b + ", " + Siege + ", " + Relief + "]"), alone = Picks("[" + b + "]"), next = Picks("[{\"lord\": \"lord_b\", \"do\": \"muster_at\", \"at\": \"village_x\", \"then\": {\"do\": \"relieve\", \"at\": \"castle_z\", \"strike_at\": " + wrong + "}}, " + Siege + "]");
+                Check(first == both && alone == "" && next == "besiege castle_d by lord_k", "contract: a wrong number at the order's top: no pick, and it takes no map from a sound one, in a next order too [storm or strike_at " + wrong + "]: " + first + " / alone " + (alone == "" ? "none" : alone) + " / as a next order " + next);
+            }
+            foreach (string right in new[] { "\"storm\": 2", "\"storm\": \"2\"", "\"storm\": \"\"", "\"strike_at\": \"early\"", "\"remark\": \"3,000\"", "\"comment\": [\"a\"]" })
+                Check(Picks("[{\"lord\": \"lord_b\", \"do\": \"besiege\", \"at\": \"castle_z\", " + right + "}]") == "besiege castle_z by lord_b", "contract: a number, one in quotes, an empty text, a remark or a number of another order's at the order's top: it is picked [" + right + "]: " + Picks("[{\"lord\": \"lord_b\", \"do\": \"besiege\", \"at\": \"castle_z\", " + right + "}]"));
+            // each of our orders by its own number at the top, those that have no file in the order library too, and then a relief: with a wrong number the whole order can't be read, so nothing of it is picked
+            foreach ((string order, string number, bool next) in new[]
+            {
+                ("\"do\": \"patrol\", \"at\": \"village_x\"", "radius", true), ("\"do\": \"recruit\", \"at\": \"village_x\"", "max_days", true), ("\"do\": \"gather\", \"at\": \"village_x\", \"lords\": [\"lord_c\"]", "wait_hours", true), ("\"do\": \"garrison\", \"at\": \"castle_d\"", "stay_inside", true),
+                ("\"do\": \"watch\", \"at\": \"village_x\"", "watch_radius", true), ("\"do\": \"raid\", \"at\": \"village_x\"", "reach_hours", true), ("\"do\": \"screen\", \"at\": \"village_x\"", "reach_hours", true), ("\"do\": \"reserve\", \"target\": \"lord_c\"", "keep", true),
+                ("\"do\": \"shadow\", \"target\": \"lord_c\"", "keep", true), ("\"do\": \"gift\", \"target\": \"lord_c\", \"keep\": 100", "amount", true), ("\"do\": \"gift\", \"target\": \"lord_c\", \"amount\": 100", "keep", true), ("\"do\": \"boost\"", "cohesion", true),
+                ("\"do\": \"wages\"", "cap", false), ("\"do\": \"adjust\"", "radius", false)
+            })
+            {
+                string With(string value) => Picks("[{\"lord\": \"lord_b\", " + order + ", \"" + number + "\": " + value + ", \"then\": {\"do\": \"relieve\", \"at\": \"castle_z\"}}, " + Siege + "]");
+                string bad = string.Join(" / ", new[] { "\"much\"", "[1]", "true", "\"3,000\"" }.Select(With).Distinct()), good = With("5"), quoted = With("\"5\"");
+                Check(bad == "besiege castle_d by lord_k", "contract: a wrong number at the top, " + number + " of {" + order + "}, and then a relief: nothing of that order is picked, and the sound siege is (" + bad + ")");
+                if (next) Check(good.Contains(order.Contains("gather") ? "gather village_x by lord_b" : "relieve castle_z by lord_b") && good.Contains("besiege castle_d by lord_k") && quoted == good, "contract: the same with a number, or one in quotes: " + (order.Contains("gather") ? "the gathering is picked, a decision of its own" : "the relief is picked") + " (" + good + " / " + quoted + ")");
+            }
+            // an order of the agent's own: only the game knows its numbers, so nothing at its top keeps what follows it from being picked
+            foreach (string top in new[] { "\"reach\": \"far\"", "\"caution\": \"much\"", "\"reach\": 20" })
+                Check(Picks("[{\"lord\": \"lord_b\", \"do\": \"my_own_ride\", \"at\": \"village_x\", " + top + ", \"then\": {\"do\": \"relieve\", \"at\": \"castle_z\"}}]") == "relieve castle_z by lord_b after my_own_ride village_x", "contract: an order of the agent's own with something at its top, then a relief: the relief is picked [" + top + "]: " + Picks("[{\"lord\": \"lord_b\", \"do\": \"my_own_ride\", \"at\": \"village_x\", " + top + ", \"then\": {\"do\": \"relieve\", \"at\": \"castle_z\"}}]"));
+
             // a next order that can't be read is left out with what follows it; the lord's own order is picked all the same
             foreach (string then in new[] { "\"relieve castle_z\"", "7", "[{\"do\": \"relieve\", \"at\": \"castle_z\"}]", "{\"at\": \"castle_z\"}", "{\"do\": [\"relieve\"], \"at\": \"castle_z\"}", "{\"do\": \"relieve\", \"at\": {\"id\": \"castle_z\"}}", "{\"do\": \"relieve\", \"at\": \"castle_z\", \"why\": [\"a\"]}",
                                             "{}", "[]", "\"\"", "null" })
