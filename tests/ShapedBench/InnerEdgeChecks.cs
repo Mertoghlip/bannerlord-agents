@@ -25,8 +25,8 @@ namespace ShapedBench
                 for (int q = 0; q < 4; q++)
                     foreach (bool back in new[] { false, true })
                     {
-                        MadeCastle c = MadeCastle.Square(8);
-                        List<double[]> Line(double x) { var l = new List<double[]>(); for (double y = 6.4; y < 14.5; y += 0.5) { double[] p = MadeCastle.Turned(x, y, q); l.Add(new[] { p[0], p[1], 8 }); } if (back) l.Reverse(); return l; }
+                        MadeCastle c = MadeCastle.Square(6);          // its stairs lead up to walls of this height
+                        List<double[]> Line(double x) { var l = new List<double[]>(); for (double y = 6.4; y < 14.5; y += 0.5) { double[] p = MadeCastle.Turned(x, y, q); l.Add(new[] { p[0], p[1], 6 }); } if (back) l.Reverse(); return l; }
                         double[] outward = MadeCastle.Turned(1, 0, q);
                         foreach (double x in new[] { 16.4, 19.2 })
                         {
@@ -46,30 +46,32 @@ namespace ShapedBench
         {
             WallLineChecks.Walls g = WallLineChecks.Real();
             if (g == null) return;
-            int lines = 0, outward = 0, inward = 0, bad = 0;
+            int lines = 0, outward = 0, inward = 0, bad = 0, tried = 0, stations = 0;
             string first = null;
             foreach (ShapedCastle.Station s in g.C.Stations.Where(s => !s.Inside).ToList())
             {
                 if (s.Number % 9 != 0 || !g.C.Edge(s.X, s.Y, s.Z, true, out double ix, out double iy, out double metres) || metres < 1.6 || metres > 6) continue;
-                double x = s.X + ix * (metres - 0.4), y = s.Y + iy * (metres - 0.4);
+                tried++;
+                double x = s.X + ix * (metres - 0.6), y = s.Y + iy * (metres - 0.6);
                 var line = new List<double[]>();
                 for (double t = -4; t <= 4.01; t += 0.5)
                 {
                     double px = x - iy * t, py = y + ix * t;
-                    if (g.C.Floor(px, py, s.Z) != s.Floor || !g.C.Edge(px, py, s.Z, true, out double jx, out double jy, out double near) || near > 0.9 || jx * ix + jy * iy < 0.9 || g.C.Edge(px, py, s.Z, false, out double _, out double _, out double far) && far < near + 0.6) break;
+                    if (g.C.Floor(px, py, s.Z) != s.Floor || !g.C.Edge(px, py, s.Z, true, out double jx, out double jy, out double near) || near > 1.4 || jx * ix + jy * iy < 0.8 || g.C.Edge(px, py, s.Z, false, out double _, out double _, out double far) && far < near + 0.6) { if (line.Count >= 12) break; line.Clear(); continue; }
                     line.Add(new[] { px, py, s.Z });
                 }
-                if (line.Count < 17 || lines >= 60) continue;
+                if (line.Count < 12 || lines >= 60) continue;          // 5.5 m and more
                 lines++;
                 ShapedResult r = ShapedLine.Plan(Ask(line, 8, 8, 1), g, g.C);
                 int o = r.Places.Count(p => p.Fx * ix + p.Fy * iy < 0);
                 outward += o;
+                stations += r.Places.Count(p => p.Station >= 0 && g.C.Stations[p.Station].Inside);
                 inward += r.Places.Count - o;
                 if (o * 2 <= r.Places.Count && r.Why == null) continue;
                 bad++;
                 first = first ?? s.X.ToString("0") + " " + s.Y.ToString("0") + " " + s.Z.ToString("0") + ": " + (r.Why ?? o + " of " + r.Places.Count + " look out");
             }
-            Check.That("lines beside the inner edge of a real town's walls: the archers look into it", lines >= 10 && bad == 0 && outward * 10 <= inward, lines + " lines, " + inward + " men look in, " + outward + " out" + (bad > 0 ? "; " + bad + " lines look out, so at " + first : ""));
+            Check.That("lines beside the inner edge of a real town's walls: the archers look into it", lines >= 10 && bad == 0 && outward * 10 <= inward, lines + " lines of " + tried + " places with an inner edge, " + inward + " men look in, " + stations + " of them at shooting places, " + outward + " out" + (bad > 0 ? "; " + bad + " lines look out, so at " + first : ""));
         }
     }
 }
