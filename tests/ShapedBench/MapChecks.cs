@@ -63,6 +63,10 @@ namespace ShapedBench
                     if (m.Castle.Floor(p[0], p[1], p[2]) != 0) floor++;
                 }
             Check.That("a bare hillside is no floor", floor * 5 < on, floor + " of " + on + " points");
+            int marks = m.Cells.Marks.Count, own = 0;
+            m.Castle.Work(m, () => true);
+            foreach (double[] k in m.Cells.Marks) if (m.Castle.Stations.Any(s => Math.Abs(s.X - k[0]) < 0.01 && Math.Abs(s.Y - k[1]) < 0.01)) own++;
+            Check.That("sturgia_castle_siege_001: places the map marks for archers are shooting places at their own points", marks > 0 && own > 0, own + " of " + marks);
             Rooms(m, "sturgia_castle_siege_001");
             Way(m, "sturgia_castle_siege_001");
         }
