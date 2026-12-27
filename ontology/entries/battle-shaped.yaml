@@ -682,7 +682,7 @@
   min: 3000
   max: 30000
   unit: times
-  note: A thousand men on foot need up to 6,300 on a tight bend.
+  note: A thousand men on foot need up to 7,700 on a tight bend.
 - id: battle-shaped.at-gate
   kind: setting
   says: From how near to a gate an order to scatter means the gate.
@@ -748,7 +748,7 @@
   note: Settled by the battle agent's chat on Dec 27, 2026.
 - id: battle-shaped.first-obstacle
   kind: rule
-  says: Behind the front each file ends at the first thing a man can't cross. So nobody stands behind a ditch, a pond, a fence, a wall or a big rock.
+  says: Behind the front each file ends at the first thing a man can't cross, also at a thin fence or at something solid that the walking ground doesn't know of. So nobody stands behind a ditch, a pond, a wall or a rock.
   uses: [battle-shaped.left-out, battle-shaped.solid-things]
   note: Settled by the battle agent's chat on Dec 27, 2026.
 - id: battle-shaped.solid-things
