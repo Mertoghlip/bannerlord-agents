@@ -39,6 +39,8 @@ namespace BannerlordAgents.Battle
             public bool Blind;
             /// <summary>What was found as its places were looked up, for whoever ordered it: an end that lies elsewhere now, and those on no ground.</summary>
             public readonly List<string> Says = new List<string>(), Bare = new List<string>();
+            /// <summary>Its formation has got it once; and it waits for a frame of its own to get it again.</summary>
+            public bool Given, Waits;
         }
 
         internal static string LineKey(BattleOrder o) => LinePlaces(o) + "|" + o.Shape + "|" + o.Width + "|" + o.Face + "|" + o.Edge;
@@ -59,31 +61,29 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>The line of an order, worked out with whoever shares it. Null, or why it can't be had.</summary>
-        /// <remarks>told: the line it stands along already, when its men have been told to face something since: that stands.</remarks>
-        private string Shaped(BattleOrder o, Formation f, Held h, ShapedHeld told = null) => Ours(() => Worked(o, f, h, told));
+        /// <remarks>told, old: the line it stands along already and the order that gave it, when the castle has been looked through only since.</remarks>
+        private string Shaped(BattleOrder o, Formation f, Held h, ShapedHeld told = null, Drawn old = null) => Ours(() => Worked(o, f, h, told, old));
 
         private int _ordered;
 
-        private string Worked(BattleOrder o, Formation f, Held h, ShapedHeld told)
+        private string Worked(BattleOrder o, Formation f, Held h, ShapedHeld told, Drawn old)
         {
             BattleShaped b = BattleShaped.Now;
             if (b == null || !b.Lines) return NoLine;
             Listens(b);
-            var d = new Drawn { Order = o, Since = _mission.CurrentTime, No = ++_ordered, Blind = b.Reading };
+            var d = new Drawn { Order = o, Since = old?.Since ?? _mission.CurrentTime, No = old?.No ?? ++_ordered, Blind = b.Reading };
             string no = Lay(o, f, b.Stations, d);
             if (no != null) return no;
-            if (told != null && told.Told != ShapedTold.Nothing) { d.Look = told.Ask.Look; d.Edge = b.Edge(d.Line, d.Look) ?? d.Edge; }
             // in the order in which their orders stand: whoever has it already comes first
             var with = new List<Formation>();
             foreach (int s in _field.Seat.Places)          // my guards too, when my words named them (battle-shaped.guards-line)
-                if (s != f.Index && _drawn[s] is Drawn x && x.Key == d.Key && d.Since - x.Since <= Together && BattleShaped.On(_field.Of(s)) != null) with.Add(_field.Of(s));
-            with = with.OrderBy(g => _drawn[g.Index].No).ToList();
+                if (s != f.Index && _drawn[s] is Drawn x && x.Key == d.Key && Math.Abs(d.Since - x.Since) <= Together && BattleShaped.On(_field.Of(s)) != null) with.Add(_field.Of(s));
             with.Add(f);
+            with = with.OrderBy(g => g == f ? d.No : _drawn[g.Index].No).ToList();
             d.Parts = b.Work(with, d.Line, d.Shape, d.Look, null, d.Edge, onFoot: o.Ride == "dismount" ? f : null);
             // along the same places as before, wider, closer or shared otherwise: whoever has a shooting place there keeps it
             foreach (ShapedPart p in d.Parts) p.Same = BattleShaped.On(p.F) != null && _drawn[p.F.Index] is Drawn x && LinePlaces(x.Order) == LinePlaces(o);
             ShapedPart mine = d.Parts.FirstOrDefault(p => p.F == f);
-            if (mine != null && told != null) mine.Told = told.Told;
             if (mine == null || mine.Plan.Why != null) return "nobody can stand along that line: " + (mine?.Plan.Why ?? "it has no men");
             if (!Way(f, b.At(mine.Plan.Places[0]))) return "there is no way to that line for it as things stand";
             h.Drawn = d;
@@ -127,6 +127,15 @@ namespace BannerlordAgents.Battle
         {
             BattleOrder o = h.Now ?? h.Order;
             Look(f, null, o.Ride, o.Shoot, null, null);
+            Drawn d = h.Drawn;
+            if (d.Given && Placed && !_all)
+            {
+                // the game's AI had several of them at once, as the fight begins or when I fall: one after the other gets its line again
+                if (d.Waits) return;
+                d.Waits = true;
+                BattleShaped.Now.Next("a line given again", () => { d.Waits = false; if (_held[f.Index] == h && h.Drawn == d) Give(f, h); });
+                return;
+            }
             if (Ours(() => { Put(f, h); return null; }) != null) h.Drawn = null;
         }
 
@@ -136,17 +145,26 @@ namespace BannerlordAgents.Battle
             BattleShaped b = BattleShaped.Now;
             List<ShapedPart> parts = d.Parts;
             if (b == null || parts == null) { f.SetMovementOrder(MovementOrder.MovementOrderMove(h.At)); return; }
-            foreach (Formation g in b.Give(parts, d.Shape))
+            // it gets its places now. Those who share the line with it draw closer together in the frames that follow, one formation in each
+            b.Give(_all ? parts : parts.Where(p => p.F == f).ToList(), d.Shape);
+            d.Given = true;
+            foreach (ShapedPart p in parts)
             {
-                ShapedHeld on = BattleShaped.On(g);
-                if (on == null) continue;
-                on.WaitAt = Waiting(on);
-                Held of = g == f ? h : _held[g.Index];
-                Drawn its = g == f ? d : _drawn[g.Index];
-                // given again later, each formation takes its own share and not the whole line
-                if (its != null) { its.Parts = parts.Where(p => p.F == g).ToList(); _drawn[g.Index] = its; }
-                if (of?.Drawn != null) Stands(g, of, on);
+                ShapedPart part = p;
+                if (p.F == f) Laid(part, d, h);
+                else if (_all) Laid(part, _drawn[p.F.Index], _held[p.F.Index]);
+                else if (p.Plan.Why == null) b.Later(part, d.Shape, () => Laid(part, _drawn[part.F.Index], _held[part.F.Index]));
             }
+        }
+
+        /// <summary>A formation stands along its share of a line now. Given again later it takes that and not the whole line.</summary>
+        private void Laid(ShapedPart p, Drawn its, Held of)
+        {
+            ShapedHeld on = BattleShaped.On(p.F);
+            if (on == null || !ReferenceEquals(on.Ask.Line, p.Ask.Line)) return;
+            on.WaitAt = Waiting(on);
+            if (its != null) { its.Parts = new List<ShapedPart> { p }; _drawn[p.F.Index] = its; }
+            if (of?.Drawn != null) Stands(p.F, of, on);
         }
 
         private BattleShaped _relays;
@@ -239,8 +257,14 @@ namespace BannerlordAgents.Battle
             Drawn d = Line(f, h);
             if (d?.Blind != true) return;
             d.Blind = false;
+            ShapedHeld told = BattleShaped.On(f);
             var n = new Held { Order = d.Order, Move = MovementOrder.MovementOrderEnum.Move };
-            if (Shaped(d.Order, f, n, BattleShaped.On(f)) != null || Ours(() => { Put(f, n); return null; }) != null || h == null) return;
+            if (Shaped(d.Order, f, n, told, d) != null) return;
+            // those who share it with this one are worked out with it: it isn't done once more for each
+            foreach (ShapedPart p in n.Drawn.Parts) if (p.F != f && p.Plan.Why == null) _drawn[p.F.Index].Blind = false;
+            if (Ours(() => { Put(f, n); return null; }) != null) return;
+            BattleShaped.Now.Retold(told);
+            if (h == null) return;
             if (h.Drawn != null) h.Drawn = n.Drawn; else h.Post.Drawn = n.Drawn;
             Relaid(f);
         }

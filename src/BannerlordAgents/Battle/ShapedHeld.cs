@@ -78,7 +78,7 @@ namespace BannerlordAgents.Battle
         internal void Marched() => _marched = true;
         private volatile bool _marched;
         internal bool Over => _ended;
-        /// <summary>Scattered men were told to stop: whether they have reached their places is looked at in the battle's own turn.</summary>
+        /// <summary>Its men were told to stop: whether they have reached their places, and it stands on, is looked at in the battle's own turn.</summary>
         internal bool Halted { get => _halted; set => _halted = value; }
         private volatile bool _halted;
 
@@ -88,7 +88,7 @@ namespace BannerlordAgents.Battle
         {
             if (_ended) return false;
             if (F.ArrangementOrder.OrderEnum != Shape) return false;
-            if (Scatter) return true;
+            if (Scatter || _halted) return true;
             if (_marched)
             {
                 if (F.GetReadonlyMovementOrderReference().OrderEnum != MovementOrder.MovementOrderEnum.Move || F.GetReadonlyMovementOrderReference().GetPosition(F).Distance(Middle.AsVec2) > 0.5f) return false;

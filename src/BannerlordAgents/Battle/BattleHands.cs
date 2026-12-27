@@ -44,6 +44,8 @@ namespace BannerlordAgents.Battle
             /// <summary>The step's order is one of the game's ready ways: the AI stays on while it lasts.</summary>
             public bool NowReady;
             public int Slow;
+            /// <summary>It is time to read its rules.</summary>
+            public bool Due;
             /// <summary>Steps of a written order whose order was refused, or whose place was moved: told once each, however often the step gives it.</summary>
             public readonly HashSet<string> Refused = new HashSet<string>(), Moved = new HashSet<string>(), Narrow = new HashSet<string>();
             /// <summary>One of the game's ready ways carries it out: the formation's AI stays on (sieges). Without an order: it goes on in the way the game had it in.</summary>
@@ -218,13 +220,23 @@ namespace BannerlordAgents.Battle
         {
             if (_todo.Count == 0) return;
             _sw.Restart();
-            while (_todo.Count > 0)
+            _all = all;
+            try
             {
-                if (!all && _sw.Elapsed.TotalMilliseconds > OrderMs) return;
-                if (_todo.Peek()(() => all || _sw.Elapsed.TotalMilliseconds < FormMs)) _todo.Dequeue();
-                else if (!all) return;
+                while (_todo.Count > 0)
+                {
+                    if (!all && (Placed || _sw.Elapsed.TotalMilliseconds > OrderMs)) return;
+                    if (_todo.Peek()(() => all || _sw.Elapsed.TotalMilliseconds < FormMs)) _todo.Dequeue();
+                    else if (!all) return;
+                }
             }
+            finally { _all = false; }
         }
+
+        /// <summary>Everything at once, under the loading picture: then no frame is waited for.</summary>
+        private bool _all;
+        /// <summary>A formation has got its places along a line in this frame, or in a scatter: the next one gets them in the next.</summary>
+        private static bool Placed => BattleShaped.Now?.Gave == true;
 
         /// <summary>
         /// Its formations are looked over: whom the game or another mod gave back to the AI is taken again with the order he has, an order that can't go on ends and its next one
@@ -258,7 +270,7 @@ namespace BannerlordAgents.Battle
                     _things.Add("men came into an empty formation: " + _field.Names.Own(s, BattleField.Kind(f)) + ", " + f.CountOfUnits + " so far; it has no order and holds its ground where they arrive");
                     continue;
                 }
-                if (!Turn(f, h, now, withMen, ground, look)) continue;
+                if (!Turn(f, h, now, withMen, ground, look) || h.Drawn?.Waits == true) continue;
                 bool ai = f.IsAIControlled;
                 bool moved = h.Move == MovementOrder.MovementOrderEnum.Move && h.Renewed < 20 && f.OrderPosition.Distance(h.Ordered) > 3f;
                 if (!ai && !moved && f.GetReadonlyMovementOrderReference().OrderEnum == h.Move) continue;
@@ -281,14 +293,16 @@ namespace BannerlordAgents.Battle
             if (h.Rules != null)
             {
                 if (!h.NowReady && !h.NowOver && h.Now.Do != "go" && h.Now.Do != "shape" && Over(f, h) != null) Stand(f, h);
-                if (look) Run(f, h, h.Rules.LooksAtMen ? withMen() : now(), ground);
+                // its rules may give a line: after one that was given in this frame they are read in the next
+                h.Due |= look;
+                if (h.Due && !Placed) { h.Due = false; Run(f, h, h.Rules.LooksAtMen ? withMen() : now(), ground); }
                 if (_held[f.Index] != h) return false;
                 if (h.NowReady) { if (!f.IsAIControlled) AiOn(f); return false; }
             }
             else
             {
                 string over = Over(f, h);
-                if (over != null) { End(f, h, over, now, ground); return false; }
+                if (over != null) { if (h.Order.Then?.Do != "shape" || !Placed) End(f, h, over, now, ground); return false; }
             }
             if (h.CloseAt > 0 && _mission.CurrentTime >= h.CloseAt)
             {

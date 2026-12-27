@@ -36,6 +36,8 @@ namespace ShapedBench
             In(typeof(ShapedLine).GetMethod("Plan", Any), nameof(Planning));
             In(typeof(BattleShaped).GetMethod("Hold", Any), nameof(Holding));
             In(typeof(ShapedCastle).GetMethod("Look", Any, null, new[] { typeof(int[]), typeof(int), typeof(IShapedGround) }, null), nameof(OneLook));
+            In(typeof(ShapedScene).GetMethod("Stand", Any), nameof(OnTheWalls));
+            In(typeof(ShapedScene).GetMethod("Free", Any), nameof(OverTheWalls));
             try
             {
                 Say("own ground", OwnGround);
@@ -54,13 +56,22 @@ namespace ShapedBench
                 Say("the same line for one who has it and one who hasn't", Joins);
                 Say("an error in the shaped part", Errors);
                 Say("the castle looked through later", Later);
+                Say("which edge of a wall, told before the castle is looked through", Edges);
+                Say("my own stop along a line", StopsAlongIt);
+                Say("a thin line", Thin);
+                Say("archers and men with shields on the ground", InFront);
+                Say("men who come back to a line", ComeBack);
+                Say("one formation in a frame", OneAFrame);
+                Say("what an order of mine to five formations takes", Five);
             }
-            finally { _ground = true; _planning = _holding = null; h.UnpatchAll("mend.bench"); MadeBattle.Over(); }
+            finally { _ground = true; _planning = _holding = null; _walls = null; h.UnpatchAll("mend.bench"); MadeBattle.Over(); }
         }
 
         private static void Say(string what, Action check)
         {
             _ground = true;
+            _slow = false;
+            _walls = null;
             _planning = _holding = null;
             Flags.Clear();
             try { check(); }
@@ -340,7 +351,8 @@ namespace ShapedBench
         }
 
         private static int _looks;
-        private static bool OneLook() { _looks++; var t = Stopwatch.StartNew(); while (t.Elapsed.TotalMilliseconds < 1) { } return false; }
+        private static bool _slow;
+        private static bool OneLook() { if (!_slow) return true; _looks++; var t = Stopwatch.StartNew(); while (t.Elapsed.TotalMilliseconds < 1) { } return false; }
 
         private static void Yard()
         {
@@ -354,6 +366,7 @@ namespace ShapedBench
             for (int i = 0; i < 20; i++) beside[(long)square.Invoke(castle, new object[] { 2.0 * i, 0.0 })] = Enumerable.Range(0, 4).Select(k => new[] { -i, k }).ToList();
             Set(b.Shaped, "_castle", castle);
             Formation f = b.Of(0);
+            _slow = true;
             _looks = 0;
             List<ShapedPart> parts = Work(b, f, Straight(38), Shape.Line, new[] { 0.0, 1 });
             Check.That("a line beside an inner edge that isn't looked through yet: no more than 2 ms of it in this frame", _looks > 0 && _looks <= 4, _looks + " looks of 1 ms");
@@ -381,6 +394,7 @@ namespace ShapedBench
             string said = Said(b, Line(b, 0));
             Check.That("an agent's line is given", said.EndsWith(": given") && BattleShaped.On(f) != null, said);
             ShapedHeld h = BattleShaped.On(f);
+            if (h != null) ToPlaces(f);   // told to stop on their way there, the line would be over
             said = Said(b, Line(b, 0, ", \"shoot\": false"));
             Check.That("the same line with \"hold your fire\": they hold it, and nobody is laid out anew", said.EndsWith(": given") && f.FiringOrder.OrderEnum == FiringOrder.RangedWeaponUsageOrderEnum.HoldYourFire && ReferenceEquals(BattleShaped.On(f), h), said);
             said = Said(b, Line(b, 0, ", \"shoot\": false"));
@@ -456,6 +470,203 @@ namespace ShapedBench
             ShapedHeld now = BattleShaped.On(f);
             Check.That("a line given once while the castle was being looked through finds its way by its names afterwards", now != null && Math.Abs(first - 70) < 1 && Math.Abs(now.Middle.AsVec2.y - 90) < 1, said + ", laid at " + first.ToString("0") + ", then at " + now?.Middle.AsVec2.y.ToString("0"));
             Check.That("and what its men were told to face meanwhile stands", turned && now?.Way.y < -0.9f, now?.Way.y);
+        }
+
+        // ---------------------------------------------------------------- on a real castle's wall (12)
+
+        /// <summary>The walking ground of a map out of the game's own files; no wall hides anything.</summary>
+        private static ShapedCastle _walls;
+        private static bool OnTheWalls(double __0, double __1, double __2, ref double __3, ref bool __result)
+        {
+            if (_walls == null) return true;
+            int i = _walls.Near(__0, __1, __2, 1.2);
+            __3 = i < 0 ? __2 : _walls.Place(i)[2];
+            __result = i >= 0;
+            return false;
+        }
+        private static bool OverTheWalls(ref bool __result) { if (_walls == null) return true; __result = true; return false; }
+
+        private static void Edges()
+        {
+            const string scene = "sturgia_castle_siege_001";
+            string game = System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(System.IO.Path.GetDirectoryName(typeof(Mission).Assembly.Location)));
+            string folder = new[] { "SandBox", "SandBoxCore" }.Select(m => System.IO.Path.Combine(game, "Modules", m, "SceneObj", scene)).FirstOrDefault(System.IO.Directory.Exists);
+            if (folder == null) { Console.WriteLine("        " + scene + " isn't installed: passed over"); return; }
+            ShapedCastle castle = _walls = ShapedCastle.Read(folder, "level_3 siege", new[] { 28, 71, 81, 91 }, out string fault);
+            Check.That("the castle can be read", castle != null, fault);
+            if (castle == null) return;
+            castle.Work(new ShapedScene(null), () => true);
+            // 15 m of a walk with an edge on both sides, along the outer one
+            List<double[]> line = null;
+            double x = 0, y = 0;
+            foreach (ShapedCastle.Station s in castle.Stations)
+            {
+                List<double[]> edge = s.Inside ? null : castle.Outer(s.X, s.Y, s.Z);
+                if (edge == null || edge.Count < 2) continue;
+                edge = ShapedFiles.Trim(edge, 15, new[] { s.X, s.Y, s.Z });
+                x = y = 0;
+                bool both = true;
+                foreach (double[] p in edge)
+                {
+                    both &= castle.Edge(p[0], p[1], p[2], false, out double ox, out double oy, out double far) && castle.Edge(p[0], p[1], p[2], true, out double ix, out double iy, out double near) && near > far + 1 && ix * ox + iy * oy < -0.8;
+                    if (!both) break;
+                    castle.Edge(p[0], p[1], p[2], true, out double jx, out double jy, out double _);
+                    x += jx; y += jy;
+                }
+                double l = Math.Sqrt(x * x + y * y);
+                if (!both || l < 0.8 * edge.Count) continue;
+                x /= l; y /= l;
+                line = edge;
+                break;
+            }
+            Check.That("it has a walk with an edge over the field and one over the yard", line != null);
+            if (line == null) return;
+            foreach (bool told in new[] { false, true })
+            {
+                var b = new MadeBattle();
+                Set(b.Shaped, "_reads", true);   // while I draw, the castle isn't looked through yet
+                Formation f = Men(b, 5, 20, true);
+                Give(b, Work(b, f, line, Shape.Line, new[] { -x, -y }), Shape.Line, false);
+                bool stood = BattleShaped.On(f) != null;
+                if (told) { Direction(b, f, new Vec2((float)x, (float)y)); b.Frame(0.02f); }
+                Set(b.Shaped, "_castle", castle);
+                for (int i = 0; i < 20; i++) b.Frame(0.6f);
+                ShapedHeld h = BattleShaped.On(f);
+                int inward = h == null ? 0 : h.Plan.Places.Count(p => p.Station >= 0 && p.Fx * x + p.Fy * y > 0.3), outward = h == null ? 0 : h.Plan.Places.Count(p => p.Station >= 0 && p.Fx * x + p.Fy * y < -0.3);
+                Check.That("a line along the outer edge, drawn while the castle is looked through" + (told ? ", its men then told to face the yard: afterwards they stand over the yard" : ": afterwards its men look out"),
+                    stood && inward + outward > 0 && (told ? inward > outward : outward > inward), outward + " shooting places look out, " + inward + " into the yard");
+            }
+        }
+
+        // ---------------------------------------------------------------- what the join had left
+
+        private static void StopsAlongIt()
+        {
+            var b = new MadeBattle();
+            foreach (bool there in new[] { true, false })
+            {
+                Formation f = b.Of(there ? 0 : 1);
+                Give(b, Work(b, f, Straight(30), Shape.Line, new[] { 0.0, 1 }), Shape.Line, false);
+                if (there) ToPlaces(f); else foreach (Agent a in Units(f)) Stand(a, 0, -60, 0);
+                Menu(b, f).SetOrder(OrderType.StandYourGround);
+                f.Arrangement.OnFormationFrameChanged(true);   // the game may ask for the places before our turn
+                b.Frame(0.02f); b.Frame(1);
+                ShapedHeld h = BattleShaped.On(f);
+                if (there) Check.That("my \"stop\" to men who stand along a line: it stands on", h != null && h.Stands(), f.GetReadonlyMovementOrderReference().OrderEnum);
+                else Check.That("and on their way to it they stop, and it is over", h == null && f.GetReadonlyMovementOrderReference().OrderEnum == MovementOrder.MovementOrderEnum.Stop, f.GetReadonlyMovementOrderReference().OrderEnum);
+            }
+        }
+
+        private static void Thin()
+        {
+            var b = new MadeBattle();
+            string Of(int men, double across) { ShapedPart p = Work(b, Men(b, 6, men, false), Straight(across), Shape.Line, new[] { 0.0, 1 })[0]; return BattleShaped.Thin(p) ? "thin" : "not thin"; }
+            // men stand 1.52 m apart in this spacing, so from 3.04 m on there is room for one more between two of them
+            string two = Of(2, 2.4) + ", " + Of(2, 4), five = Of(5, 11) + ", " + Of(5, 13.5);
+            Check.That("two men: thin as soon as a third would fit between them", two == "not thin, thin", two);
+            Check.That("five men: the same, by the four gaps between them", five == "not thin, thin", five);
+        }
+
+        private static void InFront()
+        {
+            var b = new MadeBattle();
+            Formation f = Men(b, 0, 26, false);
+            for (int i = 0; i < 26; i++) b.Join(f, new Vec3(i % 10, -2 - i / 10), new Vec3(0, 1), true, false, false);   // the archers stand nearer to the line
+            foreach (Shape shape in new[] { Shape.Line, Shape.ShieldWall })
+            {
+                Give(b, Work(b, f, Straight(shape == Shape.Line ? 40 : 20), shape, new[] { 0.0, 1 }), shape, false);
+                ShapedHeld h = BattleShaped.On(f);
+                int bows = Units(f).Count(a => BattleField.Has(a).Bow && h.At(a) >= 0 && h.Plan.Places[h.At(a)].Row == 0);
+                Check.That("on the ground, " + (shape == Shape.Line ? "in line" : "in a shield wall") + ": men with shields stand in front, archers behind them", h.Front <= 27 && bows <= Math.Max(0, h.Front - 26), bows + " archers among the " + h.Front + " in front");
+            }
+        }
+
+        private static void ComeBack()
+        {
+            var b = new MadeBattle();
+            Formation f = b.Of(9);
+            Give(b, Work(b, f, Straight(30), Shape.Line, new[] { 0.0, 1 }), Shape.Line, false);
+            ShapedHeld was = BattleShaped.On(f);
+            List<Agent> away = Units(f).Take(2).ToList();
+            foreach (Agent a in away) f.DetachUnit(a, false);   // as at a pile of stones
+            for (int i = 0; i < 10; i++) b.Frame(0.6f);
+            bool stood = ReferenceEquals(BattleShaped.On(f), was);
+            foreach (Agent a in away) f.AttachUnit(a);
+            for (int i = 0; i < 10; i++) b.Frame(0.6f);
+            Check.That("two of ten men throw stones for a while: the line isn't laid anew for the eight, nor again when they are back", stood && ReferenceEquals(BattleShaped.On(f), was), stood ? "laid anew when they were back" : "laid anew for the eight");
+        }
+
+        private static int _given;
+        /// <summary>How many formations got their places in each frame, until nothing comes any more.</summary>
+        private static List<int> Frames(MadeBattle b, int frames, float dt = 0.02f)
+        {
+            var l = new List<int>();
+            for (int i = 0; i < frames; i++) { _given = 0; b.Frame(dt); l.Add(_given); }
+            return l;
+        }
+        private static string Told(List<int> frames) => frames.Sum() + " times in " + (frames.FindLastIndex(n => n > 0) + 1) + " frames, at most " + frames.Max() + " in one";
+
+        private static void OneAFrame()
+        {
+            _holding = () => _given++;
+            int[] five = { 0, 1, 4, 5, 7 };
+            var b = new MadeBattle();
+            // an answer comes in while the battle runs: nothing of it is done at once
+            void Take(params string[] orders) => b.Hands.TakeMine(b.Book.Take(BattleAnswers.Read("{\"orders\": [" + string.Join(", ", orders) + "]}", true), b.Mission.CurrentTime, b.Now()), b.Now, b.Ground);
+            string Beside()
+            {
+                var ends = five.Select(s => BattleShaped.On(b.Of(s))?.Plan.Places.Where(p => p.Row == 0).Select(p => p.X).ToList()).ToList();
+                if (ends.Any(e => e == null)) return "one stands along no line";
+                for (int i = 0; i + 1 < five.Length; i++) if (ends[i].Max() >= ends[i + 1].Min()) return b.Name(five[i]) + " and " + b.Name(five[i + 1]) + " overlap";
+                return null;
+            }
+            Take(five.Select(s => Line(b, s)).ToArray());
+            List<int> frames = Frames(b, 40);
+            Check.That("five formations get one line in one answer: one gets its places in each frame, and in the end they share it side by side", frames.Max() == 1 && Beside() == null, Told(frames) + (Beside() is string no ? "; " + no : ""));
+            Check.That("each of the five orders is still held", five.All(b.Hands.Holds));
+            for (int i = 0; i < 6; i++) b.Frame(1);
+            Check.That("and stays so", five.All(b.Hands.Holds) && Beside() == null, Beside());
+
+            // I fall, and the game's AI takes all of them for a moment
+            foreach (int s in five) b.Of(s).SetControlledByAI(true);
+            _given = 0;
+            b.Hands.TakeBack(five.Select(b.Name));
+            int at = _given;
+            frames = Frames(b, 20);
+            Check.That("taken back from the game's AI: one after the other gets its line again", at <= 1 && frames.Max() <= 1 && at + frames.Sum() == 5 && five.All(s => !b.Of(s).IsAIControlled) && Beside() == null, at + " at once, then " + Told(frames));
+
+            b = new MadeBattle();
+            Set(b.Shaped, "_reads", true);
+            Take(five.Select(s => Line(b, s)).ToArray());
+            Frames(b, 40);
+            Set(b.Shaped, "_reads", false);
+            frames = Frames(b, 200);
+            Check.That("the castle is looked through afterwards: the five get their shares again, one in each frame, each once", frames.Max() == 1 && frames.Sum() == 5 && Beside() == null, Told(frames) + (Beside() is string bad ? "; " + bad : ""));
+        }
+
+        private static void Five()
+        {
+            var b = new MadeBattle();
+            int[] five = { 0, 1, 4, 5, 7 };
+            foreach (int s in five) Men(b, s, 200, s == 1 || s == 5);
+            MethodInfo m = typeof(BattleShaped).GetMethod("Work", Any);
+            foreach (double[] end in new[] { new double[] { 250, 0, 0 }, new double[] { 120, 0, 0 } })
+            {
+                double plan = 0, give = 0;
+                for (int turn = 0; turn < 3; turn++)
+                {
+                    object[] p = m.GetParameters().Select(q => q.HasDefaultValue ? q.DefaultValue : null).ToArray();
+                    p[0] = five.Select(b.Of).ToList(); p[1] = new List<double[]> { new double[] { -120, 60, 0 }, new[] { end[0] - 120, 60 + turn * 5, 0 } }; p[2] = Shape.ShieldWall; p[3] = new[] { 0.0, 1 };
+                    var t = Stopwatch.StartNew();
+                    var parts = (List<ShapedPart>)m.Invoke(b.Shaped, p);
+                    plan = t.Elapsed.TotalMilliseconds;
+                    t.Restart();
+                    Give(b, parts, Shape.ShieldWall, false);
+                    give = t.Elapsed.TotalMilliseconds;
+                }
+                Console.WriteLine("        an order of mine to five formations of 200 men along " + end[0].ToString("0") + " m: worked out in " + plan.ToString("0.0") + " ms, given in " + give.ToString("0.0") + " ms (with the made-up engine, which is slower to ask)");
+            }
+            Check.That("all five stand along it", five.All(s => BattleShaped.On(b.Of(s)) != null));
         }
 
         // ---------------------------------------------------------------- orders and men
