@@ -847,6 +847,11 @@
   max: 4
   unit: m
   note: Settled by the battle agent's chat on Dec 27, 2026, after the blind checks.
+- id: battle-shaped.under-a-stair
+  kind: rule
+  says: Where the ground goes on under a stair, the stair counts from its foot up, so that it joins the yard and the wall has its way down. Nobody stands in the low space under it.
+  uses: [battle-shaped.what-is-stair, battle-shaped.garrison-reaches]
+  note: "Found on Dec 27, 2026, after the blind checks: two floors less than a metre apart had been read as one, the lower. The walk had no way down then, and all who wait stayed up there."
 - id: battle-shaped.no-slope-is-stair
   kind: rule
   says: "On open ground no slope counts as a stair: where a man can stand, a line goes on. Only stairs a castle's own map knows are left out."
