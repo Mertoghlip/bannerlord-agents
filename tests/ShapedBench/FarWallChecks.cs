@@ -53,17 +53,23 @@ namespace ShapedBench
             var c = (ShapedCastle)typeof(ShapedCastle).GetConstructors(BindingFlags.Instance | BindingFlags.NonPublic)[0].Invoke(new object[] { ground.Ground() });
             typeof(ShapedCastle).GetMethod("Lay", Any).Invoke(c, null);
             c.Work(new Bare { C = c }, () => true);
-            // the largest piece of ground that isn't inside, by squares of 8 m
+            // the pieces of ground that are the field, by squares of 8 m: those of which a face near the castle lies in it
             var faces = Of<List<int[]>>(ground, "_faces");
             var groups = Of<List<int>>(ground, "_faceGroup");
             var v = Of<float[]>(ground, "_v");
             int[] piece = MapReach.Pieces(v, faces, i => groups[i] % 10 != 1);
-            int field = Enumerable.Range(0, piece.Length).Where(i => piece[i] >= 0).GroupBy(i => piece[i]).OrderByDescending(g => g.Sum(i => MapReach.Area(v, faces[i]))).First().Key;
+            var field = new HashSet<int>();
+            bool[] theirs = Of<bool[]>(c, "_field");
+            for (int i = 0; i < piece.Length; i++)
+            {
+                int cell = piece[i] < 0 ? -1 : c.Near(faces[i].Average(k => v[3 * k]), faces[i].Average(k => v[3 * k + 1]), faces[i].Average(k => v[3 * k + 2]), 0.5);
+                if (cell >= 0 && theirs[cell]) field.Add(piece[i]);
+            }
             var at = new Dictionary<long, List<int>>();
             long Key(double x, double y) => (long)Math.Floor(x / 8) * 100000 + (long)Math.Floor(y / 8);
             for (int i = 0; i < piece.Length; i++)
             {
-                if (piece[i] != field) continue;
+                if (!field.Contains(piece[i])) continue;
                 double x0 = faces[i].Min(k => v[3 * k]), x1 = faces[i].Max(k => v[3 * k]), y0 = faces[i].Min(k => v[3 * k + 1]), y1 = faces[i].Max(k => v[3 * k + 1]);
                 for (double x = Math.Floor(x0 / 8) * 8; x <= x1; x += 8)
                     for (double y = Math.Floor(y0 / 8) * 8; y <= y1; y += 8) { if (!at.TryGetValue(Key(x, y), out List<int> l)) at[Key(x, y)] = l = new List<int>(); l.Add(i); }
@@ -100,7 +106,7 @@ namespace ShapedBench
                 far++; gotFar += s.Field; rightFar += right;
                 if (s.Field < 0.8 * right) poor++;
             }
-            Check.That("a castle's walls more than 90 m from every gate and breach are credited with the field that lies before them", far >= 20 && gotFar >= 0.95 * rightFar && poor * 20 <= far,
+            Check.That("a castle's walls more than 90 m from every gate and breach are credited with the field that lies before them", far >= 20 && gotFar >= 0.95 * rightFar && poor * 20 <= far && Math.Abs(gotFar / Math.Max(1, rightFar) - gotNear / Math.Max(1, rightNear)) < 0.1,
                 far + " places, " + (gotFar / Math.Max(1, rightFar)).ToString("0.00") + " of the right field, " + poor + " with less than 0.8; close to the gates " + near + " places, " + (gotNear / Math.Max(1, rightNear)).ToString("0.00"));
         }
 
@@ -143,35 +149,24 @@ namespace ShapedBench
             Check.That("a slit in another man's view: with two men it isn't filled", fill.Chosen.Count == 2 && fill.Chosen.All(m => !ReferenceEquals(m.At, one)));
         }
 
-        /// <summary>Isengard's ring wall is one floor of more than 8,000 m2, wide enough that its middle lies far from any low ground.</summary>
+        /// <summary>
+        /// A built platform 90 m square is a floor from edge to edge, though its middle lies far from any low ground. And Isengard, whose ring wall has more than 8,000 m2 with all that hangs together with it, has
+        /// its places all along the ring.
+        /// </summary>
         private static void Large()
         {
+            double Out(double x, double y) => Math.Max(Math.Abs(x), Math.Abs(y));
+            var c = new MadeCastle(70, (x, y) => Out(x, y) < 45 ? 6 : Out(x, y) > 45.4 ? 0 : double.NaN, (x, y) => Out(x, y) < 45.2, new[] { new[] { -45.0, -45, 0, 45, 45, 5.95 } });
+            int on = 0, of = 0;
+            for (double x = -44; x < 45; x += 4) for (double y = -44; y < 45; y += 4) { of++; if (c.Castle.Floor(x, y, 6) != 0) on++; }
+            Check.That("a built platform of 8,100 m2 is a floor from edge to edge", on == of, on + " of " + of + " points");
             string folder = Folder("taom_isengard_town_orthanc_forceatmo");
             if (folder == null) return;
-            ShapedCastle c = ShapedCastle.Read(folder, "level_3 siege", new int[0], out string fault);
-            if (c == null) { Check.That("Isengard can be read", false, fault); return; }
-            var cells = Of<CastleCells>(c, "_c");
-            bool[] up = Of<bool[]>(c, "_up"), built = Of<bool[]>(c, "_built"), stair = Of<bool[]>(c, "_stair"), field = Of<bool[]>(c, "_field");
-            var done = new bool[cells.N];
-            var parts = new List<int[]>();             // of each built floor how many cells it has, and how many of them count as one
-            for (int i = 0; i < cells.N; i++)
-            {
-                if (done[i] || !built[i] || stair[i] || field[i]) continue;
-                var now = new Stack<int>();
-                now.Push(i);
-                done[i] = true;
-                int all = 0, on = 0;
-                while (now.Count > 0)
-                {
-                    int k = now.Pop();
-                    all++;
-                    if (up[k]) on++;
-                    for (int d = 0; d < 8; d++) { int j = cells.Link[8 * k + d]; if (j >= 0 && !done[j] && built[j] && !stair[j] && !field[j]) { done[j] = true; now.Push(j); } }
-                }
-                parts.Add(new[] { all, on });
-            }
-            int[] ring = parts.Where(p => p[1] * 4 >= p[0]).OrderByDescending(p => p[0]).FirstOrDefault() ?? new int[2];
-            Check.That("Isengard: the ring wall is a floor from edge to edge, however large it is", ring[0] * 0.16 > 5000 && ring[1] == ring[0], (ring[1] * 0.16).ToString("0") + " of " + (ring[0] * 0.16).ToString("0") + " m2 count as a floor");
+            ShapedCastle ring = ShapedCastle.Read(folder, "level_3 siege", new int[0], out string fault);
+            if (ring == null) { Check.That("Isengard can be read", false, fault); return; }
+            List<double[]> offered = Of<List<int[]>>(ring, "_offered").Select(l => ring.Place(l[0])).ToList();
+            List<int> places = new[] { new[] { 690.0, 1232 }, new[] { 714.0, 1280 }, new[] { 747.0, 1325 }, new[] { 787.0, 1362 }, new[] { 833.0, 1393 } }.Select(p => offered.Count(o => (o[0] - p[0]) * (o[0] - p[0]) + (o[1] - p[1]) * (o[1] - p[1]) < 400 && o[2] > 12)).ToList();
+            Check.That("Isengard's ring wall has places all along it", places.All(n => n >= 20), string.Join(" ", places) + " looked at within 20 m of five points along it");
         }
 
         /// <summary>An order given halfway up a stair: the archers go where it leads, and the nearest place is the one nearest on foot, not the one right above. And a place may see nothing but a gate's ground.</summary>
