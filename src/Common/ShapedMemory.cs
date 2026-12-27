@@ -16,6 +16,7 @@ namespace BannerlordAgents.Battle
 
         private readonly IShapedGround _ground;
         private readonly Dictionary<(double, double, double), double> _known = new Dictionary<(double, double, double), double>();     // the ground's height; not a number where nobody can stand
+        private readonly Dictionary<(double, double, double, double, double, double), bool> _free = new Dictionary<(double, double, double, double, double, double), bool>();
         private Func<bool> _time;
         private int _new;
 
@@ -30,7 +31,15 @@ namespace BannerlordAgents.Battle
             _time = time;
             _new = 0;
             Short = false;
-            if (_known.Count > Most) _known.Clear();
+            if (_known.Count + _free.Count > Most) { _known.Clear(); _free.Clear(); }
+        }
+
+        /// <summary>One new question more. False: this turn's time is up.</summary>
+        private bool Ask()
+        {
+            if (!Short && _time != null && _new >= Least && _new % Every == 0 && !_time()) Short = true;
+            if (!Short) _new++;
+            return !Short;
         }
 
         public bool Stand(double x, double y, double near, out double z)
@@ -38,9 +47,7 @@ namespace BannerlordAgents.Battle
             z = near;
             if (!_known.TryGetValue((x, y, near), out double on))
             {
-                if (Short) return false;
-                if (_time != null && _new >= Least && _new % Every == 0 && !_time()) { Short = true; return false; }
-                _new++;
+                if (!Ask()) return false;
                 _known[(x, y, near)] = on = _ground.Stand(x, y, near, out double there) ? there : double.NaN;
             }
             if (double.IsNaN(on)) return false;
@@ -48,7 +55,16 @@ namespace BannerlordAgents.Battle
             return true;
         }
 
-        public bool Free(double ax, double ay, double az, double bx, double by, double bz) { return _ground.Free(ax, ay, az, bx, by, bz); }
+        public bool Free(double ax, double ay, double az, double bx, double by, double bz)
+        {
+            if (!_free.TryGetValue((ax, ay, az, bx, by, bz), out bool free))
+            {
+                if (!Ask()) return false;
+                _free[(ax, ay, az, bx, by, bz)] = free = _ground.Free(ax, ay, az, bx, by, bz);
+            }
+            return free;
+        }
+
         /// <summary>The enemy moves: this is never remembered.</summary>
         public bool Held(double x, double y, double z) { return _ground.Held(x, y, z); }
     }

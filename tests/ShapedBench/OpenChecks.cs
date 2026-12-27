@@ -6,14 +6,15 @@ using BannerlordAgents.Battle;
 
 namespace ShapedBench
 {
-    /// <summary>Made-up ground: where a man can stand, how high it is there, roofs that only the cursor hits, and where the enemy stands.</summary>
+    /// <summary>Made-up ground: where a man can stand, how high it is there, where nothing solid lies between two men, and where the enemy stands. Asked counts every question, Rays those for solid things.</summary>
     internal sealed class Field : IShapedGround
     {
         internal Func<double, double, bool> Here = (x, y) => true, Foes = (x, y) => false;
         internal Func<double, double, double> High = (x, y) => 0;
-        internal int Asked;
+        internal Func<double, double, double, double, bool> Clear = (ax, ay, bx, by) => true;
+        internal int Asked, Rays;
         public bool Stand(double x, double y, double near, out double z) { Asked++; z = High(x, y); return Math.Abs(near - z) <= 1.2 && Here(x, y); }
-        public bool Free(double ax, double ay, double az, double bx, double by, double bz) => true;
+        public bool Free(double ax, double ay, double az, double bx, double by, double bz) { Asked++; Rays++; return Clear(ax, ay, bx, by); }
         public bool Held(double x, double y, double z) => Foes(x, y);
     }
 
@@ -33,6 +34,7 @@ namespace ShapedBench
             Roofs();
             Corners();
             Rooms();
+            Fences();
             River();
             Bends();
             Many();
@@ -122,18 +124,32 @@ namespace ShapedBench
         }
 
         /// <summary>
-        /// Somebody waits before the front, or right beside it: by the look of the man at the nearest point of the line. Whoever lies farther out beyond one of its ends than behind the man there is judged
-        /// by the look of the whole line; a ring that is closed looks nowhere.
+        /// Somebody waits before the front, or right beside it: by the look of the line at its point nearest to him, square to it, and at a corner in the middle between its two sides. Whoever lies farther
+        /// out beyond one of its ends than behind the man there is judged by the look of the whole line; a ring that is closed looks nowhere.
         /// </summary>
         private static string Before(ShapedAsk ask, ShapedResult r)
         {
             List<ShapedPlace> front = r.Places.Where(p => p.Row == 0 && !p.Waits).ToList();
             if (front.Count == 0) return null;
-            double fx = front.Average(p => p.Fx), fy = front.Average(p => p.Fy), l = Math.Sqrt(fx * fx + fy * fy);
             int last = ask.Line.Count - 1;
+            // to the left of each piece of the line, or all to the right: as most of its men look
+            var look = new double[last][];
+            for (int i = 0; i < last; i++)
+            {
+                double dx = ask.Line[i + 1][0] - ask.Line[i][0], dy = ask.Line[i + 1][1] - ask.Line[i][1], q = Math.Max(1e-9, Math.Sqrt(dx * dx + dy * dy));
+                look[i] = new[] { -dy / q, dx / q, q };
+            }
+            double left = 0;
+            foreach (ShapedPlace p in front)
+            {
+                int i = Enumerable.Range(0, last).OrderBy(k => Off(ask.Line.GetRange(k, 2), p.X, p.Y)).First();
+                left += p.Fx * look[i][0] + p.Fy * look[i][1];
+            }
+            if (left < 0) foreach (double[] n in look) { n[0] = -n[0]; n[1] = -n[1]; }
+            double fx = look.Sum(n => n[0] * n[2]) / look.Sum(n => n[2]), fy = look.Sum(n => n[1] * n[2]) / look.Sum(n => n[2]), l = Math.Sqrt(fx * fx + fy * fy);
             foreach (ShapedPlace p in r.Places.Where(p => p.Waits))
             {
-                double[] at = null, on = null;           // the nearest point of the line; where it is an end: which way the line would go on
+                double[] at = null, on = null, way = null;           // the nearest point of the line; where it is an end: which way the line would go on; which way it looks there
                 double least = 1e9;
                 for (int i = 0; i < last; i++)
                 {
@@ -143,9 +159,11 @@ namespace ShapedBench
                     least = d;
                     at = new[] { a[0] + dx * t, a[1] + dy * t };
                     on = i == 0 && t < 1e-6 ? new[] { -dx / Math.Sqrt(q), -dy / Math.Sqrt(q) } : i == last - 1 && t > 1 - 1e-6 ? new[] { dx / Math.Sqrt(q), dy / Math.Sqrt(q) } : null;
+                    double[] other = t < 1e-6 && i > 0 ? look[i - 1] : t > 1 - 1e-6 && i + 1 < last ? look[i + 1] : look[i];
+                    double nx = look[i][0] + other[0], ny = look[i][1] + other[1], n = Math.Max(1e-9, Math.Sqrt(nx * nx + ny * ny));
+                    way = new[] { nx / n, ny / n };
                 }
-                ShapedPlace man = front.OrderBy(q => Way(q.X, q.Y, at[0], at[1])).First();
-                double back = -((p.X - at[0]) * man.Fx + (p.Y - at[1]) * man.Fy);
+                double back = -((p.X - at[0]) * way[0] + (p.Y - at[1]) * way[1]);
                 if (on != null && (p.X - at[0]) * on[0] + (p.Y - at[1]) * on[1] >= back)
                 {
                     if (l < 0.1) continue;
@@ -167,9 +185,10 @@ namespace ShapedBench
             return best;
         }
 
-        /// <summary>On foot from the line to each of them, over squares of a third of a metre.</summary>
+        /// <summary>On foot from the line to each of them: straight, or over squares of a third of a metre.</summary>
         private static bool Reached(Field g, List<double[]> line, List<ShapedPlace> all)
         {
+            all = all.Where(p => !line.Any(q => Enumerable.Range(0, 1 + (int)(Way(p.X, p.Y, q[0], q[1]) / 0.2)).All(i => { double t = i * 0.2 / Math.Max(0.2, Way(p.X, p.Y, q[0], q[1])); return g.Here(p.X + (q[0] - p.X) * t, p.Y + (q[1] - p.Y) * t); }))).ToList();
             if (all.Count == 0) return true;
             const double Square = 3;
             var open = new HashSet<long>();
@@ -177,7 +196,7 @@ namespace ShapedBench
             var seen = new HashSet<long>();
             var next = new Queue<int[]>();
             foreach (double[] p in line) next.Enqueue(new[] { (int)Math.Round(p[0] * Square), (int)Math.Round(p[1] * Square) });
-            while (next.Count > 0 && open.Count > 0 && seen.Count < 200000)
+            while (next.Count > 0 && open.Count > 0 && seen.Count < 600000)
             {
                 int[] c = next.Dequeue();
                 if (!g.Here(c[0] / Square, c[1] / Square) || !seen.Add(Key(c[0], c[1]))) continue;
@@ -515,6 +534,71 @@ namespace ShapedBench
             Holds("a steep hillside", ask, hill, r);
         }
 
+        /// <summary>
+        /// Fences behind the front: half a metre of ground is missing where they stand, or the ground goes on under them and only what is solid tells of them. Nobody stands behind one, however far apart
+        /// the men are; a man may stand past its end by half a place. Beside them the ranks go on (battle-shaped.first-obstacle).
+        /// </summary>
+        private static void Fences()
+        {
+            double[] At(double degrees, double r) => new[] { r * Math.Cos(degrees * Math.PI / 180), r * Math.Sin(degrees * Math.PI / 180) };
+            var straight = new List<double[][]> { new[] { new[] { 4, -1.9 }, new[] { 16, -2.6 } }, new[] { new[] { 22, -4.4 }, new[] { 31, -3.6 } }, new[] { new[] { 36, -1.1 }, new[] { 44, -3.4 } } };
+            straight.AddRange(straight.Select(f => f.Select(p => new[] { p[0], -p[1] }).ToArray()).ToList());
+            var arc = new List<double[][]> { new[] { At(103, 38.3), At(86, 37.6) }, new[] { At(80, 35.6), At(68, 36.4) } };
+            var lines = new Dictionary<string, List<double[]>> { ["a straight line"] = Line(0, 0, 50, 0), ["an arc of 60 degrees, 40 m"] = Arc(40, 60, 120) };
+            foreach (KeyValuePair<string, List<double[]>> l in lines)
+                foreach (bool solid in new[] { false, true })
+                {
+                    List<double[][]> fences = l.Value.Count == 2 ? straight : arc;
+                    var bad = new List<string>();
+                    foreach (double[] apart in new[] { new[] { Tight, Tight }, new[] { Loose, Row }, new[] { 2.4, 3.1 } })
+                        foreach (int look in l.Value.Count == 2 ? new[] { 1, -1 } : new[] { 1 })
+                        {
+                            var gap = new Field { Here = (x, y) => fences.All(f => Off(f.ToList(), x, y) > 0.25) };
+                            Field g = solid ? new Field { Clear = (ax, ay, bx, by) => fences.All(f => Past(f, ax, ay, bx, by) < 0) } : gap;
+                            ShapedAsk ask = Ask((int)(200 * Tight / apart[0]), l.Value, apart[0], apart[1], 0, look);
+                            ask.Mounted = apart[0] > 2;
+                            ShapedResult r = Plan("fences behind " + l.Key + (solid ? ", solid " : ", ") + apart[0] + " " + look, ask, g);
+                            string wrong = Wrong(ask, new Field(), r) ?? (!solid && r.Places.Any(p => !gap.Here(p.X, p.Y)) ? "a place on no ground" : null) ?? Missed(ask, gap, r);
+                            int behind = r.Places.Count(p => !p.Waits && p.Row > 0 && fences.Any(f => Past(f, p.X, p.Y, p.X + p.Fx * p.Row * ask.Deep, p.Y + p.Fy * p.Row * ask.Deep) > ask.Across / 2 + 0.15));
+                            if (behind > 0) wrong = behind + " stand behind a fence";
+                            if (wrong != null) bad.Add(apart[0] + " m apart" + (look > 0 ? "" : ", the other way") + " (" + Rows(r) + "): " + wrong);
+                        }
+                    Check.That("fences behind " + l.Key + (solid ? ", under which the ground goes on" : ", half a metre thick") + ": nobody stands behind one, and beside them the ranks go on", bad.Count == 0, string.Join(" | ", bad));
+                }
+            // a rock in the ground: it stands on a bank as well, where the ground's height differs from man to man
+            {
+                var g = new Field { High = (x, y) => 0.5 * y, Clear = (ax, ay, bx, by) => Off(new List<double[]> { new[] { ax, ay }, new[] { bx, by } }, 12, -4) > 1.2 };
+                ShapedAsk ask = Ask(150, Line(0, 0, 30, 0), Loose, Row);
+                ShapedResult r = Plan("a rock on a bank", ask, g);
+                int behind = r.Places.Count(p => !p.Waits && p.Y < -3 && Math.Abs(p.X - 12) < 0.4);
+                Check.That("a rock on a bank that the ground doesn't know of: nobody stands in it or behind it, all others in their ranks", behind == 0 && InRow(r, 1) == InRow(r, 0) && InRow(r, 5) >= InRow(r, 0) - 3, behind + " behind it; " + Rows(r));
+            }
+            // what that costs
+            foreach (double[] apart in new[] { new[] { Tight, Tight }, new[] { Loose, Row } })
+            {
+                var told = new List<string>();
+                bool good = true;
+                foreach (double length in new[] { 40.0, 80, 160 })
+                {
+                    var g = new Field();
+                    ShapedResult r = Plan("400 men on " + length + " m, " + apart[0], Ask(400, Line(0, 0, length, 0), apart[0], apart[1]), g);
+                    int back = r.Places.Count(p => !p.Waits && p.Row > 0);
+                    good &= r.NoRoom == 0 && g.Rays <= back;
+                    told.Add("on " + length + " m " + Rows(r) + ": " + g.Rays + " of " + g.Asked);
+                }
+                Check.That("400 men " + apart[0] + " m apart: whether something solid stands between two is asked once for each man behind the front", good, string.Join("; ", told));
+            }
+        }
+
+        /// <summary>The way from one point to another goes through this fence: so far from its nearer end; less than nothing: it doesn't.</summary>
+        private static double Past(double[][] f, double ax, double ay, double bx, double by)
+        {
+            double ux = f[1][0] - f[0][0], uy = f[1][1] - f[0][1], dx = bx - ax, dy = by - ay, turn = ux * dy - uy * dx;
+            if (Math.Abs(turn) < 1e-9) return -1;
+            double t = ((ax - f[0][0]) * dy - (ay - f[0][1]) * dx) / turn, s = ((ax - f[0][0]) * uy - (ay - f[0][1]) * ux) / turn;
+            return t < 0 || t > 1 || s < 0 || s > 1 ? -1 : Math.Min(t, 1 - t) * Math.Sqrt(ux * ux + uy * uy);
+        }
+
         /// <summary>A river close behind the whole front: whoever can't get behind it on foot gets no place, and nobody waits beside the front or before it (battle-shaped.no-room).</summary>
         private static void River()
         {
@@ -526,8 +610,9 @@ namespace ShapedBench
                         ShapedAsk ask = Ask(100, Line(0, 0, 46, 0));
                         ShapedResult r = Plan("river-" + wide + "-" + near + "-" + beyond, ask, g);
                         string what = "a river " + wide + " m wide, " + near + " m behind the front, " + (beyond > 100 ? "without an end" : "that ends 5 m beside it");
-                        bool good = beyond > 100 ? r.Waiting == 0 && r.NoRoom == 100 - InRow(r, 0) : r.NoRoom == 0 && r.Waiting == 100 - InRow(r, 0) && r.Places.Where(p => p.Waits).All(p => p.Y < -near - wide);
-                        Check.That(what + ": " + (beyond > 100 ? "the others get no place" : "the others wait behind it"), good && Before(ask, r) == null, Rows(r) + (Before(ask, r) is string no ? "; " + no : ""));
+                        // on the way round it some find room beside the river already, behind the front all the same
+                        bool good = beyond > 100 ? r.Waiting == 0 && r.NoRoom == 100 - InRow(r, 0) : r.NoRoom == 0 && r.Waiting == 100 - InRow(r, 0) && r.Places.Where(p => p.Waits).All(p => p.Y < -0.6);
+                        Check.That(what + ": " + (beyond > 100 ? "the others get no place" : "the others wait behind it, or on the way round it"), good && Before(ask, r) == null, Rows(r) + (Before(ask, r) is string no ? "; " + no : ""));
                     }
         }
 
