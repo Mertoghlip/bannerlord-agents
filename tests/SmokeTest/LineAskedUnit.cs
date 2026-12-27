@@ -366,7 +366,17 @@ namespace SmokeTest
                     try { Theirs(); } finally { _least = null; }
                     if (fight) Begins("{'wake': 1, 'orders': []}");
                 }
+                if (!fight) AskPlacing();
                 Calls.Clear(); _touched.Clear();
+            }
+
+            /// <summary>The game's own sign that men are still being placed: its part for that is in the battle, and it isn't finished. Only then does the game hide the defenders from me, the attacker.</summary>
+            private void AskPlacing()
+            {
+                var placing = Bare<BattleDeploymentMissionController>();
+                Set(placing, "Mission", _m);
+                foreach (string list in new[] { "MissionBehaviors", "MissionLogics" }) ((System.Collections.IList)Of(typeof(Mission), list).GetValue(_m)).Add(placing);
+                for (int i = 0; i < 5; i++) AskFrame();
             }
 
             /// <summary>In the place of the reckoning: what it answers, and what it was asked.</summary>
