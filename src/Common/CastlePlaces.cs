@@ -91,6 +91,7 @@ namespace BannerlordAgents.Common
         internal Dictionary<int, List<int>> Bridge;      // ways over a breach's rubble
         internal readonly List<double[]> Gates = new List<double[]>();   // x, y, z, and which way it faces: out to the field
         internal readonly List<double[]> Gear = new List<double[]>();    // where the attackers' ladders, towers and ram stand
+        internal readonly List<int[]> Inside = new List<int[]>();        // for the faces of the inside ground a cell in the middle, and the number of what hangs together by the faces' own sides
         internal readonly List<double[]> Marks = new List<double[]>();   // x, y, z of the places the map marks for a single archer of the garrison, and which way he looks there
 
         internal static CastleCells Read(string folder, string levels, ICollection<int> closed, double seconds, out string fault)
@@ -182,6 +183,16 @@ namespace BannerlordAgents.Common
             foreach (Thing g in _gates) c.Gates.Add(new[] { g.X, g.Y, g.Z, -Math.Sin(g.Yaw), Math.Cos(g.Yaw) });
             c.Gear.AddRange(_gear);
             c.Marks.AddRange(_marks);
+            // the cells end some way out from the gates and walls; by its faces the inside ground goes on, and can lead round to a wall that seems cut off here
+            int[] piece = MapReach.Pieces(_v, _faces, i => Digit(_faceGroup[i]) == 1);
+            for (int i = 0; i < piece.Length; i++)
+            {
+                if (piece[i] < 0 || !_faceNear[i]) continue;
+                double x = 0, y = 0, z = 0;
+                foreach (int k in _faces[i]) { x += _v[3 * k] / (double)_faces[i].Length; y += _v[3 * k + 1] / (double)_faces[i].Length; z += _v[3 * k + 2] / (double)_faces[i].Length; }
+                int at = (int)((y - _y0) / Cell) * _nx + (int)((x - _x0) / Cell);
+                for (int j = _first[at]; j < _first[at + 1]; j++) if (Math.Abs(_z[j] - z) < 1) { c.Inside.Add(new[] { j, piece[i] }); break; }
+            }
             return c;
         }
 

@@ -468,6 +468,7 @@ namespace BannerlordAgents.Battle
         }
 
         private int _yard;                             // the ground that hangs together with the castle's yard; 0: there is no yard, and nothing is known of ways to it
+        private readonly HashSet<int> _reached = new HashSet<int>();        // the pieces of ground to which men of the garrison get on foot
 
         /// <summary>
         /// From the castle's yard on foot over all that hangs together with it, over a breach's rubble too: each cell learns where one comes down from it. The yard is the open ground inside; where
@@ -488,6 +489,7 @@ namespace BannerlordAgents.Battle
                 most = had + 1;
                 _yard = _part[i];
             }
+            Home();
             var now = new Queue<int>();
             for (int i = 0; i < _c.N; i++) if (_part[i] == _yard && Yard(i)) { _down[i] = i; now.Enqueue(i); }
             while (now.Count > 0)
@@ -507,8 +509,20 @@ namespace BannerlordAgents.Battle
             now.Enqueue(to);
         }
 
-        /// <summary>From the castle's inside one gets here on foot.</summary>
-        private bool Reached(int i) { return _yard == 0 || _part[i] == _yard; }
+        /// <summary>
+        /// Where men of the garrison get to: what hangs together with the yard here, or by the inside ground's own faces, which go on beyond the ground looked at; and every wall on which the map marks
+        /// a place for an archer. Some walls come down only to ground the map counts as outside, and the garrison stands on them all the same.
+        /// </summary>
+        private void Home()
+        {
+            _reached.Add(_yard);
+            var home = new HashSet<int>();
+            foreach (int[] f in _c.Inside) if (_part[f[0]] == _yard) home.Add(f[1]);
+            foreach (int[] f in _c.Inside) if (home.Contains(f[1])) _reached.Add(_part[f[0]]);
+            foreach (double[] k in _c.Marks) { int i = Near(k[0], k[1], k[2], 1.2); if (i >= 0 && _floor[i] != 0) _reached.Add(_part[i]); }
+        }
+
+        private bool Reached(int i) { return _yard == 0 || _reached.Contains(_part[i]); }
 
         /// <summary>For each floor cell near an edge the direction in which the ground falls away and the field, or the yard, lies beyond.</summary>
         private void Sides()
@@ -1095,17 +1109,17 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// Room for men who wait: a block of ranks on open ground of the yard, its front to the foot of the way up and 3 m off, so that the way itself stays free. The
-        /// nearest place where all of them fit; else the one that takes most. The front rank first. free: nobody else stands there. That costs far more than all the rest, so each spot
-        /// is asked for once, and only for the block that is best by the map.
+        /// nearest place where all of them fit; the front rank first. Where no block takes them all, in a lane for instance, one block after the other, as long as there is room within 40 m: nobody
+        /// is sent back onto the walk while the yard has a spot for him. free: nobody else stands there. That costs far more than all the rest, so each spot is asked for once, and only for
+        /// the block that is best by the map.
         /// </summary>
         internal List<double[]> Room(double[] foot, int men, double apart, Func<double[], bool> free)
         {
             var best = new List<double[]>();
             if (foot == null || men <= 0) return best;
             double step = Math.Max(1.0, apart);
-            // a rank more than needed makes up for places that are taken by something
-            int part = Part(Near(foot[0], foot[1], foot[2], 1)), wide = Math.Max(2, (int)Math.Ceiling(Math.Sqrt(2.0 * men))), deep = (men + wide - 1) / wide + 1, first = (int)Math.Ceiling(3 / step), asks = 3 * men + 100;
-            for (int half = Math.Min((int)(40 / step), 2 * wide + first); ; half = (int)(40 / step))
+            int part = Part(Near(foot[0], foot[1], foot[2], 1)), first = (int)Math.Ceiling(3 / step), asks = 3 * men + 100, whole = (int)(40 / step);
+            for (int half = Math.Min(whole, 2 * Broad(men) + first); ; half = whole)
             {
                 // the ground about the foot, spot by spot: 0 nobody can wait there, 1 by the map one can, 2 asked and free
                 int across = 2 * half + 1;
@@ -1120,23 +1134,32 @@ namespace BannerlordAgents.Battle
                         spot[v * across + u] = 1;
                         at[v * across + u] = new[] { foot[0] + dx, foot[1] + dy, (double)_c.Z[j] };
                     }
-                while (Block(spot, half, wide, deep, first, men, out int side, out int off, out int shift))
+                var l = new List<double[]>();
+                while (l.Count < men && asks > 0)
                 {
-                    var l = new List<double[]>();
+                    // a rank more than needed makes up for places that are taken by something
+                    int left = men - l.Count, wide = Math.Min(half, Broad(left)), deep = Math.Min(half - first + 1, (left + wide - 1) / wide + 1);
+                    if (!Block(spot, half, wide, deep, first, left, out int side, out int off, out int shift)) break;
+                    var now = new List<int>();
                     bool lost = false;                 // a spot of it turned out to be taken: another block may be better now
-                    for (int row = 0; row < deep && l.Count < men; row++)
-                        for (int n = 0; n < wide && l.Count < men; n++)
+                    for (int row = 0; row < deep && now.Count < left; row++)
+                        for (int n = 0; n < wide && now.Count < left; n++)
                         {
                             int i = Spot(half, side, off + row, shift + (n % 2 == 0 ? n / 2 : -(n + 1) / 2));
                             if (spot[i] == 1) { if (asks-- <= 0) break; spot[i] = (byte)(free(at[i]) ? 2 : 0); lost |= spot[i] == 0; }
-                            if (spot[i] == 2) l.Add(at[i]);
+                            if (spot[i] == 2) now.Add(i);
                         }
-                    if (l.Count > best.Count) best = l;
-                    if (best.Count >= men || !lost || asks <= 0) break;
+                    if (now.Count < left && lost && asks > 0) continue;
+                    foreach (int i in now) { l.Add(at[i]); spot[i] = 0; }
+                    if (half < whole && l.Count < men) break;      // not all of them fit here: farther off there may be room for all together
                 }
-                if (best.Count >= men || asks <= 0 || half >= (int)(40 / step)) return best;
+                if (l.Count > best.Count) best = l;
+                if (best.Count >= men || asks <= 0 || half >= whole) return best;
             }
         }
+
+        /// <summary>So many men abreast in a block twice as wide as deep.</summary>
+        private static int Broad(int men) { return Math.Max(2, (int)Math.Ceiling(Math.Sqrt(2.0 * men))); }
 
         /// <summary>The spot so many steps off to one of the four sides of the foot, and so many aside; -1: beyond the ground looked at.</summary>
         private static int Spot(int half, int side, int off, int aside)
@@ -1170,17 +1193,139 @@ namespace BannerlordAgents.Battle
             return most > 0;
         }
 
-        /// <summary>The way from one place to another along the front edge of the walls: what an agent means with two names. Null: there is none on foot.</summary>
+        /// <summary>The way from one place to another along the front edge of the walls: what an agent means with two names. Null: there is none on foot. All at once: in a battle rather Between.</summary>
         internal List<double[]> Walk(double[] from, double[] to)
         {
-            int a = Start(from[0], from[1], from[2]), b = Start(to[0], to[1], to[2]);
-            if (a < 0 || b < 0 || _part[a] != _part[b]) return null;
-            var ways = new ShapedWays(_c, _field, a, 400);
-            List<int> path = ways.Back(b);
-            if (path == null) return null;
-            var l = new List<double[]>();
-            foreach (int i in path) Add(l, Forward(i), 1.0);
-            return l;
+            Route r = Between(from, to);
+            r.Work(() => true);
+            return r.Way;
+        }
+
+        /// <summary>The same to be worked out a little in each picture: call Work until it says true, then ask for the way.</summary>
+        internal Route Between(double[] from, double[] to) { return new Route(this, Start(from[0], from[1], from[2]), Start(to[0], to[1], to[2])); }
+
+        /// <summary>
+        /// The shortest way on foot between two cells. First from knot to knot over the coarse net, then cell by cell, but only close beside that way: along the walls of a town these are some thousand
+        /// cells, and not all of them. What lies towards the goal is looked at first, and at the goal it stops. It changes nothing in the castle, so several can go on side by side.
+        /// </summary>
+        internal sealed class Route
+        {
+            private const int Steps = 32;              // so many cells or knots before it asks for the time again: far less than a tenth of a millisecond
+            private const double Most = 400;           // a longer way is none (metres)
+
+            private struct Got { internal double Metres; internal int Back; internal bool Done; }
+
+            private readonly ShapedCastle _castle;
+            private readonly int _from, _to;
+            private ShapedHeap _heap = new ShapedHeap();
+            private Dictionary<int, Got> _reach = new Dictionary<int, Got>();
+            private bool[] _beside;                    // the knots on the coarse way and next to it; null while that is still looked for
+            private bool _all;
+
+            /// <summary>It is worked out.</summary>
+            internal bool Ready { get; private set; }
+            /// <summary>x, y, z of its points, about 1 m from one to the next, along the walls' front edge. Null: there is no way on foot, or it isn't worked out yet.</summary>
+            internal List<double[]> Way { get; private set; }
+            /// <summary>How long it is, and how many knots and cells it has looked at.</summary>
+            internal double Metres { get; private set; }
+            internal int Looked { get; private set; }
+
+            internal Route(ShapedCastle castle, int from, int to)
+            {
+                _castle = castle;
+                _from = from;
+                _to = to;
+                if (from < 0 || to < 0 || castle._part[from] != castle._part[to]) Ready = true;
+                else Begin(castle._knot[from]);
+            }
+
+            /// <summary>Goes on while time() says so, at least a few steps each time. True: it is worked out.</summary>
+            internal bool Work(Func<bool> time)
+            {
+                while (!Ready)
+                {
+                    for (int n = 0; n < Steps && !Ready; n++) Next();
+                    if (!Ready && !time()) return false;
+                }
+                return true;
+            }
+
+            private void Begin(int at)
+            {
+                _heap = new ShapedHeap();
+                _reach = new Dictionary<int, Got> { { at, new Got { Back = -1 } } };
+                _heap.Push(at, 0);
+            }
+
+            private void Next()
+            {
+                if (!_heap.Pop(out int k, out double _))
+                {
+                    if (_beside == null || _all) { Ready = true; return; }
+                    _all = true;                       // the coarse way deceived: once more with all the ground
+                    for (int i = 0; i < _beside.Length; i++) _beside[i] = true;
+                    Begin(_from);
+                    return;
+                }
+                Got at = _reach[k];
+                if (at.Done) return;
+                at.Done = true;
+                _reach[k] = at;
+                Looked++;
+                if (_beside == null)
+                {
+                    if (k == _castle._knot[_to]) { Narrow(k); return; }
+                    foreach (KeyValuePair<int, float> t in _castle._threads[k]) Offer(k, at.Metres + t.Value, t.Key);
+                    return;
+                }
+                if (k == _to) { Finish(at.Metres); return; }
+                for (int d = 0; d < 8; d++) Cell(k, at.Metres, _castle._c.Link[8 * k + d]);
+                if (_castle._c.Bridge.TryGetValue(k, out List<int> over)) foreach (int j in over) Cell(k, at.Metres, j);
+            }
+
+            private void Cell(int from, double metres, int to)
+            {
+                if (to < 0 || _castle._knot[to] < 0 || !_beside[_castle._knot[to]]) return;
+                metres += Off(from, to);
+                if (metres <= Most) Offer(from, metres, to);
+            }
+
+            private void Offer(int from, double metres, int to)
+            {
+                if (_reach.TryGetValue(to, out Got had) && had.Metres <= metres) return;
+                _reach[to] = new Got { Metres = metres, Back = from };
+                _heap.Push(to, -metres - (_beside == null ? Off(_castle._knots[to], _castle._knots[_castle._knot[_to]]) : Off(to, _to)));
+            }
+
+            private double Off(int a, int b)
+            {
+                double dx = _castle.X(a) - _castle.X(b), dy = _castle.Y(a) - _castle.Y(b), dz = _castle._c.Z[a] - _castle._c.Z[b];
+                return Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            }
+
+            private static double Off(double[] a, double[] b) { return Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2])); }
+
+            /// <summary>The coarse way is found: from here on only its knots count, and those next to them.</summary>
+            private void Narrow(int k)
+            {
+                _beside = new bool[_castle._knots.Count];
+                for (; k >= 0; k = _reach[k].Back)
+                {
+                    _beside[k] = true;
+                    foreach (int n in _castle._threads[k].Keys) _beside[n] = true;
+                }
+                Begin(_from);
+            }
+
+            private void Finish(double metres)
+            {
+                var cells = new List<int>();
+                for (int k = _to; k >= 0; k = _reach[k].Back) cells.Add(k);
+                Way = new List<double[]>();
+                for (int n = cells.Count - 1; n >= 0; n--) Add(Way, _castle.Forward(cells[n]), 1.0);
+                Metres = metres;
+                Ready = true;
+            }
         }
 
         private static void Add(List<double[]> l, double[] p, double step)
@@ -1219,14 +1364,18 @@ namespace BannerlordAgents.Battle
             foreach (int i in rim) { double d = near.To(i); if (d < least) { least = (float)d; first = i; } }
             int a = Farthest(rim, first, null, out Dictionary<int, int> _), b = Farthest(rim, a, null, out Dictionary<int, int> back);
             List<int> one = Trace(back, b), two = null;
-            if (one.Count > 8)
+            var along = new double[one.Count];
+            for (int n = 1; n < along.Length; n++) along[n] = along[n - 1] + Math.Sqrt((X(one[n]) - X(one[n - 1])) * (X(one[n]) - X(one[n - 1])) + (Y(one[n]) - Y(one[n - 1])) * (Y(one[n]) - Y(one[n - 1])));
+            double whole = along[along.Length - 1], ends = Math.Min(3.6, whole / 4);
+            if (whole > 1.5)
             {
-                var shut = new HashSet<int>();
-                for (int n = 3; n < one.Count - 3; n++) shut.Add(one[n]);
-                var wide = new HashSet<int>();
+                // the first way is shut but for its two ends, a tower's no less than a long wall's: is there another one round
+                var shut = new List<int>();
+                for (int n = 0; n < one.Count; n++) if (along[n] >= ends && along[n] <= whole - ends) shut.Add(one[n]);
+                var wide = new HashSet<int> { a, b };
                 foreach (int i in rim) { bool close = false; foreach (int j in shut) if ((X(i) - X(j)) * (X(i) - X(j)) + (Y(i) - Y(j)) * (Y(i) - Y(j)) < 1.5) { close = true; break; } if (!close) wide.Add(i); }
-                Farthest(wide, wide.Contains(a) ? a : one[one.Count - 1], null, out Dictionary<int, int> round);
-                if (round.ContainsKey(b)) two = Trace(round, b);
+                Farthest(wide, a, null, out Dictionary<int, int> round);
+                if (shut.Count > 0 && round.ContainsKey(b)) two = Trace(round, b);
             }
             var l = new List<double[]>();
             for (int n = one.Count - 1; n >= 0; n--) Add(l, Place(one[n]), 1.0);
