@@ -352,7 +352,7 @@ namespace BannerlordAgents.Battle
             return any;
         }
 
-        private readonly bool[] _known = new bool[8];
+        private readonly bool[] _known = new bool[BattleSeat.Slots];
         /// <summary>A wake went out, or the agent looked at the field: it knows of all its formations now. name: it looked at this one alone.</summary>
         internal void AllTold(string name = null)
         {
