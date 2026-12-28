@@ -143,13 +143,13 @@
   because: [battle-game.ai-off, battle-game.ai-takes-back]
 - id: battle-orders.battle-over
   kind: rule
-  says: When the battle is decided, the agent no longer leads. Its orders end, the game may do with the formations what it likes, and the agent is told of no order that ended by it.
-  uses: [battle-words.leads]
+  says: When the battle is decided, the agent no longer leads, but for a full retreat, which it leads to its end. Its orders end, the game may do with the formations what it likes, and the agent is told of no order that ended by it.
+  uses: [battle-words.leads, battle-retreat.led-off]
   because: [battle-game.ai-off]
 - id: battle-orders.retreat-told
   kind: rule
-  says: What the agent reads about the retreat says how soon the battle is lost when its whole army runs, and that no new men arrive while all its formations are on a retreat.
-  uses: [battle-moves.retreat]
+  says: Where the agent may retreat, it reads how soon the battle is lost when its whole army runs, that no new men arrive during a full retreat, what calls it off, and that nothing does once the battle is declared lost.
+  uses: [battle-moves.retreat, battle-retreat.where-allowed, battle-retreat.called-off, battle-retreat.led-off]
   because: [battle-game.all-running, battle-game.retreat-stops-new-men]
 - id: battle-orders.plan-aside
   kind: rule

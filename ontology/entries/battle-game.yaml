@@ -246,6 +246,21 @@
   known_from: read
   where: BattleReinforcementsSpawnController.IsBattleSideRetreating, BattleReinforcementsSpawnController.UpdateSide
   version: 1.4.8
+- id: battle-game.result-stops-both
+  kind: fact
+  says: When a battle is declared decided, the game stops the new men of both sides, once. If a full retreat stands then and one of its formations gets another order later, that side's new men come again.
+  uses: [battle-retreat.full]
+  known_from: seen
+  where: BattleEndLogic.MissionEnded, BattleReinforcementsSpawnController.UpdateSide; the sallies of Dale, Dec 27, and Sirannon, Dec 28, 2026
+  version: 1.4.8
+  note: "So the reserve came in after all in both: our code gave the formations back to the game's AI at that moment, and it gave them other orders."
+- id: battle-game.general-runs-too
+  kind: fact
+  says: The enemy's general runs by himself as soon as every ordinary formation of his army is on a retreat. Once none of their men is left on the field he turns and charges. His guard doesn't run, and while one of it lives nothing is declared.
+  known_from: seen
+  where: BehaviorGeneral.CalculateCurrentOrder, BattleEndLogic; Bodyguards, BehaviorProtectVIPAgent; four recordings of Dec 27 and 28, 2026
+  version: 1.4.8
+  note: That he turns and charges is only read.
 - id: battle-game.elephants
   kind: fact
   says: TAOM puts the rider of an elephant with a tower on its back into the army's third formation, the cavalry's, when he appears. The men in the tower are in no formation while they sit there, and get no orders.

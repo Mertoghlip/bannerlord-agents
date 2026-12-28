@@ -304,6 +304,12 @@
   entries: [battle-my-sieges.commands, battle-my-sieges.plan-untouched, battle-my-sieges.hand-told-too, battle-my-sieges.no-foreign-crews, battle-my-sieges.calling-goes-back, battle-my-sieges.crew-when-mine, battle-my-sieges.engines, battle-my-sieges.others-engines, battle-my-sieges.tower-arrives, battle-my-sieges.steps-over-game, battle-my-sieges.told-of-orders, battle-my-sieges.only-some, battle-my-sieges.only-some-after, battle-my-sieges.counted-by-men, battle-my-sieges.no-keep, battle-my-sieges.gates-asked, battle-my-sieges.before, battle-my-sieges.engine-places, battle-my-sieges.engine-too-many, battle-my-sieges.engines-before, battle-my-sieges.switch, battle-my-sieges.stuck-after, battle-my-sieges.every-place, battle-my-sieges.gone-on, battle-my-sieges.once-told, battle-my-sieges.no-order-in-order, battle-my-sieges.my-click-stays, battle-my-sieges.crew-when-over, battle-my-sieges.helps-both, battle-my-sieges.stones-within, battle-my-sieges.guest-engines, battle-my-sieges.end-told-once, battle-my-sieges.nearer, battle-my-sieges.after-all, battle-my-sieges.engines-shown, battle-my-sieges.engine-signs]
   outputs: [src/BannerlordAgents/Battle/BattleArrivals.cs, src/BannerlordAgents/Battle/BattleMachinePlaces.cs]
   tests: [tests/SmokeTest/MySiegeUnit.cs]
+- id: battle-retreat
+  what: Which battles the agent may retreat from, what it is told of that, and a full retreat led to its end with the reserve kept out.
+  owner: battle agent
+  entries: [battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.storm-saves, battle-retreat.broke-lost, battle-retreat.place-falls, battle-retreat.two-kinds, battle-retreat.reserve-stays-out, battle-retreat.open-to-the-death, battle-retreat.where-allowed, battle-retreat.none-there, battle-retreat.told-at-start, battle-retreat.full, battle-retreat.called-off, battle-retreat.nobody-after, battle-retreat.led-off, battle-retreat.stands-alone, battle-retreat.late-comers, battle-retreat.told-after, battle-game.result-stops-both, battle-game.general-runs-too, battle-game.retreat-stops-new-men, battle-orders.battle-over, battle-orders.retreat-told]
+  outputs: [src/BannerlordAgents/Battle/BattleRetreat.cs]
+  tests: [tests/SmokeTest/BattleRetreatUnit.cs]
 - id: battle-stops
   what: What I read when the Claude plan, the sign-in or a limit ends the enemy's agent or my lieutenant in a battle, and when.
   owner: lieutenant
