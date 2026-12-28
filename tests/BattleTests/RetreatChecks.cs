@@ -1,0 +1,529 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using BannerlordAgents.BattleRoom;
+using BannerlordAgents.WarRoom;
+using Newtonsoft.Json.Linq;
+using static BattleTests.FirstBattleChecks;
+
+namespace BattleTests
+{
+    /// <summary>
+    /// The battle room's half of battle-retreat (ontology/contracts/battle-retreat.md, 1 to 3): what the enemy's agent reads of a retreat, in its instructions, as a battle opens, in a conversation that begins later and
+    /// when it looks back, and that my lieutenant reads what he always read. Written from the contract and the entries alone, without seeing the code; each check begins with the id of the entry it tests, or with
+    /// "contract". The sentences stand here as the contract has them, so a changed word shows. Whether the instructions read well is for a reader; the sentences that were found are printed.
+    /// </summary>
+    internal static class RetreatChecks
+    {
+        internal static void Run(string root)
+        {
+            In(root);
+            string was = Environment.GetEnvironmentVariable("BANNERLORD_AGENTS_ROOT");
+            double grace = Room.OpeningGrace, delay = Room.SessionDelay;
+            Room.OpeningGrace = 0.3;
+            Room.SessionDelay = 0;
+            try
+            {
+                Program.Part("contract: the texts as they were", AsTheyWere);
+                Program.Part("battle-retreat.none-there: the text for a fight to the death in the open", InTheOpen);
+                Program.Part("battle-orders.retreat-told: the text where it may retreat", WhereItMay);
+                Program.Part("battle-retreat.where-allowed: who gets which", WhoGetsWhich);
+                foreach (Case c in Cases()) Program.Part("battle-retreat.told-at-start: " + c.What, () => ToldAtStart(c));
+                Program.Part("battle-retreat.told-at-start: the ordinary messages of a fight in the open", NothingOffered);
+                foreach (Case c in Cases().Where(c => c.Looks)) Program.Part("contract, the look back: " + c.What, () => LooksBack(c));
+                Program.Part("battle-retreat.told-after: how it ended", HowItEnded);
+                Program.Part("contract: my lieutenant's instructions", MyLieutenantsText);
+                Program.Part("contract: my lieutenant's messages", MyLieutenantsMessages);
+                Program.Part("contract: these checks notice what is wrong", TheyNotice);
+            }
+            finally
+            {
+                Claude.Fake = null;
+                Room.OpeningGrace = grace;
+                Room.SessionDelay = delay;
+                Environment.SetEnvironmentVariable("BANNERLORD_AGENTS_ROOT", was);
+            }
+        }
+
+        // ---------------------------------------------------------------- what the contract has word for word
+
+        private const string
+            May = "Here you may retreat. Men who run off the field on a \"retreat\" stay with your army on the map, and so do those who never came in, the wounded and your lords. Lost are the fallen and those who panic and run. When your whole army has retreated the storm is called off, and the siege goes on with the men who are left.",
+            Walls = "This battle is fought to the end: a garrison has no \"retreat\". When you lose it the place falls, and nobody of its garrison is left to your side, also not those who ran.",
+            Open = "This battle is fought to the end: there is no \"retreat\" here. When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more.",
+            PlaceFalls = " The castle or town you came out of falls with it.",
+            SiegeOver = " Your siege is over then.",
+            Line_ = "- This battle is fought to the end: there is no \"retreat\" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.";
+
+        private static readonly string[] AnyOfThem = { "Here you may retreat", "This battle is fought to the end", "is gone from the map", "Your siege is over then", "falls with it", "the storm is called off" };
+
+        /// <summary>One kind of battle, as the module tells it, and what holds there.</summary>
+        private sealed class Case
+        {
+            public string What, Kind, Side, Means, Text;   // Text: may (it may retreat), walls (a garrison's), open (to the death in the open)
+            public bool Siege, Looks;
+            public void In(JObject about) { about["kind"] = Kind; about["side"] = Side; about["siege"] = Siege; }
+        }
+
+        private static List<Case> Cases()
+        {
+            const string storm = "storm of a castle or town", sally = "sally from a besieged place", camp = "battle at a siege camp";
+            Case C(string what, string kind, string side, string means, string text, bool looks = false) => new Case { What = what, Kind = kind, Side = side, Means = means, Text = text, Siege = text != "open", Looks = looks };
+            return new List<Case>
+            {
+                C("a storm it leads", storm, "attacker", May, "may", true),
+                C("its own walls are stormed", storm, "defender", Walls, "walls", true),
+                C("in the open, it attacks", "field battle", "attacker", Open, "open"),
+                C("in the open, it defends", "field battle", "defender", Open, "open", true),
+                C("it comes out of a besieged place", sally, "attacker", Open + PlaceFalls, "open", true),
+                C("I come out of the place it besieges", sally, "defender", Open + SiegeOver, "open", true),
+                C("its siege camp is attacked", camp, "defender", Open + SiegeOver, "open", true),
+                C("it attacks a siege camp", camp, "attacker", Open, "open"),
+                C("at a village, it defends", "battle at a village", "defender", Open, "open"),
+                C("a kind nobody has named, it attacks", "something else", "attacker", Open, "open"),
+                C("no word for the kind", null, "defender", Open, "open")
+            };
+        }
+
+        // ---------------------------------------------------------------- the texts
+
+        /// <summary>What Room.Instructions gives for these; null when it can't be asked so.</summary>
+        private static string Text(string language, bool? garrison = null, bool? retreat = null)
+        {
+            object[] given = null;
+            MethodInfo m = typeof(Room).GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).Where(x => x.Name == "Instructions" && x.GetParameters().FirstOrDefault()?.ParameterType == typeof(string)).OrderBy(x => x.GetParameters().Length).FirstOrDefault(x =>
+            {
+                ParameterInfo[] p = x.GetParameters();
+                if (p.Length < (retreat != null ? 3 : garrison != null ? 2 : 1) || p.Skip(1).Any(q => q.ParameterType != typeof(bool))) return false;
+                given = p.Select((q, i) => i == 0 ? language : i == 1 && garrison != null ? garrison : i == 2 && retreat != null ? retreat : q.HasDefaultValue ? q.DefaultValue : null).ToArray();
+                return given.All(g => g != null);
+            });
+            return m == null ? null : (string)m.Invoke(null, given);
+        }
+
+        private static string Of(string text, string language = "English") => text == "may" ? Room.Instructions(language) : text == "walls" ? Text(language, true) : Text(language, false, false);
+
+        private static string Lines(string text) => (text ?? "").Replace("\r", "");
+        /// <summary>A short mark of a text: any other word in it gives another one.</summary>
+        internal static string Mark(string text)
+        {
+            using var sha = SHA256.Create();
+            return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Lines(text).Trim()))).Replace("-", "").Substring(0, 24).ToLowerInvariant();
+        }
+
+        private static readonly Regex Retreat = new Regex(@"\bretreat\w*\b", RegexOptions.IgnoreCase), Around = new Regex(@"\bretreat\w*\b|\bkeep\b|lords' hall|\brun(s|ning)?\b|\bran\b|new men|called off|calls? it off|declared|decided|another order|comes in|come in|come again|turns? round|to the end", RegexOptions.IgnoreCase);
+
+        /// <summary>The sentences that offer an order to retreat: those that name it and don't say that there is none.</summary>
+        private static string[] Offers(string text) => Sentences(Lines(text)).Where(s => s.Contains("\"retreat\"") && !Regex.IsMatch(s, "(there is|has|have|is|with) no( order)? \"retreat\"|\"retreat\" (is refused|isn't|doesn't exist|is not)", RegexOptions.IgnoreCase) || Regex.IsMatch(s, @"\bretreat\b[^.""]*: nothing")).ToArray();
+
+        /// <summary>The heading a line of the text stands under.</summary>
+        private static string Under(string text, Func<string, bool> line)
+        {
+            string[] all = Lines(text).Split('\n');
+            int at = Array.FindIndex(all, l => line(l));
+            for (int i = at; i >= 0; i--) if (all[i].StartsWith("#")) return all[i].TrimStart('#', ' ').Trim();
+            return at < 0 ? "no such line" : "no heading";
+        }
+
+        // Taken on Dec 28, 2026, from what the agent and my lieutenant read before this unit was built. Whoever changes one of these texts on purpose puts the new mark here, which the failed check names.
+        private const string GarrisonEnglish = "16d00727d15f2ce11f0405af", GarrisonGerman = "237f2f7a0319a48e90288714", MineEnglish = "88d054420e080bb2d9675d4f", MineGerman = "1235cb3c4849a69125ef2b0f";
+        private const int OnlyTheGarrisons = 8;
+        private const string NewMark = " If the text was changed on purpose, this mark takes the old one's place in this file: ";
+
+        private static void AsTheyWere()
+        {
+            foreach ((string language, string mark) in new[] { ("English", GarrisonEnglish), ("German", GarrisonGerman) })
+            {
+                string garrison = Text(language, true), plain = Room.Instructions(language);
+                Check(Mark(garrison) == mark, "contract, what it reads: the text for its own stormed walls is word for word the one it had, " + language + "." + NewMark + Mark(garrison));
+                Check(plain == Text(language, false), "contract, what it reads: without a word on the garrison it is the text for no garrison, " + language);
+                Check(Text(language, false, true) != null && plain == Text(language, false, true), "contract, what it reads: and without a word on the retreat the one that offers it, " + language + " (" + (Text(language, false, true) == null ? "the text can't be asked for that way yet" : "compared") + ")");
+                Check(Text(language, true, true) != null && garrison == Text(language, true, true), "contract, what it reads: the same for its stormed walls, " + language);
+                string[] offers = Offers(plain);
+                Check(offers.Length > 0 && plain != garrison, "contract, what it reads: where it storms it is offered \"retreat\" as before, " + language + " (" + Words(offers.Select(Short)) + ")");
+            }
+            string text = Room.Instructions("English"), walls = Text("English", true) ?? "";
+            string[] more = Sentences(Lines(text)).Except(Sentences(Lines(walls))).ToArray(), less = Sentences(Lines(walls)).Except(Sentences(Lines(text))).ToArray();
+            Check(more.All(s => Around.IsMatch(s)), "contract, what it reads: what only the stormer reads is about the retreat, its end and the keep, nothing else was touched (" + Words(more.Where(s => !Around.IsMatch(s)).Select(Short)) + ")");
+            Check(less.Length == OnlyTheGarrisons, "contract, what it reads: and besides the " + OnlyTheGarrisons + " sentences that only a garrison read before, nothing got lost that it reads (" + less.Length + ": " + string.Join("; ", less.Select(Short)) + ")");
+        }
+
+        /// <summary>What is wrong with a text for a fight to the death in the open, held against the one that offers a retreat and the garrison's.</summary>
+        private static List<string> Faults(string open, string plain, string garrison)
+        {
+            var faults = new List<string>();
+            if (string.IsNullOrEmpty(open)) { faults.Add("there is no such text"); return faults; }
+            foreach (string s in Offers(open)) faults.Add("it offers one: " + Short(s));
+            string[] all = Lines(open).Split('\n');
+            int lines = all.Count(l => l.Trim() == Line_);
+            if (lines != 1) faults.Add("the contract's line stands there " + lines + " times");
+            else
+            {
+                string where = Under(open, l => l.Trim() == Line_), end = Under(plain, l => TheEnd.IsMatch(l));
+                if (where != end) faults.Add("the line stands under \"" + where + "\" and not in the part on the end, \"" + end + "\"");
+            }
+            string rest = string.Join("\n", all.Where(l => l.Trim() != Line_));
+            foreach (string s in Sentences(rest).Where(s => Regex.IsMatch(s, @"\b(every formation|whole army|all)\b[^.]*\bretreat|\bretreat\b[^.]*\b(whole army|every formation)\b", RegexOptions.IgnoreCase))) faults.Add("it tells of a full retreat: " + Short(s));
+            foreach (string s in Sentences(rest).Except(Sentences(Lines(plain))).Where(s => Regex.IsMatch(s, @"\bgarrison", RegexOptions.IgnoreCase))) faults.Add("it speaks of a garrison: " + Short(s));
+            var walls = new HashSet<string>(Sentences(Lines(garrison)));   // it reads the same things without a retreat already: "stop" never ends by itself, and the like
+            foreach (string s in Sentences(rest).Except(Sentences(Lines(plain))).Where(s => !Around.IsMatch(s) && !walls.Contains(s))) faults.Add("a sentence nobody else reads: " + Short(s));
+            foreach (string s in Sentences(Lines(plain)).Except(Sentences(rest)).Where(s => !Around.IsMatch(s) || walls.Contains(s))) faults.Add("lost: " + Short(s));
+            string gap = Regex.Match(open, @"\{\{[^{}""]+\}\}").Value;
+            if (gap.Length > 0) faults.Add("left unfilled: " + gap);
+            if (Lines(open).Trim() == Lines(garrison ?? "").Trim()) faults.Add("it is the garrison's");
+            return faults;
+        }
+        /// <summary>The line that says when a battle is lost: the part on the end is the one it stands in.</summary>
+        private static readonly Regex TheEnd = new Regex(@"\b(every man|whole army|everybody)\b.*\brun\w*\b.*\bthe battle is lost\b", RegexOptions.IgnoreCase);
+
+        private static void InTheOpen()
+        {
+            foreach (string language in new[] { "English", "German" })
+            {
+                string open = Text(language, false, false), plain = Room.Instructions(language), garrison = Text(language, true);
+                Check(open != null && open.Length > 10000, "contract, what it reads: there is a text for a fight to the death in the open, " + language + " (" + (open == null ? "none" : open.Length + " characters") + ")");
+                if (open == null) continue;
+                List<string> faults = Faults(open, plain, garrison);
+                Check(faults.Count == 0, "battle-retreat.none-there: it offers no \"retreat\" anywhere, has the contract's line in the part on the end (\"" + Under(open, l => l.Trim() == Line_) + "\"), says nothing of a garrison, and lacks nothing else, " + language + " (" + Words(faults) + ")");
+                string[] still = Sentences(Lines(open)).Where(s => Retreat.IsMatch(s) && !Line_.Contains(s)).ToArray();
+                Check(still.Length == 0, "battle-retreat.none-there: besides that line the word stands nowhere in it, " + language + " (" + Words(still.Select(Short)) + ")");
+                Check(open.Contains("in German.") == (language == "German"), "contract, what it reads: the rule on the language it writes in stays, " + language);
+            }
+        }
+
+        private static void WhereItMay()
+        {
+            string plain = Room.Instructions("English"), open = Text("English", false, false);
+            string[] all = Sentences(Lines(plain)).ToArray();
+            void Told(string what, params string[] words)
+            {
+                bool Has(string s) => words.All(w => Regex.IsMatch(s, w, RegexOptions.IgnoreCase));
+                string found = all.Where(Has).OrderBy(s => s.Length).FirstOrDefault() ?? all.Zip(all.Skip(1), (a, b) => a + " " + b).Where(Has).OrderBy(s => s.Length).FirstOrDefault() ?? all.Zip(all.Skip(1), (a, b) => a + " " + b).Zip(all.Skip(2), (a, b) => a + " " + b).Where(Has).OrderBy(s => s.Length).FirstOrDefault();
+                Check(found != null, "battle-orders.retreat-told: where it may retreat it reads " + what + " (" + (found ?? "not found; of a retreat it reads: " + Words(all.Where(s => Retreat.IsMatch(s)).Select(Short))) + ")");
+                Match advice = Regex.Match(found ?? "", @"\b(should|ought|better|best to|avoid|beware|make sure|you must|wise|advisable)\b", RegexOptions.IgnoreCase);
+                if (found != null) Check(!advice.Success, "battle-retreat.told-at-start: as a fact, not as advice (" + (advice.Success ? advice.Value : "no word of it") + ")");
+            }
+            Told("how soon the battle is lost when its whole army runs", @"\b(every man|whole army|everybody|everyone)\b", @"\b(run\w*|retreat\w*)\b", @"\bseconds?\b|\bat once\b", @"\blost\b");
+            Told("that no new men arrive while every formation is on a retreat", @"\bno new men\b", @"\b(every|all)\b[^.]*\bformations?\b", @"\bretreat\b");
+            Told("that whoever has just come runs too", @"\bjust (come|arrived)\b", @"\b(runs?|goes?|retreats?)\b[^.]*\b(too|with (it|them)|as well)\b");
+            Told("that they come again with another order to one of them", @"\b(again|arrive|come)\b", @"\b(another|other|new|any) order\b", @"\bone of (them|these|its|your)\b|\bany formation\b|\ba formation\b", @"\bnew men\b|\bcome again\b");
+            Told("that nothing calls it off once the battle is declared lost, the men run on and nobody comes in", @"\bdeclared\b", @"\bnothing\b[^.]*\b(calls?|stops?|ends?|turns?)\b|\bcan't be called off\b", @"\b(runs?|goes?) on\b", @"\bnobody\b[^.]*\bcomes?\b|\bno new men\b|\bno one\b[^.]*\bcomes?\b");
+            Check(!all.Any(s => s.Contains("fought to the end")), "battle-retreat.where-allowed: and nothing of a fight to the end");
+            Check(open == null || open != plain, "battle-retreat.two-kinds: a fight to the death reads otherwise");
+        }
+
+        // ---------------------------------------------------------------- who gets which
+
+        /// <summary>A wake of this kind of battle.</summary>
+        private static JObject A(Case c, string side, int n, string kind)
+        {
+            JObject g = Ground(null);
+            g["siege"] = c.Siege;
+            JObject w = side == "enemy" ? kind == "event" ? Event(n) : Wake(n, kind, g) : kind == "opening" ? Wake(n, kind, null) : Mine(n, g);
+            if (side == "lieutenant" && kind == "opening") w["war"] = "the war stands well";
+            if (w["about"] is JObject about) c.In(about);
+            return w;
+        }
+
+        private static string Given(Talking t) { string file = Path.Combine(t.Folder, "instructions.md"); return File.Exists(file) ? File.ReadAllText(file) : null; }
+        private static string Which(string text) => text == null ? "none at all" : Lines(text) == Lines(Of("may")) ? "the one that offers a retreat" : Lines(text) == Lines(Of("walls")) ? "the garrison's" : Lines(text) == Lines(Of("open")) ? "the one for a fight to the death in the open" : "one of its own, " + text.Length + " characters";
+        private static bool Right(string text, string which) => Of(which) != null && text != null && Lines(text) == Lines(Of(which));
+
+        private static void WhoGetsWhich()
+        {
+            MethodInfo by = typeof(Role).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).FirstOrDefault(m => m.Name == "Instructions" && m.GetParameters().Length == 2 && m.GetParameters()[1].ParameterType == typeof(Battle));
+            Check(by != null, "contract, what it reads: a role chooses its text by the battle");
+            foreach (Case c in Cases())
+                foreach (bool opening in new[] { true, false })
+                {
+                    using var t = new Talking("enemy");
+                    t.Ask(A(c, "enemy", 1, opening ? "opening" : "fight"));
+                    string text = Given(t);
+                    Check(Right(text, c.Text), "battle-retreat.where-allowed: " + c.What + ", " + (opening ? "as the battle opens" : "when the opening's wake was lost") + ": the agent is given " + (c.Text == "may" ? "the text that offers a retreat" : c.Text == "walls" ? "the garrison's" : "the one for a fight to the death in the open") + " (" + Which(text) + ")");
+                    if (opening) continue;
+                    t.Tokens = 190000;
+                    t.Ask(A(c, "enemy", 2, "event"));
+                    t.Tokens = 5000;
+                    t.Ask(A(c, "enemy", 3, "event"));
+                    text = Given(t);
+                    Check(Right(text, c.Text), "battle-retreat.where-allowed: " + c.What + ": the same when its conversation begins anew (" + Which(text) + ")");
+                    if (by == null) continue;
+                    string dir = New("asked");
+                    var b = new Battle(dir);
+                    b.Take(1, A(c, "enemy", 1, "opening"));
+                    foreach (string language in new[] { "English", "German" })
+                        Check(Of(c.Text, language) != null && (string)by.Invoke(Role.Enemy, new object[] { language, b }) == Of(c.Text, language), "contract, what it reads: asked for this battle its role gives that text, " + c.What + ", " + language + " (" + Which((string)by.Invoke(Role.Enemy, new object[] { language, b })) + ")");
+                }
+        }
+
+        // ---------------------------------------------------------------- what is told as a battle opens
+
+        private const string Heading = "THE BATTLE";
+        private static int Times(string text, string words) { int n = 0; for (int i = 0; (i = (text ?? "").IndexOf(words, i, StringComparison.Ordinal)) >= 0; i += words.Length) n++; return n; }
+
+        /// <summary>What is wrong with a message that has to say what losing brings; null when nothing is.</summary>
+        private static string Wrong(string message, string means)
+        {
+            string part = Part(message, Heading);
+            if (part == null) return "there is no part " + Heading;
+            string[] about = Lines(message).Split('\n').Where(l => AnyOfThem.Any(l.Contains)).ToArray();
+            if (about.Length == 0) return "nothing is said of it; the part ends with: " + Short(part.Split('\n').Last());
+            if (part.Split('\n').Count(l => l.Trim() == means) != 1) return "not word for word on a line of its own in that part: " + string.Join(" / ", about);
+            return about.Length == 1 ? null : about.Length + " lines speak of it: " + string.Join(" / ", about.Select(Short));
+        }
+        private static string Fine(string message, string means) => Wrong(message, means) ?? "word for word";
+        private static bool Silent(string message) => !AnyOfThem.Any(message.Contains);
+        private static string Said(string message) => Lines(message).Split('\n').FirstOrDefault(l => AnyOfThem.Any(l.Contains)) ?? "nothing";
+
+        private static void ToldAtStart(Case c)
+        {
+            // from the opening on
+            using (var t = new Talking("enemy"))
+            {
+                string one = t.Ask(A(c, "enemy", 1, "opening")), two = t.Ask(A(c, "enemy", 2, "field")), three = t.Ask(A(c, "enemy", 3, "event"));
+                Check(Wrong(one, c.Means) == null, "battle-retreat.told-at-start: " + c.What + ": as the battle opens it is told whether it may retreat, and what running and losing bring (" + Fine(one, c.Means) + ")");
+                Check(Silent(two) && Silent(three), "battle-retreat.told-at-start: " + c.What + ": and in no later message of that conversation (" + Said(two) + " / " + Said(three) + ")");
+                t.Start();
+                string goes = t.Ask(A(c, "enemy", 4, "event"));
+                Check(goes.Contains(Heading + "\n") ? Wrong(goes, c.Means) == null : Silent(goes), "contract, what it reads: " + c.What + ": the program was closed and started again, and the conversation goes on: it isn't told twice (" + Said(goes) + ")");
+            }
+            // the opening's wake was lost; the conversation grows too long; one can't be carried on
+            using (var t = new Talking("enemy"))
+            {
+                string one = t.Ask(A(c, "enemy", 1, "fight"));
+                Check(Wrong(one, c.Means) == null, "battle-retreat.told-at-start: " + c.What + ": the first message comes only with the fight: it has it (" + Fine(one, c.Means) + ")");
+                t.Tokens = 190000;
+                t.Ask(A(c, "enemy", 2, "event"));
+                t.Tokens = 5000;
+                string anew = t.Ask(A(c, "enemy", 3, "event")), after = t.Ask(A(c, "enemy", 4, "event"));
+                Check(anew.Contains(Heading + "\n") && Wrong(anew, c.Means) == null, "battle-retreat.told-at-start: " + c.What + ": a conversation that begins later in the battle is told, too (" + Fine(anew, c.Means) + ")");
+                Check(Silent(after), "battle-retreat.told-at-start: " + c.What + ": and once (" + Said(after) + ")");
+                t.Fails = 1;
+                string again = t.Ask(A(c, "enemy", 5, "event"));
+                Check(again.Contains(Heading + "\n") && Wrong(again, c.Means) == null, "battle-retreat.told-at-start: " + c.What + ": so is one that begins because the last can't be carried on (" + Fine(again, c.Means) + ")");
+            }
+        }
+
+        /// <summary>Not a word in the messages themselves offers what isn't there.</summary>
+        private static void NothingOffered()
+        {
+            foreach (Case c in Cases().Where(c => c.Text != "may"))
+            {
+                using var t = new Talking("enemy");
+                t.Ask(A(c, "enemy", 1, "opening")); t.Ask(A(c, "enemy", 2, "field")); t.Ask(A(c, "enemy", 3, "fight")); t.Ask(A(c, "enemy", 4, "event"));
+                string[] offers = t.Messages.SelectMany(m => Lines(m).Split('\n')).Where(l => l.Trim() != c.Means && Regex.IsMatch(l, "\\bretreat\\b", RegexOptions.IgnoreCase)).ToArray();
+                Check(t.Messages.Count == 4 && offers.Length == 0, "battle-retreat.none-there: " + c.What + ": in its messages the word stands nowhere else (" + t.Messages.Count + " messages; " + Words(offers.Select(Short)) + ")");
+            }
+        }
+
+        // ---------------------------------------------------------------- the look back
+
+        private const string Ended = "HOW IT ENDED";
+        private static bool Session(string message) => Regex.IsMatch(message, "session after it|THE SESSION FOR");
+
+        /// <summary>The battle is over, with this in over.json as the retreat; older: a module which doesn't know it. Gives what the agent is asked then.</summary>
+        private static string LookBack(Talking t, string result, JToken retreat, bool older = false)
+        {
+            var over = new JObject { ["t"] = 812.4, ["result"] = result, ["recording"] = null };
+            if (!older) over["retreat"] = retreat;
+            Disk.Replace(Path.Combine(t.Folder, "over.json"), over.ToString());
+            for (int i = 0; i < 3; i++) t.Settle();
+            return t.Messages.LastOrDefault(Session);
+        }
+
+        private static Talking Fought(Case c)
+        {
+            var t = new Talking("enemy") { Reply = m => Session(m) ? "{\"notes\": \"it is over\", \"summary\": \"S\"}" : null };
+            Fights(t, c);
+            return t;
+        }
+        private static void Fights(Talking t, Case c) { t.Ask(A(c, "enemy", 1, "opening")); t.Ask(A(c, "enemy", 2, "field")); t.Ask(A(c, "enemy", 3, "event")); }
+
+        /// <summary>The next call brings nothing: the session after the battle is held later.</summary>
+        private static void Gone(Talking t)
+        {
+            bool once = false;
+            t.Brings = m => { if (once) return null; once = true; return new CallResult { Error = "no answer: No conversation found", Died = true }; };
+        }
+
+        /// <summary>What a session for several battles says of one of them.</summary>
+        private static string Of1(string message, string battle)
+        {
+            string[] parts = Regex.Split(Lines(message), "(?m)^=== BATTLE (.+) ===$");
+            int at = Array.IndexOf(parts, battle);
+            return at < 0 ? null : parts[at + 1];
+        }
+
+        /// <summary>It looks back in the conversation of the battle, which it knows. A battle whose session couldn't be held is looked back at after the next one, and in that conversation it is told of anew.</summary>
+        private static void LooksBack(Case c)
+        {
+            foreach ((string how, Action<Talking> before) in new (string, Action<Talking>)[]
+            {
+                ("right after the battle", t => { }), ("in a conversation that has grown long", t => { t.Tokens = 190000; t.Ask(A(c, "enemy", 4, "event")); }), ("after the program was closed and started again", t => t.Start())
+            })
+            {
+                using Talking t = Fought(c);
+                before(t);
+                string message = LookBack(t, "they won", null);
+                bool tells = message?.Contains(Heading + "\n") == true;
+                Check(message != null && (tells ? Wrong(message, c.Means) == null : Silent(message)), "contract, the look back: " + c.What + ", " + how + ": " + (tells ? "it is told of the battle anew, and this with it" : "it knows the battle, and isn't told again") + " (" + (message == null ? "no look back" : tells ? Fine(message, c.Means) : Said(message)) + ")");
+            }
+            const string One = "20260101-100000", Two = "20260101-120000";
+            Case next = Cases().First(o => o.Means != c.Means);
+            using (Talking t = Fought(c))
+            {
+                Gone(t);
+                LookBack(t, "they won", c.Text == "may" ? Lost : null);
+                t.Battle = Two;
+                Fights(t, next);
+                string message = LookBack(t, "you won", null), older = Of1(message, One), newer = Of1(message, Two);
+                Check(older != null && Wrong(older, c.Means) == null, "battle-retreat.told-at-start: " + c.What + ": its session is held only after the next battle, in that one's conversation: there it is told of this battle anew, and whether it could retreat and what losing brought with it (" + (older == null ? "no word of the older battle: " + Short(message) : Fine(older, c.Means)) + ")");
+                Check(newer != null && (newer.Contains(Heading + "\n") ? Wrong(newer, next.Means) == null : Silent(newer)), "contract, the look back: " + c.What + ": and of the newer battle nothing of the older one's (" + Said(newer ?? "") + ")");
+                if (c.Text == "may") Check(Part(older, Ended)?.Contains(Lost) == true && newer != null && !newer.Contains(Lost), "battle-retreat.told-after: and the full retreat stands with the battle it was in, under " + Ended + " (" + Short(Part(older, Ended)) + " / " + Short(Part(newer, Ended)) + ")");
+            }
+        }
+
+        private const string
+            Lost = "Your whole army was on a retreat from 741 s on. The battle was declared lost at 753 s; your men ran on, and nobody came in any more. 160 of them got off the field, 52 fell on the way and 3 were still on it at the end. 1269 never came in.",
+            AllIn = "Your whole army was on a retreat from 41 s on. The battle was declared lost at 60 s; your men ran on, and nobody came in any more. 7 of them got off the field, 0 fell on the way and 0 were still on it at the end.",
+            Won = "Your whole army was on a retreat from 741 s on. The battle was declared won at 753 s; your men ran on, and nobody came in any more. 160 of them got off the field, 52 fell on the way and 3 were still on it at the end. 1269 never came in.",
+            Words_ = "Whatever the module has to say of it, \"in its own words\": 7 % of Mûmak's men, 1,5 km off & away.",
+            Left = "Your whole army was on a retreat from 741 s on. The battle was left before it was decided. 160 of them got off the field, 52 fell on the way and 3 were still on it at the end. 1269 never came in.";
+
+        private static void HowItEnded()
+        {
+            Case storm = Cases()[0];
+            string bare = null;
+            foreach ((string what, JToken retreat, bool older) in new (string, JToken, bool)[] { ("no full retreat stood", null, false), ("an older module, which tells nothing of it", null, true) })
+            {
+                using Talking t = Fought(storm);
+                string message = LookBack(t, "they won", retreat, older), part = Part(message, Ended);
+                Check(part != null && part.Contains("they won") && !Retreat.IsMatch(part) && !Regex.IsMatch(part, @"\bnull\b"), "battle-retreat.told-after: " + what + ": nothing is said of one (" + Short(part) + ")");
+                bare ??= part;
+                Check(part == bare, "contract, the look back: " + what + ": the part reads the same");
+            }
+            foreach ((string what, string told, string result) in new[] { ("declared lost during it", Lost, "they won"), ("nobody was still to come", AllIn, "they won"), ("declared won during it", Won, "you won"), ("other words of the module's", Words_, "they won"), ("left before it was decided", Left, "it was left before it was decided"), ("and it is told as its own retreat", Lost, "you retreated") })
+            {
+                using Talking t = Fought(storm);
+                string message = LookBack(t, result, told), part = Part(message, Ended);
+                Check(part != null && part.Contains(told) && part.Contains(result) && Times(Lines(message), told) == 1, "battle-retreat.told-after: " + what + ": under " + Ended + " it reads word for word what became of its full retreat, once, beside how it ended (" + (part == null ? "no such part" : part.Replace("\n", " / ")) + ")");
+                if (result == "they won") Check(part != null && bare != null && bare.Split('\n').All(part.Contains), "contract, the look back: " + what + ": and all that stood there before still does");
+            }
+            using (Talking t = Fought(storm))
+            {
+                Gone(t);
+                LookBack(t, "they won", Lost);
+                int had = t.Messages.Count;
+                t.Start();
+                for (int i = 0; i < 3; i++) t.Settle();
+                string message = t.Messages.Skip(had).LastOrDefault(Session);
+                Check(Part(message, Ended)?.Contains(Lost) == true, "battle-retreat.told-after: the first look back brought nothing, and the program was started again: it is told once more (" + (message == null ? "no look back" : Short(Part(message, Ended))) + ")");
+            }
+        }
+
+        // ---------------------------------------------------------------- my lieutenant
+
+        private static void MyLieutenantsText()
+        {
+            Role mine = Role.For("lieutenant");
+            foreach ((string language, string mark) in new[] { ("English", MineEnglish), ("German", MineGerman) })
+                Check(Mark(mine.Instructions(language)) == mark, "contract, what it reads: my lieutenant's instructions are word for word what they were, " + language + "." + NewMark + Mark(mine.Instructions(language)));
+            string text = mine.Instructions("English");
+            Check(Offers(text).Length > 0 && !AnyOfThem.Any(text.Contains), "contract, what it reads: he still has \"retreat\", and nothing of a fight to the end (" + Short(Offers(text).FirstOrDefault()) + ")");
+            foreach (Case c in Cases())
+            {
+                using var t = new Talking("lieutenant");
+                t.Ask(A(c, "lieutenant", 1, "opening"));
+                Check(Lines(Given(t)) == Lines(text), "contract, what it reads: my lieutenant's text is the same, " + (c.Text == "may" ? "when I storm" : c.Text == "walls" ? "when my own walls are stormed" : c.What) + " (" + (Given(t) == null ? "none" : Given(t).Length + " characters") + ")");
+            }
+        }
+
+        // Taken on the same day, like the marks above.
+        private const string Messages_ = "259a1c06d6683a003d996da4";
+
+        /// <summary>All he is told in one battle, without the folders, which are others in every run.</summary>
+        private static string Told(Case c)
+        {
+            using var t = new Talking("lieutenant");
+            t.Reply = m => "{\"say\": \"yes\", \"note\": \"n\"}";
+            t.Ask(A(c, "lieutenant", 1, "opening"));
+            t.Ask(A(c, "lieutenant", 2, "words"));
+            t.Tokens = 190000;
+            t.Ask(A(c, "lieutenant", 3, "words"));
+            t.Tokens = 5000;
+            t.Ask(A(c, "lieutenant", 4, "words"));   // a new conversation
+            LookBack(t, "they won", Lost);
+            string all = c.What + "\n" + string.Join("\n=====\n", t.Messages);
+            foreach (string folder in new[] { t.Dir, Path.GetDirectoryName(t.Dir), Path.GetDirectoryName(Path.GetDirectoryName(t.Dir)), AppContext.BaseDirectory.TrimEnd('\\') }) all = all.Replace(folder, "<folder>").Replace(folder.Replace('\\', '/'), "<folder>");
+            return all;
+        }
+
+        private static void MyLieutenantsMessages()
+        {
+            var all = new List<string>();
+            foreach (Case c in Cases())
+            {
+                string told = Told(c);
+                all.Add(told);
+                int messages = Regex.Matches(told, "\n=====\n").Count + 1;
+                Check(messages == 4 && !AnyOfThem.Any(told.Contains) && !Retreat.IsMatch(told), "contract, what it reads: " + c.What + ": my lieutenant is told nothing of a retreat, of losing, or of a look back (" + messages + " messages; " + Said(told) + ")");
+            }
+            Check(all.Count > 0 && Told(Cases()[0]) == all[0], "contract: his messages are the same when the same battle is told again, so that they can be held against a mark");
+            Check(Mark(string.Join("\n#####\n", all)) == Messages_, "contract, what it reads: all my lieutenant is told in " + all.Count + " kinds of battle is word for word what it was." + NewMark + Mark(string.Join("\n#####\n", all)));
+        }
+
+        // ---------------------------------------------------------------- the checks notice it
+
+        /// <summary>Made-up messages and texts: the right one passes, each wrong one is noticed.</summary>
+        private static void TheyNotice()
+        {
+            foreach (Case c in Cases().Where(c => c.Looks))
+            {
+                string Message(string line) => "WAKE 1\n\n" + Heading + "\nA battle of the made-up kind.\n" + (line == null ? "" : line + "\n") + "Your army: 100 men.\n\nTHE GROUND\nflat\n";
+                Check(Wrong(Message(c.Means), c.Means) == null, "contract: a message with the right sentences passes, " + c.What);
+                string[] bad =
+                {
+                    Message(null), Message(c.Means.Replace("your", "the")), Message("It is dark. " + c.Means), Message(c.Means + " Think of it."), Message(c.Means + "\n" + c.Means), Message(null) + "\n" + c.Means + "\n", Message(c.Means) + "\n" + c.Means,
+                    Message(Cases().First(o => o.Means != c.Means).Means)
+                };
+                Check(bad.All(m => Wrong(m, c.Means) != null), "contract: and none without them, with another word, with more on the same line, twice, in another part or with another battle's, " + c.What + " (" + bad.Count(m => Wrong(m, c.Means) == null) + " got through)");
+            }
+            // a text made of the one that offers a retreat
+            string plain = Room.Instructions("English"), garrison = Text("English", true);
+            string end = Under(plain, l => TheEnd.IsMatch(l));
+            string[] lines = Lines(plain).Split('\n');
+            string Without(string l) => string.Join(" ", Sentences(l).Where(s => !Retreat.IsMatch(s)));
+            string Made(string line, string under)
+            {
+                var made = new List<string>();
+                string head = null;
+                foreach (string l in lines)
+                {
+                    if (l.StartsWith("#")) { head = l.TrimStart('#', ' ').Trim(); made.Add(l); if (head == under && line != null) made.Add(line); continue; }
+                    if (!Retreat.IsMatch(l)) { made.Add(l); continue; }
+                    string left = Without(l);
+                    if (left.Length > 0) made.Add(left);
+                }
+                return string.Join("\n", made);
+            }
+            string right = Made(Line_, end);
+            List<string> none = Faults(right, plain, garrison);
+            Check(none.Count == 0, "contract: a made-up text for a fight to the death passes, the line under \"" + end + "\" (" + Words(none) + ")");
+            string other = lines.Where(l => l.StartsWith("#")).Select(l => l.TrimStart('#', ' ').Trim()).FirstOrDefault(h => h != end), one = Sentences(right).First(s => s.Length > 60 && !Around.IsMatch(s));
+            foreach ((string what, string text) in new[]
+            {
+                ("the one that offers a retreat", plain), ("the garrison's", garrison), ("one without the line", Made(null, end)), ("one with another word in the line", Made(Line_.Replace("isn't given", "is not given"), end)), ("one with the line in another part", Made(Line_, other)),
+                ("one that lost a sentence", right.Replace(one, "")), ("one that offers it once", right + "\n- {\"do\": \"retreat\"} takes them off the field"), ("one that speaks of a garrison", right + "\n- A garrison stands to the last man."), ("one with a gap", right + "\n{{more to come}} new men"), ("none", null)
+            })
+                Check(Faults(text, plain, garrison).Count > 0, "contract: but not " + what + " (" + Words(Faults(text, plain, garrison).Take(2)) + ")");
+            Check(Mark("a\r\nb") == Mark("a\nb") && Mark("a b") != Mark("a  b") && Mark("a b") != Mark("a c"), "contract: a mark changes with any word, and not with the line's end");
+        }
+
+        private static void Check(bool ok, string what) => Program.Check(ok, what);
+    }
+}

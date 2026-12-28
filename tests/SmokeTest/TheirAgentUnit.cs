@@ -70,6 +70,15 @@ namespace SmokeTest
 
             public void RunTheirs()
             {
+                TheirsReady();
+                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, OnAWall, TheLoadingWaits, TheLoadingWaitsAtACastle, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, ToTheDeath, ItsEngineWaits, NobodyWorksItAlone, TheEndOfIt, MapUnreadable, Recorded, StopInTheFight, StopWithAnAnswer, StopWhileLoading, StopUnderThePicture, MyLieutenantStops, BothStop, MyNumbersForThem })
+                    try { part(); }
+                    catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
+            }
+
+            /// <summary>What the bench needs before the first battle with the enemy's agent.</summary>
+            private void TheirsReady()
+            {
                 Set(typeof(Mission), "_current", Bare<Mission>());
                 Engine();
                 NoScripts();
@@ -82,14 +91,12 @@ namespace SmokeTest
                 foreach (MethodInfo when in typeof(BattleAgent).Assembly.GetType("BannerlordAgents.Text").GetMethods(All).Where(m => m.Name == "When" && m.ReturnType == typeof(string))) h.Patch(when, prefix: new HarmonyMethod(typeof(Field).GetMethod("SomeDay", All)));
                 ISee(true);
                 Listen();
-                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, OnAWall, TheLoadingWaits, TheLoadingWaitsAtACastle, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, ToTheDeath, ItsEngineWaits, NobodyWorksItAlone, TheEndOfIt, MapUnreadable, Recorded, StopInTheFight, StopWithAnAnswer, StopWhileLoading, StopUnderThePicture, MyLieutenantStops, BothStop, MyNumbersForThem })
-                    try { part(); }
-                    catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
             }
 
             /// <summary>A battle in which the enemy has an agent: both armies stand there, the first message has gone out.</summary>
             private void Theirs(Action castle = null, bool holds = false)
             {
+                _afterAgent = null;
                 _now = null; _lieutenant = null;
                 Screen.Clear();
                 _holds = holds;
@@ -106,7 +113,9 @@ namespace SmokeTest
                 object e = Activator.CreateInstance(early, true);
                 Set(e, "Options", o);
                 Set(e, "Channel", new BattleChannel("20261225-150000", "", 15, _room, ""));
-                Set(e, "About", new BattleAbout { Kind = castle != null ? "siege" : "field battle", Siege = castle != null, Side = _theirs.Side == BattleSideEnum.Attacker ? "attacker" : "defender", Realm = "Mordor" });
+                if (_noProgram != null) o.Room = _noProgram;
+                bool storm = _kindSaid == null ? castle != null : _kindSaid.StartsWith("storm", StringComparison.Ordinal);
+                Set(e, "About", new BattleAbout { Kind = _kindSaid ?? (storm ? "siege" : "field battle"), Siege = storm, Side = _theirs.Side == BattleSideEnum.Attacker ? "attacker" : "defender", Realm = "Mordor" });
                 _agent = (BattleAgent)Activator.CreateInstance(typeof(BattleAgent), All, null, new[] { e }, null);
                 Set(_agent, "Mission", _m);
                 if (_least != null) { o.WaitLeast = _least.Value; Set(_agent, "_hold", true); Set(_m, "_missionMode", MissionMode.Deployment); Set(_m, "IsDeploymentFinished", false); }
@@ -114,9 +123,18 @@ namespace SmokeTest
                 Until(() => Wakes().Any());
             }
 
+            private string _kindSaid;                     // what kind of battle the agent is told it is; null: a storm where there is a castle, else a field battle
+            private string _noProgram;                    // where the battle room's program would lie
+            private Action _afterAgent;                   // the game's own parts that run after the agent in the same frame
             private void Beats(int n = 1)
             {
-                for (; n > 0; n--) { Set(_m, "_cachedMissionTime", _m.CurrentTime + 0.1f); _agent.OnMissionTick(0.1f); BattleStopLines.Look(); }   // the last is a frame of the game itself
+                for (; n > 0; n--)
+                {
+                    Set(_m, "_cachedMissionTime", _m.CurrentTime + 0.1f);
+                    _agent.OnPreMissionTick(0.1f); _agent.OnPreDisplayMissionTick(0.1f); _agent.OnMissionTick(0.1f);
+                    _afterAgent?.Invoke();
+                    BattleStopLines.Look();   // a frame of the game itself
+                }
             }
             /// <summary>The battle goes on until this is so, ten seconds of ours at most.</summary>
             private bool Until(Func<bool> so, int ms = 4000)
@@ -322,9 +340,9 @@ namespace SmokeTest
                 int before = FieldOf().Moment(true, true, null).Fallen;
                 Fell(horse, me);
                 _check(FieldOf().Moment(true, true, null).Fallen == before, "battle-talk.the-score: a horse that falls is no man (" + before + ", then " + FieldOf().Moment(true, true, null).Fallen + ")");
-                Theirs();
+                Theirs(() => Castle(false), true);   // only where it storms may it retreat (battle-retreat.where-allowed)
                 Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'retreat', 'why': 'away'}, {'formation': 'archers', 'do': 'stop', 'why': 'hold'}]}");
-                _check(Now1("infantry").Retreats == true && Now1("archers").Retreats != true, "contract, a formation: its order is a retreat: that is known, and of the other one it isn't so (" + Now1("infantry").Retreats + ", " + Now1("archers").Retreats + ")");
+                _check(Now1("infantry").Retreats == true && Now1("archers").Retreats != true, "contract, a formation: it storms my castle, and its order is a retreat: that is known, and of the other one it isn't so (" + Now1("infantry").Retreats + ", " + Now1("archers").Retreats + ")");
             }
 
             /// <summary>A formation dies out and the next wave fills it: that is a new one, nothing of the old one's losses is told of it.</summary>
@@ -522,7 +540,7 @@ namespace SmokeTest
             private const string NoRetreat = "a garrison fights to the end: there is no \"retreat\" here";
             private void GateFalls(CastleGate g) => Quietly(() => { Set(g.DestructionComponent, "_hitPoint", 0f); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
 
-            /// <summary>Its agent holds a stormed castle: no retreat, alone, as a next order or in a written one. In the open and as the stormer it has one.</summary>
+            /// <summary>Its agent holds a stormed castle: no retreat, alone, as a next order or in a written one. As the stormer it has one; in the open see BattleRetreatBench.cs.</summary>
             private void ToTheDeath()
             {
                 Theirs(() => Castle(true));

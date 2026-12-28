@@ -31,7 +31,7 @@ namespace BattleTests
                 Program.Part("battle-siege.led-wall-named: the castle's table", LedBy);
                 Program.Part("battle-siege.empty-told: an engine that waits", Waits);
                 Program.Part("battle-siege.no-retreat-there: what a garrison's agent reads", Garrison);
-                Program.Part("contract: what is read for any other battle", AsBefore);
+                Program.Part("contract: what is read when it storms", AsBefore);
                 Program.Part("battle-siege.no-retreat-there: who gets which", WhoGetsWhich);
             }
             finally
@@ -118,11 +118,11 @@ namespace BattleTests
 
         // ---------------------------------------------------------------- a garrison fights to the end
 
-        /// <summary>What the agent reads: for a stormed garrison, or for any other battle.</summary>
+        /// <summary>What the agent reads: for a stormed garrison, or when nothing is said of one. Whether a retreat is offered in the open is battle-retreat's (RetreatChecks).</summary>
         private static string Reads(string language, bool garrison)
         {
-            MethodInfo two = typeof(Room).GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).FirstOrDefault(m => m.Name == "Instructions" && m.GetParameters().Length == 2);
-            return two == null ? garrison ? null : Room.Instructions(language) : (string)two.Invoke(null, new object[] { language, garrison });
+            MethodInfo two = typeof(Room).GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).FirstOrDefault(m => m.Name == "Instructions" && m.GetParameters().Length >= 2 && m.GetParameters().Skip(2).All(p => p.HasDefaultValue));
+            return two == null ? garrison ? null : Room.Instructions(language) : (string)two.Invoke(null, new object[] { language, garrison }.Concat(two.GetParameters().Skip(2).Select(p => p.DefaultValue)).ToArray());
         }
 
         private static readonly Regex Keep = new Regex(@"\b(the|a|their|your|its|to) keep\b(?! \w+ing)|lords' hall|\bkeep, ", RegexOptions.IgnoreCase), Denies = new Regex("\\b(no|not|never|none|isn't|doesn't|without|refused|nor)\\b", RegexOptions.IgnoreCase);
@@ -158,10 +158,10 @@ namespace BattleTests
         private static void AsBefore()
         {
             string plain = Room.Instructions("English"), said = Reads("English", false), mine = Role.For("lieutenant").Instructions("English");
-            Check(plain == said && plain == Role.Enemy.Instructions("English"), "contract: what the agent reads for any other battle is what it reads when nothing is said of a garrison");
+            Check(plain == said && plain == Role.Enemy.Instructions("English"), "contract: what the agent reads when it storms is what it reads when nothing is said of a garrison");
             foreach ((string whose, string text) in new[] { ("the agent", said), ("my lieutenant", mine) })
             {
-                Check(Offers(text).Length > 0, "contract: in any other battle " + whose + " still has \"retreat\" (" + Short(Offers(text).FirstOrDefault()) + ")");
+                Check(Offers(text).Length > 0, "contract: " + (text == mine ? "in any battle " : "when it storms a castle or town ") + whose + " still has \"retreat\" (" + Short(Offers(text).FirstOrDefault()) + ")");
                 Check(Sentences(text).Any(s => Keep.IsMatch(s)), "contract: and still reads of the keep, " + whose + " (" + Short(Sentences(text).FirstOrDefault(s => Keep.IsMatch(s))) + ")");
                 Check(ToTheEnd(text) == null, "battle-siege.to-the-death: but nothing of fighting to the end, " + whose + " (" + (ToTheEnd(text) ?? "nothing") + ")");
             }
@@ -187,11 +187,16 @@ namespace BattleTests
                 Check(text != null && ToTheEnd(text) != null && Offers(text).Length == 0, "battle-siege.no-retreat-there: when its castle or town is stormed the agent is given the garrison's text, " + (opening ? "already as the battle opens" : "also when the opening's wake was lost") + " (" + Short(ToTheEnd(text) ?? Offers(text ?? "").FirstOrDefault()) + ")");
             }
             string plain = Room.Instructions("English");
+            Check(Given("enemy", a => Storm(a, "attacker")) == plain, "contract: when it storms the agent reads what it always read");
+            // in the open it reads a text of its own since battle-retreat: no garrison's, and none that offers a retreat
             foreach ((string what, string side, Action<JObject> change) in new (string, string, Action<JObject>)[]
             {
-                ("when it storms", "enemy", a => Storm(a, "attacker")), ("in the open, though it defends", "enemy", a => { a["side"] = "defender"; }), ("at a siege camp or a sally", "enemy", a => { a["side"] = "defender"; a["kind"] = "battle at a siege camp"; })
+                ("in the open, though it defends", "enemy", a => { a["side"] = "defender"; }), ("at a siege camp or a sally", "enemy", a => { a["side"] = "defender"; a["kind"] = "battle at a siege camp"; })
             })
-                Check(Given(side, change) == plain, "contract: " + what + " the agent reads what it always read");
+            {
+                string text = Given(side, change);
+                Check(text != null && text != Reads("English", true) && ToTheEnd(text) == null && Offers(text).Length == 0, "battle-retreat.none-there: " + what + " the agent reads neither the garrison's text nor one that offers \"retreat\" (" + Short(ToTheEnd(text) ?? Offers(text ?? "").FirstOrDefault()) + ")");
+            }
             Check(Given("lieutenant", a => Storm(a, "defender")) == Role.For("lieutenant").Instructions("English"), "contract: my lieutenant's text is the same when my own castle is stormed");
         }
 
