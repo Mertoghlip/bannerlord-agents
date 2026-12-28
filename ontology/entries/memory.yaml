@@ -95,7 +95,7 @@
   kind: rule
   says: After a load no agent gets a report, a briefing or an answer to a look-up while its realm's history isn't whole. What happens meanwhile is written down at once and comes after it, in its order.
   uses: [memory.no-order-waits, memory.history-lines]
-  note: My lieutenant too. The rivals' reports of one hour are written in one go, so all wait for the last history.
+  note: My lieutenant too. For now the reports, books, pages and briefings of all realms wait until the last realm's history is whole, not only that realm's own; it takes about a second. Only what my lieutenant reads just before my words waits for its own realm's history alone.
 - id: memory.own-sessions
   kind: rule
   says: A load reads only the lines of the game sessions its save came through. So it doesn't take longer when lines of other saves pile up.
