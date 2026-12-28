@@ -136,3 +136,31 @@
   says: "Nobody climbs onto a loose mount unless every move for it is there: getting on, getting off, and his own people's way of falling off it. That holds for me too, and I am told so."
   because: [mods.mounting-moves]
   note: "The falling-off part has been in since Oct 29, 2026: a dwarf who died on a warg crashed the battle. Getting on and off came on Dec 28, 2026."
+- id: mods.ground-hangs
+  kind: fact
+  says: "The engine takes a place as ground men can stand on only when the walking layer lies less than 1.5 m above or below the ground there. Anywhere else the place counts as closed, however level it is."
+  known_from: read
+  where: "The engine at +0x4e0740, asked by WorldPosition.GetNavMesh (+0x5575b0) with the margin at +0xb2b65c, and so by Mission.IsOrderPositionAvailable"
+  version: 1.4.8
+- id: mods.ground-coarse
+  kind: fact
+  says: "On ground made from the campaign map the walking layer now and then has only a few hundred large flat pieces instead of about 100,000 small ones. They hang up to 8 m off the ground, and some plain ground has no layer at all."
+  known_from: tried
+  where: "ProceduralScenes, navmesh.bin. Seen in my battle of Dec 28, 2026, 16:52: 54% of the field counted as closed. Its map maker, run outside the game, gave such a layer on 14 of 187 maps, all flat; the same place got a good one from another direction"
+  version: 1.4.8
+- id: mods.ground-closed-by-nature
+  kind: fact
+  says: "In its good layers the map maker closes only water deeper than 2 m and what lies near a castle, a house, a wall or a rock. It makes no slope steeper than 30 degrees, so none is closed for that."
+  known_from: tried
+  where: "ProceduralScenes: 173 maps made outside the game on Dec 28, 2026. Closed level ground lies at most 21.6 m from a single rock and 35.3 m from anything else"
+  version: 1.4.8
+- id: mods.ground-follows
+  kind: rule
+  says: "Before a battle opens on ground made from the campaign map, a coarse walking layer is written anew, close to the ground everywhere. Closed stays only what is steep, deep under water, or near a castle, a house or a rock."
+  because: [mods.ground-hangs, mods.ground-coarse, mods.ground-closed-by-nature]
+  note: "Built on Dec 28, 2026, after half of a field was closed for no reason. TAOMProceduralScenes 0.4.0, WalkingGround.cs; the switch is ground.txt."
+- id: mods.ground-as-made
+  kind: rule
+  says: "A good layer is never touched, and no layer on a map with a bridge, as the deck rightly lies above the river. Whatever goes wrong while a layer is looked at, the map stays exactly as the map maker made it, and the battle opens as before."
+  because: [mods.ground-coarse]
+  note: "Built on Dec 28, 2026. One line in the helper's log for each map says what was found and done."
