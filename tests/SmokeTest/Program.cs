@@ -35,6 +35,7 @@ namespace SmokeTest
             if (args.Length > 1 && args[0] == "--library") return ExportLibrary(args[1]);
             if (args.Length > 0 && args[0] == "--save-exit") return SaveExitAlone();   // a save's files at "save and exit", its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--left-at-load") return LeftAtLoadAlone();   // what waits at a load, its checks alone, in seconds
+            if (args.Length > 0 && args[0] == "--chronicle-load") return ChronicleLoadAlone(args);   // how the realms' histories are read after a load, and ways into closed ground, their checks alone
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
             if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);
             if (args.Length > 2 && args[0] == "--waysdump") return WaysDump(args);
