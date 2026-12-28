@@ -102,6 +102,7 @@ namespace BannerlordAgents
             try
             {
                 long t = System.Diagnostics.Stopwatch.GetTimestamp();
+                Chronicle.BeforeExit();
                 bool done = Background.Finish(ExitWaitMs);
                 double ms = Math.Round(Perf.Ms(t), 1);
                 Diag.Event("orders", "held for the save's files", new { save, done, ms, save_files_waiting = SaveWritesPending });

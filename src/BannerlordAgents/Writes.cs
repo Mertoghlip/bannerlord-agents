@@ -52,9 +52,15 @@ namespace BannerlordAgents
             Diag.Count(first ? "writes:asked first" : "writes:asked");
         }
 
-        /// <summary>The next step to take, or null when none waits (Background's writes lane).</summary>
+        /// <summary>
+        /// The next step to take, or null when none waits (Background's writes lane). Since Dec 28 (KNOWN-FAULTS 85) the reading of the realms' chronicles after a load goes first,
+        /// piece by piece, and no book, page or briefing is written while one that is waited for isn't whole.
+        /// </summary>
         public static Action Next()
         {
+            Action reading = Chronicle.NextStep();
+            if (reading != null) return reading;
+            if (Chronicle.Awaited) return null;
             if (_currentFirst == null && WaitingFirst.Count > 0)
             {
                 _currentFirst = WaitingFirst.Dequeue();

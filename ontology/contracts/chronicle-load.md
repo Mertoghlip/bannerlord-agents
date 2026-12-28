@@ -22,9 +22,11 @@ For memory.history-lines, .history-game, .history-broken, .no-order-waits, .piec
 - `Brain.Decide` never waits and reads nothing of a history.
 - `Brain.NextStep()` gives null, and begins no round, while a realm of the newest hour has a history that isn't whole. Once it is, the round reports the newest hour as ever.
 - A fresh book, a page or a briefing goes through `Writes`, so it comes after the pieces. One asked for before the first hour gets its old answer, that no hour has been copied yet.
-- Lines that come between `Ensure` and `Open` are in the history's file at once (after `Files.FlushAll()`), with this session's `load`, and in the channel's `chronicle.txt` and `chronicle.jsonl` from `Open` on.
+- Lines that come between `Ensure` and `Open` are in the history's file at once (after `Files.FlushAll()`), with this session's `load`, and in the channel's `chronicle.txt` and `chronicle.jsonl` from `Open` on. Two exceptions: the file is held shut (below), and a line of the very hour of one of the game's own records, which is written at `Open`, behind those.
+- A last line without a line end, cut off by a crash, gets one before the next line is written. The half line itself stays as it is.
 - Lines that come before `Ensure` wait for it, as before: first the notices, then the others.
 
 ## A history held by another program
 
 - Opened by another program with `FileShare.None`: `Open` stays false, `Diag.AlarmCount("history_unreadable")` counts one alarm for each load and realm, and it is tried again after memory.try-again. `ReadNow` tries once, and then lets the lieutenant's papers go without it.
+- Lines that come while it is held shut are kept, shown in their order from `Open` on, and written into the file as soon as it can be opened, each once. When the game is left or another game loaded before that, they are tried once more; if that fails, `Diag.AlarmCount("history_lines_lost")` counts it, and the text says how many lines.

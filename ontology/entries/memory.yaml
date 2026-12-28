@@ -77,8 +77,9 @@
   note: The game keeps most of them only for a week.
 - id: memory.history-broken
   kind: rule
-  says: A line of a history that can't be read, such as one cut off by a crash, is passed over. All others count.
+  says: A line of a history that can't be read, such as one cut off by a crash, is passed over and stays in the file as it is. The next line begins on one of its own, so all others count.
   uses: [memory.history-lines]
+  note: Until Dec 28, 2026 the first line written after a crash was stuck onto the half one, and both were lost.
 - id: memory.no-order-waits
   kind: rule
   says: "The histories are read in small pieces, from the moment a save is loaded. No order waits for them: one given right after a load gets its first move as fast as in any other hour."
@@ -110,6 +111,6 @@
   uses: [memory.own-campaign, memory.no-order-waits]
 - id: memory.history-held
   kind: rule
-  says: While a history is there but can't be opened, it is tried again and its reports wait, as with an agent's notes. The orders go on, and I'm told.
+  says: While a history is there but can't be opened, it is tried again and its reports wait, as with an agent's notes. What happens meanwhile is kept and written into it once it opens. The orders go on, and I'm told.
   uses: [memory.report-waits, memory.unreadable, memory.try-again]
-  note: My lieutenant answers all the same, without the history. Until Dec 28, 2026 such a history counted as empty.
+  note: My lieutenant answers all the same, without the history. If the game is closed before the file is free, the lines kept may be missing from it; the log then says so. Until Dec 28, 2026 such a history counted as empty.

@@ -82,6 +82,9 @@ namespace BannerlordAgents
             return false;
         }
 
+        /// <summary>Did this game's history pass through that session at all (Dec 28: only such a session's lines are read back, ChronicleFile)?</summary>
+        public bool Through(string load) => (!string.IsNullOrEmpty(load) && load == Load) || Before.Any(s => Same(s.Load, load));
+
         /// <summary>
         /// The same for a line of the lieutenant's conversation (0.11.1): many are written with the clock stopped, so a line said in its save's
         /// own in-game hour is told by the wall clock when the note has one (a line said after a save, in the same paused hour, is not that
@@ -120,7 +123,7 @@ namespace BannerlordAgents
 
         private static WallTime? Wall(JToken t) => t == null || t.Type == JTokenType.Null ? (WallTime?)null : WallTime.Parse((string)t);
 
-        private static bool Same(string a, string b) => string.IsNullOrEmpty(a) ? string.IsNullOrEmpty(b) : a == b;
+        internal static bool Same(string a, string b) => string.IsNullOrEmpty(a) ? string.IsNullOrEmpty(b) : a == b;
 
         /// <summary>The label for a record written now (null when this session has none, as in the smoke test).</summary>
         public string Label => string.IsNullOrEmpty(Load) ? null : Load;
