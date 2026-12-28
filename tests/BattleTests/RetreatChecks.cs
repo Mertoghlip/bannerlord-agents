@@ -210,6 +210,7 @@ namespace BattleTests
             }
             Told("how soon the battle is lost when its whole army runs", @"\b(every man|whole army|everybody|everyone)\b", @"\b(run\w*|retreat\w*)\b", @"\bseconds?\b|\bat once\b", @"\blost\b");
             Told("that no new men arrive while every formation is on a retreat", @"\bno new men\b", @"\b(every|all)\b[^.]*\bformations?\b", @"\bretreat\b");
+            Told("that whoever has just come runs too", @"\bjust (come|arrived)\b", @"\b(runs?|goes?|retreats?)\b[^.]*\b(too|with (it|them)|as well)\b");
             Told("that they come again with another order to one of them", @"\b(again|arrive|come)\b", @"\b(another|other|new|any) order\b", @"\bone of (them|these|its|your)\b|\bany formation\b|\ba formation\b", @"\bnew men\b|\bcome again\b");
             Told("that nothing calls it off once the battle is declared lost, the men run on and nobody comes in", @"\bdeclared\b", @"\bnothing\b[^.]*\b(calls?|stops?|ends?|turns?)\b|\bcan't be called off\b", @"\b(runs?|goes?) on\b", @"\bnobody\b[^.]*\bcomes?\b|\bno new men\b|\bno one\b[^.]*\bcomes?\b");
             Check(!all.Any(s => s.Contains("fought to the end")), "battle-retreat.where-allowed: and nothing of a fight to the end");
