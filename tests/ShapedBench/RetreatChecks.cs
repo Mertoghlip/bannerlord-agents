@@ -94,6 +94,7 @@ namespace ShapedBench
             internal bool Ever;
             /// <summary>The game's AI, or another mod, takes one of them and sends it back into the fight.</summary>
             internal void Turn(int s) { B.Of(s).SetControlledByAI(true); B.Of(s).SetMovementOrder(MovementOrder.MovementOrderCharge); }
+            internal void Fall(int s) { foreach (Agent a in B.Of(s).GetUnitsWithoutDetachedOnes().ToList()) a.Formation = null; }
             internal void Come(int s, int men) { for (int i = 0; i < men; i++) B.Join(B.Of(s), new Vec3(i, 210 + s), new Vec3(0, -1), false, false, true); }
             internal bool All => Enumerable.Range(0, 8).All(s => B.Of(s).CountOfUnits == 0 || Runs(s));
             internal bool Ai => Enumerable.Range(0, 3).All(s => B.Of(s).IsAIControlled);
@@ -160,9 +161,18 @@ namespace ShapedBench
             p.B.Say(p.Go(2, "\"do\": \"advance\""));
             p.Frame(2);
             bool before = p.Comes && !p.Retreat.Stands;
-            foreach (Agent a in p.B.Of(2).GetUnitsWithoutDetachedOnes().ToList()) a.Formation = null;
+            p.B.Hands.TakeThings();
+            p.Fall(2);
             p.Frame();
             Check.That("a rear guard that has fallen leaves a full retreat behind, and the game keeps the reserve out at once", before && p.Retreat.Stands && !p.Comes && p.Runs(0) && p.Runs(1), p.State);
+            List<string> things = p.B.Hands.TakeThings();
+            Check.That("the agent is woken for it, for nobody ordered it", things.Count == 1 && things[0] == "every formation you have left is on a retreat: no new men come until one of them gets another order", string.Join(" / ", things));
+            p.B.Say(p.Go(0, "\"do\": \"advance\""));
+            p.Frame();
+            bool again = p.Comes;
+            p.Run(0);
+            p.Frame();
+            Check.That("it can have its reserve back, and one that it orders itself wakes nobody", again && p.Retreat.Stands && !p.Comes && p.B.Hands.TakeThings().Count == 0, p.State);
         }
 
         private static void Decided()
@@ -250,6 +260,34 @@ namespace ShapedBench
                 if (!told) Check.That("formations that arose while the orders were given, and of which the agent doesn't know, go with the others", stood && p.All && p.Runs(5) && p.Runs(6) && p.Retreat.Stands && !p.Comes, p.State);
                 else Check.That("one it had been told of and gave no order stays where it is, and the reserve comes", stood && !p.Runs(5) && !p.Retreat.Stands && p.Comes, p.State);
             }
+            // only some are sent off, the others fight on and fall: whoever has just come isn't sent after them
+            var q = new Part();
+            q.Run(0);
+            q.B.Say(q.Go(1, "\"do\": \"advance\""), q.Go(2, "\"do\": \"advance\""));
+            q.Frame();
+            q.Come(5, 3);
+            q.Frame();
+            q.Fall(1);
+            q.Fall(2);
+            q.Frame(3);
+            Check.That("fresh men aren't sent off because those who fought have fallen", !q.Runs(5) && q.Runs(0) && !q.Retreat.Stands && q.Comes, q.State);
+            // the game's AI had led for a while, and a formation came up under it
+            q = new Part();
+            q.B.Hands.AllTold();
+            q.B.Hands.Release();
+            q.Come(5, 3);
+            q.Run(0, 1, 2);
+            q.B.Hands.TakeOver();
+            q.Frame(2);
+            Check.That("nor does one that arose under the game's AI keep a retreat from being a full one", q.Runs(5) && q.Retreat.Stands && !q.Comes, q.State);
+            // of the ones it knew and left out it is the agent's own choice
+            q = new Part();
+            q.B.Hands.AllTold();
+            q.B.Hands.Release();
+            q.Run(0, 1);
+            q.B.Hands.TakeOver();
+            q.Frame(2);
+            Check.That("one it knew before and left out goes on as the game's AI had it", !q.Runs(2) && !q.Retreat.Stands && q.Comes, q.State);
         }
 
         private static void Alone()

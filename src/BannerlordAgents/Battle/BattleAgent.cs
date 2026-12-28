@@ -241,7 +241,7 @@ namespace BannerlordAgents.Battle
             if (r.Stands == _wasRetreat) return;
             _wasRetreat = r.Stands;
             Note(r.Stands ? "the enemy's whole army retreats (" + BattleText.N(r.Since) + " s); " + (r.ToCome < 0 ? "its men still to come stay out" : r.ToCome + " of its men are still to come and stay out")
-                : "its retreat was called off (" + BattleText.N(Mission.CurrentTime) + " s): " + (_lead.Decided ? "the battle is decided, so no new men come" : "new men come again"));
+                : "its retreat was called off (" + BattleText.N(Mission.CurrentTime) + " s): " + (Mission.MissionEnded ? "the battle is decided, so no new men come" : "new men come again"));
         }
 
         private void Note(string line)
@@ -517,6 +517,8 @@ namespace BannerlordAgents.Battle
                 N = _planWake, Battle = _channel.Battle, Kind = "field", T = _shown.T, Asks = "plan", About = _about, Frame = _field.Frame, Ground = _ground, Moment = _shown,
                 Why = { "the field is loaded and both armies stand on it" + (Placing && _hold ? "; the loading waits for your places and your plan" : "; the fight begins with your answer or before it") }
             });
+            _hands.AllTold();
+            if (_channel != null) _channel.Showed = name => _hands.AllTold(name);
         }
 
         /// <summary>The written orders the agent keeps from earlier battles of this campaign (contract battle-after).</summary>
@@ -725,7 +727,13 @@ namespace BannerlordAgents.Battle
         {
             Quietly("the battle's result", () => _result = BattleEnd.Said(r, false, (_field?.Own?.Side ?? Mission?.PlayerEnemyTeam?.Side) == BattleSideEnum.Attacker));
             Guard("the battle's end", Decided);
-            Quietly("the retreat's word", () => _hands?.Retreat.Declare(Mission.CurrentTime, r?.PlayerDefeated == true));   // also when the agent was out by then
+            Quietly("the retreat's word", () =>
+            {
+                // also when the agent was out by then
+                if (!Retreats) return;
+                _hands.Retreat.Declare(Mission.CurrentTime, r?.PlayerDefeated == true);
+                Note("the battle is decided during the full retreat (" + BattleText.N(Mission.CurrentTime) + " s): it is led to its end, and " + (_hands.Retreat.ToCome < 0 ? "its" : _hands.Retreat.ToCome.ToString(CultureInfo.InvariantCulture)) + " men still to come stay out");
+            });
             Quietly("that no new men come any more", NobodyAgain);
         }
 
@@ -739,7 +747,6 @@ namespace BannerlordAgents.Battle
             if (Retreats)
             {
                 _hands.LetRun();
-                Note("the battle is decided during the full retreat (" + BattleText.N(Mission.CurrentTime) + " s): it is led to its end, and " + (_hands.Retreat.ToCome < 0 ? "its" : _hands.Retreat.ToCome.ToString(CultureInfo.InvariantCulture)) + " men still to come stay out");
                 return;
             }
             Exception e = led || _hands.Orphans() ? _hands.Release() : null;

@@ -113,8 +113,14 @@ namespace BannerlordAgents.Battle
             else Log.Line("the battle agent: " + name + " could not be written");
         }
 
+        /// <summary>A look at the field (null) or at one formation, by its name, is answered: from then on the agent knows of what it shows. On the game's thread.</summary>
+        internal Action<string> Showed;
+
         internal void Send(BattleAsk ask, BattleMoment moment, List<double[]> men)
-            => _out.Enqueue(() => Put("look-" + ask.Id + ".out.json", Json.Line(new { ask.Id, Moment = moment, Men = men })));
+        {
+            Showed?.Invoke(ask.What == "formation" ? ask.Name ?? "" : null);
+            _out.Enqueue(() => Put("look-" + ask.Id + ".out.json", Json.Line(new { ask.Id, Moment = moment, Men = men })));
+        }
 
         internal void Send(BattleLineTold told) => _out.Enqueue(() => Put("look-" + told.Id + ".out.json", Json.Line(told)));
 
