@@ -5634,10 +5634,20 @@
   "on": "2026-12-26",
   "text": "4bd43eb906fb090c"
  },
+ "mods.mounts-with-moves": {
+  "by": "my-game",
+  "on": "2026-12-28",
+  "text": "97e78060a1e6dfe3"
+ },
  "mods.real-battles-only": {
   "by": "my-game",
   "on": "2026-12-26",
   "text": "1fc7e01bc773e78f"
+ },
+ "mods.stays-in-the-saddle": {
+  "by": "my-game",
+  "on": "2026-12-28",
+  "text": "fdb56ded9743f157"
  },
  "orders.adjusted": {
   "by": "campaign-agents",

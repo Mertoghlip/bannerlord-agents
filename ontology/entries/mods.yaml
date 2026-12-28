@@ -114,3 +114,25 @@
   says: "After each battle the log of my mods holds what I need to check them: how often each group cut through, what each named man did, whether a bodyguard fell while I was up, and whether a stranger was in their formation."
   uses: [mods.cut-through-whom, mods.guards-live-while-i-do, mods.guards-closed]
   note: "Settled by the chat for my own game, Dec 24 to 26, 2026. Known to be off: a blade that passes through a man already down counts as gone through, though the game reports no hit; mended with the next build."
+- id: mods.mounting-moves
+  kind: fact
+  says: The game has moves for getting on and off a horse, camel, elephant, chariot or warg, and for no other mount. If a man starts getting off another one, such as a spider, the engine reads bad memory in every frame and the battle stands still.
+  known_from: read
+  where: "The engine at +0x637250, asked from +0x6056fe (off) and +0x605b6d (on), reads monster_usage_mounting of the set human by mount_id. The spider's entries are in LOTRLOME_Armory\\ModuleData\\MonsterUsage\\LOTR\\lotr_monster_usage_spider.xslt, which no project.mbproj names. Seen on Dec 28, 2026, 01:01. That the rider in that battle sat on a spider is inferred, not seen"
+  version: 1.4.8
+- id: mods.gets-off-when-told
+  kind: fact
+  says: "A soldier other than me gets off his mount in only two cases: his riding order is \"dismount\", or a script sends him on without his mount, which only the jousting tournament does. With \"free\" or \"mount\" he stays up."
+  known_from: read
+  where: "The engine at +0x6a88f0 (order 2) and +0x6a792c (AIScriptedFrameFlags.GoWithoutMount), the only two places that lead to the get-off flag at +0x6ae1b7"
+  version: 1.4.8
+- id: mods.stays-in-the-saddle
+  kind: rule
+  says: A rider whose mount the game has no getting-off moves for stays up. Told to dismount, he is free instead and fights on mounted. That holds on both sides, for men who join later, and for me; I am told so.
+  because: [mods.mounting-moves, mods.gets-off-when-told]
+  note: Built on Dec 28, 2026, after a battle broke when the enemy's riders were told to dismount. MountGuard.cs; the switch is mount_guard.txt.
+- id: mods.mounts-with-moves
+  kind: rule
+  says: "Nobody climbs onto a loose mount unless every move for it is there: getting on, getting off, and his own people's way of falling off it. That holds for me too, and I am told so."
+  because: [mods.mounting-moves]
+  note: "The falling-off part has been in since Oct 29, 2026: a dwarf who died on a warg crashed the battle. Getting on and off came on Dec 28, 2026."
