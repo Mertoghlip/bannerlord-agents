@@ -187,6 +187,54 @@
    "src/BannerlordAgents/Battle/BattleWatch.cs": "731d4fc0e39a9301"
   }
  },
+ "battle-retreat": {
+  "by": "battle-agent",
+  "entries": {
+   "battle-after.sees": "78fe19afc6eca520",
+   "battle-game.general-runs-too": "62c033188fa3a529",
+   "battle-game.result-stops-both": "25289c095bd99a2d",
+   "battle-game.retreat-stops-new-men": "8d0fa1eab38ba304",
+   "battle-game.ten-places": "823f1c40e89fff39",
+   "battle-moves.go": "0e58caf908f71242",
+   "battle-moves.retreat": "433ced80db6f6a59",
+   "battle-orders.battle-over": "788f1148b0b4c364",
+   "battle-orders.filled-again": "eaa19827aec8f6cd",
+   "battle-orders.retreat-told": "7517daa29eb063b5",
+   "battle-orders.without-order": "05d92b8c03336877",
+   "battle-retreat.army-gone": "dd012336459d47d6",
+   "battle-retreat.broke-lost": "570b23035207c0cb",
+   "battle-retreat.called-off": "9b0d3fa75ac2d6e9",
+   "battle-retreat.full": "d7b2015aa97c03e5",
+   "battle-retreat.last-fallen": "db6509e6ae2193b9",
+   "battle-retreat.late-comers": "8006010408b9f747",
+   "battle-retreat.led-off": "f0d0f2bf360effcb",
+   "battle-retreat.lords-away": "8f04da40ca2edc10",
+   "battle-retreat.nobody-after": "7dcada5bc34e5de6",
+   "battle-retreat.none-there": "8220d7337de4856a",
+   "battle-retreat.open-to-the-death": "1242f381d6c1ebed",
+   "battle-retreat.place-falls": "31db9294e2a44a94",
+   "battle-retreat.reserve-stays-out": "b76d7414ed5dadb0",
+   "battle-retreat.stands-alone": "b9279e182036cbe5",
+   "battle-retreat.storm-saves": "1937572905981c01",
+   "battle-retreat.told-after": "581a5f7e9dc40298",
+   "battle-retreat.told-at-start": "2961d12fa4421f10",
+   "battle-retreat.two-kinds": "7ff0380ba5b5ea79",
+   "battle-retreat.where-allowed": "54893cbf051cddf2",
+   "battle-siege.no-retreat-there": "f6146afa8685878e",
+   "battle-siege.to-the-death": "b39a51ce2975d757",
+   "battle-talk.wake": "d864bd4f437f1d18",
+   "battle-words.agent": "4cbd9f5cf227b9be",
+   "battle-words.formation": "e7dd2bce0a9fc643",
+   "battle-words.holds-ground": "ef9f6d2efbfafcd7",
+   "battle-words.its-formations": "1509df5903013471",
+   "battle-words.leads": "484880e331574b08",
+   "battle-words.told": "18f7ebf14056d625"
+  },
+  "on": "2026-12-28",
+  "outputs": {
+   "src/BannerlordAgents/Battle/BattleRetreat.cs": "b850da817192c754"
+  }
+ },
  "battle-runner": {
   "by": "battle-agent",
   "entries": {
