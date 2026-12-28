@@ -1,0 +1,342 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.Serialization;
+using BannerlordAgents.Battle;
+using TaleWorlds.Core;
+using TaleWorlds.Library;
+using TaleWorlds.MountAndBlade;
+using Order = TaleWorlds.MountAndBlade.MovementOrder.MovementOrderEnum;
+
+namespace ShapedBench
+{
+    /// <summary>
+    /// The retreat of the enemy agent's whole army (ontology area battle-retreat), in the made-up battle of OrderChecks. The formations, their orders, the reserve's switch
+    /// (BattleReinforcementsSpawnController) and the module's hands and BattleAgent are real; made up are the men still to come and the word that the battle is decided. The fault this was
+    /// written for: at Dale and Sirannon about 2,000 men each came in after all once the battle was decided, because the formations were given back in that moment.
+    /// </summary>
+    internal static class RetreatChecks
+    {
+        private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+        internal static void All()
+        {
+            MadeBattle.Ready();
+            Keyboard();
+            try { InTheOpen(); Reserve(); CalledOff(); LastStander(); Decided(); GameAlone(); NotFull(); LateComers(); JustCome(); Alone(); Out(); Key(); Counted(); Mine(); }
+            finally { MadeBattle.Over(); }
+        }
+
+        /// <summary>The agent's frame asks for my key first: a keyboard on which nothing is pressed.</summary>
+        private static void Keyboard()
+        {
+            Type input = Type.GetType("TaleWorlds.InputSystem.Input, TaleWorlds.InputSystem", true);
+            input.GetMethod("Initialize", Any).Invoke(null, new[] { Activator.CreateInstance(input.Assembly.GetType("TaleWorlds.InputSystem.EmptyInputManager", true), true), null });
+        }
+
+        /// <summary>The battle with the agent's part in it, and the game's own switch for the reserve.</summary>
+        private sealed class Part
+        {
+            internal readonly MadeBattle B = new MadeBattle(true);
+            internal readonly BattleAgent Agent;
+            internal readonly DefaultBattleMissionAgentSpawnLogic Spawn;
+            internal readonly BattleLead Lead = new BattleLead(180, 600, 20, 3, 2);
+            private readonly BattleReinforcementsSpawnController _switch = new BattleReinforcementsSpawnController();
+            private readonly List<MissionSpawnPhase>[] _phases = { new List<MissionSpawnPhase> { new MissionSpawnPhase { RemainingSpawnNumber = 500 } }, new List<MissionSpawnPhase> { new MissionSpawnPhase { RemainingSpawnNumber = 700 } } };
+
+            internal Part(bool storms = true)
+            {
+                Spawn = Bare<DefaultBattleMissionAgentSpawnLogic>();
+                MadeBattle.Set(Spawn, "_phases", _phases);
+                MadeBattle.Set(Spawn, "_battleSideSpawnContexts", new[] { Bare<MissionBattleSideSpawnContext>(), Bare<MissionBattleSideSpawnContext>() });
+                Spawn.StartSpawner(BattleSideEnum.Attacker);
+                Spawn.StartSpawner(BattleSideEnum.Defender);
+                B.Mission.MissionBehaviors.Add(Spawn);
+                MadeBattle.Set(B.Field, "_spawner", Spawn);
+                In(_switch);
+                B.Mission.MissionBehaviors.Add(_switch);
+                MadeBattle.Set(_switch, "_missionAgentSpawnLogic", Spawn);
+                _switch.AfterStart();
+                if (storms)
+                {
+                    // only who storms is asked of it for these orders
+                    B.Hands.Castle = Bare<BattleSiege>();
+                    MadeBattle.Set(B.Hands.Castle, "Storms", true);
+                    MadeBattle.Set(B.Hands.Castle, "_mine", true);
+                }
+                Agent = Bare<BattleAgent>();
+                In(Agent);
+                foreach (KeyValuePair<string, object> x in new Dictionary<string, object> { ["_opt"] = new BattleOptions(), ["_lead"] = Lead, ["_field"] = B.Field, ["_hands"] = B.Hands, ["_sinceFrame"] = new System.Diagnostics.Stopwatch(), ["_toldIdle"] = new HashSet<string>() })
+                    MadeBattle.Set(Agent, x.Key, x.Value);
+                Lead.Carried();
+            }
+
+            private void In(MissionBehavior b) => typeof(MissionBehavior).GetProperty(nameof(MissionBehavior.Mission)).SetValue(b, B.Mission);
+            private static T Bare<T>() { object o = FormatterServices.GetUninitializedObject(typeof(T)); GC.SuppressFinalize(o); return (T)o; }
+
+            internal void Call(string method, params object[] with) => typeof(BattleAgent).GetMethod(method, Any).Invoke(Agent, with);
+            /// <summary>
+            /// A frame of the battle in the game's own order, which goes through its parts from the last to the first: the module's, then the switch for the reserve, then whoever brings men in,
+            /// so what counts is whether they are switched on at its end. Before the result as Fight has it; once the battle is decided or the agent is out, nothing but its own frame.
+            /// </summary>
+            internal void Frame(int times = 1)
+            {
+                for (int i = 0; i < times; i++)
+                {
+                    if (!Lead.Decided && !Lead.Out) { B.Frame(0.6f); Call("LookAtRetreat"); }
+                    else { MadeBattle.Set(B.Mission, "_cachedMissionTime", B.Mission.CurrentTime + 0.6f); Agent.OnMissionTick(0.6f); }
+                    Switch();
+                }
+            }
+            internal void Switch() { _switch.OnMissionTick(0.1f); if (Comes && Retreat.Declared) Ever = true; }
+            /// <summary>After the result somebody could have come in.</summary>
+            internal bool Ever;
+            /// <summary>The game's AI, or another mod, takes one of them and sends it back into the fight.</summary>
+            internal void Turn(int s) { B.Of(s).SetControlledByAI(true); B.Of(s).SetMovementOrder(MovementOrder.MovementOrderCharge); }
+            internal void Come(int s, int men) { for (int i = 0; i < men; i++) B.Join(B.Of(s), new Vec3(i, 210 + s), new Vec3(0, -1), false, false, true); }
+            internal bool All => Enumerable.Range(0, 8).All(s => B.Of(s).CountOfUnits == 0 || Runs(s));
+            internal bool Ai => Enumerable.Range(0, 3).All(s => B.Of(s).IsAIControlled);
+            internal BattleFullRetreat Retreat => B.Hands.Retreat;
+            internal string Go(int s, string rest) => "{\"formation\": \"" + B.Name(s) + "\", " + rest + "}";
+            internal List<string> Run(params int[] who) => B.Say(who.Select(s => Go(s, "\"do\": \"retreat\"")).ToArray());
+            internal bool Runs(int s) => !B.Of(s).IsAIControlled && B.Of(s).GetReadonlyMovementOrderReference().OrderEnum == Order.Retreat;
+            /// <summary>The game says that the battle is won for me, as it does: it stops both sides' new men, then tells everybody.</summary>
+            internal void Result()
+            {
+                Spawn.StopSpawner(BattleSideEnum.Attacker);
+                Spawn.StopSpawner(BattleSideEnum.Defender);
+                Agent.OnMissionResultReady(null);
+            }
+            internal bool Comes => Spawn.IsSideSpawnEnabled(BattleSideEnum.Defender);
+            internal string State => "formations on the run: " + string.Join(", ", Enumerable.Range(0, 8).Where(Runs)) + "; the reserve " + (Comes ? "comes" : "stays out") + "; a full retreat " + (Retreat.Stands ? "stands" : "doesn't stand");
+        }
+
+        private static void InTheOpen()
+        {
+            var p = new Part(false);
+            List<string> told = p.Run(0);
+            Check.That("in the open a retreat is refused, and the agent is told why", !p.Runs(0) && told.Count == 1 && told[0].EndsWith("not given, this battle is fought to the end: there is no \"retreat\" here"), string.Join(" / ", told));
+            told = p.B.Say(p.Go(1, "\"do\": \"advance\", \"target\": \"their infantry\", \"then\": {\"do\": \"retreat\"}"));
+            Check.That("as a next order it is left out, and the order before it is given", p.B.Of(1).GetReadonlyMovementOrderReference().OrderEnum == Order.Advance && told.Any(t => t.Contains("the \"retreat\" that was to follow is left out, this battle is fought to the end")), string.Join(" / ", told));
+            p.B.Hands.Take(BattleAnswers.Read("{\"write\": [{\"name\": \"away\", \"definition\": " + Away("stop") + "}]}"), p.B.Now, p.B.Ground);
+            told = p.B.Hands.TakeTold();
+            Check.That("a written order with that step is kept, but for other battles", told.Any(t => t.Contains("is kept for other battles and can't be used in this one: its step \"run\" gives \"retreat\", and this battle is fought to the end")), string.Join(" / ", told));
+            told = p.B.Say(p.Go(2, "\"do\": \"rules\", \"order\": \"away\""));
+            Check.That("and it can't be started", !p.Runs(2) && told.Any(t => t.Contains("not given, its step \"run\" gives \"retreat\"")), string.Join(" / ", told));
+            p.Frame(3);
+            Check.That("nothing of it counts as a retreat, and the reserve comes", !p.Retreat.Stands && p.Comes, p.State);
+        }
+
+        private static void Reserve()
+        {
+            var p = new Part();
+            p.Run(0, 1);
+            p.Frame(2);
+            Check.That("two of three formations on a retreat are no full one, and the reserve comes", p.Runs(0) && p.Runs(1) && !p.Retreat.Stands && p.Comes, p.State);
+            p.Run(2);
+            p.Frame(2);
+            Check.That("with the third it is a full one, and the game itself keeps the reserve out", p.Retreat.Stands && !p.Comes && p.Retreat.ToCome == 500, p.State + "; to come " + p.Retreat.ToCome);
+        }
+
+        private static void CalledOff()
+        {
+            var p = new Part();
+            p.Run(0, 1, 2);
+            p.Frame(2);
+            p.B.Say(p.Go(1, "\"do\": \"advance\""));
+            p.Frame(2);
+            Check.That("before the result another order to one of them calls it off, and the reserve comes again", !p.Retreat.Stands && p.Comes && !p.Runs(1) && p.Runs(0), p.State);
+            p.Run(1);
+            p.Frame(2);
+            Check.That("and it can be made anew", p.Retreat.Stands && !p.Comes, p.State);
+        }
+
+        /// <summary>The last that stood falls to the last man: nobody gives an order then, and the game asks only when one is given.</summary>
+        private static void LastStander()
+        {
+            var p = new Part();
+            p.Run(0, 1);
+            p.B.Say(p.Go(2, "\"do\": \"advance\""));
+            p.Frame(2);
+            bool before = p.Comes && !p.Retreat.Stands;
+            foreach (Agent a in p.B.Of(2).GetUnitsWithoutDetachedOnes().ToList()) a.Formation = null;
+            p.Frame();
+            Check.That("a rear guard that has fallen leaves a full retreat behind, and the game keeps the reserve out at once", before && p.Retreat.Stands && !p.Comes && p.Runs(0) && p.Runs(1), p.State);
+        }
+
+        private static void Decided()
+        {
+            var p = new Part();
+            p.Run(0, 1, 2);
+            p.Frame(2);
+            p.Result();
+            p.Frame(5);
+            Check.That("the battle is decided: all go on running under the agent's hand", p.Lead.Decided && p.Lead.Leads && !p.Lead.Takes && p.All && p.Retreat.Declared, p.State);
+            p.Turn(0);
+            p.Switch();
+            bool turned = !p.Runs(0);
+            p.Frame(2);
+            Check.That("whoever turns one of them round: it runs again, and nobody ever comes in", turned && p.All && !p.Ever && p.Retreat.Stands, p.State);
+            p.Come(6, 2);
+            p.Frame(2);
+            Check.That("nobody stays behind either", p.All, p.State);
+        }
+
+        /// <summary>The fault itself, with the game's parts alone: a full retreat, the result, another order. And the same with the agent's part there.</summary>
+        private static void GameAlone()
+        {
+            foreach (bool ours in new[] { false, true })
+            {
+                var p = new Part();
+                // the game's own AI has sent everybody running; the agent leads nobody
+                p.Lead.Back("silent", false);
+                MadeBattle.Set(p.B.Hands, "Leads", false);
+                for (int s = 0; s < 3; s++) p.B.Of(s).SetMovementOrder(MovementOrder.MovementOrderRetreat);
+                p.Switch();
+                bool out_ = !p.Comes;
+                if (ours) p.Result(); else { p.Spawn.StopSpawner(BattleSideEnum.Attacker); p.Spawn.StopSpawner(BattleSideEnum.Defender); }
+                p.Turn(1);
+                p.Switch();
+                if (!ours) Check.That("the game by itself brings the reserve in again after the result, with the first other order", out_ && p.Comes, p.State);
+                else Check.That("with the agent's part it doesn't, whoever leads the army by then", out_ && !p.Comes, p.State);
+                if (!ours) continue;
+                p.Spawn.StartSpawner(BattleSideEnum.Defender);
+                p.Agent.OnMissionTick(0.6f);
+                Check.That("and should anything else switch them on, that is over with the next frame", !p.Comes, p.State);
+            }
+        }
+
+        private static void NotFull()
+        {
+            var p = new Part();
+            p.Run(0, 1);
+            p.Frame(2);
+            p.Result();
+            Check.That("a result without a full retreat: the army goes back to the game's AI", !p.Lead.Leads && p.Ai && !p.Retreat.Declared, p.State);
+            p.Turn(0);
+            p.Frame(2);
+            Check.That("and nobody comes in there either", !p.Comes && !p.Runs(0), p.State);
+        }
+
+        private static void LateComers()
+        {
+            var p = new Part();
+            p.Run(0, 1, 2);
+            p.Frame(2);
+            p.B.Hands.TakeThings();
+            p.Come(5, 4);
+            p.Frame(2);
+            List<string> things = p.B.Hands.TakeThings();
+            Check.That("men who come into an empty formation go with the others, and it stays a full retreat", p.Runs(5) && p.Retreat.Stands && !p.Comes, p.State);
+            Check.That("the agent is told of them", things.Count == 1 && things[0].StartsWith("men came into an empty formation: ") && things[0].EndsWith(", 4 so far; your whole army retreats, and they go with it"), string.Join(" / ", things));
+        }
+
+        /// <summary>An answer's orders are spread over several frames, and new men can come between two of them.</summary>
+        private static void JustCome()
+        {
+            foreach (bool told in new[] { false, true })
+            {
+                var p = new Part();
+                p.Run(0, 1);
+                p.Frame();
+                p.Come(5, 3);
+                p.Come(6, 2);
+                p.Frame();
+                bool stood = !p.Runs(5) && !p.Runs(6) && !p.Retreat.Stands;
+                if (told) p.B.Hands.AllTold();
+                p.Run(2);
+                p.Frame();
+                if (!told) Check.That("formations that arose while the orders were given, and of which the agent doesn't know, go with the others", stood && p.All && p.Runs(5) && p.Runs(6) && p.Retreat.Stands && !p.Comes, p.State);
+                else Check.That("one it had been told of and gave no order stays where it is, and the reserve comes", stood && !p.Runs(5) && !p.Retreat.Stands && p.Comes, p.State);
+            }
+        }
+
+        private static void Alone()
+        {
+            var p = new Part();
+            p.Run(0, 1);
+            p.B.Hands.Take(BattleAnswers.Read("{\"write\": [{\"name\": \"away\", \"definition\": " + Away("stop") + "}]}"), p.B.Now, p.B.Ground);
+            List<string> told = p.B.Say(p.Go(2, "\"do\": \"rules\", \"order\": \"away\""));
+            p.Frame(2);
+            bool full = p.Retreat.Stands;
+            p.Call("GiveBack", p.Lead.Silent(), "no answer for 60 seconds", false);
+            p.Frame(12);
+            Check.That("the agent falls silent during a full retreat: it goes on without it, also where a written order would have ended it", full && !p.Lead.Leads && p.Retreat.Stands && p.All && !p.Comes, p.State + " " + string.Join(" / ", told));
+            p.Result();
+            p.Frame(2);
+            Check.That("and it is led to its end after the result too", p.Retreat.Declared && p.All && !p.Ever, p.State);
+            p = new Part();
+            p.Run(0, 1);
+            p.Frame(2);
+            p.Call("GiveBack", p.Lead.Silent(), null, false);
+            Check.That("without a full retreat the army goes back as always", p.Ai, p.State);
+        }
+
+        private static string Away(string then) => "{\"does\": \"runs\", \"start\": \"run\", \"steps\": {\"run\": {\"order\": {\"do\": \"retreat\"}, \"rules\": [{\"if\": \"seconds > 4\", \"go_on\": \"halt\"}]}, \"halt\": {\"order\": {\"do\": \"" + then + "\"}, \"rules\": [{\"if\": \"seconds > 900\", \"end\": true}]}}}";
+
+        /// <summary>Our own code has failed three times, and the agent is out: its frame does nothing any more but look after the retreat.</summary>
+        private static void Out()
+        {
+            var p = new Part();
+            p.Run(0, 1, 2);
+            p.Frame(2);
+            for (int i = 0; i < 3; i++) p.Call("GiveBack", p.Lead.Error("a made error"), null, false);
+            p.Turn(1);
+            p.Come(4, 3);
+            p.Frame(2);
+            Check.That("the agent is out: who is turned round and who comes late runs all the same, and the reserve stays out", p.Lead.Out && p.Runs(1) && p.Runs(4) && p.All && !p.Comes, p.State);
+            p.Agent.OnAgentRemoved(p.B.Of(0).GetUnitsWithoutDetachedOnes().First(), null, AgentState.Routed, default(KillingBlow));
+            p.Result();
+            p.Frame(2);
+            string told = p.Retreat.Told(p.B.Field.Left());
+            Check.That("it is counted and told to its end", p.All && !p.Ever && told != null && told.Contains("declared lost") && told.Contains(" 1 of them got off the field"), told);
+        }
+
+        private static void Key()
+        {
+            var p = new Part();
+            p.Run(0, 1, 2);
+            p.Frame(2);
+            p.Call("GiveBack", p.Lead.MyKey(), null, true);
+            Check.That("my key hands it back out of a full retreat", p.Ai && !p.Retreat.Stands && p.Lead.Out, p.State);
+            p.Turn(0);
+            p.Frame(2);
+            Check.That("and then the reserve may come again, for nothing is decided", !p.Runs(0) && p.Comes, p.State);
+            p = new Part();
+            p.Run(0, 1, 2);
+            p.Frame(2);
+            p.Result();
+            p.Frame(2);
+            p.Call("GiveBack", p.Lead.MyKey(), null, true);
+            p.Turn(0);
+            p.Frame(2);
+            Check.That("after the result too, but then nobody comes in, and nothing is told of a retreat led to its end", p.Ai && !p.Runs(0) && !p.Comes && p.Retreat.Told(0) == null, p.State);
+        }
+
+        private static void Counted()
+        {
+            var p = new Part();
+            List<Agent> men = p.B.Of(0).GetUnitsWithoutDetachedOnes().ToList();
+            p.Agent.OnAgentRemoved(men[7], null, AgentState.Killed, default(KillingBlow));
+            p.Run(0, 1, 2);
+            p.Frame(2);
+            foreach (Agent a in men.Take(3)) p.Agent.OnAgentRemoved(a, null, AgentState.Routed, default(KillingBlow));
+            p.Agent.OnAgentRemoved(men[4], null, AgentState.Unconscious, default(KillingBlow));
+            p.Agent.OnAgentRemoved(p.B.Mission.PlayerTeam.GetFormation(FormationClass.Infantry).GetUnitsWithoutDetachedOnes().First(), null, AgentState.Killed, default(KillingBlow));
+            Check.That("counted are its own men from the full retreat on: who got off, and who fell", p.Retreat.Off == 3 && p.Retreat.Fell == 1, p.Retreat.Off + " off, " + p.Retreat.Fell + " fell");
+            p.Result();
+            string told = p.Retreat.Told(p.B.Field.Left());
+            Check.That("the look back is told of it", told != null && told.Contains("The battle was declared lost at ") && told.Contains(" 3 of them got off the field, 1 fell on the way and ") && told.EndsWith(" 500 never came in."), told);
+        }
+
+        /// <summary>My lieutenant's men may be sent off the field anywhere, and that is never a full retreat.</summary>
+        private static void Mine()
+        {
+            var b = new MadeBattle();
+            List<string> told = b.Say(Enumerable.Range(0, 8).Select(s => "{\"formation\": \"" + b.Name(s) + "\", \"do\": \"retreat\"}").ToArray());
+            b.Hands.LookAtRetreat();
+            Check.That("my lieutenant's orders are as they were", Enumerable.Range(0, 8).All(s => b.Of(s).GetReadonlyMovementOrderReference().OrderEnum == Order.Retreat) && !b.Hands.Retreat.Stands, string.Join(" / ", told.Take(3)));
+        }
+    }
+}

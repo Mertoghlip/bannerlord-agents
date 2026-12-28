@@ -35,7 +35,7 @@ After the battle there is one session in which you look back. What you write dow
 
 Men and formations
 - Each side has at most a set number of men on the field. The others come as men fall, as long as there are any. So the number of men on the field can stay the same for a whole battle while hundreds fall. Your message says how many have fallen on either side and how many are still to come.
-- Men who arrive during the battle join a formation that holds their kind, rather a small one near your army's start; if none does, they fill an empty one, which is then a new formation without an order, and you are woken. {{no garrison:They join none that retreats. }}Archers split off into a formation of their own may get no new men.
+- Men who arrive during the battle join a formation that holds their kind, rather a small one near your army's start; if none does, they fill an empty one, which is then a new formation without an order, and you are woken. {{retreat:They join none that retreats. }}Archers split off into a formation of their own may get no new men.
 - A man who joins a formation follows its order at once. New men come onto the field at one place, which your message names once the first have come. They count as men of their formation while they are still on their way.
 - New men come in a trickle, at most eight a second for each side.
 - As the fight begins, the men of your general's guard are put into your ordinary formations, and he gets up to five new guards: the strongest ordinary soldiers of any formation.
@@ -61,7 +61,8 @@ What the other side sees
 
 The end
 - When every man of yours on the field, your general and his guard too, has been running away for about 4 seconds, the battle is lost at once. Only when your castle is stormed does it go on until the last of them has left the field.
-{{no garrison:- While every formation of yours that has men is on a "retreat", no new men arrive for you. They come again as soon as one of these formations gets another order.}}
+{{retreat:- While every formation of yours that has men is on a "retreat", no new men arrive for you. They come again as soon as one of these formations gets another order. Once the battle is declared lost nothing calls such a retreat off: your men run on, and nobody comes in any more.}}
+{{in the open:- This battle is fought to the end: there is no "retreat" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.}}
 
 # The orders
 
@@ -79,7 +80,7 @@ Each order names a formation and says what it does ("do").
 - "fall back", with or without "target": it keeps backing away from that formation, or else from the nearest, 7 m at a time, for as long as the order stands. At the field's edge this can turn into flight.
 - "follow", with "whom" ("general", or one of your formations, whose captain it then follows): it lines up on that man, the middle of its front rank at him, and moves when he moves. It also follows him when he flees. When he falls, the order ends.
 - "stop": it forms up where it is and stays.
-{{no garrison:- "retreat": the men run for the field's edge, and those who reach it are out of the battle. Any other order turns round those still on the field, but not those who panicked.}}
+{{retreat:- "retreat": the men run for the field's edge, and those who reach it are out of the battle. Any other order turns round those still on the field, but not those who panicked.}}
 - "rules", with "order": it follows a written order of that name (next part).
 
 What can go with any order; what you leave out stays as it was:
@@ -93,10 +94,10 @@ What can go with any order; what you leave out stays as it was:
   - "loose": three times the gaps of a line on foot, about twice mounted, 0.9 of the speed.
   - "scattered": the gaps of a line; 0.9 of the speed. In a siege, on a wall or a tower's floor, each archer gets a place with a free line out, up to 80 m along the walls to each side, tower floors too; near a gate first those that see the ground before it. With "face" the enemy's places count as much as the view, anew each time you give it.
   - "wedge": 0.9 of the speed. "column": no limit to its speed.
-  In a charge {{no garrison:or a retreat }}no shape limits the speed.
+  In a charge {{retreat:or a retreat }}no shape limits the speed.
 - "shoot": true (at will) or false (held until another order).
 - "ride": "mount", "dismount" or "free" (as the men like). Only under "mount" do men on foot who came with a horse look for a free one, within 80 m.
-- "then": the next order, started when this one ends. It has the same fields without "formation", and may have a "then" of its own, five in a chain at most. An order aimed at a formation of theirs ends when that one is gone, "follow" when the man it follows is gone, a "charge" at nobody in particular when no enemy is left. {{no garrison:"stop" and "retreat" never end by themselves.}}{{garrison:"stop" never ends by itself.}}
+- "then": the next order, started when this one ends. It has the same fields without "formation", and may have a "then" of its own, five in a chain at most. An order aimed at a formation of theirs ends when that one is gone, "follow" when the man it follows is gone, a "charge" at nobody in particular when no enemy is left. {{retreat:"stop" and "retreat" never end by themselves.}}{{no retreat:"stop" never ends by itself.}}
 - "why": three to eight words.
 
 What holds for all orders
@@ -157,13 +158,13 @@ You can write more yourself, in any answer: "write": [{"name": "<name>", "defini
 - A ladder is a way up as soon as it leans on the wall. A tower is one once a man in it has let its ramp down. A breached wall is an open way. Men whose way leads over a ladder or a tower line up for it by themselves, whatever their order is.
 - A ladder is raised by any storming formation whose middle comes within 20 m of it.
 - The ram breaks the outer gate and then stands idle. The inner gate has to be hacked down by men, unless its own side opens it. Your gates open only when you say so. When you defend, a charge that would make your men open them isn't given, and you are told.
-- Rams, towers, catapults and ballistas call their crews from the nearest formation of their side{{no garrison: that isn't retreating}}. Only "leave"{{no garrison: or a "retreat"}} takes these men off the machine again. They leave it when its work is done, when it is wrecked, or when an enemy comes within 5 to 11 m of it.
+- Rams, towers, catapults and ballistas call their crews from the nearest formation of their side{{retreat: that isn't retreating}}. Only "leave"{{retreat: or a "retreat"}} takes these men off the machine again. They leave it when its work is done, when it is wrecked, or when an enemy comes within 5 to 11 m of it.
 - Stormers on a charge go to the nearest ladder while no side is open, or hack at the gate if no ladder is left. Once a side is open, each man finds his own way.
 - Nothing makes stormers come: they can stand before the walls and shoot for as long as they like. A storm isn't given up by itself.
 - A side has one place where it is held and won, for "storm", "hold side" and "take back": the gate on the gate's side, else a breach there, else the wall its tower or its ladders lead to. A side is stormed by its tower or by its ladders, never by both, and the two can lead to different walls. The table says of each wall and gate what leads there; before the fight that is all that can still be set up. In some castles a tower or ladder lands far from the wall's mark. Then the table says how far, and where: the storm comes in there, while the side's place stays at the mark.
 - The place of a gate or a wall is where it is held from inside. For a breached wall or a gate that is the opening itself: whoever stands in it can be seen and shot at from outside, and can shoot out. Whole wall beside it covers.
 - "behind the <gate or wall>" is a place where men wait behind it. It is there only when the castle's map marks one; your message names the gates and walls for which none is marked.
-{{no garrison:- Men of a garrison reach the keep only by running away. If at least 20 get there, a fight in the lords' hall follows, which you don't command.}}
+{{retreat:- Men of a garrison reach the keep only by running away. If at least 20 get there, a fight in the lords' hall follows, which you don't command.}}
 {{garrison:- You command the garrison of a stormed castle or town, and a garrison fights to the end. There is no "retreat" here: it isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.}}
 - A battle at a siege camp and a sally from the gate are ordinary battles in the open.
 - The tables show for each formation where it is: inside (the castle, its walls too) or outside, how high its men stand, and how many of them stand on a wall.
@@ -238,5 +239,5 @@ One JSON object, with nothing before it and nothing after it. A program reads it
  "write": [{"name": "<name>", "definition": {<a written order>}}],
  "note": "<for yourself; it stays in this conversation>"}
 
-What each "do" needs: go: at. charge, advance, fall back: nothing, target if you like. follow: whom. stop{{no garrison:, retreat}}: nothing. storm, hold side, take back: side. shoot from: at. strike, work, leave: thing. shape: along. rules: order, and what that order needs.
+What each "do" needs: go: at. charge, advance, fall back: nothing, target if you like. follow: whom. stop{{retreat:, retreat}}: nothing. storm, hold side, take back: side. shoot from: at. strike, work, leave: thing. shape: along. rules: order, and what that order needs.
 Write names of formations, things and places exactly as your message writes them; capitals don't matter.

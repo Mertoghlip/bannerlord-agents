@@ -20,7 +20,21 @@ The battle goes on whatever happens. The enemy fights under the game's AI until 
 - I press **Ctrl+Delete** (for the rest of the battle),
 - the battle is decided.
 
+One thing goes on without it: a **full retreat**, when every formation of the agent that has men is on "retreat" by its order. Then nothing is handed back, neither at the result nor when the agent is silent, its program is gone or our code fails; only Ctrl+Delete, or my changing sides, does that. The men run on until the last of them is off the field, and the reserve stays out.
+
 The loading waits at most 3 minutes once both armies stand there, and never beyond 10 minutes after the battle opened. **Space** ends the wait.
+
+## Which battles allow a retreat
+
+| Battle | Retreat | Why |
+|---|---|---|
+| the agent storms a castle or town | allowed | whoever ran on its order and whoever never came in stays with the army; the storm is called off and the siege goes on |
+| its own castle or town is stormed | to the death | nobody who ran stays with it |
+| in the open: field, village, siege camp, a sally from either side | to the death | the game takes the whole beaten army off the map, also those who ran and those who never came in |
+
+To the death means that "retreat" is neither offered nor accepted. The agent is told at the start which kind it is in and what running and losing bring there. Once a battle in which the agent serves is declared decided, no new men of the enemy's side come in any more, in any kind of battle.
+
+The log of a full retreat: `the enemy's whole army retreats`, `the battle is decided during the full retreat`, and `the full retreat is at its end`, with how many got off, fell, and never came in.
 
 ## Switching it on
 

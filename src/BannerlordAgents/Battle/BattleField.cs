@@ -362,6 +362,14 @@ namespace BannerlordAgents.Battle
             Sides?.Invoke(m);
         }
 
+        /// <summary>Men of its side still to come; -1 when not known.</summary>
+        internal int ToCome() => _spawner == null ? -1 : _own.Side == BattleSideEnum.Attacker ? _spawner.NumberOfRemainingAttackerTroops : _spawner.NumberOfRemainingDefenderTroops;
+
+        /// <summary>Its formations' men who are still on the field, those included who panicked and stand in none. Not the general and his guard.</summary>
+        internal int Left() => _own == null ? 0 : _own.ActiveAgents.Count(a => a.IsHuman && Counts(a));
+        /// <summary>He is one of the men the agent commands, or was until he panicked.</summary>
+        internal bool Counts(Agent a) => a.Team == _own && (a.Formation == null ? a != _seat.General : _seat.Has(a.Formation.Index));
+
         /// <summary>The middle one of these points, each way for itself: one who came some other way doesn't move it.</summary>
         private static Vec2 Usual(IEnumerable<Vec2> points)
         {

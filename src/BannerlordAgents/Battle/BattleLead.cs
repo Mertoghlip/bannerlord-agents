@@ -47,7 +47,8 @@ namespace BannerlordAgents.Battle
             return Back("an error: " + what, ++_errors >= _errorsMost);
         }
         internal bool MyKey() => Back("my key", true);
-        internal bool Decide() { Decided = true; return Back("the battle is decided", false); }
+        /// <summary>fullRetreat: its whole army retreats. That it leads to the end, and nothing is handed back (battle-retreat.led-off).</summary>
+        internal bool Decide(bool fullRetreat = false) { Decided = true; return !fullRetreat && Back("the battle is decided", false); }
 
         internal bool Back(string why, bool forGood)
         {

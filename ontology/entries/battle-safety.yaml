@@ -108,8 +108,8 @@
   uses: [battle-safety.lost-answer, battle-placing.waits]
 - id: battle-safety.never-without-commander
   kind: rule
-  says: At each look code makes sure that every enemy formation has somebody to command it. One whose AI is off while the agent doesn't lead goes back to the game's AI at once.
-  uses: [battle-words.look]
+  says: At each look code makes sure that every enemy formation has somebody to command it. One whose AI is off while the agent doesn't lead goes back to the game's AI at once, but for a full retreat, which goes on by itself.
+  uses: [battle-words.look, battle-retreat.stands-alone]
 - id: battle-safety.guard-outside
   kind: rule
   says: A guard apart from the battle watches over a loading that is held. If a hold has gone on well past its longest time, whatever the reason, the guard ends it.

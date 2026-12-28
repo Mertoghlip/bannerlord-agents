@@ -1,4 +1,5 @@
 using System.Text;
+using BannerlordAgents.Battle;
 using BannerlordAgents.Common;
 using Newtonsoft.Json.Linq;
 
@@ -53,7 +54,7 @@ namespace BannerlordAgents.BattleRoom
             Lines(sb, "WHAT BECAME OF YOUR LAST ANSWER", Js.Lines(wake["last"]));
             Lines(sb, "WHAT HAS CHANGED SINCE THE LAST WAKE", Js.Lines(wake["changes"]));
 
-            if (kind == "opening" || (x.First && b.About.Count > 0)) About(sb, b, x.Plan);
+            if (kind == "opening" || (x.First && b.About.Count > 0)) About(sb, b, x.Plan, true);
             else Sent(sb, b.Fresh(n, "their_orders") ? Js.Lines(b.About["their_orders"]) : new List<string>(), b.Fresh(n, "plan_file") ? x.Plan : null);
             if (kind == "opening")
             {
@@ -89,7 +90,8 @@ namespace BannerlordAgents.BattleRoom
 
         // ---------- who fights ----------
 
-        internal static void About(StringBuilder sb, Battle b, string plan)
+        /// <summary>means: with what running and losing bring there (battle-retreat.told-at-start); my lieutenant isn't told that.</summary>
+        internal static void About(StringBuilder sb, Battle b, string plan, bool means = false)
         {
             JObject a = b.About;
             sb.Append("\nTHE BATTLE\n");
@@ -99,6 +101,7 @@ namespace BannerlordAgents.BattleRoom
             sb.Append("You lead the army of ").Append(S("realm") ?? "your realm").Append(S("side") is string side ? ", the " + side : "").Append(".\n");
             Lords(sb, "Your lords", a["lords"], "Your men", a["own_men"]);
             Lords(sb, "Their lords", a["their_lords"], "Their men", a["their_men"]);
+            if (means) sb.Append(BattleRetreat.Means(S("kind"), S("side"), b.Siege)).Append('\n');
             if (S("terrain") is string ground) sb.Append("Kind of ground: ").Append(ground).Append(".\n");
             if (S("walls") is string walls) sb.Append("Walls: ").Append(walls).Append(".\n");
             if (S("engines") is string engines) sb.Append("Engines: ").Append(engines).Append(".\n");

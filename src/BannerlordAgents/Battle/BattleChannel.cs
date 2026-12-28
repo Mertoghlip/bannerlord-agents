@@ -46,6 +46,8 @@ namespace BannerlordAgents.Battle
     {
         public double T;
         public string Result, Recording;
+        /// <summary>What became of the retreat of its whole army, for the look back; null without one.</summary>
+        public string Retreat;
         public BattleMoment Moment;
     }
 

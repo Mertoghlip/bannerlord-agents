@@ -1,0 +1,118 @@
+using System;
+
+namespace BannerlordAgents.Battle
+{
+    /// <summary>
+    /// Which battles the enemy's agent may retreat from, and what running and losing bring there (ontology area battle-retreat). What it is offered, what is refused and what it is told
+    /// all follow from Not(storm, attacker). No game types.
+    /// </summary>
+    internal static class BattleRetreat
+    {
+        internal const string InTheOpen = "this battle is fought to the end: there is no \"retreat\" here";
+
+        /// <summary>Null: it may retreat, which saves its army only when it storms a castle or town. Else why it can't, in words for it. storm: a castle or town is stormed; attacker: its side.</summary>
+        internal static string Not(bool storm, bool attacker) => !storm ? InTheOpen : attacker ? null : BattleGarrison.NoRetreat;
+
+        // the same for one order; why: what Not(storm, attacker) gave
+        /// <summary>Why this order can't be given; null when it can.</summary>
+        internal static string Not(BattleOrder o, string why) => why != null && BattleText.Same(o?.Do, "retreat") ? why : null;
+
+        /// <summary>The same for a written order: one of its steps gives it.</summary>
+        internal static string Not(BattleWritten w, string why)
+        {
+            if (why == null) return null;
+            var l = BattleWritten.Giving(w, "retreat");
+            return l.Count == 0 ? null : "its step \"" + l[0].Key + "\" gives \"retreat\", and " + why;
+        }
+
+        /// <summary>Takes a retreat that was to follow out of the chain of next orders, with whatever would come after it. True: there was one.</summary>
+        internal static bool Cut(BattleOrder o, string why)
+        {
+            for (; o?.Then != null; o = o.Then)
+                if (Not(o.Then, why) != null) { o.Then = null; return true; }
+            return false;
+        }
+
+        /// <summary>What running and losing bring on the map, in whole sentences for the agent: facts and the rule, no advice. kind, side and siege as BattleAbout has them.</summary>
+        internal static string Means(string kind, string side, bool siege)
+        {
+            bool attacker = BattleText.Same(side, "attacker"), sally = BattleText.Same(kind, BattleKinds.Sally), camp = BattleText.Same(kind, BattleKinds.Camp);
+            if (siege)
+                return attacker
+                    ? "Here you may retreat. Men who run off the field on a \"retreat\" stay with your army on the map, and so do those who never came in, the wounded and your lords. Lost are the fallen and those who panic and run. "
+                      + "When your whole army has retreated the storm is called off, and the siege goes on with the men who are left."
+                    : "This battle is fought to the end: a garrison has no \"retreat\". When you lose it the place falls, and nobody of its garrison is left to your side, also not those who ran.";
+            return "This battle is fought to the end: there is no \"retreat\" here. When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. "
+                + "Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more."
+                + (sally && attacker ? " The castle or town you came out of falls with it." : !attacker && (sally || camp) ? " Your siege is over then." : "");
+        }
+    }
+
+    /// <summary>The kinds of battle as the agent is told them (BattleAbout.Kind).</summary>
+    internal static class BattleKinds
+    {
+        internal const string Storm = "storm of a castle or town", Ambush = "ambush from inside a besieged place", Sally = "sally from a besieged place", Camp = "battle at a siege camp", Village = "battle at a village", Field = "field battle";
+    }
+
+    /// <summary>
+    /// The retreat of the agent's whole army, from the order that makes it a full one to its end (battle-retreat.full, led-off): whether it stands, and how many got off the field. Nothing
+    /// here throws, and no game types.
+    /// </summary>
+    internal sealed class BattleFullRetreat
+    {
+        private double _since, _declared;
+        private int _toCome = -1;
+        private bool _won, _ended;
+
+        internal bool Stands { get; private set; }
+        /// <summary>The battle was declared decided while it stood: from then on nothing calls it off.</summary>
+        internal bool Declared { get; private set; }
+        /// <summary>Since when it stands (s).</summary>
+        internal double Since => _since;
+        /// <summary>Men of its formations who left the field, and who fell, since then.</summary>
+        internal int Off { get; private set; }
+        internal int Fell { get; private set; }
+        /// <summary>Men of its side still to come at the last look; -1: not known.</summary>
+        internal int ToCome => _toCome;
+
+        /// <summary>At each look. withMen: the agent's formations that have men; onRetreat: how many of these are on a retreat by its order. Gives Stands.</summary>
+        internal bool Look(int withMen, int onRetreat, double t, int toCome)
+        {
+            bool full = !_ended && (Declared || (withMen > 0 ? onRetreat >= withMen : Stands));
+            if (full && !Stands) { _since = t; Off = Fell = 0; }
+            Stands = full;
+            _toCome = toCome;
+            return full;
+        }
+
+        /// <summary>A man of its formations is no longer on the field.</summary>
+        internal void Gone(bool fell)
+        {
+            if (!Stands) return;
+            if (fell) Fell++; else Off++;
+        }
+
+        /// <summary>The battle is declared decided. won: for the army that runs, which can only be when mine broke at the same time.</summary>
+        internal void Declare(double t, bool won = false)
+        {
+            if (!Stands || Declared) return;
+            Declared = true;
+            _declared = t;
+            _won = won;
+        }
+
+        /// <summary>The army was handed back out of it, by my key or because I changed sides: it is over for good, and nothing more is told of it.</summary>
+        internal void End()
+        {
+            Stands = Declared = false;
+            _ended = true;
+        }
+
+        /// <summary>For the look back, null when none stands. left: its men still on the field.</summary>
+        internal string Told(int left) => !Stands ? null
+            : "Your whole army was on a retreat from " + BattleText.N(_since) + " s on. "
+              + (Declared ? "The battle was declared " + (_won ? "won" : "lost") + " at " + BattleText.N(_declared) + " s; your men ran on, and nobody came in any more. " : "The battle was left before it was decided. ")
+              + Off + " of them got off the field, " + Fell + " fell on the way and " + left + " were still on it at the end."
+              + (_toCome > 0 ? " " + _toCome + " never came in." : "");
+    }
+}

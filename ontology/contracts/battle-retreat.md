@@ -58,7 +58,8 @@ internal sealed class BattleFullRetreat
     /// At each look: its formations with men, how many of these are on a retreat by its order, the battle's time (s), men of its side still to come (-1: not known). Gives Stands.
     internal bool Look(int withMen, int onRetreat, double t, int toCome);
     internal void Gone(bool fell);                        // a man of its formations is no longer on the field
-    internal void Declare(double t);                      // the battle is declared decided
+    internal void Declare(double t, bool won = false);    // the battle is declared decided; won: for the army that runs, which can only be when mine broke at the same time
+    internal void End();                                  // the army was handed back out of it, by my key or because I changed sides: over for good, whatever was declared
     /// For the look back, null when none stands. left: its men still on the field.
     internal string Told(int left);
 }
@@ -66,8 +67,8 @@ internal sealed class BattleFullRetreat
 
 - It stands from the look on at which all formations with men are on a retreat. Nobody left in any formation: it stays as it was, standing or not.
 - One that begins anew counts `Off` and `Fell` from 0 and has a new beginning. `Gone` counts only while it stands.
-- Called off: a look at which a formation with men isn't on a retreat. After `Declare` on a standing one no look ends it. `Declare` without one changes nothing.
-- `Told`: `Your whole army was on a retreat from 741 s on. The battle was declared lost at 753 s; your men ran on, and nobody came in any more. 160 of them got off the field, 52 fell on the way and 3 were still on it at the end. 1269 never came in.` Not declared: the second sentence is `The battle was left before it was decided.` The last sentence only when the number is known and above 0; it is the number of the last look.
+- Called off: a look at which a formation with men isn't on a retreat. After `Declare` on a standing one no look ends it. `Declare` without one changes nothing. After `End` none stands any more, whatever is looked at or declared later.
+- `Told`: `Your whole army was on a retreat from 741 s on. The battle was declared lost at 753 s; your men ran on, and nobody came in any more. 160 of them got off the field, 52 fell on the way and 3 were still on it at the end. 1269 never came in.` With `won` it says `declared won`. Not declared: the second sentence is `The battle was left before it was decided.` The last sentence only when the number is known and above 0; it is the number of the last look.
 
 `BattleLead.Decide(bool fullRetreat = false)`: with true the battle is decided all the same (`Decided`, `Takes` false), but nothing is handed back: it gives false, and `Leads` stays what it was.
 
@@ -75,8 +76,10 @@ internal sealed class BattleFullRetreat
 
 ## 4. In the game (a reader checks it)
 
-- During a full retreat silence, a missing program, lost answers and errors of our code hand nothing back: the formations keep their retreat, and their AI stays off. My key hands back as always.
-- Men who come into an empty formation while it stands get the same order at once; that is told as `men came into an empty formation: <name>, <n> so far; your whole army retreats, and they go with it`.
-- After the result, in every battle the agent is attached to, whoever leads: whenever the new men of the enemy's side are switched on again, they are switched off in the same frame, by the call the game itself uses at the result.
+- During a full retreat silence, a missing program, lost answers and errors of our code hand nothing back: the formations keep their retreat and nothing else, also one that a written order gave, and their AI stays off. That holds too when the agent is out for the rest of the battle: they are looked after all the same, and counted. My key and a change of sides hand back as always.
+- Men who come into an empty formation while all others are on a retreat get the same order at once; that is told as `men came into an empty formation: <name>, <n> so far; your whole army retreats, and they go with it`. An answer's orders can be spread over several frames: a formation that arose between them, and of which no wake has told the agent yet, gets it with the last of them. One it has been told of and gave no order stays.
+- The game asks whether a whole army retreats only when an order is given. When it becomes a full one because the last formation that stood has fallen, one of those that run is given the same order again.
+- After the result, in every battle the agent is attached to, whoever leads: the game's memory of having stopped the new men for a retreat is cleared, so that no later order starts them again. Should anything else switch them on, they are switched off with the next frame, by the call the game itself uses at the result.
 - After the result of a full retreat its formations are looked over as before, and only for this: AI off, order retreat.
-- The log, each once: `the battle agent: the enemy's whole army retreats (741 s); 1271 of its men are still to come and stay out`, `... its retreat was called off (760 s): new men come again`, `... the battle is decided during the full retreat (753 s): it is led to its end, and 1269 men still to come stay out`, `... the full retreat is at its end (794 s): 160 men got off the field, 52 fell, 3 still on it, 1269 never came in`. And in any battle: `... after the result the game wanted to bring new men of the enemy's side in again (n times); they were kept out`.
+- When a limit or the sign-in stops the agent during one, my screen has the usual line with what I can do, and in place of who leads: `Its whole army goes on with its retreat.`
+- The log, each when it happens: `the battle agent: the enemy's whole army retreats (741 s); 1271 of its men are still to come and stay out`, `... its retreat was called off (760 s): new men come again` (after the result: `the battle is decided, so no new men come`), `... the battle is decided during the full retreat (753 s): it is led to its end, and 1269 men still to come stay out`, `... the full retreat is at its end (794 s): 160 men got off the field, 52 fell, 3 still on it, 1269 never came in`. And in any battle: `... after the result the game wanted to bring new men of the enemy's side in again (760 s); they were kept out`, the first time it does.
