@@ -35,6 +35,13 @@
   outputs: [src/BannerlordAgents/AgentChannel.cs#read-answer]
   tests: [tests/SmokeTest/BrokenAnswers.cs]
   references: [ontology/contracts/broken-answers.md]
+- id: chronicle-load
+  what: After a load each realm's history is read in pieces, only the lines of its save's sessions, and no order waits for it.
+  owner: campaign agents
+  entries: [memory.history-lines, memory.history-game, memory.history-broken, memory.no-order-waits, memory.piece-most, memory.report-waits, memory.own-sessions, memory.history-places, memory.left-reading, memory.history-held]
+  outputs: [src/BannerlordAgents/Chronicle.cs#chronicle-load, src/BannerlordAgents/ChronicleFile.cs]
+  tests: [tests/SmokeTest/ChronicleLoad.cs]
+  references: [ontology/contracts/chronicle-load.md]
 - id: order-defend
   what: A lord guards a holding of ours and its villages (defend).
   owner: campaign agents
