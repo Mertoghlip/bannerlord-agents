@@ -20,12 +20,12 @@ def view(held, facing, day):
     return {'borders': ls, 'holdings': [{'id': i, 'kind': PLACES[i]['kind'], 'faction': K} for i in held]}
 
 
-def war(root, strength=lambda day: 1000):
+def war(root, strength=lambda day: 1000, lost=(43,), status='finished'):
     """The kingdom takes Cedar on day 60, loses it with a clan to Dol Guldur on day 120, and beats off a siege of Birch. Hours 2400 to 2500 are played twice."""
     f = os.path.join(root, RUN); os.makedirs(f); held = lambda d: ['a', 'b', 'c'] if 60 <= d < 120 else ['a', 'b']
     with open(os.path.join(f, 'days.jsonl'), 'w', encoding='utf-8') as h:
         for d in range(201):
-            if d == 43: continue   # a line lost at a restart
+            if d in lost: continue   # a line lost at a restart
             n = len(held(d)); h.write(json.dumps({'type': 'day', 'day': d, 'realms': [line(K, strength(d), n), line(G, 2000, 4 - n), line(O, 500, 1)]}) + '\n')
     ev = lambda w, hour, t, **d: json.dumps({'t': f'2026-01-01T{t}', 'h': hour, 'k': 'run', 'w': w, 'd': dict(d, run=RUN, day=int(hour // 24) + 1)}, separators=(',', ':')) + '\n'   # as the recorder writes it
     side = lambda realm, men, lost, lords=1: {'realm': realm, 'leader': 'X', 'by': 'agent', 'men': men, 'lost': lost, 'lords': lords}
@@ -40,7 +40,7 @@ def war(root, strength=lambda day: 1000):
         h.write(ev('village looted', 2460, '03:00:00', place='Alder Ford', of=K, by=G))    # ... and played again
         h.write(ev('clan moved', 2860, '03:30:00', clan='Y', **{'from': K, 'to': G}))
         h.write(ev('siege began', 4000, '04:00:00', place='Birch', kind='castle', by=G, of=K)); h.write(ev('siege ended', 4100, '04:10:00', place='Birch', kind='castle', by=G, of=K))
-    json.dump({'h0': 0, 'segments': [{'from': 0, 'wall_from': '2026-01-01 00:00:00'}, {'from': 2400, 'wall_from': '2026-01-01 02:30:00'}]}, open(os.path.join(f, 'run.json'), 'w'))
+    json.dump({'h0': 0, 'status': status, 'segments': [{'from': 0, 'wall_from': '2026-01-01 00:00:00'}, {'from': 2400, 'wall_from': '2026-01-01 02:30:00'}]}, open(os.path.join(f, 'run.json'), 'w'))
     with zipfile.ZipFile(os.path.join(f, 'bundle.zip'), 'w') as z:
         poke = lambda day, run=RUN, v=None: json.dumps({'type': 'poke', 'hours': day * 24.0, 'run': run, 'view': v or view(held(day), ['b'] + (['c'] if len(held(day)) > 2 else []), day)})
         z.writestr('campaign/pokes_new_kingdom.jsonl', '\n'.join([poke(d) for d in (0, 50.2, 100, 150, 199.5)] + [poke(200, 'another', view(['a'], [], 200))]))
@@ -73,6 +73,16 @@ class Measures(Case):
     def test_one_bad_day_counts_little(self):
         m = measures.measure(war(self.root, lambda d: 1000 if d == 200 else 6000)); self.assertEqual((m['strength'], m['strength_last_day'], m['course']), (5500, 1000, 'level'))
 
+    def test_the_last_day_lost_at_a_restart(self):
+        m = measures.measure(war(self.root, lambda d: 9000 if d > 190 else 2000, (143, 195, 200)))
+        self.assertEqual((m['strength'], m['strength_last_day'], m['change'], m['neighbours_forts'], m['last_day_told'], m['days_without_a_line']), (9000, 9000, 7000, 3, 199, [143, 195, 200]))
+        self.assertEqual((m['strength_over_days'], m['change_against_days']), ('191 to 199 without 195', '141 to 150 without 143'))
+    def test_the_days_are_told(self): m = measures.measure(war(self.root)); self.assertEqual((m['last_day_told'], m['strength_over_days'], m['change_against_days']), (200, '191 to 200', '141 to 150'))
+    def test_a_day_fifty_before_the_end_lost(self): self.assertEqual(measures.measure(war(self.root, lost=(150,)))['change_forts'], 0)
+    def test_only_the_last_line_may_be_missing(self):
+        for lost, status in (((199, 200), 'finished'), ((200,), 'running'), ((), 'running')):
+            with tempfile.TemporaryDirectory() as t, self.assertRaises(ValueError): measures.measure(war(t, lost=lost, status=status))
+
 
 class Pages(Case):
     def text(self): return pages.page(war(self.root), PLACES, 'BA')
@@ -103,6 +113,10 @@ class Pages(Case):
         self.assertEqual(sorted(os.listdir(os.path.join(out, code))), ['map-000.png', 'map-050.png', 'map-100.png', 'map-150.png', 'map-200.png', 'page.html', 'page.md'])
         self.assertEqual([p['who'] for p in maps[2]['places']], ['kingdom', 'kingdom', 'kingdom', 'guldur', 'orcs', 'far']); self.assertEqual(os.listdir(out), [code])
         for n in ('page.md', 'page.html'): self.assertNotIn(RUN, open(os.path.join(out, code, n), encoding='utf-8').read())
+    def test_a_run_without_its_last_line_gets_its_page(self): war(self.root, lost=(200,)); self.assertEqual(len(self.run_main('--out', os.path.join(self.root, 'pages'), '--key', os.path.join(self.root, 'key', 'key.json'))), 5)
+    def test_a_run_that_is_not_over_gets_none(self):
+        war(self.root, status='running')
+        with self.assertRaises(SystemExit): self.run_main('--out', os.path.join(self.root, 'pages'), '--key', os.path.join(self.root, 'key', 'key.json'))
     def test_the_key_stays_apart(self):
         war(self.root); out = os.path.join(self.root, 'pages')
         for kf in (os.path.join(out, 'key.json'), os.path.join(out, 'deeper', 'key.json')):

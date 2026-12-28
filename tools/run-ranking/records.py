@@ -33,7 +33,7 @@ def read(run, root=RUNS):
         if e['w'] in KEEP: events.append(dict(e['d'], w=e['w'], h=e.get('h') or 0, t=e['t'][:19]))
     for s in info.get('segments', [])[1:]:   # the game was loaded again: what came after the save was played a second time
         at = s['wall_from'].replace(' ', 'T'); events = [e for e in events if e['t'] >= at or e['h'] <= s['from']]
-    return {'run': run, 'days': days, 'events': events, 'borders': borders(folder, run, info['h0'])}
+    return {'run': run, 'finished': info.get('status') == 'finished', 'days': days, 'events': events, 'borders': borders(folder, run, info['h0'])}
 
 
 def borders(folder, run, h0):
@@ -87,6 +87,22 @@ def count(own, realm): return sum(r == realm for r in own.values())
 
 
 def forts(line): return line['towns'] + line['castles']
+
+
+def near(rec, m): return min(rec['days'], key=lambda d: (abs(d - m), d))
+
+
+def last(rec):
+    """The run's last day with a line. Only day 200's own line may be missing: a restart in the run's last hour loses it (doctrine run 10)."""
+    d = near(rec, 200)
+    if not rec['finished'] or d < 199: raise ValueError(f"{rec['run']} is not finished, or more than its last day's line is missing (last line: day {d}).")
+    return d
+
+
+def had(rec, a, b):
+    """Which days an average over a to b rests on, in words."""
+    v = [d for d in range(a, b + 1) if d in rec['days']]; gone = [d for d in range(v[0], v[-1]) if d not in v]
+    return f'{v[0]} to {v[-1]}' + (' without ' + ', '.join(map(str, gone)) if gone else '')
 
 
 def mean(rec, realm, a, b):
