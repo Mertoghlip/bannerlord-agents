@@ -84,6 +84,8 @@ namespace BannerlordAgents.Battle
             public bool Handful;
             /// <summary>Told to stop, it stands on along its line, whoever gave it that line (battle-shaped.ends).</summary>
             public bool Lined;
+            /// <summary>Men came into an empty formation by themselves, and the agent doesn't know of it yet: neither a wake nor a look of its own has shown it.</summary>
+            public bool New;
         }
 
         private readonly Mission _mission;
@@ -141,7 +143,12 @@ namespace BannerlordAgents.Battle
                 Seek(order, now, ground);
                 _todo.Enqueue(_ => { string no = Give(order, now(), ground); if (string.IsNullOrEmpty(no)) Carried(); Tell(order.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no)); return true; });
             }
+            bool retreats = a.Orders.Any(o => BattleText.Same(o.Do, "retreat"));
+            _todo.Enqueue(_ => { _answered = true; _sweep |= retreats; return true; });
         }
+
+        /// <summary>In this frame the last order of an answer was given; and that answer sent somebody off the field, so whoever had come meanwhile is looked for once.</summary>
+        private bool _answered, _sweep;
 
         /// <summary>The army is taken over: the game's AI lets go of each of its formations, which hold their ground until an order comes.</summary>
         internal void TakeOver()
@@ -154,7 +161,7 @@ namespace BannerlordAgents.Battle
                 Formation f = _field.Of(s);
                 if (f.CountOfUnits == 0) continue;
                 // in a siege whoever has no order yet goes on in the way the game had him in: on a wall, holding the ground means more than standing still
-                if (_held[s] == null && Castle != null && f.IsAIControlled && !BattleSiege.Leaving(f)) _held[s] = new Held { Ready = true };
+                if (_held[s] == null && Castle != null && f.IsAIControlled && !BattleSiege.Leaving(f)) _held[s] = new Held { Ready = true, New = !_known[s] };
                 else if (_held[s] == null) Hold(f);
                 else if (f.IsAIControlled && !_held[s].Ready) f.SetControlledByAI(false);
             }
@@ -255,6 +262,8 @@ namespace BannerlordAgents.Battle
         internal void Watch(Func<BattleMoment> now, BattleGround ground, bool look)
         {
             if (!Leads || Busy || Book != null) return;
+            bool sweep = _sweep;
+            _sweep = false;
             // all orders are read against the same field: each of the two looks at it is made once at most, and only when one is needed
             BattleMoment plain = null, men = null;
             Func<BattleMoment> read = now, full = Full;
@@ -266,6 +275,7 @@ namespace BannerlordAgents.Battle
                 Held h = _held[s];
                 if (f.CountOfUnits == 0)
                 {
+                    _known[s] = false;
                     if (h == null) continue;
                     _held[s] = null;
                     _field.Gone(s);
@@ -276,10 +286,16 @@ namespace BannerlordAgents.Battle
                     Formation to = _wentTo[s];
                     if (to != null && to.CountOfUnits > 0) Return(f, to, _sent[s]);
                     if (f.CountOfUnits == 0) continue;
+                    string came = "men came into an empty formation: " + _field.Names.Own(s, BattleField.Kind(f)) + ", " + f.CountOfUnits + " so far; ";
+                    // one formation that stood would call the retreat of the whole army off (battle-retreat.late-comers)
+                    if (Retreat.Stands || sweep && OthersRun(s)) { SendOff(f); _things.Add(came + WithTheOthers); continue; }
                     Hold(f);
-                    _things.Add("men came into an empty formation: " + _field.Names.Own(s, BattleField.Kind(f)) + ", " + f.CountOfUnits + " so far; it has no order and holds its ground where they arrive");
+                    _held[s].New = true;
+                    _things.Add(came + "it has no order and holds its ground where they arrive");
                     continue;
                 }
+                // they came while the orders for the others were still being given: the agent couldn't name them
+                if (h.New && sweep && OthersRun(s)) { SendOff(f); _things.Add(_field.Names.Own(s, BattleField.Kind(f)) + ", the formation of men who had just come: " + WithTheOthers); continue; }
                 if (!Turn(f, h, now, withMen, ground, look) || h.Drawn?.Waits == true) continue;
                 bool ai = f.IsAIControlled;
                 bool moved = h.Move == MovementOrder.MovementOrderEnum.Move && h.Renewed < 20 && f.OrderPosition.Distance(h.Ordered) > 3f;
@@ -288,6 +304,105 @@ namespace BannerlordAgents.Battle
                 f.SetControlledByAI(false);
                 Apply(f, h);
             }
+        }
+
+        // ---------------------------------------------------------------- the retreat of the whole army
+
+        /// <summary>The retreat of the agent's whole army (ontology area battle-retreat). My lieutenant's never counts as one.</summary>
+        internal readonly BattleFullRetreat Retreat = new BattleFullRetreat();
+
+        /// <summary>Is its whole army on a retreat by its orders? Looked at in each frame, after orders were given and its formations looked over.</summary>
+        internal void LookAtRetreat()
+        {
+            if (Book != null) return;
+            int men = 0, run = 0, one = 0;
+            for (int s = 0; s < 8; s++)
+            {
+                if (_field.Of(s).CountOfUnits == 0) continue;
+                men++;
+                if (Runs(s)) { run++; one = s; }
+            }
+            bool stood = Retreat.Stands;
+            // the game asks whether a whole army retreats only when a formation is given that order or another one. Where it became one because the last that stood has fallen, it is asked by
+            // giving a formation that runs the same order again, which changes nothing else
+            if (Retreat.Look(men, run, _mission.CurrentTime, _field.ToCome()) && !stood && run > 0)
+            {
+                _field.Of(one).SetMovementOrder(MovementOrder.MovementOrderRetreat);
+                // nobody ordered it: the agent has to know, for it may want its reserve (battle-retreat.last-fallen)
+                if (!_answered && !Busy) _things.Add("every formation you have left is on a retreat: no new men come until one of them gets another order");
+            }
+            _answered = false;
+        }
+
+        private const string WithTheOthers = "your whole army retreats, and they go with it";
+
+        /// <summary>This formation is on a retreat by the agent's order.</summary>
+        private bool Runs(int s) => _held[s] is Held h && !h.Ready && !h.NowReady && h.Move == MovementOrder.MovementOrderEnum.Retreat && !_field.Of(s).IsAIControlled && Runs(_field.Of(s));
+
+        /// <summary>All other formations with men are on a retreat by the agent's order, those apart of which it doesn't know yet (battle-retreat.late-comers).</summary>
+        private bool OthersRun(int but)
+        {
+            bool any = false;
+            for (int s = 0; s < 8; s++)
+            {
+                if (s == but || _field.Of(s).CountOfUnits == 0) continue;
+                if (Runs(s)) any = true;
+                else if (_held[s]?.New != true) return false;
+            }
+            return any;
+        }
+
+        private readonly bool[] _known = new bool[BattleSeat.Slots];
+        /// <summary>A wake went out, or the agent looked at the field: it knows of all its formations now. name: it looked at this one alone.</summary>
+        internal void AllTold(string name = null)
+        {
+            for (int s = 0; s < 8; s++)
+            {
+                if (_field.Of(s).CountOfUnits == 0 || (name != null && _field.By(name) != _field.Of(s))) continue;
+                _known[s] = true;
+                if (_held[s] != null) _held[s].New = false;
+            }
+        }
+
+        private static bool Runs(Formation f) => f.GetReadonlyMovementOrderReference().OrderEnum == MovementOrder.MovementOrderEnum.Retreat;
+
+        /// <summary>The agent's own retreat for a formation it hasn't given one itself.</summary>
+        private void SendOff(Formation f)
+        {
+            f.SetControlledByAI(false);
+            Apply(f, _held[f.Index] = Sent(f));
+        }
+
+        private Held Sent(Formation f)
+        {
+            var o = new BattleOrder { Formation = _field.Names.Own(f.Index, BattleField.Kind(f)), Do = "retreat" };
+            return new Held { Order = o, Key = Key(o), Move = MovementOrder.MovementOrderEnum.Retreat };
+        }
+
+        /// <summary>
+        /// Nobody gives orders any more while its whole army runs: what still waited is dropped, and each formation keeps the retreat it has and nothing else, also where a written order gave
+        /// it, whose rules would go on to another step (battle-retreat.stands-alone, led-off).
+        /// </summary>
+        internal void LetRun()
+        {
+            _todo.Clear();
+            _sweep = false;
+            for (int s = 0; s < 8; s++) if (_field.Of(s).CountOfUnits > 0 && Runs(s)) _held[s] = Sent(_field.Of(s));
+        }
+
+        /// <summary>
+        /// Its whole army still runs, and the battle is decided or the agent is out: each of its formations stays on the retreat, whatever the game or another mod does to it, also one that men
+        /// have just come into (battle-retreat.led-off, stands-alone). One that fails doesn't keep the others from it.
+        /// </summary>
+        internal void KeepRetreating()
+        {
+            Exception first = null;
+            for (int s = 0; s < 8; s++)
+            {
+                Formation f = _field.Of(s);
+                if (f.CountOfUnits > 0 && !Runs(s)) Alone(() => SendOff(f), ref first);
+            }
+            if (first != null) throw new InvalidOperationException("a formation couldn't be kept on the retreat: " + first.Message, first);
         }
 
         /// <summary>One held formation's turn: its order ends, its rules are read, its line closes up. False: nothing more is to be looked at for it this time.</summary>
@@ -497,12 +612,12 @@ namespace BannerlordAgents.Battle
             if (no != null) return no;
             Formation f = _field.By(o.Formation);
             if (f == null || f.CountOfUnits == 0) return "there is no formation called \"" + o.Formation + "\" with men in it";
-            if (ToTheEnd && BattleGarrison.Not(o) is string end) return end;
-            bool cut = ToTheEnd && BattleGarrison.Cut(o);
+            if (BattleRetreat.Not(o, NoRetreat) is string end) return end;
+            bool cut = BattleRetreat.Cut(o, NoRetreat);
             string key = Key(o);
             Held was = _held[f.Index];
             // also when the rest is what it does already: else it would go on counting on the retreat
-            if (cut) Tell(o.Said + ": the \"retreat\" that was to follow is left out, " + BattleGarrison.NoRetreat);
+            if (cut) Tell(o.Said + ": the \"retreat\" that was to follow is left out, " + NoRetreat);
             if (was != null && was.Key == key)
             {
                 // the one order that counts when it is given again unchanged: scattered men look anew where the enemy stands now
@@ -544,8 +659,8 @@ namespace BannerlordAgents.Battle
             return null;
         }
 
-        /// <summary>The agent commands a garrison that is stormed: it fights to the end (battle-siege.no-retreat-there). The open field and my lieutenant's men aren't meant.</summary>
-        private bool ToTheEnd => Castle != null && !Castle.Storms && Book == null;
+        /// <summary>Why the agent's army has no "retreat" in this battle (battle-retreat.none-there); null when it may retreat. My lieutenant's men always may.</summary>
+        private string NoRetreat => Book != null ? null : BattleRetreat.Not(Castle != null, Castle?.Storms == true);
 
         /// <summary>It stays: at the castle's place it holds, else where it stands. was: what it did until now.</summary>
         private void Rest(Formation f, Held h, Held was)
@@ -604,7 +719,7 @@ namespace BannerlordAgents.Battle
                 case "charge": h.Move = MovementOrder.MovementOrderEnum.Charge; break;
                 case "advance": h.Move = MovementOrder.MovementOrderEnum.Advance; break;
                 case "fall back": h.Move = MovementOrder.MovementOrderEnum.FallBack; break;
-                case "retreat" when ToTheEnd: return BattleGarrison.NoRetreat;
+                case "retreat" when NoRetreat != null: return NoRetreat;
                 case "retreat": h.Move = MovementOrder.MovementOrderEnum.Retreat; break;
                 case "follow":
                     h.Whom = BattleText.Same(o.Whom, "general") ? General : _field.By(o.Whom)?.Captain;
@@ -634,14 +749,14 @@ namespace BannerlordAgents.Battle
             if (w != null && BattleWritten.Ours(name) != null) faults.Add("one of the orders that are always there has that name");
             if (faults.Count > 0) { Tell("the written order \"" + name + "\" was refused: " + string.Join("; ", faults)); return; }
             Shelf[w.Name] = w;
-            string end = ToTheEnd ? BattleGarrison.Not(w) : null;
+            string end = BattleRetreat.Not(w, NoRetreat);
             if (!quiet) Tell("the written order \"" + w.Name + "\" " + (end == null ? "can be used" : "is kept for other battles and can't be used in this one: " + end));
         }
 
         private string Start(BattleOrder o, Formation f, string key, BattleMoment now, BattleGround ground)
         {
             if (!Shelf.TryGetValue(o.Rules.Trim(), out BattleWritten def)) def = BattleWritten.Ours(o.Rules);
-            if (ToTheEnd && BattleGarrison.Not(def) is string end) return end;
+            if (BattleRetreat.Not(def, NoRetreat) is string end) return end;
             BattleRunner r = BattleRunner.Start(def, o, now, out string refused, ground, Castle?.Storms);
             if (r == null) return refused;
             BattleRun first = r.Look(now, false);

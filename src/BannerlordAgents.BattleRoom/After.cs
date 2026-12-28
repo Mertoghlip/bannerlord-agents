@@ -27,10 +27,11 @@ namespace BannerlordAgents.BattleRoom
         {
             JObject over = Js.ReadFile(b.OverPath, out _) ?? new JObject();
             if (several) sb.Append("\n=== BATTLE ").Append(b.Name).Append(" ===\n");
-            if (whole) Page.About(sb, b, null);
+            if (whole) Page.About(sb, b, null, true);
             double t = Js.Num(over["t"]);
             string result = b.Ended(over);
             sb.Append("\nHOW IT ENDED\n").Append(result ?? "not known").Append(double.IsNaN(t) ? "" : ", " + Js.N(t) + " s into the battle").Append(".\n");
+            if (Js.Str(over["retreat"]) is string ran && ran.Trim().Length > 0) sb.Append(ran.Trim()).Append('\n');
 
             // the orders and what became of them: what each answer said, and what the next wake reported of it
             sb.Append("\nYOUR ORDERS AND WHAT BECAME OF THEM\n");

@@ -15,7 +15,7 @@ internal sealed class BattleLead
     internal bool Takes { get; }          // may an answer that comes now be carried out?
     internal void Carried();              // at least one order, place or move of men of an answer was carried out
     // each gives true when the army has to be handed back now
-    internal bool Silent(); internal bool RoomGone(); internal bool Error(string what); internal bool MyKey(); internal bool Decide();
+    internal bool Silent(); internal bool RoomGone(); internal bool Error(string what); internal bool MyKey(); internal bool Decide(bool fullRetreat = false);   // fullRetreat: contract battle-retreat, section 3
     internal bool Lost(string why);       // an answer never came, or nothing in it could be read; true at the lostMost-th in a row, if the agent led
     internal void Heard();                // an answer that could be read came, also one that orders nothing: the count of lost ones begins anew
     internal bool Back(string why, bool forGood);

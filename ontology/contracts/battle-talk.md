@@ -15,7 +15,7 @@ Two programs work together. The **module** (`src/BannerlordAgents/Battle/`, in t
 | `<battle>\answer-001.json` ... | battle room | the answer to the wake of that number. When none comes: `{"n": 4, "ok": false, "why": "...", "last": true}`; `last` only when no further answer comes in this battle either |
 | `<battle>\look-<id>.json` | battle room | a question for the field as it is now, asked while the agent writes its answer: `{"id": "a1", "what": "field"}` or `{"id": "a1", "what": "formation", "name": "infantry"}`; for spots `"what": "spots"` (contract battle-spots) |
 | `<battle>\look-<id>.out.json` | module | the answer to it: `{"id": "a1", "moment": {...}, "men": [[x, y, facing, mounted], ...]}`; `men` only for one of the agent's own formations: the map's metres, facing in radians counter-clockwise from the map's x, mounted 0 or 1 |
-| `<battle>\over.json` | module | the battle is over: `{"t": ..., "result": "...", "recording": "<path or null>", "moment": {...}}` |
+| `<battle>\over.json` | module | the battle is over: `{"t": ..., "result": "...", "recording": "<path or null>", "retreat": "<what became of the retreat of its whole army, or null>", "moment": {...}}` |
 | `memory\...` | battle room | its folder with orders and notes (contract battle-after) |
 | `log.txt` | both, own lines | what happened, for reading by hand |
 

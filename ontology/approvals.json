@@ -219,6 +219,11 @@
   "on": "2026-12-25",
   "text": "6b75382aff466168"
  },
+ "battle-game.general-runs-too": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "62c033188fa3a529"
+ },
  "battle-game.guard-changed": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -363,6 +368,11 @@
   "by": "battle-agent",
   "on": "2026-12-27",
   "text": "8d4de2ae47dbc07f"
+ },
+ "battle-game.result-stops-both": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "25289c095bd99a2d"
  },
  "battle-game.retreat-stops-new-men": {
   "by": "battle-agent",
@@ -1431,8 +1441,8 @@
  },
  "battle-orders.battle-over": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "86c5008e203fbfc3"
+  "on": "2026-12-28",
+  "text": "788f1148b0b4c364"
  },
  "battle-orders.beside-in-a-castle": {
   "by": "battle-agent",
@@ -1541,8 +1551,8 @@
  },
  "battle-orders.retreat-told": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "ad661addf32cca20"
+  "on": "2026-12-28",
+  "text": "7517daa29eb063b5"
  },
  "battle-orders.same-again": {
   "by": "owner",
@@ -1964,6 +1974,111 @@
   "on": "2026-12-25",
   "text": "944aeae2ad6353f0"
  },
+ "battle-retreat.army-gone": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "dd012336459d47d6"
+ },
+ "battle-retreat.broke-lost": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "570b23035207c0cb"
+ },
+ "battle-retreat.called-off": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "9b0d3fa75ac2d6e9"
+ },
+ "battle-retreat.full": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "d7b2015aa97c03e5"
+ },
+ "battle-retreat.last-fallen": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "db6509e6ae2193b9"
+ },
+ "battle-retreat.late-comers": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "8006010408b9f747"
+ },
+ "battle-retreat.led-off": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "f0d0f2bf360effcb"
+ },
+ "battle-retreat.lords-away": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "8f04da40ca2edc10"
+ },
+ "battle-retreat.nobody-after": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "7dcada5bc34e5de6"
+ },
+ "battle-retreat.none-there": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "8220d7337de4856a"
+ },
+ "battle-retreat.notes-mended": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "83783ef61d15a258"
+ },
+ "battle-retreat.open-to-the-death": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "1242f381d6c1ebed"
+ },
+ "battle-retreat.own-retreat": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "4e54e5fd896f2787"
+ },
+ "battle-retreat.place-falls": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "31db9294e2a44a94"
+ },
+ "battle-retreat.reserve-stays-out": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "b76d7414ed5dadb0"
+ },
+ "battle-retreat.stands-alone": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "b9279e182036cbe5"
+ },
+ "battle-retreat.storm-saves": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "1937572905981c01"
+ },
+ "battle-retreat.told-after": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "581a5f7e9dc40298"
+ },
+ "battle-retreat.told-at-start": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "2961d12fa4421f10"
+ },
+ "battle-retreat.two-kinds": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "7ff0380ba5b5ea79"
+ },
+ "battle-retreat.where-allowed": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "54893cbf051cddf2"
+ },
  "battle-safety.ai-first": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -2061,8 +2176,8 @@
  },
  "battle-safety.never-without-commander": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "8000092b3c62e0f1"
+  "on": "2026-12-28",
+  "text": "6bb113c797589d1d"
  },
  "battle-safety.next-battle": {
   "by": "lieutenant",

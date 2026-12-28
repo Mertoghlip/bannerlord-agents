@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using BannerlordAgents.Battle;
 using BannerlordAgents.Common;
 using BannerlordAgents.WarRoom;
 using Newtonsoft.Json.Linq;
@@ -163,6 +164,8 @@ namespace BannerlordAgents.BattleRoom
         public bool Siege => Js.Yes(Ground?["siege"]) || Js.Yes(About["siege"]);
         /// <summary>The agent of this battle holds a castle or town that is stormed.</summary>
         public bool Garrison => Siege && Js.Str(About["side"]) == "defender";
+        /// <summary>The agent of this battle may retreat (battle-retreat.where-allowed).</summary>
+        public bool MayRetreat => BattleRetreat.Not(Siege, Js.Str(About["side"]) == "attacker") == null;
 
         /// <summary>
         /// The map's own files, read once for the battle. They are trusted only when their heights agree with the game's at the points the wake brings (ground.points, or its

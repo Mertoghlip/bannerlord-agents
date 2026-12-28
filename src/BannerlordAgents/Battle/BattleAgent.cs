@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using Newtonsoft.Json.Linq;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.MapEvents;
@@ -179,23 +180,132 @@ namespace BannerlordAgents.Battle
         /// again after its next answer is for BattleLead to say.
         /// </summary>
         private BattleStop _stop;
-        private void GiveBack(bool led, string more = null)
+        /// <summary>always: also out of a retreat of its whole army, which otherwise goes on by itself (battle-retreat.stands-alone).</summary>
+        private void GiveBack(bool led, string more = null, bool always = false)
         {
+            if (!always && Retreats) { RunsOn(led, more); return; }
             Quietly("the recording's name", () => _recording = _recording ?? BattleLog.File);   // once it is out it doesn't look again, and at the end the recorder may have closed it
             Quietly("letting the battle run on", LetGo);
+            // after a retreat that went on without it the army comes from its hands all the same
+            bool held = led || _hands?.Leads == true;
             Quietly("handing the army back", () =>
             {
                 Exception e = _hands?.Release();
                 if (e != null) Diag.Error("the battle agent: a step of handing the army back", e, true);
+                if (always) _hands?.Retreat.End();
+                LookAtRetreat();
             });
             Quietly("saying that the army is back", () =>
             {
                 string why = _lead.Why + (more == null ? "" : " (" + more + ")") + (_lead.Out ? "; it stays out of this battle" : "");
-                Log.Line("the battle agent: the enemy's army " + (led ? "is back under" : "stays under") + " the game's AI: " + why);
+                Log.Line("the battle agent: the enemy's army " + (held ? "is back under" : "stays under") + " the game's AI: " + why);
                 Record("given back", why);
                 if (_stop != null) { BattleStopLines.Add(false, _stop, led); _stop = null; }
-                else if (led || _lead.Out) Ui.Say("The enemy army " + (led ? "is back under" : "stays under") + " the game's AI: " + why, Colors.Yellow);
+                else if (held || _lead.Out) Ui.Say("The enemy army " + (held ? "is back under" : "stays under") + " the game's AI: " + why, Colors.Yellow);
             });
+        }
+
+        /// <summary>Its whole army is on a retreat by its orders.</summary>
+        private bool Retreats => _hands != null && _hands.Retreat.Stands;
+
+        /// <summary>
+        /// The agent no longer leads, but its whole army is on a retreat: that goes on without it. The game's AI would turn the men round, and with their first other order the game
+        /// would send the reserve in again.
+        /// </summary>
+        private void RunsOn(bool led, string more)
+        {
+            Quietly("dropping what waited", () => _hands.LetRun());
+            Quietly("saying that its army runs on", () =>
+            {
+                string why = _lead.Why + (more == null ? "" : " (" + more + ")") + (_lead.Out ? "; it stays out of this battle" : "");
+                Log.Line("the battle agent: it no longer leads: " + why + ". The enemy's whole army goes on with its retreat");
+                Record("runs on", why);
+                const string on = "Its whole army goes on with its retreat.";
+                // a limit or the sign-in: what I can do about it stands in the usual line, only that here the game's AI leads nobody
+                if (_stop != null) Ui.Say(BattleStops.Words(false, _stop, false, null).Replace("The game's AI leads the enemy's army.", on), Colors.Yellow);
+                else if (led || _lead.Out) Ui.Say("The enemy's agent no longer leads: " + why + ". " + on, Colors.Yellow);
+                _stop = null;
+            });
+        }
+
+        // what the log has said of the retreat, and of new men who were kept out
+        private bool _wasRetreat, _retreatOver;
+        private bool _keptOut;
+
+        /// <summary>Is its whole army on a retreat by now? What changed is said in the log and the recording.</summary>
+        private void LookAtRetreat()
+        {
+            if (_hands == null) return;
+            _hands.LookAtRetreat();
+            BattleFullRetreat r = _hands.Retreat;
+            if (r.Stands == _wasRetreat) return;
+            _wasRetreat = r.Stands;
+            Note(r.Stands ? "the enemy's whole army retreats (" + BattleText.N(r.Since) + " s); " + (r.ToCome < 0 ? "its men still to come stay out" : r.ToCome + " of its men are still to come and stay out")
+                : "its retreat was called off (" + BattleText.N(Mission.CurrentTime) + " s): " + (Mission.MissionEnded ? "the battle is decided, so no new men come" : "new men come again"));
+        }
+
+        private void Note(string line)
+        {
+            Log.Line("the battle agent: " + line);
+            Record("full retreat", line);
+        }
+
+        /// <summary>The agent is out of this battle, but its whole army still runs: that is looked after all the same, and my key still ends it (battle-retreat.stands-alone).</summary>
+        private void RunsAlone()
+        {
+            if (MyKey) { GiveBack(_lead.MyKey(), null, true); return; }
+            if (!_field.Seat.Stands) { GiveBack(_lead.Back("the sides were switched", true), null, true); return; }
+            RetreatOn();
+        }
+
+        private static bool MyKey => Input.IsKeyPressed(InputKey.Delete) && (Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl));
+
+        /// <summary>The battle is decided, and its army runs on until the last of its men is off the field (battle-retreat.led-off).</summary>
+        private void RetreatOn()
+        {
+            float t = Mission.CurrentTime;
+            if (_retreatOver || !Retreats || t < _nextLook) return;
+            _nextLook = t + _opt.LookEvery;
+            _hands.KeepRetreating();
+            LookAtRetreat();
+            if (_field.Left() == 0) RetreatEnds(0);
+        }
+
+        private void RetreatEnds(int left)
+        {
+            if (_retreatOver || !Retreats) return;
+            _retreatOver = true;
+            BattleFullRetreat r = _hands.Retreat;
+            Note("the full retreat is at its end (" + BattleText.N(Mission.CurrentTime) + " s): " + r.Off + " men got off the field, " + r.Fell + " fell, " + left + " still on it, " + (r.ToCome < 0 ? "not known how many" : r.ToCome.ToString(CultureInfo.InvariantCulture)) + " never came in");
+        }
+
+        private DefaultBattleMissionAgentSpawnLogic _newMen;
+        /// <summary>
+        /// Once a battle is decided nobody of the enemy's comes in any more, whoever leads him by then (battle-retreat.nobody-after). The game stops the new men itself, once. But where it
+        /// had stopped them before, for a retreat, it would start them again with the next other order: that it did so is taken from its memory here.
+        /// </summary>
+        private void NobodyAgain()
+        {
+            _newMen = Mission.GetMissionBehavior<DefaultBattleMissionAgentSpawnLogic>();
+            var once = Mission.GetMissionBehavior<BattleReinforcementsSpawnController>();
+            if (once != null && typeof(BattleReinforcementsSpawnController).GetField("_sideReinforcementSuspended", BindingFlags.Instance | BindingFlags.NonPublic)?.GetValue(once) is bool[] forRetreat)
+                forRetreat[(int)Mission.PlayerEnemyTeam.Side] = false;
+        }
+
+        /// <summary>And whatever else switches them on again: in the next frame they are switched off by the call the game uses itself.</summary>
+        private void NobodyAfter()
+        {
+            if (_newMen == null || _finished) return;
+            try
+            {
+                BattleSideEnum side = Mission.PlayerEnemyTeam.Side;
+                if (!_newMen.IsSideSpawnEnabled(side)) return;
+                _newMen.StopSpawner(side);
+                if (_keptOut) return;
+                _keptOut = true;
+                Note("after the result the game wanted to bring new men of the enemy's side in again (" + BattleText.N(Mission.CurrentTime) + " s); they were kept out");
+            }
+            catch (Exception e) { _newMen = null; Diag.Error("the battle agent: keeping new men out after the result", e); }
         }
 
         /// <summary>The loading picture may go and the battle's time runs: whatever held them is let go of.</summary>
@@ -287,15 +397,17 @@ namespace BannerlordAgents.Battle
             _dt = _sinceFrame.IsRunning ? (float)Math.Min(0.25, _sinceFrame.Elapsed.TotalSeconds) : 0f;
             _sinceFrame.Restart();
             Guard("a frame of the battle", Tick);
+            if (_lead.Out && !_finished && Retreats) Quietly("leading the retreat on", RunsAlone);
+            NobodyAfter();
         }
 
 
         private void Tick()
         {
-            if (Input.IsKeyPressed(InputKey.Delete) && (Input.IsKeyDown(InputKey.LeftControl) || Input.IsKeyDown(InputKey.RightControl))) { GiveBack(_lead.MyKey()); return; }
+            if (MyKey) { GiveBack(_lead.MyKey(), null, true); return; }
             if (_failedElsewhere != null) { string what = _failedElsewhere; _failedElsewhere = null; GiveBack(_lead.Error(what)); return; }
-            if (_field != null && !_field.Seat.Stands) { GiveBack(_lead.Back("the sides were switched", true)); return; }
-            if (_lead.Decided) return;
+            if (_field != null && !_field.Seat.Stands) { GiveBack(_lead.Back("the sides were switched", true), null, true); return; }
+            if (_lead.Decided) { RetreatOn(); return; }
             _field?.NewFrame();
             // before the answers: orders that are taken back in the same moment are given to nobody
             if (_channel?.TakeStopped() is BattleStop stop) { _stop = stop; GiveBack(_lead.Back("no further answer comes in this battle, " + stop.Why, true)); return; }
@@ -405,6 +517,8 @@ namespace BannerlordAgents.Battle
                 N = _planWake, Battle = _channel.Battle, Kind = "field", T = _shown.T, Asks = "plan", About = _about, Frame = _field.Frame, Ground = _ground, Moment = _shown,
                 Why = { "the field is loaded and both armies stand on it" + (Placing && _hold ? "; the loading waits for your places and your plan" : "; the fight begins with your answer or before it") }
             });
+            _hands.AllTold();
+            if (_channel != null) _channel.Showed = name => _hands.AllTold(name);
         }
 
         /// <summary>The written orders the agent keeps from earlier battles of this campaign (contract battle-after).</summary>
@@ -461,6 +575,7 @@ namespace BannerlordAgents.Battle
         /// </summary>
         private void Idle(bool again)
         {
+            if (Retreats) return;   // its army runs on by itself, and the game's AI leads nobody
             string why = _channel?.Dead ?? _noAnswer ?? (_channel != null && _channel.RoomGone ? "its program gives no sign of life" : "it is still thinking");
             if (!_toldIdle.Add(why) && !again) return;
             string line = "The game's AI leads the enemy army until the agent answers: " + why;
@@ -503,12 +618,13 @@ namespace BannerlordAgents.Battle
             double t = Mission.CurrentTime;
             bool look = t >= _nextLook;
             if (_hands.Leads) _hands.Watch(Now, _ground, look);
+            LookAtRetreat();
             if (!look) return;
             _nextLook = t + _opt.LookEvery;
             if (_trial != null) { _trial.Look(t); return; }
             if (_channel.RoomGone) { if (_lead.Leads) GiveBack(_lead.RoomGone(), _channel.Dead); else Idle(false); }
             // nobody commands and a formation still has its AI off: that must never be, whatever led to it, and whether or not the program is there
-            if (!_lead.Leads && !_hands.Busy && _hands.Orphans()) GiveBack(_lead.Back("a formation was left without a commander", false));
+            if (!_lead.Leads && !_hands.Busy && !Retreats && _hands.Orphans()) GiveBack(_lead.Back("a formation was left without a commander", false));
             if (!_channel.RoomAlive)
             {
                 // nobody is there to be woken: when the program is back it is told of the whole battle anew
@@ -540,6 +656,7 @@ namespace BannerlordAgents.Battle
             _shown = now;
             Send(_channel, w);
             _desk.Sent(t);
+            _hands.AllTold();
             Record("wake " + w.N, string.Join("; ", why));
             if (w.Last.Count > 0) Record("what became of the last answer", string.Join("; ", w.Last));
         }
@@ -581,7 +698,12 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- the end
 
-        public override void OnAgentRemoved(Agent affected, Agent affector, AgentState state, KillingBlow blow) => Hear("a man's end", () => _field?.Removed(affected, state, blow.IsMissile, affector != null && affector != affected));
+        public override void OnAgentRemoved(Agent affected, Agent affector, AgentState state, KillingBlow blow)
+        {
+            // counted also when the agent is out by then
+            if (Retreats && !_finished) Quietly("counting who got off the field", () => { if (affected != null && affected.IsHuman && _field.Counts(affected)) _hands.Retreat.Gone(state == AgentState.Killed || state == AgentState.Unconscious); });
+            Hear("a man's end", () => _field?.Removed(affected, state, blow.IsMissile, affector != null && affector != affected));
+        }
         public override void OnScoreHit(Agent affected, Agent affector, WeaponComponentData weapon, bool blocked, bool engine, in Blow blow, in AttackCollisionData hit, float hp, float distance, float difficulty)
         {
             if (!blocked && affector != null && affector != affected && _field != null && !_finished) _field.Hit(affected, engine);
@@ -600,19 +722,33 @@ namespace BannerlordAgents.Battle
             }
         }
 
-        /// <summary>The battle is decided: the agent no longer leads, and the game does with the men what it likes.</summary>
+        /// <summary>The battle is decided: the agent no longer leads, and the game does with the men what it likes. Only a retreat of its whole army it leads to its end.</summary>
         public override void OnMissionResultReady(MissionResult r)
         {
             Quietly("the battle's result", () => _result = BattleEnd.Said(r, false, (_field?.Own?.Side ?? Mission?.PlayerEnemyTeam?.Side) == BattleSideEnum.Attacker));
             Guard("the battle's end", Decided);
+            Quietly("the retreat's word", () =>
+            {
+                // also when the agent was out by then
+                if (!Retreats) return;
+                _hands.Retreat.Declare(Mission.CurrentTime, r?.PlayerDefeated == true);
+                Note("the battle is decided during the full retreat (" + BattleText.N(Mission.CurrentTime) + " s): it is led to its end, and " + (_hands.Retreat.ToCome < 0 ? "its" : _hands.Retreat.ToCome.ToString(CultureInfo.InvariantCulture)) + " men still to come stay out");
+            });
+            Quietly("that no new men come any more", NobodyAgain);
         }
 
         private void Decided()
         {
             if (_lead.Decided) return;
-            bool led = _lead.Decide();
+            LookAtRetreat();
+            bool led = _lead.Decide(Retreats);
             if (_hands == null) return;
             _trial?.Decided();
+            if (Retreats)
+            {
+                _hands.LetRun();
+                return;
+            }
             Exception e = led || _hands.Orphans() ? _hands.Release() : null;
             if (e != null) Diag.Error("the battle agent: a step of handing the army back at the end", e, true);
         }
@@ -630,13 +766,15 @@ namespace BannerlordAgents.Battle
             BattleSiege.Walls = null;
             BattleMoment last = null;
             Quietly("the last look", () => last = _field?.Frame == null || Mission == null ? _shown : _field.Moment(false, true, null));
+            string retreat = null;
+            Quietly("the retreat's end", () => { if (!Retreats) return; int left = _field.Left(); RetreatEnds(left); retreat = _hands.Retreat.Told(left); });
             _finished = true;
             Quietly("the end's word", () =>
             {
                 if (_channel == null) return;
                 // one that was out before the armies stood there saw nothing of the battle, but fought it was
                 if (_stage == Stage.Opening && !(_lead.Out && (_result != null || Mission?.IsDeploymentFinished == true))) _channel.Send(new BattleOver { Result = LeftLoading });
-                else _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = _result ?? BattleEnd.Left, Recording = BattleLog.File ?? _recording, Moment = last });
+                else _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = _result ?? BattleEnd.Left, Recording = BattleLog.File ?? _recording, Retreat = retreat, Moment = last });
                 _channel.Close();
             });
         }
@@ -665,7 +803,7 @@ namespace BannerlordAgents.Battle
             if (realm != null && (!realm.On || realm.Config.IsLieutenant)) realm = null;
             var a = new BattleAbout
             {
-                Kind = me.IsSiegeAssault ? "storm of a castle or town" : me.IsSiegeAmbush ? "ambush from inside a besieged place" : me.IsSallyOut ? "sally from a besieged place" : me.IsSiegeOutside ? "battle at a siege camp" : me.IsRaid ? "battle at a village" : "field battle",
+                Kind = me.IsSiegeAssault ? BattleKinds.Storm : me.IsSiegeAmbush ? BattleKinds.Ambush : me.IsSallyOut ? BattleKinds.Sally : me.IsSiegeOutside ? BattleKinds.Camp : me.IsRaid ? BattleKinds.Village : BattleKinds.Field,
                 Side = his == BattleSideEnum.Attacker ? "attacker" : "defender",
                 Realm = faction?.Name?.ToString(),
                 Place = me.MapEventSettlement?.Name?.ToString(),

@@ -6,6 +6,7 @@
   kind: term
   says: The agent leads once something of its answer, an order, a place or a move of men, has been carried out, also while I place my men, until its army is handed back to the game's AI or the battle is decided. The next such answer makes it lead again.
   uses: [battle-words.agent]
+  note: The one thing it leads beyond that moment is a full retreat (battle-retreat.led-off).
 - id: battle-words.told
   kind: term
   says: The agent is told a thing by a line in its next wake. Being told is no wake of its own.

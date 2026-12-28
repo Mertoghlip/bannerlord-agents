@@ -1,0 +1,116 @@
+# Retreat: Which battles the enemy's agent may retreat from, and what becomes of its army once it does.
+- id: battle-retreat.army-gone
+  kind: fact
+  says: "When an enemy army loses a battle in the open against me, all of it is gone from the map: the fallen, those who ran and those who never came in. The wounded and about a quarter of the others become my prisoners."
+  known_from: seen
+  where: PlayerEncounter.CheckIfBattleShouldContinueAfterBattleMission, MapEvent.CaptureDefeatedPartyMembers, DefaultBattleRewardModel; the sallies of Dale and Sirannon, Dec 27 and 28, 2026, and the field battle of Dec 21
+  version: 1.4.8
+  note: "Of those who never came in it is only read: in every battle recorded so far they came in after all, and fell."
+- id: battle-retreat.lords-away
+  kind: fact
+  says: Of the lords of a beaten army the wounded are caught, of the others about one in four. It doesn't matter whether he ran. Whoever gets away has no party any more.
+  known_from: read
+  where: MapEvent.CaptureDefeatedPartyMembers, DefaultBattleRewardModel.GetCaptureMemberChancesForWinnerParties
+  version: 1.4.8
+  note: A few lords of my mods are never caught.
+- id: battle-retreat.storm-saves
+  kind: fact
+  says: Only when the enemy storms a castle or town does running save his army. Men who ran on an order, men who never came in, the wounded and the lords stay with it. The storm is called off, and the siege goes on.
+  known_from: seen
+  where: PlayerEncounter.ContinueBattle, MapEvent.FinishBattleAndKeepSiegeEvent; the storms of Sirannon and Gwígar, Dec 27, 2026
+  version: 1.4.8
+  note: "Sirannon: 7,488 men, 3,887 fell, 2,327 ran, 1,269 never came in. The next battle began with 3,667. That the wounded and the lords stay is only read."
+- id: battle-retreat.broke-lost
+  kind: fact
+  says: A man who has lost all heart and runs off the field is struck from his party for good. One who runs on an order, with heart left, stays in it.
+  known_from: read
+  where: BattleAgentLogic.OnAgentRemoved, MapEventParty.OnTroopRouted
+  version: 1.4.8
+  note: Whoever is still running when I leave the battle counts the same way.
+- id: battle-retreat.place-falls
+  kind: fact
+  says: A garrison that loses a sally against my siege loses its castle or town as well. Besiegers who lose in the open lose their siege.
+  known_from: seen
+  where: MapEvent.FinalizeEventAux, KingdomManager; Dale, Dec 27, and Sirannon, Dec 28, 2026
+  version: 1.4.8
+- id: battle-retreat.own-retreat
+  kind: fact
+  says: In a battle that the game works out by itself, a side can retreat and keep its men. In a battle that I fight, that never happens.
+  known_from: read
+  where: MapEvent.RetreatingSide
+  version: 1.4.8
+- id: battle-retreat.two-kinds
+  kind: decision
+  says: Some battles allow a retreat, others are fights to the death. The agent is told which of them it is in, and plays accordingly.
+  note: "My words, Dec 28, 2026, in the command center's chat: \"Yes. Another thing: I think some battles it is possible to retreat, and others it isn't. The battle chat should go into the different types and brief the agent accordingly for each battle type, since some do allow retreats whilst others should be fights to the death and the agent should play accordingly. For battles that do allow retreats, once the retreat is made, reserves shouldn't come into the field after the retreat is done.\""
+- id: battle-retreat.reserve-stays-out
+  kind: decision
+  says: Once the enemy's army has made its retreat, its reserve no longer comes onto the field. The agent stays in charge until its men are off it.
+  note: "My yes, Dec 28, 2026, in the command center's chat, to the question: \"Should the enemy commander stay in charge until its men are off the field, with the reserves kept out?\" And my words: \"For battles that do allow retreats, once the retreat is made, reserves shouldn't come into the field after the retreat is done.\""
+- id: battle-retreat.open-to-the-death
+  kind: decision
+  says: "Battles in the open are fought to the death: in the open field, at a village, at a siege camp, and in a sally, whichever side comes out."
+  uses: [battle-retreat.two-kinds]
+  because: [battle-retreat.army-gone]
+  note: "My answer, Dec 28, 2026, in the command center's chat, to the question: \"Do you want battles in the open fought to the death, or should the enemy be able to retreat there?\": \"Should be to the death. Once the build is done, save the test and launch my game.\""
+- id: battle-retreat.where-allowed
+  kind: rule
+  says: "The agent may retreat when it storms a castle or town. Every other battle it commands is a fight to the death: in the open, at a village, at a siege camp, in a sally from either side, and when its own walls are stormed."
+  uses: [battle-retreat.two-kinds, battle-retreat.open-to-the-death, battle-siege.to-the-death]
+  because: [battle-retreat.army-gone, battle-retreat.storm-saves]
+  note: A retreat is allowed where running saves the army.
+- id: battle-retreat.none-there
+  kind: rule
+  says: "In a fight to the death in the open the same holds as for a stormed garrison: 'retreat' is neither offered nor accepted, a next order that gives it is left out, and a written order with such a step can't be started."
+  uses: [battle-retreat.where-allowed, battle-siege.no-retreat-there]
+- id: battle-retreat.told-at-start
+  kind: rule
+  says: As a battle opens, the agent is told whether it may retreat there and what running and losing bring on the map. So is a conversation that begins later. It is told facts and the rule, no advice.
+  uses: [battle-retreat.where-allowed]
+  because: [battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.storm-saves, battle-retreat.broke-lost, battle-retreat.place-falls]
+- id: battle-retreat.full
+  kind: term
+  says: "Full retreat: every formation of the agent that has men is on a retreat by its order. It stands on when the last of these men has fallen or left the field."
+  uses: [battle-words.its-formations]
+  note: Settled by the battle agent's chat on Dec 28, 2026.
+- id: battle-retreat.called-off
+  kind: rule
+  says: Until the battle is declared decided, any other order to one of its formations calls a full retreat off. Then its new men come again.
+  uses: [battle-retreat.full]
+  because: [battle-game.retreat-stops-new-men]
+  note: "Settled by the battle agent's chat on Dec 28, 2026: as long as his men are on the field and nothing is declared, no retreat has been made."
+- id: battle-retreat.nobody-after
+  kind: rule
+  says: Once a battle in which the agent serves is declared decided, no new men of the enemy's side come onto the field, whatever kind of battle it is, whoever leads by then, and however it came about.
+  uses: [battle-retreat.reserve-stays-out]
+  because: [battle-game.result-stops-both, battle-retreat.army-gone]
+  note: "Settled by the battle agent's chat on Dec 28, 2026, on a word of the command center: my words were about a retreat, but everybody can also panic without any order. The army is lost on the map then too."
+- id: battle-retreat.led-off
+  kind: rule
+  says: When the battle is declared decided during a full retreat, the agent's formations stay on it until their last man is off the field. No order calls it off any more, and the agent isn't woken again.
+  uses: [battle-retreat.full, battle-retreat.nobody-after]
+  because: [battle-game.result-stops-both]
+- id: battle-retreat.stands-alone
+  kind: rule
+  says: A full retreat goes on by itself when the agent falls silent, its program is gone or our own code fails. The army isn't handed back to the game's AI then. Only I can do that, by my key or by changing sides.
+  uses: [battle-retreat.full, battle-retreat.reserve-stays-out]
+  because: [battle-game.result-stops-both]
+  note: "Settled by the battle agent's chat on Dec 28, 2026. An exception to battle-orders.given-back and to all that leans on it: the AI would turn the men round and bring the reserve in."
+- id: battle-retreat.late-comers
+  kind: rule
+  says: Men who come into an empty formation during a full retreat go with the others. So do men who came while the agent gave the orders for it and of whom it didn't know yet. The agent is told. So the retreat becomes a full one, or stays one.
+  uses: [battle-retreat.full, battle-orders.filled-again]
+  because: [battle-game.retreat-stops-new-men]
+- id: battle-retreat.last-fallen
+  kind: rule
+  says: When a retreat becomes a full one without an order, because the last formation that stood has fallen, the agent is woken for it. It is told that no new men come until one of those that run gets another order.
+  uses: [battle-retreat.full, battle-retreat.called-off]
+  note: Settled by the battle agent's chat on Dec 28, 2026, after a reader's finding.
+- id: battle-retreat.told-after
+  kind: rule
+  says: "After the battle the agent is told of its full retreat: from when on, when the battle was declared decided, and how many got off the field, fell on the way and never came in. The log says the same."
+  uses: [battle-retreat.full, battle-after.sees]
+- id: battle-retreat.notes-mended
+  kind: rule
+  says: Where the agent's own notes count on a retreat in the open, or say that it isn't known why the reserve came in after all, they are put right from outside, marked as such.
+  uses: [battle-retreat.where-allowed, battle-after.lessons-mended]

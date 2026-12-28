@@ -851,22 +851,29 @@ namespace BannerlordAgents.BattleRoom
         {
             string text = Room.Instructions("English");
             Check(!BattleWritten.OurFaults.Any() && BattleWritten.OurNames.Count() >= 4 && BattleWritten.OurNames.All(n => text.Contains("- \"" + n + "\"")) && !text.Contains("{{"), "the instructions name every order that is always there");
-            Check(text.Length < 35000, "the instructions keep their length: " + text.Length);
+            Check(text.Length < 35200, "the instructions keep their length: " + text.Length);
             string example = ObjectAt(text, "{\"name\": \"go and wait\"");
             BattleWritten w = BattleWritten.Read(example, out List<string> faults);
             Check(w != null, "the example of a written order is one: " + string.Join("; ", faults));
             foreach (string n in BattleWritten.Names) Check(text.Contains(n), "the instructions name \"" + n + "\"");
             foreach (string n in BattleWritten.Functions.Keys) Check(text.Contains(n + "("), "the instructions name the function \"" + n + "\"");
             foreach (string d in new[] { "go", "charge", "advance", "fall back", "follow", "stop", "retreat", "storm", "hold side", "take back", "shoot from", "strike", "work", "leave", "rules" }) Check(text.Contains("\"" + d + "\""), "the instructions name the order \"" + d + "\"");
-            // the agent that commands a stormed garrison reads that it fights to the end, and of no other way out; every other one reads what it always did
+            // only the agent that storms a castle or town is offered a retreat (battle-retreat.where-allowed); a stormed garrison's and the one in the open read that they fight to the end
             string garrison = Room.Instructions("English", true);
-            Check(!text.Contains("fights to the end") && text.Contains("- \"retreat\": the men run") && text.Contains("reach the keep only by running away"), "in the open and in a storm \"retreat\" is there");
+            Check(!text.Contains("fights to the end") && text.Contains("- \"retreat\": the men run") && text.Contains("reach the keep only by running away"), "the one that storms is offered \"retreat\"");
+            Check(text.Contains("Once the battle is declared lost nothing calls such a retreat off: your men run on, and nobody comes in any more."), "and reads that it can't be called off after the result");
             string[] says = garrison.Split('\n').Where(l => l.Contains("retreat", StringComparison.OrdinalIgnoreCase)).ToArray();
             Check(says.Length == 1 && says[0].Contains("a garrison fights to the end. There is no \"retreat\" here") && !garrison.Contains("the keep") && !garrison.Contains("{{") && !garrison.Contains("garrison:"), "a garrison is offered no \"retreat\": " + string.Join(" / ", says));
             Check(garrison.Contains("In a charge no shape limits the speed.") && garrison.Contains("stop: nothing.") && garrison.Contains("\"stop\" never ends by itself.") && garrison.Contains("Only \"leave\" takes these men off the machine again."), "what a garrison reads is whole sentences");
+            string open = Room.Instructions("English", false, false);
+            says = open.Split('\n').Where(l => l.Contains("retreat", StringComparison.OrdinalIgnoreCase)).ToArray();
+            Check(says.Length == 1 && says[0] == "- This battle is fought to the end: there is no \"retreat\" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves."
+                && !open.Contains("garrison") && !open.Contains("the keep") && !open.Contains("{{"), "in the open there is no \"retreat\" either: " + string.Join(" / ", says));
+            Check(open.Contains("In a charge no shape limits the speed.") && open.Contains("stop: nothing.") && open.Contains("\"stop\" never ends by itself.") && Room.Instructions("English", true, true) == garrison, "what is read there is whole sentences too, and a garrison never may");
             Battle Of(string side, bool siege) => new Battle(NewRoot("side")) { About = new JObject { ["side"] = side, ["siege"] = siege } };
-            Check(Role.Enemy.Instructions("English", Of("defender", true)) == garrison && Role.Enemy.Instructions("English", Of("attacker", true)) == text && Role.Enemy.Instructions("English", Of("defender", false)) == text
-                && LieutenantRole.One.Instructions("English", Of("defender", true)) == LieutenantRole.One.Instructions("English"), "only a stormed garrison's agent reads it, and never my lieutenant");
+            Check(Role.Enemy.Instructions("English", Of("defender", true)) == garrison && Role.Enemy.Instructions("English", Of("attacker", true)) == text && Role.Enemy.Instructions("English", Of("defender", false)) == open && Role.Enemy.Instructions("English", Of("attacker", false)) == open
+                && LieutenantRole.One.Instructions("English", Of("defender", true)) == LieutenantRole.One.Instructions("English"), "each reads what holds in its battle, and my lieutenant what he always did");
+            Retreats();
             // written in a battle: into the folder only when it is over
             string root = NewRoot("written"), battle = "20260112-000000";
             Room room = NewRoom(root, out _);
@@ -877,6 +884,39 @@ namespace BannerlordAgents.BattleRoom
             Check(m.Opening() == "", "during a battle nothing is written into the folder");
             Disk.Replace(Path.Combine(root, battle, "over.json"), "{\"t\": 10, \"result\": \"x\", \"recording\": null}");
             Check(Until(room, () => m.Opening().Contains("SUMMARY")) && m.Opening().Contains("go and wait") && Directory.GetFiles(Path.Combine(root, "memory", "camp", "orders")).Length == 1, "after it the orders it wrote are kept, those with a fault aside: " + m.Opening() + string.Join("\n", Log.TakeLast(6)));
+        }
+
+        /// <summary>Which battles allow a retreat, what is told of it at the start and afterwards, and when the whole army retreats (contract battle-retreat).</summary>
+        private static void Retreats()
+        {
+            Check(BattleRetreat.Not(true, true) == null && BattleRetreat.Not(true, false) == BattleGarrison.NoRetreat && BattleRetreat.Not(false, true) == BattleRetreat.InTheOpen && BattleRetreat.Not(false, false) == BattleRetreat.InTheOpen, "only who storms may retreat");
+            var chain = new BattleOrder { Do = "go", Then = new BattleOrder { Do = "stop", Then = new BattleOrder { Do = "Retreat", Then = new BattleOrder { Do = "stop" } } } };
+            Check(!BattleRetreat.Cut(chain, null) && BattleRetreat.Cut(chain, BattleRetreat.InTheOpen) && chain.Then.Then == null && !BattleRetreat.Cut(chain, BattleRetreat.InTheOpen), "a retreat that was to follow is left out with all behind it, and only where there is none");
+            string storm = BattleRetreat.Means(BattleKinds.Storm, "attacker", true), held = BattleRetreat.Means(BattleKinds.Storm, "defender", true), field = BattleRetreat.Means(BattleKinds.Field, "attacker", false);
+            Check(storm.StartsWith("Here you may retreat.") && held.StartsWith("This battle is fought to the end: a garrison has no \"retreat\".") && field.StartsWith("This battle is fought to the end: there is no \"retreat\" here."), "what is told by the kind of battle");
+            Check(BattleRetreat.Means(BattleKinds.Sally, "attacker", false) == field + " The castle or town you came out of falls with it." && BattleRetreat.Means(BattleKinds.Sally, "defender", false) == field + " Your siege is over then."
+                && BattleRetreat.Means(BattleKinds.Camp, "defender", false) == field + " Your siege is over then." && BattleRetreat.Means(BattleKinds.Camp, "attacker", false) == field && BattleRetreat.Means(BattleKinds.Village, "defender", false) == field && BattleRetreat.Means(null, null, false) == field, "and what else is lost with it");
+            // in the first message of a battle, in the first of a new conversation, in none between them, and never for my lieutenant
+            Battle b = new Battle(NewRoot("means")) { About = new JObject { ["kind"] = BattleKinds.Camp, ["side"] = "defender", ["siege"] = false, ["realm"] = "Rhûn" } };
+            string all = field + " Your siege is over then.", first = Page.Compose(b, 1, Wake("x", 1, "opening"), new Page.Extra()), later = Page.Compose(b, 5, Wake("x", 5, "event"), new Page.Extra { First = true }), other = Page.Compose(b, 6, Wake("x", 6, "event"), new Page.Extra());
+            Check(first.Contains("\n" + all + "\n") && later.Contains("\n" + all + "\n") && !other.Contains(field) && !LieutenantRole.One.Compose(b, 1, Wake("x", 1, "opening"), new Page.Extra { First = true }).Contains("fought to the end"), "it stands in the first message, and my lieutenant isn't told it");
+            // the full retreat
+            var r = new BattleFullRetreat();
+            Check(!r.Look(0, 0, 1, 900) && !r.Look(3, 2, 2, 900) && r.Told(5) == null, "two of three formations are no full retreat, and nobody at all is none");
+            r.Gone(true);
+            Check(r.Look(3, 3, 741.2, 1271) && r.Since == 741.2 && r.Fell == 0, "all of them are one, and it counts from then on");
+            r.Gone(false); r.Gone(false); r.Gone(true);
+            Check(r.Look(0, 0, 745, 1270) && r.Off == 2 && r.Fell == 1 && r.Told(0) == "Your whole army was on a retreat from 741 s on. The battle was left before it was decided. 2 of them got off the field, 1 fell on the way and 0 were still on it at the end. 1270 never came in.", "it stands on when the last of them is gone: " + r.Told(0));
+            Check(!r.Look(2, 1, 750, -1) && r.Look(2, 2, 752, -1) && r.Off == 0, "another order calls it off, and a new one counts anew");
+            r.Declare(753); r.Gone(false);
+            Check(r.Declared && r.Look(3, 0, 760, 0) && r.Told(3) == "Your whole army was on a retreat from 752 s on. The battle was declared lost at 753 s; your men ran on, and nobody came in any more. 1 of them got off the field, 0 fell on the way and 3 were still on it at the end.", "after the result nothing calls it off: " + r.Told(3));
+            r = new BattleFullRetreat();
+            r.Look(3, 2, 5, 9); r.Declare(6);
+            Check(!r.Declared && !r.Look(3, 2, 7, 9), "a result without one changes nothing");
+            string root = NewRoot("ran");
+            Disk.Replace(Path.Combine(root, "over.json"), "{\"t\": 794.3, \"result\": \"they won\", \"recording\": null, \"retreat\": \"Your whole army was on a retreat from 741 s on.\"}");
+            string back = After.Compose(new List<Battle> { new Battle(root) { About = b.About } }, null, null, false);
+            Check(back.Contains("they won, 794 s into the battle.\nYour whole army was on a retreat from 741 s on.\n") && back.Contains(all), "the look back has it under how it ended");
         }
 
         /// <summary>The same room for my lieutenant: a folder of its own, no session after a battle, and an order it wrote stays only when I said so.</summary>
