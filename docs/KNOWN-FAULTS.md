@@ -1739,6 +1739,18 @@ The save's files are to be repaired, with the game closed and copies made first,
 
 **Left as it is.** That a point in the water can count as reachable for the fleeing lord himself. Mending it could send him another way than today.
 
+## 87. The end of a test run takes the waiting answers of my own game's rivals (open: put back by hand on Dec 28; my own game; seen once)
+
+**What happens.** When I close my own game just after a save, its rivals' last answers come while it closes. They lie in the rivals' orders folders until the next load, which takes them, since they answer wakes from before the save (`CarryOn.TakesByPoke`). If a test run plays in between and reaches its end, `autopilot.ps1` (`Keep-LeftOrders`) moves them into that run's records: it empties the orders folder of every agent in the settings, also of those that are off in the run. The next load of my game then doesn't find them, and the rivals believe they have given orders that never came.
+
+**Example.** Dec 28: my save of 19:14:19, eight answers from 19:14:34 to 19:16:13 with 88 orders and one vote (the Orcs' to wakes 21224 and 21225, Dol Guldur's to 15511 and 15512, Rhun's to 566 and 568). Facts-only run 10 ended at 22:55 and moved them to `runs\20261228-0645-C2\orders-left`.
+
+**How often.** Once. No earlier run of the series has a rival's answer in its records.
+
+**Put right that time.** Copies with their old times back in the rivals' `warroom\orders`; the originals stay in the run's records with a note.
+
+**To mend.** The scripts that set my game aside for a run (`back-to-run.ps1`, `start-next.ps1`) should set the rivals' waiting answers aside too, and `to-mine.ps1` bring them back, as they already do with the kingdom's. Until then: before the next run, look into the three rivals' orders folders.
+
 # Small wording faults
 
 | # | Fault | Example | How often (run 20261205-1200-C2) | Later runs (doctrine / facts) | Cause | Fix |
