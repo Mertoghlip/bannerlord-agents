@@ -15,9 +15,9 @@
    "battle-after.writes": "af93d86b8199eadc",
    "battle-talk.earlier-save": "e74a730482897637"
   },
-  "on": "2026-12-26",
+  "on": "2026-12-28",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/After.cs": "9e439242272cf31a",
+   "src/BannerlordAgents.BattleRoom/After.cs": "7ac50f74ed8e7a9e",
    "src/BannerlordAgents.BattleRoom/BattleMemory.cs": "a531932163b987c7"
   }
  },
@@ -57,11 +57,11 @@
    "battle-words.spear": "4ea4929779c7e579",
    "battle-words.told": "18f7ebf14056d625"
   },
-  "on": "2026-12-27",
+  "on": "2026-12-28",
   "outputs": {
    "src/BannerlordAgents/Battle/BattleDesk.cs": "0fe439a503d56ef4",
    "src/BannerlordAgents/Battle/BattleForming.cs": "a87e35e39b735fa0",
-   "src/BannerlordAgents/Battle/BattleHands.cs": "67a6a78b4a1fea44"
+   "src/BannerlordAgents/Battle/BattleHands.cs": "cdc116349df33f9c"
   }
  },
  "battle-loading": {
@@ -106,11 +106,11 @@
    "battle-words.leads": "484880e331574b08",
    "battle-words.told": "18f7ebf14056d625"
   },
-  "on": "2026-12-27",
+  "on": "2026-12-28",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleAgent.cs": "1a3e4bdafbb7f7cf",
+   "src/BannerlordAgents/Battle/BattleAgent.cs": "dcc0e08d7ecdc41f",
    "src/BannerlordAgents/Battle/BattleHold.cs": "2d5935847055c3d4",
-   "src/BannerlordAgents/Battle/BattleLead.cs": "66b06039e151c385"
+   "src/BannerlordAgents/Battle/BattleLead.cs": "a20f2581a7bd3b36"
   }
  },
  "battle-marks": {
@@ -262,11 +262,16 @@
   "by": "battle-agent",
   "entries": {
    "battle-game.ten-places": "823f1c40e89fff39",
-   "battle-orders.battle-over": "86c5008e203fbfc3",
+   "battle-orders.battle-over": "788f1148b0b4c364",
    "battle-orders.checked": "d0ad94fa2538d342",
    "battle-orders.given-back": "29c3d791494585e3",
    "battle-placing.longest-wait": "1c58ceb73d492b05",
    "battle-placing.waits": "2bb524b8efc76b56",
+   "battle-retreat.full": "d7b2015aa97c03e5",
+   "battle-retreat.led-off": "f0d0f2bf360effcb",
+   "battle-retreat.nobody-after": "7dcada5bc34e5de6",
+   "battle-retreat.reserve-stays-out": "b76d7414ed5dadb0",
+   "battle-retreat.stands-alone": "b9279e182036cbe5",
    "battle-safety.ai-first": "785e89f90ee5a915",
    "battle-safety.all-refused": "f8e51c213f95fbf3",
    "battle-safety.error": "1b7a1e156eedb3a0",
@@ -283,7 +288,7 @@
    "battle-safety.lost-most": "1bbc40ca182f0e75",
    "battle-safety.lost-plan": "48f60be4a35fd4c8",
    "battle-safety.my-key": "866a0ab2ed323912",
-   "battle-safety.never-without-commander": "8000092b3c62e0f1",
+   "battle-safety.never-without-commander": "6bb113c797589d1d",
    "battle-safety.off": "06eeb698370e012e",
    "battle-safety.out": "6566cefe5185311a",
    "battle-safety.room": "9587526c49afb950",
@@ -304,11 +309,11 @@
    "battle-words.look": "06c0d7b5d9cee5b3",
    "battle-words.told": "18f7ebf14056d625"
   },
-  "on": "2026-12-27",
+  "on": "2026-12-28",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleAgent.cs": "1a3e4bdafbb7f7cf",
-   "src/BannerlordAgents/Battle/BattleChannel.cs": "4e7e4f0c36fc9fca",
-   "src/BannerlordAgents/Battle/BattleLead.cs": "66b06039e151c385",
+   "src/BannerlordAgents/Battle/BattleAgent.cs": "dcc0e08d7ecdc41f",
+   "src/BannerlordAgents/Battle/BattleChannel.cs": "59b4e797e9d5ccb6",
+   "src/BannerlordAgents/Battle/BattleLead.cs": "a20f2581a7bd3b36",
    "src/BannerlordAgents/Battle/BattlePost.cs": "b5ba1f06a62eca06"
   }
  },
@@ -325,11 +330,11 @@
    "battle-lieutenant.sees-theirs": "e10d30218a1fb6da",
    "battle-spots.ms-a-frame": "36f402d555aa7b20"
   },
-  "on": "2026-12-27",
+  "on": "2026-12-28",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/Role.cs": "3faa1d76fc6c03df",
+   "src/BannerlordAgents.BattleRoom/Role.cs": "347ddc69e096e992",
    "src/BannerlordAgents/Battle/BattleAsker.cs": "9d40c263cce47cf7",
-   "src/BannerlordAgents/Battle/BattleChannel.cs": "4e7e4f0c36fc9fca",
+   "src/BannerlordAgents/Battle/BattleChannel.cs": "59b4e797e9d5ccb6",
    "src/BannerlordAgents/Battle/BattleSeat.cs": "db23c48770264770"
   }
  },
@@ -516,10 +521,10 @@
    "battle-words.its-formations": "1509df5903013471",
    "battle-words.leads": "484880e331574b08"
   },
-  "on": "2026-12-27",
+  "on": "2026-12-28",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/Page.cs": "552f12450f9c895d",
-   "src/BannerlordAgents.BattleRoom/Room.cs": "dfda78854384664a",
+   "src/BannerlordAgents.BattleRoom/Page.cs": "6508c9d571e61bd2",
+   "src/BannerlordAgents.BattleRoom/Room.cs": "894512f3eee05329",
    "src/BannerlordAgents/Battle/BattleDesk.cs": "0fe439a503d56ef4"
   }
  },
