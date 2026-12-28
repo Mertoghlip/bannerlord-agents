@@ -90,6 +90,7 @@ namespace SmokeTest
                     Part("the lieutenant's papers", LieutenantsPapers);
                     Part("held", Held);
                     Part("held in the middle", HeldInTheMiddle);
+                    Part("held until another load", HeldUntilAnotherLoad);
                     Part("the helper", TheHelper);
                 }
                 finally
@@ -405,18 +406,17 @@ namespace SmokeTest
                 {
                     List<Row> oldAdded = Added(file ?? new byte[0], oldFile, out _) ?? new List<Row>();
                     string Of(IEnumerable<Row> rows) => string.Join("\n", rows.Select(x => x.Load + "|" + x.Hours.ToString("R", Text.Inv) + "|" + x.Date + "|" + x.Kind + "|" + x.Text));
-                    foreach (bool game in new[] { false, true })
+                    // the lines told keep their order among themselves; the game's own records may stand behind them, but by the hour, as a load goes by it, and within one hour the order is the old one
+                    string told = Of(added.Where(x => x.From != "game")), toldBefore = Of(oldAdded.Where(x => x.From != "game"));
+                    if (told != toldBefore) return "in pieces the lines told stand in the file as " + string.Join(", ", added.Where(x => x.From != "game").Select(x => Cut(x.Text))) + " instead of " + string.Join(", ", oldAdded.Where(x => x.From != "game").Select(x => Cut(x.Text)));
+                    List<string> has = added.OrderBy(x => x.Hours).Select(x => Of(new[] { x })).ToList(), should = oldAdded.OrderBy(x => x.Hours).Select(x => Of(new[] { x })).ToList();
+                    for (int i = 0; i < Math.Max(has.Count, should.Count); i++)
                     {
-                        // the lines told in the very order they came in; the game's records as a heap, since they may be written when the history is whole
-                        List<Row> has = added.Where(x => x.From == "game" == game).ToList(), should = oldAdded.Where(x => x.From == "game" == game).ToList();
-                        if (game) { has = has.OrderBy(x => x.Hours).ThenBy(x => x.Text, StringComparer.Ordinal).ToList(); should = should.OrderBy(x => x.Hours).ThenBy(x => x.Text, StringComparer.Ordinal).ToList(); }
-                        for (int i = 0; i < Math.Max(has.Count, should.Count); i++)
-                        {
-                            string one = i < has.Count ? Of(has.Skip(i).Take(1)) : "nothing", other = i < should.Count ? Of(should.Skip(i).Take(1)) : "nothing";
-                            if (one != other) return "in pieces the file got " + has.Count + (game ? " of the game's records, the old way " : " lines told, the old way ") + should.Count + "; number " + (i + 1) + " is " + Cut(one) + " instead of " + Cut(other)
-                                                     + (game ? "" : " (in the file they are: " + string.Join(", ", has.Select(x => Cut(x.Text))) + ")");
-                        }
+                        string one = i < has.Count ? has[i] : "nothing", other = i < should.Count ? should[i] : "nothing";
+                        if (one != other) return "in pieces the file got " + has.Count + " lines, the old way " + should.Count + "; by the hour number " + (i + 1) + " is " + Cut(one) + " instead of " + Cut(other) + " (in the file they are: " + string.Join(", ", added.Select(x => Cut(x.Text))) + ")";
                     }
+                    List<Row> mine = Want(Later(s, double.NaN, "x"), "orcs", newFile), olds = Want(Later(s, double.NaN, "x"), "orcs", oldFile);
+                    if (Of(mine) != Of(olds)) return "in pieces the file brings another history at the next load than the old way's";
                 }
 
                 double until = Math.Max(s.Hour, now.Count == 0 ? s.Hour : now.Data.Max(l => (double)BannerlordAgents.Json.Raw(l)["hours"])) + 0.5;
@@ -425,7 +425,10 @@ namespace SmokeTest
                 if ((wrong = Differs(again, Want(next, "orcs", newFile), next.Hour)) != null) return "loaded once more, with the small file there: " + wrong;
                 Added(newFile, Take(s.Of()), out wrong);
                 if (wrong != null) return "loaded once more: " + wrong;
-                int own = Rows(newFile, out int broken).Count(x => OfItsSessions(next.H, x.Load));
+                List<Row> all = Rows(newFile, out int broken);
+                int own = all.Count(x => OfItsSessions(next.H, x.Load));
+                // a last line without a line end may be looked at whosever it is: that single one, no other of another session
+                if (newFile.Length > 0 && newFile[newFile.Length - 1] != 10 && all.Count > 0 && !OfItsSessions(next.H, all[all.Count - 1].Load)) own++;
                 if (again.Read < again.Count || again.Read > own + broken) return "loaded once more, it took " + again.Read + " lines apart; its sessions have " + own;
                 return again.Searched > newFile.Length - (file?.Length ?? 0) + 4096 ? "loaded once more, it searched " + again.Searched + " bytes; " + (newFile.Length - (file?.Length ?? 0)) + " had been added" : null;
             }
@@ -563,6 +566,8 @@ namespace SmokeTest
                     if (a.Do == "first") Chronicle.Ensure("orcs", Name("orcs"), a.Hours);
                     else if (a.Do == "line") Chronicle.For("orcs").Line(a.Hours, a.Kind, a.Text, "castle_orc", "p_bolg");
                     else Chronicle.FromNotice(new Notice { Id = 1, Hours = a.Hours, Kind = a.Kind, Text = a.Text, Quiet = a.Quiet, Factions = a.To.ToList() });
+                    // the helper writes out what is buffered whenever it has nothing else to do, so a line may lie in the file before its reading comes to it
+                    if (r != null && r.Next(2) == 0) Files.FlushAll();
                 }
                 if (r != null) Pieces();
             }
@@ -793,6 +798,19 @@ namespace SmokeTest
                 Pieces();
                 Seen b = Look("orcs", 1101);
                 Check(Differs(b, Want(busy, "orcs", new byte[0]).Concat(new[] { Said(1050, "Told meanwhile, of an earlier hour.", "order") }).ToList(), 1101) == null, "memory.history-game: a line told while the history is read keeps none of the records out (" + b.Count + " lines instead of 4)");
+                // lines told of the very hour of one of the records, before the first hour, while the history is read and after it
+                var odd = new List<string>();
+                for (int k = 0; k < 6; k++)
+                {
+                    var tight = new Save { Campaign = NewCampaign("game"), H = Came("L2", ("L1", 1100)), At = 1100 };
+                    tight.Game["orcs"] = new List<ChronicleEntry> { Game(1100, "DeclareWar on Gondor."), Game(1095, "MakePeace with Rohan."), Game(1100, "KillHero of the same hour.") };
+                    var acts = new List<Act> { new Act { Do = "line", Hours = 1100, Kind = "order", Text = "Told 1." }, new Act { Do = "notice", Hours = 1100, Kind = "war", Text = "Told 2." }, new Act { Do = "line", Hours = 1100, Kind = "order", Text = "Told 3." },
+                                               new Act { Do = "line", Hours = 1095, Kind = "order", Text = "Told 4." }, new Act { Do = "line", Hours = 1100.5, Kind = "order", Text = "Told 5." } };
+                    acts.Insert(k, new Act { Do = "first", Hours = 1101 });
+                    string wrong = Three(tight, k % 2 == 0 ? null : new Written().Say("X", 1100, "Another game's.").Bytes, acts, new Random(k));
+                    if (wrong != null) odd.Add("with " + k + " told before the first hour: " + wrong);
+                }
+                Check(odd.Count == 0, "contract What waits: lines told of the very hour of one of the game's records stand behind it, in the file and at the next load, in the order they came in" + First(odd));
                 // each realm its own
                 var both = new Save { Campaign = NewCampaign("game"), Realms = new[] { "orcs", "dg" }, H = Came("L2", ("L1", 1100)), At = 1100 };
                 both.Game["orcs"] = game;
@@ -837,10 +855,10 @@ namespace SmokeTest
                     Row filed = Rows(Take(s.Of()).Skip(file.Length).ToArray()).LastOrDefault(r => r.From != "game");
                     if (filed == null || filed.Text != text || filed.Load != "L2") odd.Add(text + " isn't in the file at once: " + Cut(filed?.Text) + ", " + filed?.Load);
                     if (b.Count != 0 || b.Recent(5002, 48, 25).Count != 0) odd.Add("with " + text + " " + b.Count + " lines are shown before it is whole");
-                    // the channel's two pages stay as they were or are there whole, a moment before the history is shown; never a part, and nothing told meanwhile stuck to the old ones
+                    // the channel's two pages stay as they were, both, until the piece that opens the history
                     string text1 = ReadIf(Path.Combine(dir, "chronicle.txt")), data1 = ReadIf(Path.Combine(dir, "chronicle.jsonl"));
-                    if (text1 != text0 && !text1.Replace("\r\n", "\n").Contains(body)) part.Add("at " + text + " chronicle.txt has " + text1.Length + " characters, the whole one at least " + body.Length + " (it had " + text0.Length + ")");
-                    if (data1 != data0 && data1.Split('\n').Count(l => l.Contains(" orcs ")) < read.Count) part.Add("at " + text + " chronicle.jsonl has " + data1.Split('\n').Count(l => l.Trim().Length > 0) + " lines, the whole one " + read.Count);
+                    if (text1 != text0) part.Add("at " + text + " chronicle.txt has " + text1.Length + " characters; it had " + text0.Length + ", and the whole one has at least " + body.Length);
+                    if (data1 != data0) part.Add("at " + text + " chronicle.jsonl has " + data1.Split('\n').Count(l => l.Trim().Length > 0) + " lines; it had " + data0.Split('\n').Count(l => l.Trim().Length > 0) + ", and the whole one has " + read.Count);
                     if (Pieces(1) == 0) break;
                     whole = b.Open;
                 }
@@ -849,7 +867,7 @@ namespace SmokeTest
                 b.Line(5002, "order", "After it 2.");
                 Check(told > 1, "memory.piece-most: a history of 50,000 lines is read in more than one piece, so that something can come between (" + told + ")");
                 Check(odd.Count == 0, "contract What waits: a line that comes between the first hour and the whole history is in its file at once, with this session's name, and shown only once it is whole" + First(odd));
-                Check(part.Count == 0, "memory.report-waits: the channel's chronicle.txt and chronicle.jsonl never hold a part of the history: they stay as they were until they are there whole" + First(part));
+                Check(part.Count == 0, "contract What waits: until the history is whole the channel's chronicle.txt and chronicle.jsonl stay as they were, both, so nobody reads a part of it" + First(part));
                 List<Row> want = Want(s, "orcs", file);
                 want.Add(Said(5000.6, "Early notice 1.", "war"));
                 want.Add(Said(5000.8, "Early notice 2.", "war"));
@@ -868,6 +886,22 @@ namespace SmokeTest
                 Save next = Later(s, 5003, "L3");
                 wrong = Differs(Whole(next), Want(next, "orcs", after), next.Hour);
                 Check(wrong == null, "memory.history-lines: and they are there at the next load" + (wrong == null ? "" : ". " + wrong));
+
+                // told and written out before the first piece is taken: not read a second time from the file
+                foreach (bool small in new[] { true, false })
+                {
+                    byte[] was = Take(s.Of());
+                    if (!small) Drop(s.Small());
+                    var early = Later(s, 5003 + (small ? 1 : 2), small ? "L4" : "L5");
+                    Begin(early);
+                    Chronicle.Ensure("orcs", Name("orcs"), early.Hour);
+                    for (int i = 0; i < 3; i++) Chronicle.For("orcs").Line(early.Hour, "order", "Before the first piece " + i + ".");
+                    Files.FlushAll();
+                    Pieces();
+                    List<Row> all = Want(early, "orcs", was).Concat(Enumerable.Range(0, 3).Select(i => Said(early.Hour, "Before the first piece " + i + ".", "order"))).ToList();
+                    wrong = Differs(Look("orcs", early.Hour), all, early.Hour);
+                    Check(wrong == null, "memory.report-waits: lines that lie in the file before its reading has begun, " + (small ? "with" : "without") + " the small file, count once" + (wrong == null ? "" : ". " + wrong));
+                }
 
                 // a line whose hour isn't known takes the latest hour copied when it came, not when the history was whole
                 Begin(s);
@@ -1130,6 +1164,13 @@ namespace SmokeTest
                 Now("a line in the middle of its own stretch reads otherwise, as long as before", Join(mine));
                 mine[own] = lines[own].Replace("\"load\":\"B\"", "\"load\":\"Z\"");
                 Now("a line in the middle of its own stretch given to another session, as long as before", Join(mine));
+                Put(s.Of(), file);
+                Drop(s.Small());
+                Whole(s);
+                Put(s.Of(), Join(mine));
+                Whole(s);
+                Seen z = Whole(new Save { Campaign = s.Campaign, H = Came("D2", ("Z", 1300)), At = 1300 });
+                Check(z.Count == 1, "contract Files: an own stretch that doesn't read as noted is noticed when it is read, and the small file made anew: the other session's save finds its line at the next load (" + z.Count + ")");
                 var put = lines.ToList();
                 put.Insert(begins.First(i => Load(lines[i]) == "X") + 3, Json("A", 1205, "Put in by hand."));
                 Now("a line of its own put into the middle of another's stretch", Join(put));
@@ -1202,7 +1243,7 @@ namespace SmokeTest
                 {
                     longest = double.MaxValue;
                     // three tries, the best counts: Windows or the clearing of memory may hold up any one
-                    for (int t = 0; t < 3 && longest > 100; t++)
+                    for (int t = 0; t < 3 && longest > 60; t++)
                     {
                         if (how == "the first time") Drop(s.Small());
                         GC.Collect();
@@ -1211,7 +1252,7 @@ namespace SmokeTest
                         double b = Worked();
                         Begin(s);
                         double after = Worked();
-                        if (after - b > 250) most = after - b;
+                        if (after - b > 150) most = after - b;
                         FirstHours(s);
                         for (Action a = Chronicle.NextStep(); a != null; a = Chronicle.NextStep())
                         {
@@ -1223,8 +1264,8 @@ namespace SmokeTest
                         }
                         if (most < longest) { longest = most; pieces = n; at = where; all = Worked() - whole; }
                     }
-                    Check(Chronicle.For("orcs").Count == 60000 && longest <= 160, "memory.piece-most: a history of 60,000 lines of its own is read in pieces of about 50 milliseconds, " + how + ": the longest worked " + longest.ToString("0") + " (piece " + at + " of " + pieces + ", " + all.ToString("0") + " in all)");
-                    Check(pieces >= 3 && pieces >= all / 160, "memory.piece-most: and there are pieces enough for that, " + how + " (" + pieces + ")");
+                    Check(Chronicle.For("orcs").Count == 60000 && longest <= 95, "memory.piece-most: a history of 60,000 lines of its own is read in pieces of about 50 milliseconds, " + how + ": the longest worked " + longest.ToString("0") + " (piece " + at + " of " + pieces + ", " + all.ToString("0") + " in all)");
+                    Check(pieces >= 3 && pieces >= all / 95, "memory.piece-most: and there are pieces enough for that, " + how + " (" + pieces + ")");
                 }
             }
 
@@ -1556,6 +1597,18 @@ namespace SmokeTest
                     foreach (FileStream f in held) f.Dispose();
                     Runner.Ended(9701, "test over");
                 }
+                // held, and found so before the first hour: the hour doesn't wait for it. Three tries, the quickest counts, so that a busy computer doesn't make it fail
+                long quickest = long.MaxValue;
+                using (new FileStream(s.Of("orcs"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    for (int t = 0; t < 3; t++)
+                    {
+                        Begin(s);
+                        Pieces();
+                        var clock = Stopwatch.StartNew();
+                        Brain.Decide(Two(5001));
+                        quickest = Math.Min(quickest, clock.ElapsedMilliseconds);
+                    }
+                Check(quickest < 300, "memory.no-order-waits: an hour's order work doesn't wait for a history another program holds (" + quickest + " ms)");
             }
 
             // ---------- the lieutenant ----------
@@ -1787,6 +1840,61 @@ namespace SmokeTest
                 bool whole = Until(() => Chronicle.For("orcs").Open, 8000, () => Pieces());
                 string wrong = Differs(Look("orcs", s.Hour), Want(s, "orcs", file), s.Hour);
                 Check(!open && !half && whole && wrong == null, "memory.history-held: taken by another program in the middle of its reading, a history is tried again and comes out whole (taken: " + (hold != null) + ")" + (wrong == null ? "" : ". " + wrong));
+            }
+
+            /// <summary>The latest text of an alarm, as it goes to the log (kept by Diag; read here past its lock, since nothing else gives it).</summary>
+            private static string AlarmText(string code)
+            {
+                object all = typeof(Diag).GetField("Alarms", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.GetValue(null);
+                return all is System.Collections.IDictionary d && d.Contains(code) ? ((Diag.AlarmState)d[code]).LastText ?? "" : "";
+            }
+
+            /// <summary>Lines told while a history is held, and another game loaded before it was free or tried again: they are tried once more then; what can't be written is counted and said.</summary>
+            private void HeldUntilAnotherLoad()
+            {
+                const string lost = "history_lines_lost";
+                foreach (bool free in new[] { true, false })
+                {
+                    var s = new Save { Campaign = NewCampaign("lost"), Realms = new[] { "orcs", "dg" }, H = Came("L2", ("L1", 5000)), At = 5000 };
+                    var other = new Save { Campaign = NewCampaign("lost"), Realms = s.Realms, H = Came("O2", ("O1", 1200)), At = 1200 };
+                    foreach (string r in s.Realms) { Put(s.Of(r), LongHistory(100, 1, r)); Put(other.Of(r), new Written().Say("O1", 1100, "Of the other campaign.").Bytes); }
+                    byte[] file = Take(s.Of("dg"));
+                    int before = Diag.AlarmCount(lost);
+                    FileStream hold = new FileStream(s.Of("dg"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                    string right;
+                    try
+                    {
+                        Begin(s);
+                        FirstHours(s);
+                        Pieces();
+                        for (int i = 1; i <= 7; i++) Chronicle.For("dg").Line(5001 + i * 0.1, "order", "Held " + i + ".");
+                        Chronicle.For("orcs").Line(5001, "order", "Not held.");
+                        if (free) hold.Dispose();
+                        right = LoadedRight(other, "after it");
+                    }
+                    finally { hold.Dispose(); }
+                    List<Row> added = Added(file, Take(s.Of("dg")), out string wrong);
+                    int alarms = Diag.AlarmCount(lost) - before;
+                    Check(right == null, "memory.left-reading: another game loaded while lines wait for a held history: none of them gets into it (" + (free ? "free by then" : "held still") + ")" + (right == null ? "" : ". " + right));
+                    if (free)
+                        Check(wrong == null && added.Select(r => r.Text).SequenceEqual(Enumerable.Range(1, 7).Select(i => "Held " + i + ".")) && added.All(r => r.Load == "L2") && alarms == 0,
+                              "contract A history held: another game loaded before the next try: the lines that waited are tried once more, so with the file free they are in it, each once, and nobody is told of a loss (" + (wrong ?? added.Count + " of 7") + ", " + alarms + " alarms)");
+                    else
+                        Check(alarms == 1 && System.Text.RegularExpressions.Regex.IsMatch(AlarmText(lost), @"(?<!\d)7(?!\d)") && added.Count == 0,
+                              "contract A history held: held still at another load: I'm told once that lines are lost, and how many (" + alarms + " alarms: " + Cut(AlarmText(lost)) + ")");
+                }
+                // nothing told meanwhile: nothing lost
+                var quiet = new Save { Campaign = NewCampaign("lost"), H = Came("L2", ("L1", 5000)), At = 5000 };
+                Put(quiet.Of(), LongHistory(100, 1, "orcs"));
+                int none = Diag.AlarmCount(lost);
+                using (new FileStream(quiet.Of(), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                    Begin(quiet);
+                    FirstHours(quiet);
+                    Pieces();
+                    Whole(new Save { Campaign = NewCampaign("lost"), At = 1000 });
+                }
+                Check(Diag.AlarmCount(lost) == none, "contract A history held: with nothing told meanwhile nothing is lost, and nobody is told so (" + (Diag.AlarmCount(lost) - none) + ")");
             }
 
             // ---------- the helper itself ----------
