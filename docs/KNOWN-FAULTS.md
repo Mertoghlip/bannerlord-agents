@@ -37,6 +37,7 @@ Faults fixed before the freeze are in `docs/CHANGELOG.md`. For example, the 41 f
 - "Checked and found working", at the end, lists what was looked at and found right, so the faults can be read against it.
 - On Dec 7 I went over doctrine run 20261205-2232-C2 and facts-only run 20261206-0712-C2 the same way, in the same four parts, to day 200. The summary's last two columns count the earlier faults in those runs; "–" means not counted. Entries 38 to 67 are new. A few counts that rest on the module's step trace stop early, where that log hit its size cap (entry 59).
 - Where two of my checks disagreed (whether entry 51 is a real leak), I settled it from the world records.
+- On Dec 23 the records of 12 series runs and the code were gone over again. That reopened entries 1 and 2, corrected entry 73 and added entries 74 to 76. Entry 77 came the same day, from doctrine run 20261223-0606-C2. Entry 78 came that evening, from my A game. The counts in them come from that check; the causes were read in the code of module 0.34.2.
 - I found entry 68 just after the fixes: moving harass to the march clock for module 0.29.1 showed an in-and-out loop in a smoke check, and the same loop was already in the doctrine run's records (day 150, Irongap).
 
 ## Summary
@@ -111,13 +112,15 @@ Weight:
 | 62 | Memory restarts fire on the daily save's own memory peak | Low | 1 of 1 | 1 of 1 | 2 of 2 |
 | 30–36, 63–67 | Small wording faults (table below) | Low | | | |
 
+Entries 69 to 78 came after these three runs, so they are not in the table. Entries 1 and 2, marked fixed in the play version on Dec 6, are open again since Dec 23.
+
 ---
 
 # Orders in the field
 
 ## 1. Guards go in and out of a castle without ever leaving it
 
-**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 6).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+**Open again (Dec 23).** I marked it fixed in the play version (module 0.29.0, war room 0.24.0, Dec 6), but the share of come-outs back inside within 12 hours hardly moved: 37% before the fixes, 34% after, in a check of the records of 12 series runs. The fix ended one cause and left another; see "Since the fix" below.
 
 **What happens.** Guard lords sheltering together in one holding come out, take one step outside, find themselves too weak and go back in within an hour or two. They do this over and over while a single enemy lord they would beat together waits nearby.
 
@@ -160,11 +163,18 @@ I judged those fixes by the long stays alone and did not count the quick returns
 - either guards sharing a holding come out together and count together outside for their first hours,
 - or the come-out check counts only the lords who would come out with him.
 
+**Since the fix (Dec 23).** The two sides still differ, now between coming out and striking (module 0.34.2, the same in the series' 0.31.4):
+- **Coming out and riding the loop** weigh the danger against the group: `strength_out()` and `side_strength(me)` count the guards who came out with him (`defend.json` lines 66, 147 and 150).
+- **On a strike**, the shelter rule weighs it against `fight_side(foe)` (`defend.json` line 125; `Runner.StrikeSide`, `Runner.cs:2981`). That counts only the lords aimed at the very same enemy, those marching with him, and those riding his loop within 6 of him, which often leaves him alone.
+- So a guard comes out because the group is strong enough, goes at an enemy, is counted without the group and is sent back in.
+
+**Fix to make now.** Weigh the danger against the same side in the come-out rule, on the loop and in the strike. This goes with entry 2, whose fix brought in `fight_side`.
+
 **How to check the fix.** The share of come-outs back inside within 12 hours, beside the long stays.
 
 ## 2. A guard on a chase flees from the very enemy he is chasing
 
-**Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 6).** The playerless test runs keep the frozen tools, so the fault stays in their records.
+**Open again (Dec 23), in part.** I marked it fixed in the play version (module 0.29.0, war room 0.24.0, Dec 6). The enemy he chases no longer counts as a danger, and strikes that reach a fight rose from about 31% to 39% (the records of 12 series runs). But the danger is now weighed against `fight_side(foe)`, often the lord alone, while he came out counting his group, so the two fixes contradict each other and guards still go back in: see "Since the fix" in entry 1.
 
 **What happens.** A guard decides to attack an enemy at good odds. During the chase, the guard order's own danger check counts that same enemy as a threat and counts the guard alone, so he breaks off and shelters.
 
@@ -1451,7 +1461,240 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 **How to check the fix.** No MEMORY line within 15 s of a "saved TEST AUTO".
 
+## 69. A war room stopped mid-answer leaves its Claude Code answering, and the lieutenant's conversation forks
+
+**Seen in my A game (Dec 18), not in a C2 run.** The tools are frozen, so it stays here until the freeze ends.
+
+**What happens.** Restarting the war rooms while one is answering stops `WarRoom.exe` but not its `claude.exe`, which carries on and writes its answer into the same session. A war room started in its place resumes that session and answers too, so the transcript forks. The war room keeps the answer it saw as its checkpoint, but Claude Code builds the conversation from the newest leaf, which is the other branch's answer. After a load takes the conversation back to that checkpoint, every call fails with "No message found with message.uuid of ..." (`--resume-session-at` on a message not on the newest chain). The war room logs it as "Claude Code reported an error: ?" and the player reads "(I could not answer that ...)".
+
+**Example.** On Dec 18 the lieutenant's war room started at 01:38:01 (game closed) and answered #324 again, which was already answered at 07:42 Dec 17 and set aside unread by the 23:44 load. It was restarted at 01:38:09 and answered #324 a second time. Leaf `b37e7707` (first process, 01:39:07) and checkpoint `c3c4248e` (second process, 01:38:54) are both in session `c44cb480`. My #325 at 12:44 failed three times. Both answers' orders were set aside unread (`orders\stale`: 23:44:22 and 11:43:57), so #324 was never carried out.
+
+**Why.** `agents.ps1 stop`/`restart` and `arm.ps1` stop the war room process alone. A war room also answers at its start a message whose answer a load set aside, even with the game closed. The fork point (`Talk.ForkAt` from the checkpoint's `cp_uuid`, `Room.Continuous.cs:257`) is not checked against the transcript's newest chain before the call. A failed fork keeps `ForkFrom`/`ForkAt` (`LieutenantRoom.Continuous.cs:338` clears them only on success), so it fails every time.
+
+**Mended by hand (12:49).** With the lieutenant's war room stopped, `c3c4248e-7b0c-4a86-a422-6d1d7a8a2e87` was replaced by `b37e7707-98e5-4de7-88e8-710b9dcefd01` in `lieutenant\memory\Ah2auppicLLJ\conversation.json` (ForkAt) and in `checkpoints.jsonl` (its last line). Backups: `*.bak-20261218-1249-before-fork-fix`.
+
+**Fix to make.** Stop a war room's Claude Code with it (a job object, or kill the process tree). Skip answering at start while the game is closed. Check a fork point against the newest chain, and fall back to the newest leaf's answer of the same message, or to a handover.
+
+**How to check the fix.** Restart the war rooms during an answer: no second `claude.exe` writes to the session, and a load followed by a message answers.
+
+## 70. A paused C2 run's own save is saved over by the next C2 run
+
+**Seen Dec 18, when carrying on run 20261217-0759-C2.** It is a fault in how a run is paused, not in the game's tools, so it is noted here and not fixed while the freeze lasts.
+
+**What happens.** A run paused with `stop.txt` keeps its state only in `TEST AUTO <arm>`, the one rolling save every run of that arm writes. The next run of that arm saves over it, so `-Resume` would load the other run's game. The paused run can then carry on only from its newest kept save (`TEST KEPT <arm> <run> d<N>`, every 5 days), and the days after it are played again.
+
+**Example.** 0759-C2 was paused at 14:02 on Dec 17 in `TEST AUTO C2` (day 165; the last day line is day 164). Doctrine run 0141-C2 saved over `TEST AUTO C2` from 01:41 on Dec 18. 0759-C2 was carried on at 15:47 on Dec 18 (loaded 15:49:56) from `TEST KEPT C2 20261217-0759-C2 d160` (13:48 on Dec 17, Summer 13, 1089, 20:00) with `overnight.ps1 -Resume -ResumeFrom`, so days 160 to 164 were played again. The kingdom's conversation went back to its checkpoint of Summer 13, 07:00 (session `b57dc886`, message `2a475d5d`, on the transcript's newest chain), before that conversation's 13:49 handover.
+
+**Why.** The autopilot's daily save and its save at `stop.txt` both go to `TEST AUTO <arm>`, whatever the run. Pausing a run left its state there, and nothing copied it aside before the next run of that arm.
+
+**Fix to make.** At `stop.txt`, save under the run's own name too (`TEST PAUSED <arm> <run> d<N>`), and have `-Resume` take the newest save of the run named in `current.txt`, not `TEST AUTO <arm>`. Until then, copy `TEST AUTO <arm>.sav` aside by hand when pausing.
+
+**How to check the fix.** Pause a C2 run, run another C2 to its first daily save, then carry on the first: it loads at the day it paused.
+
+## 71. A run's tally is not cut back when the game goes back to an earlier save
+
+**Seen Dec 18, at the end of run 20261217-0759-C2.** It is a fault in the run's records, not in the game's tools, so it is noted here and not fixed while the freeze lasts.
+
+**What happens.** The run keeps its tally (lord battles won and lost, holdings gained and lost, lords taken and captured) across loads. When a run carries on from a save older than its last day, the days after that save are counted twice: once from the first pass, once from the replay. The day lines are right (a replayed day's later line wins) and the event record keeps both passes.
+
+**Example.** 0759-C2 went back from day 165 to its day-160 save (entry 70). Its day-200 tally says lord battles 271-64, castles +8 / -7, 553 enemy lords taken and 96 of ours captured. The first pass's events after the day-160 save (13:48:09 to 14:02:50 on Dec 17) hold 6 lord battles won and 1 lost, 10 lords taken, 2 captured, and Westoft's capture on day 165, which the replay made again. Without them: about 265-63, castles +7 / -7, 543 and 94.
+
+**Why.** The tally is added to as events come and is not cut back to the loaded save's hour, as the chronicle and the memory are.
+
+**Fix to make.** At a load, cut the tally and the event record back to the save's hour, as `History` does for the chronicle (or rebuild the tally from the events of the save's history). A crash restart from the newest daily save has the same fault for the hours after that save.
+
+**How to check the fix.** Carry a run on from a kept save five days back: the tally at the next day line equals the first pass's at that day, give or take that day's new battles.
+
+## 72. A memory restart that waits past the run's last day ends the chain with code 2
+
+**Seen Dec 21, at the end of run 20261220-1730-C2.** It is a fault in the autopilot, not in the game's tools, so it is noted here and not fixed while the freeze lasts. The run itself finished as it should.
+
+**What happens.** A memory restart waits for the agents to be quiet before it saves. If the run reaches its last day in that wait, the run finishes (its `TEST END` save is made and run.json says finished), and then the restart goes on anyway: it saves `TEST AUTO <arm>`, quits, starts the game again and loads that save. The load finds no run to carry on, so the autopilot stops with code 2 ("Loading TEST AUTO C2 did not carry the run on"), leaves the game open with the keepers off, and `overnight.ps1` reports the arm as "could not set up" and stops the chain.
+
+**Example.** 1730-C2's tenth memory restart since its carry-on began at 03:24:00 on Dec 21 (20,817 MB). The kingdom's war room was answering wakes and a review until 03:29:50. The run finished at day 200 at 03:30:02 (`TEST END C2 20261220-1730-C2`, 03:30). The restart saved `TEST AUTO C2` at 03:30:17, quit at 03:30:21, started the game again at 03:30:36, loaded the save at 03:32:10 (Winter 11, 1089, 16:00, "no run readied") and stopped with code 2. I closed the game with the autopilot's quit at 03:32:45.
+
+**Why.** The restart's steps check the game's memory and the agents' quiet, not whether the run has finished since the restart began.
+
+**Fix to make.** Before the restart's save, and again before its load, read the run's status (status.json's `run.status`); when it says finished, end as a finished run does (quit, code 0) instead of restarting.
+
+**How to check the fix.** Set `run_days` one day past a test save, lower the memory limit so a restart begins in the last hours, and keep a war room busy through the day's end: the run ends with code 0 and the game closes.
+
+**Again:** Dec 28, at the end of run 20261227-1336-C2. The restart began at 06:33:46 (20,820 MB), the run finished at 06:34:30, the restart saved, started the game again and stopped with code 2 at 06:36:58 (Winter 11, 1089, 18:00). The run is whole; I closed the game with the autopilot's quit at 06:38:50.
+
+## 73. A wake or a fresh book is lost when the chances list meets an enemy group of no strength
+
+**Seen twice: Dec 21 in run 20261221-0452-C2 (doctrine), day 104, and Dec 22 in run 20261222-1730-C2 (facts-only), day 180.** Corrected Dec 23: I first wrote that only the doctrine runs could meet it. The module builds the chances list for every realm's agent (`Brain.cs` lines 778, 925 and 1367), and `chances_page = off` only keeps the page out of the files, so the facts-only runs can meet it too.
+
+**What happens.** Building the kingdom's wake failed with "Index was out of range" in `Views.ChanceLines` (Views.Lists.cs line 70, `near[0]`), so that wake was never written. The next wake (#32930) was written 28 seconds later, about four in-game hours on, with the news of the hours between.
+
+**Example.** 09:24:14 on Dec 21 (day 104, Autumn 20, 1088), session `20261221-045105`, errors.log: `the poke of new_kingdom, #1`, `ArgumentOutOfRangeException` at `Views.ChanceLines` from `Brain.PokeSteps`. The run's events hold it as its only `error`; the four earlier doctrine runs on the same tools have none.
+
+**Second case.** 23:52:48 on Dec 22 (day 180, Autumn 12, 1089), session `20261222-233905`, errors.log: `the write 'fresh book of new_kingdom', step 2, #1`, the same exception at the same line, from `Brain.BookSteps`. This time a fresh book was lost, not a wake: after 30 seconds the war room gave up waiting, and the rest of that review was answered from the book it began with.
+
+**Why.** A group is skipped when our lords near it fall short of `ChanceMargin` times its strength. A group of strength 0 (a party whose men are all wounded, or one emptied that hour) needs 1.5 x 0 = 0, so an empty list of our lords passes the test, and the line then reads the nearest of them, `near[0]`, from that empty list.
+
+**Fix to make.** Skip groups of no strength, and leave the group out when `near` is empty, before `near[0]` is read.
+
+**How to check the fix.** A made-up view in the smoke test with an enemy party of strength 0 and none of ours within 13 hours: the chances list leaves it out and the wake is written.
+
+**Again:** 21:18:38 on Dec 24, session `20261224-191610` (run 20261224-1643-C2), errors.log: `the write 'fresh book of new_kingdom', step 2, #1`, the same error at the same line.
+
+**Again:** 01:42:06 on Dec 28, session `20261228-012703` (run 20261227-1336-C2, about day 57), errors.log: `the write 'fresh book of new_kingdom', step 2, #1`, the same error at the same line. The only error of that run.
+
+## 74. A siege order says "broken" with no siege, and drops lords who are camped or given it again
+
+**Found Dec 23 in the records of 12 series runs.** A fix for the games I play is under way. The series copy keeps the fault, so it is part of how the series runs are read.
+
+**What happens.** Three faults in the same order (`besiege`):
+- **"The siege of X was broken" when no camp ever stood.** The order says so after 6 hours in its siege step without a camp, even if none had been set up.
+- **A new order for a lord in the camp pulls him out**, and the siege can end with him.
+- **The same order given again after a lift changes nothing.** The lord takes the new numbers but stays where the order had stopped, in "withdraw" or "out", so he does not march back.
+
+**How often.**
+- 14 of 28 "broken" notices came within about an hour before the camp went up.
+- 10 of our 120 lifted sieges were lifted by a new order for a camped lord.
+- 50 lord-orders in 9 runs were given again after a lift and stayed in "withdraw" or "out", a median of 26 hours.
+
+**Why.**
+- `besiege.json` line 45: `hours_in_state > 6 and not besieging and not our_siege(at)` ends the order as broken; nothing asks whether a camp had stood. Entry 9 is the same notice while a siege still stands.
+- `Orders.cs:428` sees that the lord already holds a siege order for this place and keeps it running. `Runner.GivenAgain` (`Runner.cs:624`) then takes the new numbers, partners and next order but leaves the order's step as it was, whatever that step is.
+
+**Fix to make.**
+- Say "broken" only once a camp has stood; before that, say that the camp has not gone up yet.
+- Tell the agent, before it takes effect, when a new order would pull a lord out of a standing camp.
+- When the same order is given again in "withdraw" or "out", start the siege again from its march.
+
+**How to check the fix.** "Broken" notices with no camp before them: none. A siege order given again after a lift: the lord is on the march within the hour.
+
+## 75. A group sent to attack turns aside because its caution rule misses part of the group
+
+**Found Dec 23 in the records of 12 series runs.** Open in module 0.34.2 and in the series copy.
+
+**What happens.** Several lords are sent at one enemy together. On the way, one of them meets a danger the group could face, is weighed without the others and turns aside, so the rest arrive short of him.
+
+**How often.** In groups of 3 or more on `engage`, 169 of 1,403 orders turned aside at the default caution or lower, against 7 of 794 at caution 0.
+
+**Why.** The general safety rule (`Runner.Safety`, `Runner.cs:2076`) weighs the danger against the lords who could join a fight where he stands now, within `join_hours`, not against the group he is to fight with. `World.Friends` (`World.cs:721`) also leaves out a lord who is inside a castle or town at that hour, even one of the same group about to ride out.
+
+**Fix to make.** On an attack given to a group, count the group's lords who are still on their way to the same target, those inside a holding included, by when each could be there.
+
+**How to check the fix.** The share of group attacks that turn aside at the default caution comes down toward the share at caution 0, with no more lords lost on the way.
+
+## 76. Some orders never reach their next order, and nothing says so
+
+**Found Dec 23 in the records of 12 series runs.** Open in module 0.34.2 and in the series copy. Entry 42 was the same fault for gifts.
+
+**What happens.** An order can carry a next order ("then"). In two cases it never starts, and the agent is not told:
+- **"Go to" a village of ours or an ally's never finishes**, so what should follow never starts.
+- **`disband`, `boost`, `add` and `release` drop their next order**, and their answers do not mention it.
+
+**How often.** 0 of 340 "go to" orders to a village finished. 65 next orders have been dropped by the four army orders since Dec 15.
+
+**Why.**
+- `goto.json`: for a place of ours or an ally's the order ends on `inside(at)`, which never came true at a village. An unfriendly place ends within 6 of it.
+- `Orders.ArmyChange` and `Orders.BoostOrder` carry the order out and answer without reading `Then`.
+
+**Fix to make.** End a "go to" a village once the lord is close to it. Start the next order after the four army orders, or refuse it with the reason in the answer.
+
+**How to check the fix.** A "go to" a village with a next order: it finishes and the next one starts. The four army orders with a next order: it starts, or the answer says why not.
+
+## 77. A new watch in an answer read right after a load is refused
+
+**Found Dec 23 in doctrine run 20261223-0606-C2.** Open in module 0.34.2 and in the series copy.
+
+**What happens.** An answer written while the game restarts is read as soon as the save is loaded. Its orders wait for the clock and are carried out. Its watches are checked at once, before the first hour of the realm has been copied, and each is refused: "no hour of your realm has been copied yet, so its names cannot be checked".
+
+**How often.** 6 watches at 5 loads of this run (11:24 two, 12:53, 13:23, 14:32, 14:58); 25 in the kingdom's receipts.log over all its runs.
+
+**What it cost.** Little here. The refusal is written in receipts.log, and the agent set 5 of the 6 again within about a minute and a half. The sixth was a change to a watch already kept, which it ended 4 minutes later.
+
+**Why.** `Watches.cs:82` refuses when there is no copy of the realm yet. Orders in the same answer wait instead.
+
+**Fix to make.** Let the watches of an answer wait for the first copied hour, as its orders wait for the clock.
+
+**How to check the fix.** Restart while an answer with a new watch is being written: after the load the watch is kept.
+
+## 78. "Save and exit" leaves the save without its orders file, so a load carries nothing on
+
+**Found Dec 23 in my A game** (session 20261223-165456, module 0.34.2, the save of 18:00:42). No other session has the error in its errors.log.
+
+**What happens.** The game had already ended the campaign when the save's closing step ran ("campaign ended" 18:00:44.67, the error 18:00:45.30). The step stopped with a NullReferenceException, so everything after it was skipped: the orders file, the wage caps taken back, the garrison plans, the run's own record of the save and the history note. The save itself is whole.
+
+**What it cost.** The save was not loaded yet, so nothing is lost so far. Loaded as it stands, it would carry on nothing:
+- The orders file and the garrison plans beside it are from the save 35 seconds earlier, 2 in-game hours older (hour 2196936.11 against 2196938.06). A load takes them only when their hour is the save's own, within 0.05 (`CarryOn.Read`, `GarrisonKeeper.cs:673`).
+- So 246 orders, 58 wage caps, 4 watches and the garrison plans would be gone.
+- The history note is missing too (`History.Of` has the same limit), so the agents' conversations would be cut at the wrong place.
+
+The save's files are to be repaired, with the game closed and copies made first, before it is loaded.
+
+**Why.** It is not a matter of timing; it happens at every "save and exit".
+- The game's map screen listens to the same "save is over" event (`MapScreen.OnSaveOver`, `_exitOnSaveOver`), is called before the module, and ends the campaign inside its own call.
+- By the module's turn `Bridge.Stop` has run: `Running` is false and `History` is null. `Orders.TakeBackAfterSave` (`Orders.cs:2013` of the 0.34.2 build) then fails on the lords' parties, and `BridgeBehavior.OnSaveOver` runs its eight steps under one guard, so the rest is dropped.
+
+**Fix to make.** Take down what the files need as the save begins, and write them from that. A guard for each step is not enough: with the campaign gone, the orders file, the garrison plans and the history note would still be skipped. In work on a branch from `battle-discovery`.
+
+**How to check the fix.** Give an order, then "save and exit" under a new name: the orders file is there with the save's own hour, and a load carries the order on.
+
 ---
+
+## 79. The first siege after a change of the mod list loads for minutes (open; nothing to be done for now, Dec 26)
+
+**What happens.** The game keeps its finished graphics programs in `C:\ProgramData\Mount and Blade II Bannerlord\Shaders\CoreShaders\D3D11`. When it starts with another mod list than the time before, it throws them away and makes them anew, a few at the start and thousands as a big siege opens. The game's thread then stands still for up to two minutes at a time.
+
+**Example.** Ashúrz on Dec 25 took 4 min 37 s to load (8,454 programs made in that start), the first try at Dale on Dec 26 stood still for minutes (7,860). The second try at Dale, after a start with the same list, opened in 21 seconds (228 programs in the whole start).
+
+**How sure.** The logs of 20 starts are still there (Dec 23 to 26). 16 of them had the same list as the start before and reached the main menu 26 to 34 seconds after our module had loaded; the 3 with another list took 91 to 108. The first has no start before it to compare with. No exception. What else changed at those three starts: the version of our own module and of TFAOMFixes, and a few settings of other mods; a change of those alone never came, so they aren't ruled out by themselves. The game's own log doesn't say that it throws the programs away.
+
+**When it comes.** At each switch between my own game (with ProceduralScenes and TAOMProceduralScenes) and a run of the series (without them), in both directions. A run of the series is hardly touched, since nobody fights a battle on the screen; it only starts about a minute later.
+
+**What to expect meanwhile.** The first big siege after a switch pays once. The programs it made stay for later sieges and later starts, as long as the mod list stays the same; a fresh start alone doesn't help. A copy of the finished programs of my own list, with the list beside it, is kept in `C:\BannerlordArchive\shaders\20261226-2055-own-with-ProceduralScenes`; nothing uses it.
+
+## 80. An answer whose "do" or "why" is a list instead of text stops the agent's later answers from being read (open; never seen)
+
+**What happens.** The module reads `why` and a next order's `do` as text (`AgentChannel.cs`: 356 and 1325 in the series' frozen 0.31.4). If an answer holds a list there, reading that file throws. The file stays in the agent's `orders` folder, so the module stops at it at every look, and no later answer of that agent is read. The game and the other agents go on, and nothing says so to me.
+
+**How often.** Never so far: the campaign agents' chat looked through 22,579 answers, and no log of a game session that is still there holds the sign. Found by reading the code (ticket C19).
+
+**The sign.** `background job 'agent orders folder'` together with "Can not convert" in the session's errors.log or story.log, while the agent's receipts stop.
+
+**What to do in a run of the series,** without touching the frozen tools: move that one file from `<agent's folder>\warroom\orders` into `orders\done`, write it into the run's folder as a note and into the change log, and tell the command center. That answer's orders are lost, and the later ones are read. Nobody writes the answer anew by hand (series.no-help).
+
+## 81. My e-mail address and account number stand in the raw records (open: to be taken out before any raw record leaves this computer)
+
+**Where.** In every agent call's `raw.jsonl` (Claude Code's own first lines name the account) and in every conversation file (`transcript.jsonl`, `<session id>.jsonl`: a line `session-owner`). So they are in the records folder (`logs\warroom-*\calls`), in the archive, in each run's `bundle.zip`, in the agents' memory folders and in the backup.
+
+**Where not.** A run's own files: `run.json`, `setup.json`, `modset.json`, `days.jsonl`, `events.jsonl`. Looked at in doctrine run 10 (20261225-1702-C2), Dec 27.
+
+**Before publishing.** Copy the records, take the account's fields and the `session-owner` lines out of the copy, search the copy for the address, the account number and the names, and give out only the copy. The records here stay as they are.
+
+## 82. The check after a load warns of lords my recruiting tours have just sent out (open: a false alarm, no harm)
+
+- **What it says:** "After loading, 4 lords we once held have the game's AI switched off: Halmod of Eye Cult, Reingarda, Sulhana, Zimrazîn. A save may have caught them. [...] tell me." (my own game on 0.41.0, session 20261227-111654, 12:08:05). The series' runs on 0.31.4 say the same at about half their loads, with 1 to 49 names.
+- **What it is:** TFAOMFixes (`LordRecruiting.cs`) sends weak computer lords round to recruit, with the game's AI off while they ride, and hands every one back before a save. After a load the first tours begin with the clock's first hour. `Orders.CheckPastHandbacks` looks just after that, and leaves out only our own orders and Party AI Controls' ones, not the tours. The daily look (`DailySweep`) does leave them out (`OnRecruitingTour`).
+- **Seen:** at the load itself no lord had his AI off (one party without a lord). At the day's look, 12:26:51, 97 lords were on tours, Halmod and Sulhana among them, the other two were free again, and nobody was held by anything unknown. In three runs of the series the same: of 57 lords warned of, 42 were on a tour at the next daily look, 15 free, none held by something else.
+- **Mending:** the same question in `CheckPastHandbacks`: `&& !OnRecruitingTour(p)`. Not in the frozen series.
+
+## 83. A crash in a battle on the screen, from my own change for more than 2,040 soldiers (repaired Dec 27, not yet proven in a battle; seen once)
+
+- **What happened:** my own game (0.41.0, session 20261227-180615) crashed on Dec 27 at 23:07:06, a second after I had won the defence of Sirannon. The win wasn't saved; the last save was from 22:51:05, just before the battle.
+- **The sign:** access violation in the game's own code at `TaleWorlds.Native.dll+0x6cdeef`, on helper threads. The picture stands still about a minute first, because the main thread waits for them at `+0x1f3344`; that place alone says nothing about the cause.
+- **What it is:** TFAOMFixes moves the engine's lists of soldiers so that more than 2,040 fit. One place, `+0x6cded1`, still reads the old address: it writes it divided by 8, and the generator of the table looks for whole addresses only.
+- **When it comes:** only in a battle on the screen, only while that list holds 2,040 men or fewer (it held 2,038), and only if a soldier runs a rare branch of the engine. The table has been in use since early November, and this is the only crash there that I know of.
+- **What it isn't:** neither the agents nor the memory (about 3.8 GB were left).
+- **The runs of the series** load the same table, but nobody fights a battle on the screen in them. If a run ever stops at `+0x6cdeef`, it is this.
+- **Mending:** the tables of the soldier limit, version 7, hold one more edit for that place (1,582 instead of 1,581). In my game since Dec 27, 23:22. The evidence is in my notes on the soldier limit.
+
+## 84. A battle stands still when a spider rider is told to get off (repaired Dec 28, tested outside the game only; seen once)
+
+- **What happened:** my own game (0.41.0, session 20261227-232222) on Dec 28, in battle 20261228-010000 against Muzrak, with 4,062 soldiers. From about 01:01:24 on the engine failed again and again, 426 times by 01:01:40. It had slowed down a lot, so I closed the game at 01:01:43, with three won battles not saved.
+- **The sign:** lines "BAD MEMORY ACCESS - the engine at +0x6372d6 was reading a null-ish address (0x3)" in TFAOMFixes' `boot_log.txt`, called from `+0x605703`, `+0x5eef10`, `+0x5f4052`. TFAOMFixes catches the fault, so the game doesn't crash by itself.
+- **What it isn't:** not the crash of entry 83 (another place in the engine), and not a lack of memory (about 7 GB could still be claimed at the first fault).
+- **What it is:** `+0x6372d6` looks up the move for getting on or off an animal. There is one for horse, camel, elephant, chariot and warg, but none for the spider, because the pack's file with the spider entries is never loaded. The engine then reads its own "not found" marker as data (address 3 is the marker -1, plus 4) and breaks off the battle's step, in every frame anew. So the battle stands still.
+- **What set it off:** the enemy's battle agent ordered three formations to dismount, and the order took hold as the deployment ended at 01:01:22. There were 11 spiders in the battle. In the battle before, 71 riders got off without trouble, and there was no spider. That it was a spider's rider is inferred, not proven.
+- **The soldier tables v7** (entry 83) have nothing to do with it: they change one read in another routine.
+- **The runs of the series** can't meet it, because nobody fights a battle on the screen in them.
+- **Mending:** TFAOMFixes 1b83776, for my own set of mods only: riders on mounts the game has no getting-off move for stay mounted when told to dismount, and nobody can climb onto such a mount. It goes into the game the next time I play. Then `boot_log.txt` should say "mount guard: on - getting off guarded at 4 of 4 doors".
+- **Records:** `C:\BannerlordArchive\crash-dumps-20261227`.
 
 # Small wording faults
 
