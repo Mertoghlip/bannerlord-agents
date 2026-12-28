@@ -511,6 +511,15 @@ namespace SmokeTest
                 for (int i = 0; i < 9000; i++)
                     big.Say(new[] { "A", "X", null, "B", "C", "X" }[i / 700 % 6], 1000 + i / 30.0, words[r.Next(words.Length)] + " " + new string("\u00fba\u9727b"[r.Next(4)], r.Next(700)) + " " + i);
                 Same(lines, "a file of " + big.Bytes.Length / 1000000 + " MB with long lines and long letters, so that they lie across every border a reading may have", big.Bytes, marked, 1300);
+                // every line 101 bytes long with its line end: 101 is prime, so the borders of blocks of any usual size (4 to 64 KB) fall on every place of a line, between the two signs of its end too
+                var even = new Written();
+                for (int i = 0; i < 80000; i++)
+                {
+                    string head = "{\"hours\":" + (1000 + i / 1000).ToString(Text.Inv) + ",\"text\":\"" + i.ToString("000000") + " \u00fb ", tail = "\",\"load\":\"" + (i % 20000 < 15000 ? "A" : "X") + "\"}\r\n";
+                    even.Raw(head + new string('o', 101 - 1 - head.Length - tail.Length) + tail);   // the one letter outside plain English takes two bytes
+                }
+                Check(even.Bytes.Length == 80000 * 101, "contract Files: the made-up file has lines of 101 bytes each (" + even.Bytes.Length + ")");
+                Same(lines, "80,000 lines of 101 bytes, so that the borders of what is read at once fall on every place of a line", even.Bytes, marked, 1300);
                 Same(lines, "a line of 3 MB among short ones", new Written().Say("A", 1101, "Before it.").Say("X", 1102, "Other.").Say("A", 1103, new string('\u00fb', 1500000)).Say("X", 1104, "Other.").Say("A", 1105, "After it.").Bytes, marked, 1300);
                 Same(lines, "a file that begins with the mark some editors put there", new Written().Raw(new byte[] { 0xEF, 0xBB, 0xBF }).Say("A", 1101, "The first line.").Say("X", 1102, "Other.").Say("A", 1103, "The third.").Bytes, marked, 1300);
 
