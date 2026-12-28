@@ -440,7 +440,7 @@
   says: The agent that commands a stormed garrison has no 'retreat'. It isn't offered there, and it is refused when given anyway, also in a written order or as a next order. Men who panic still run by themselves.
   uses: [battle-siege.to-the-death]
   because: [battle-siege.keep]
-  note: Settled by the command center on Dec 26, 2026, on my decision. Battles in the open and my lieutenant stay as they are.
+  note: Settled by the command center on Dec 26, 2026, on my decision. My lieutenant stays as it is. For battles in the open I decided the same on Dec 28 (battle-retreat.open-to-the-death).
 - id: battle-siege.told-to-the-end
   kind: rule
   says: What it reads says as a plain rule that a garrison fights to the end. The lines on reaching the keep go, and its own notes about running there are put right from outside, marked as such.

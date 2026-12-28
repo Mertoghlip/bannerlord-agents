@@ -1997,12 +1997,12 @@
  "battle-retreat.late-comers": {
   "by": "battle-agent",
   "on": "2026-12-28",
-  "text": "3157adc8a00cb670"
+  "text": "4d135ede08771f7a"
  },
  "battle-retreat.led-off": {
   "by": "battle-agent",
   "on": "2026-12-28",
-  "text": "1dee626bbf335d88"
+  "text": "f0d0f2bf360effcb"
  },
  "battle-retreat.lords-away": {
   "by": "battle-agent",
@@ -2012,7 +2012,7 @@
  "battle-retreat.nobody-after": {
   "by": "battle-agent",
   "on": "2026-12-28",
-  "text": "d22a56a9df02772f"
+  "text": "7dcada5bc34e5de6"
  },
  "battle-retreat.none-there": {
   "by": "battle-agent",
@@ -2047,7 +2047,7 @@
  "battle-retreat.stands-alone": {
   "by": "battle-agent",
   "on": "2026-12-28",
-  "text": "aeccffe1052021e3"
+  "text": "b9279e182036cbe5"
  },
  "battle-retreat.storm-saves": {
   "by": "battle-agent",
@@ -2171,8 +2171,8 @@
  },
  "battle-safety.never-without-commander": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "8000092b3c62e0f1"
+  "on": "2026-12-28",
+  "text": "6bb113c797589d1d"
  },
  "battle-safety.next-battle": {
   "by": "lieutenant",

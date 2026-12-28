@@ -81,24 +81,24 @@
   note: "Settled by the battle agent's chat on Dec 28, 2026: as long as his men are on the field and nothing is declared, no retreat has been made."
 - id: battle-retreat.nobody-after
   kind: rule
-  says: Once the battle is declared decided, no new men of the enemy's side come onto the field, in any kind of battle and however it came about. If the game would bring them again, code stops them again.
+  says: Once a battle in which the agent serves is declared decided, no new men of the enemy's side come onto the field, whatever kind of battle it is, whoever leads by then, and however it came about.
   uses: [battle-retreat.reserve-stays-out]
   because: [battle-game.result-stops-both, battle-retreat.army-gone]
   note: "Settled by the battle agent's chat on Dec 28, 2026, on a word of the command center: my words were about a retreat, but everybody can also panic without any order. The army is lost on the map then too."
 - id: battle-retreat.led-off
   kind: rule
-  says: When the battle is declared decided during a full retreat, the agent's formations stay on it until their last man is off the field. Nothing calls it off any more, and the agent isn't woken again.
+  says: When the battle is declared decided during a full retreat, the agent's formations stay on it until their last man is off the field. No order calls it off any more, and the agent isn't woken again.
   uses: [battle-retreat.full, battle-retreat.nobody-after]
   because: [battle-game.result-stops-both]
 - id: battle-retreat.stands-alone
   kind: rule
-  says: A full retreat goes on by itself when the agent falls silent, its program is gone or our own code fails. The army isn't handed back to the game's AI then. Only my key hands it back.
+  says: A full retreat goes on by itself when the agent falls silent, its program is gone or our own code fails. The army isn't handed back to the game's AI then. Only I can do that, by my key or by changing sides.
   uses: [battle-retreat.full, battle-retreat.reserve-stays-out]
   because: [battle-game.result-stops-both]
   note: "Settled by the battle agent's chat on Dec 28, 2026. An exception to battle-orders.given-back and to all that leans on it: the AI would turn the men round and bring the reserve in."
 - id: battle-retreat.late-comers
   kind: rule
-  says: Men who come into an empty formation during a full retreat are sent after the others at once, and the agent is told. The retreat stays a full one.
+  says: Men who come into an empty formation while all others of the agent are on a retreat go with these, also when they came before it could be told of them in a wake. The agent is told. So the retreat becomes a full one, or stays one.
   uses: [battle-retreat.full, battle-orders.filled-again]
   because: [battle-game.retreat-stops-new-men]
 - id: battle-retreat.told-after

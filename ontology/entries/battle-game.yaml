@@ -246,6 +246,7 @@
   known_from: read
   where: BattleReinforcementsSpawnController.IsBattleSideRetreating, BattleReinforcementsSpawnController.UpdateSide
   version: 1.4.8
+  note: "The game asks this only when a formation is given a retreat, or another order in place of one: not when the last one that stood has fallen."
 - id: battle-game.result-stops-both
   kind: fact
   says: When a battle is declared decided, the game stops the new men of both sides, once. If a full retreat stands then and one of its formations gets another order later, that side's new men come again.
