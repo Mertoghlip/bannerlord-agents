@@ -576,6 +576,30 @@
    "src/BannerlordAgents/Battle/BattleDesk.cs": "0fe439a503d56ef4"
   }
  },
+ "chronicle-load": {
+  "by": "command-center",
+  "entries": {
+   "memory.history-broken": "a7d3dac20e87d517",
+   "memory.history-game": "9c69294ca9ca9ef3",
+   "memory.history-held": "4cad0747d4bb9308",
+   "memory.history-lines": "5528fa0906fbd2db",
+   "memory.history-places": "e7ad64761dead9ef",
+   "memory.left-reading": "1b3379c808fce497",
+   "memory.no-order-waits": "3557d7854a169fa0",
+   "memory.own-campaign": "c3a681f60071a412",
+   "memory.own-sessions": "7e536aacd70b4242",
+   "memory.piece-most": "b7f1ec546e91d5b1",
+   "memory.report-waits": "2a87f63dc315d8cd",
+   "memory.try-again": "d22e7babf72a743f",
+   "memory.unreadable": "35edd5844cf75cca",
+   "reports.moves-first": "eaf3237c0873b719"
+  },
+  "on": "2026-12-28",
+  "outputs": {
+   "src/BannerlordAgents/Chronicle.cs#chronicle-load": "cdf5fa90199b666f",
+   "src/BannerlordAgents/ChronicleFile.cs": "30640f87b79f7dd7"
+  }
+ },
  "lieutenant-in-battle": {
   "by": "battle-agent",
   "entries": {
