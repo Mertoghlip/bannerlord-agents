@@ -342,6 +342,14 @@ namespace BannerlordAgents
                 try
                 {
                     Settle(out List<ChronicleEntry> lines, out List<ChronicleEntry> older);
+                    if (ChannelOn)
+                    {
+                        // in one go then, in place if need be: the agent's files must not keep the lines of the save before
+                        Files.Close(ChannelText);
+                        Files.Close(ChannelData);
+                        Files.Overwrite(ChannelText, string.Concat(Told(lines)));
+                        Files.Overwrite(ChannelData, string.Concat(Rows(lines)));
+                    }
                     OpenWith(lines, older);
                 }
                 finally { _open = true; }   // the realm's reports never wait for good
@@ -463,6 +471,12 @@ namespace BannerlordAgents
             foreach (ChronicleEntry e in Behind) Unwritten.Enqueue(e);
             Behind.Clear();
             if (Unwritten.Count == 0) return;
+            if (_upTo < 0)
+            {
+                // held shut since the load, and perhaps let go since the last try
+                try { Look(); }
+                catch (Exception x) { Diag.Swallowed("opening the chronicle", x); }
+            }
             if (_upTo >= 0) WriteDown();
             if (Unwritten.Count == 0) return;
             Diag.Alarm("history_lines_lost", "(" + _realm + ") " + Unwritten.Count + " lines of the realm's history could not be written down before the game was left: another program held " + _file + " shut.",
@@ -478,42 +492,39 @@ namespace BannerlordAgents
             Files.Append(ChannelText, Show(e));
         }
 
-        /// <summary>The whole chronicle into the agent channel, a piece at a time: chronicle.txt to read, chronicle.jsonl for the war room. Each written beside the old one, then swapped in.</summary>
+        /// <summary>chronicle.txt, to read: its heading, then a line each.</summary>
+        private IEnumerable<string> Told(List<ChronicleEntry> lines)
+        {
+            yield return "THE CHRONICLE OF " + (_realmName ?? _realm ?? "YOUR REALM").ToUpperInvariant() + "\n"
+                         + "Everything your realm has learned, oldest first: wars and peace, sieges, raids, holdings won and lost, battles and who won, "
+                         + "lords captured, killed or set free, armies formed and broken up, enemy armies sighted, and your orders with what became of them. "
+                         + "Lines marked (from the game's records) come from the game's own history, from before this chronicle was kept.\n\n";
+            foreach (ChronicleEntry e in lines) yield return Show(e) + "\n";
+        }
+
+        /// <summary>chronicle.jsonl, for the war room.</summary>
+        private static IEnumerable<string> Rows(List<ChronicleEntry> lines) => lines.Select(e => Json.Line(new { e.Hours, e.Date, e.Kind, e.Text }) + "\n");
+
+        /// <summary>The whole chronicle into the agent channel, a piece at a time. Each file is written beside the old one, then swapped in.</summary>
         private IEnumerable WriteChannel(List<ChronicleEntry> lines)
         {
-            string text = ChannelText, data = ChannelData;
-            Files.Close(text);
-            Files.Close(data);
-            using (StreamWriter w = Files.Beside(text))
+            foreach (KeyValuePair<string, IEnumerable<string>> file in new[] { new KeyValuePair<string, IEnumerable<string>>(ChannelText, Told(lines)), new KeyValuePair<string, IEnumerable<string>>(ChannelData, Rows(lines)) })
             {
-                w.Write("THE CHRONICLE OF " + (_realmName ?? _realm ?? "YOUR REALM").ToUpperInvariant() + "\n");
-                w.Write("Everything your realm has learned, oldest first: wars and peace, sieges, raids, holdings won and lost, battles and who won, "
-                        + "lords captured, killed or set free, armies formed and broken up, enemy armies sighted, and your orders with what became of them. "
-                        + "Lines marked (from the game's records) come from the game's own history, from before this chronicle was kept.\n\n");
-                long began = Stopwatch.GetTimestamp();
-                foreach (ChronicleEntry e in lines)
+                Files.Close(file.Key);
+                using (StreamWriter w = Files.Beside(file.Key))
                 {
-                    w.Write(Show(e) + "\n");
-                    if (Within(began)) continue;
-                    yield return null;
-                    began = Stopwatch.GetTimestamp();
+                    long began = Stopwatch.GetTimestamp();
+                    foreach (string line in file.Value)
+                    {
+                        w.Write(line);
+                        if (Within(began)) continue;
+                        yield return null;
+                        began = Stopwatch.GetTimestamp();
+                    }
                 }
+                if (!Files.SwapIn(file.Key)) throw new IOException(Path.GetFileName(file.Key) + " could not be swapped in");
+                yield return null;
             }
-            Files.SwapIn(text);
-            yield return null;
-            using (StreamWriter w = Files.Beside(data))
-            {
-                long began = Stopwatch.GetTimestamp();
-                foreach (ChronicleEntry e in lines)
-                {
-                    w.Write(Json.Line(new { e.Hours, e.Date, e.Kind, e.Text }) + "\n");
-                    if (Within(began)) continue;
-                    yield return null;
-                    began = Stopwatch.GetTimestamp();
-                }
-            }
-            Files.SwapIn(data);
-            yield return null;
         }
 
         private static bool Within(long began) => (Stopwatch.GetTimestamp() - began) * 1000 <= ChronicleFile.PieceMs * Stopwatch.Frequency;

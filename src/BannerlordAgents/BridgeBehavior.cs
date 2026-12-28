@@ -149,7 +149,7 @@ namespace BannerlordAgents
             SiegeDrillGame.Reset();   // 0.20.0: what the siege drill remembered belongs to the old campaign
             // the realms' chronicles are read in pieces from here on, most of it still on the loading screen (Dec 28, KNOWN-FAULTS 85)
             Chronicle.Aside = true;
-            Background.Writer = Writes.Next;
+            Background.Writer = Background.Writer ?? Chronicle.NextStep;   // at the first load the war rooms' writes go on waiting for the first hour, as ever
             Background.PostNewGame(game, () => Brain.Reset(id, loadedAt, configs, histories, history));
             // the lords whose game AI is off in the save as loaded, before any order of ours is carried on (0.13.10: after it, the sweep counted
             // the carried-on lords as caught by the save, and the past hand-backs' check raised load_frozen for 99 of them, Oct 29)

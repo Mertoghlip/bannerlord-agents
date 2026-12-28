@@ -30,7 +30,7 @@ namespace BannerlordAgents
             public string Load;
             public long From, Bytes;
             public int Lines;
-            /// <summary>A fingerprint of its first, middle and last bytes.</summary>
+            /// <summary>A fingerprint of its session's name, its number of lines and its first, middle and last bytes.</summary>
             public string Mark;
             /// <summary>Whose lines it holds isn't known: all are read, and each says it for itself.</summary>
             public bool Any;
@@ -278,10 +278,11 @@ namespace BannerlordAgents
         private void Note(List<Stretch> places, long covers)
             => Files.Overwrite(IndexFile(_path), Json.Line(new { Version, Covers = covers, Stretches = places.Select(p => new { p.Load, p.From, p.Bytes, p.Lines, p.Mark }).ToList() }));
 
-        /// <summary>The fingerprint of a stretch: its first, middle and last bytes, all of a short one (64-bit FNV-1a).</summary>
+        /// <summary>The fingerprint of a stretch: its session's name, its number of lines, and its first, middle and last bytes, all of a short one (64-bit FNV-1a).</summary>
         private string MarkOf(FileStream fs, Stretch p)
         {
             ulong h = 14695981039346656037UL;
+            foreach (byte b in Encoding.UTF8.GetBytes((p.Load ?? "(none)") + "|" + p.Lines.ToString(BannerlordAgents.Text.Inv) + "|")) h = unchecked((h ^ b) * 1099511628211UL);
             void Part(long from, int count)
             {
                 fs.Position = from;
