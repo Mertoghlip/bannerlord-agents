@@ -22,10 +22,39 @@ namespace SmokeTest
         /// </summary>
         private static void ChronicleLoadTests(string root) => new ChronicleLoads(root).Run();
 
+        /// <summary>
+        /// "SmokeTest --chronicle-load [words]": these checks and those on ways into closed ground (WaysClosedGround.cs) alone, in about a minute and a half; with words, only the parts whose
+        /// name holds one of them ("meanwhile", "chance", "small file", "held", "ways", ...; each part's name and time is printed after it).
+        /// </summary>
+        private static int ChronicleLoadAlone(string[] args)
+        {
+            string root = Path.Combine(Path.GetTempPath(), "BannerlordAgents-smoketest-chronicle");
+            try { Directory.Delete(root, true); } catch { /* first run */ }
+            Environment.SetEnvironmentVariable("BANNERLORD_AGENTS_ROOT", root);
+            return ChronicleLoadAloneRun(root, args.Skip(1).ToArray());   // a separate method, so nothing of the module is touched before the folder is set
+        }
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static int ChronicleLoadAloneRun(string root, string[] only)
+        {
+            Check(Paths.Root == root, "the test writes to its own folder, never the game's (" + Paths.Root + ")");
+            Diag.StartLaunch();
+            Settings.Notify = false;
+            Settings.Agent = "shadow";
+            Settings.AgentDir = Path.Combine(root, "agent");
+            Live.CampaignRunning = true;
+            new ChronicleLoads(root) { Only = only }.Run();
+            if (only.Length == 0 || only.Any(w => "ways into closed ground".Contains(w))) WaysClosedGroundTests(root);
+            Console.WriteLine(_failures == 0 ? "\nALL OF THESE CHECKS PASSED" : "\n" + _failures + " CHECK(S) FAILED");
+            return _failures == 0 ? 0 : 1;
+        }
+
         private sealed class ChronicleLoads
         {
             private readonly string _root;
             private int _made;
+            /// <summary>Only the parts whose name holds one of these words; none: all.</summary>
+            public string[] Only = new string[0];
 
             public ChronicleLoads(string root) { _root = Path.Combine(root, "chronicle-load"); }
 
@@ -35,6 +64,7 @@ namespace SmokeTest
                 Action<int, Move> move = Runner.MoveSink;
                 Action<int, string> release = Runner.ReleaseSink;
                 Settings.Notify = false;
+                if (Directory.Exists(_root)) Directory.Delete(_root, true);
                 Runner.MoveSink = (id, m) => { };
                 Runner.ReleaseSink = (id, why) => { };
                 try
@@ -42,7 +72,7 @@ namespace SmokeTest
                     Check(!aside, "contract Reading: Chronicle.Aside is false unless the game sets it");
                     Part("the old way", OldWay);
                     Part("the same history", NamedFiles);
-                    Part("the same history, made-up files", ChanceFiles);
+                    Part("the same history, made up by chance", ChanceFiles);
                     Part("the first hour", FirstHour);
                     Part("a crash", Crash);
                     Part("the game's records", GameRecords);
@@ -73,8 +103,9 @@ namespace SmokeTest
                 }
             }
 
-            private static void Part(string name, Action a)
+            private void Part(string name, Action a)
             {
+                if (Only.Length > 0 && !Only.Any(name.Contains)) return;
                 var clock = Stopwatch.StartNew();
                 try { a(); }
                 catch (Exception e) { Check(false, "contract, " + name + ": ended early: " + e); }
@@ -97,7 +128,13 @@ namespace SmokeTest
                 public double Hour => !double.IsNaN(First) ? First : double.IsNaN(At) ? 5000 : At + 1;
             }
 
-            private string NewCampaign(string name) => "chronicle-load-" + name + "-" + ++_made;
+            /// <summary>A campaign nobody has played yet: whatever an earlier run of these checks left under its name goes first, or it would count as this one's.</summary>
+            private string NewCampaign(string name)
+            {
+                string campaign = "chronicle-load-" + name + "-" + ++_made, dir = Paths.Data(campaign);
+                if (Directory.Exists(dir) && Directory.EnumerateFileSystemEntries(dir).Any()) { Files.CloseAll(); Directory.Delete(dir, true); }
+                return campaign;
+            }
 
             private List<AgentConfig> Configs(params string[] realms) => realms.Select(r => AgentConfig.FromSettings(r, Folder(r), "live", "all")).ToList();
             private string Folder(string realm) => Path.Combine(_root, realm);
@@ -368,8 +405,18 @@ namespace SmokeTest
                 {
                     List<Row> oldAdded = Added(file ?? new byte[0], oldFile, out _) ?? new List<Row>();
                     string Of(IEnumerable<Row> rows) => string.Join("\n", rows.Select(x => x.Load + "|" + x.Hours.ToString("R", Text.Inv) + "|" + x.Date + "|" + x.Kind + "|" + x.Text));
-                    if (Of(added.Where(x => x.From != "game")) != Of(oldAdded.Where(x => x.From != "game")) || Of(added.Where(x => x.From == "game").OrderBy(x => x.Hours).ThenBy(x => x.Text)) != Of(oldAdded.Where(x => x.From == "game").OrderBy(x => x.Hours).ThenBy(x => x.Text)))
-                        return "in pieces the file got " + added.Count + " other lines than the old way's " + oldAdded.Count;
+                    foreach (bool game in new[] { false, true })
+                    {
+                        // the lines told in the very order they came in; the game's records as a heap, since they may be written when the history is whole
+                        List<Row> has = added.Where(x => x.From == "game" == game).ToList(), should = oldAdded.Where(x => x.From == "game" == game).ToList();
+                        if (game) { has = has.OrderBy(x => x.Hours).ThenBy(x => x.Text, StringComparer.Ordinal).ToList(); should = should.OrderBy(x => x.Hours).ThenBy(x => x.Text, StringComparer.Ordinal).ToList(); }
+                        for (int i = 0; i < Math.Max(has.Count, should.Count); i++)
+                        {
+                            string one = i < has.Count ? Of(has.Skip(i).Take(1)) : "nothing", other = i < should.Count ? Of(should.Skip(i).Take(1)) : "nothing";
+                            if (one != other) return "in pieces the file got " + has.Count + (game ? " of the game's records, the old way " : " lines told, the old way ") + should.Count + "; number " + (i + 1) + " is " + Cut(one) + " instead of " + Cut(other)
+                                                     + (game ? "" : " (in the file they are: " + string.Join(", ", has.Select(x => Cut(x.Text))) + ")");
+                        }
+                    }
                 }
 
                 double until = Math.Max(s.Hour, now.Count == 0 ? s.Hour : now.Data.Max(l => (double)BannerlordAgents.Json.Raw(l)["hours"])) + 0.5;
@@ -775,8 +822,10 @@ namespace SmokeTest
                 Chronicle.FromNotice(new Notice { Id = 2, Hours = 5000.8, Kind = "war", Text = "Early notice 2.", Factions = { "orcs" } });
                 Pieces(1);
                 Chronicle.Ensure("orcs", Name("orcs"), 5001);
-                string channel = ReadIf(Path.Combine(dir, "chronicle.jsonl")) + ReadIf(Path.Combine(dir, "chronicle.txt"));
-                var odd = new List<string>();
+                string text0 = ReadIf(Path.Combine(dir, "chronicle.txt")), data0 = ReadIf(Path.Combine(dir, "chronicle.jsonl"));
+                List<Row> read = Want(s, "orcs", file);
+                string body = string.Concat(read.Select(x => Shown(x) + "\n"));
+                List<string> odd = new List<string>(), part = new List<string>();
                 int told = 0;
                 bool whole = b.Open;
                 while (!whole && told < 200)
@@ -788,8 +837,10 @@ namespace SmokeTest
                     Row filed = Rows(Take(s.Of()).Skip(file.Length).ToArray()).LastOrDefault(r => r.From != "game");
                     if (filed == null || filed.Text != text || filed.Load != "L2") odd.Add(text + " isn't in the file at once: " + Cut(filed?.Text) + ", " + filed?.Load);
                     if (b.Count != 0 || b.Recent(5002, 48, 25).Count != 0) odd.Add("with " + text + " " + b.Count + " lines are shown before it is whole");
-                    string now = ReadIf(Path.Combine(dir, "chronicle.jsonl")) + ReadIf(Path.Combine(dir, "chronicle.txt"));
-                    if (now != channel) odd.Add("the channel's chronicle changed before it is whole, at " + text);
+                    // the channel's two pages stay as they were or are there whole, a moment before the history is shown; never a part, and nothing told meanwhile stuck to the old ones
+                    string text1 = ReadIf(Path.Combine(dir, "chronicle.txt")), data1 = ReadIf(Path.Combine(dir, "chronicle.jsonl"));
+                    if (text1 != text0 && !text1.Replace("\r\n", "\n").Contains(body)) part.Add("at " + text + " chronicle.txt has " + text1.Length + " characters, the whole one at least " + body.Length + " (it had " + text0.Length + ")");
+                    if (data1 != data0 && data1.Split('\n').Count(l => l.Contains(" orcs ")) < read.Count) part.Add("at " + text + " chronicle.jsonl has " + data1.Split('\n').Count(l => l.Trim().Length > 0) + " lines, the whole one " + read.Count);
                     if (Pieces(1) == 0) break;
                     whole = b.Open;
                 }
@@ -798,6 +849,7 @@ namespace SmokeTest
                 b.Line(5002, "order", "After it 2.");
                 Check(told > 1, "memory.piece-most: a history of 50,000 lines is read in more than one piece, so that something can come between (" + told + ")");
                 Check(odd.Count == 0, "contract What waits: a line that comes between the first hour and the whole history is in its file at once, with this session's name, and shown only once it is whole" + First(odd));
+                Check(part.Count == 0, "memory.report-waits: the channel's chronicle.txt and chronicle.jsonl never hold a part of the history: they stay as they were until they are there whole" + First(part));
                 List<Row> want = Want(s, "orcs", file);
                 want.Add(Said(5000.6, "Early notice 1.", "war"));
                 want.Add(Said(5000.8, "Early notice 2.", "war"));
@@ -1128,7 +1180,7 @@ namespace SmokeTest
                 // a session's lines after the save's hour are its session's: read, but not shown
                 var early = new Save { Campaign = many.Campaign, H = Came("L4", ("L1", 3000)), At = 3000 };
                 Seen e = Whole(early);
-                Check(e.Count > 0 && e.Count < own && e.Read <= own && Differs(e, Want(early, "orcs", Take(early.Of())), early.Hour) == null, "memory.own-sessions: a save in the middle of a session shows its lines up to its hour (" + e.Count + " of " + own + ", " + e.Read + " read)");
+                Check(e.Count > 0 && e.Count < own && e.Read == own && Differs(e, Want(early, "orcs", Take(early.Of())), early.Hour) == null, "memory.own-sessions: a save in the middle of a session shows its lines up to its hour, and LinesRead counts all that had to be taken apart for that (" + e.Count + " of " + own + ", " + e.Read + " read)");
                 var none = new Save { Campaign = many.Campaign, H = new History { Load = "L5", Found = "new" }, At = 2000 };
                 Seen no = Whole(none);
                 Check(no.Open && no.Count == 0 && no.Read == 0, "memory.own-sessions: a new game in the same folder reads no line (" + no.Read + ")");
@@ -1693,6 +1745,27 @@ namespace SmokeTest
                     byte[] after = Take(s.Of("dg"));
                     wrong = Differs(Whole(next, "dg"), Want(next, "dg", after), next.Hour);
                     Check(wrong == null, "memory.history-held: and all of it is there at the next load" + (wrong == null ? "" : ". " + wrong));
+
+                    // both held at one load, one of them the first in line: an alarm for each
+                    Save both = Later(next, 5020, "L4");
+                    Files.CloseAll();
+                    int a1 = Alarms();
+                    using (new FileStream(s.Of("orcs"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    using (new FileStream(s.Of("dg"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    {
+                        Begin(both);
+                        Brain.Decide(Two(both.Hour));
+                        Pieces();
+                        Check(Alarms() == a1 + 2 && !Chronicle.For("orcs").Open && !Chronicle.For("dg").Open, "contract A history held: with two histories held I'm told of each (" + (Alarms() - a1) + " alarms)");
+                    }
+                    // and with only the first in line held, the other is read all the same
+                    using (new FileStream(s.Of("orcs"), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                    {
+                        Begin(both);
+                        Brain.Decide(Two(both.Hour));
+                        Pieces();
+                        Check(!Chronicle.For("orcs").Open && Chronicle.For("dg").Open, "memory.no-order-waits: a held history doesn't keep the other realm's from being read (" + Chronicle.For("orcs").Open + ", " + Chronicle.For("dg").Open + ")");
+                    }
                 }
                 finally { hold.Dispose(); }
             }
