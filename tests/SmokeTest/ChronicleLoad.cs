@@ -694,6 +694,8 @@ namespace SmokeTest
                 Chronicle.Ensure("orcs", Name("orcs"), s.Hour);
                 Pieces();
                 Check(b.Open && b.Count == 2 && Chronicle.NextStep() == null, "contract Reading: with the first hour come and the pieces taken it is whole, and no piece is left (open: " + b.Open + ", " + b.Count + ")");
+                string head = ReadIf(Path.Combine(AgentChannel.For("orcs").Dir, "chronicle.txt")).Split('\n')[0].Trim();
+                Check(head.IndexOf(Name("orcs"), StringComparison.OrdinalIgnoreCase) >= 0, "contract Reading: the channel's chronicle bears the realm's name, as the first hour gave it, not its id (" + Cut(head) + ")");
                 for (int h = 2; h < 5; h++) Chronicle.Ensure("orcs", Name("orcs"), s.At + h);
                 Check(Chronicle.NextStep() == null && b.Open && b.Count == 2, "contract Reading: the hours after the first begin no new reading");
 
@@ -820,6 +822,20 @@ namespace SmokeTest
                     if (wrong != null) odd.Add("with " + k + " told before the first hour: " + wrong);
                 }
                 Check(odd.Count == 0, "contract What waits: lines told of the very hour of one of the game's records stand behind it, in the file and at the next load, in the order they came in" + First(odd));
+                // such a line, and the game left before the history was whole: it is in the file all the same
+                var gone = new Save { Campaign = NewCampaign("game"), H = Came("L2", ("L1", 1100)), At = 1100 };
+                gone.Game["orcs"] = new List<ChronicleEntry> { Game(1100, "DeclareWar on Gondor.") };
+                byte[] stood = new Written().Say("L1", 1099, "One.").Say("X", 1100, "Another game's.").Bytes;
+                Put(gone.Of(), stood);
+                Begin(gone);
+                Chronicle.Ensure("orcs", Name("orcs"), 1101);
+                Chronicle.For("orcs").Line(1100, "order", "Of the record's hour.");
+                Chronicle.For("orcs").Line(1101, "order", "And after it.");
+                bool still = !Chronicle.For("orcs").Open;
+                Whole(new Save { Campaign = NewCampaign("game"), At = 1000 });
+                List<Row> left = Added(stood, Take(gone.Of()), out string how);
+                Check(still && how == null && left.Where(r => r.From != "game").Select(r => r.Text).SequenceEqual(new[] { "Of the record's hour.", "And after it." }) && left.All(r => r.Load == "L2"),
+                      "memory.history-lines: a line that waits for a record of its hour is in the file too when the game is left before (" + (how ?? string.Join(" ", left.Select(r => r.Text))) + ")");
                 // each realm its own
                 var both = new Save { Campaign = NewCampaign("game"), Realms = new[] { "orcs", "dg" }, H = Came("L2", ("L1", 1100)), At = 1100 };
                 both.Game["orcs"] = game;
@@ -1322,6 +1338,7 @@ namespace SmokeTest
             private void LeftReading()
             {
                 (Save old, Save branch, Save other) = Left();
+                int unreadable = Diag.AlarmCount("history_unreadable");
                 var odd = new List<string>();
                 var lost = new List<string>();
                 int k = 0;
@@ -1361,6 +1378,7 @@ namespace SmokeTest
                 Check(k > 3, "contract Reading: the long histories were left at " + k + " points of their reading");
                 Check(odd.Count == 0, "memory.left-reading: another save loaded at each of " + k + " points of a reading: nothing of the game before gets into the one now up: no line, no record, no piece" + First(odd));
                 Check(lost.Count == 0, "memory.history-lines: a line written while a history was read is in its file, also when the reading was left" + First(lost));
+                Check(Diag.AlarmCount("history_unreadable") == unreadable, "memory.left-reading: a reading that is left isn't told as a history that can't be read, not even when a piece already handed out comes after the new load (" + (Diag.AlarmCount("history_unreadable") - unreadable) + " alarms)");
                 FileStream alone = null;
                 try { alone = new FileStream(old.Of(), FileMode.Open, FileAccess.ReadWrite, FileShare.None); } catch (IOException) { /* still open */ }
                 Begin(other);
@@ -1657,15 +1675,17 @@ namespace SmokeTest
 
                 // all that is left for one realm at once, at any point, and only for that one
                 var odd = new List<string>();
+                int beside = 0;
                 foreach (int before in new[] { 0, 1, 2, 4 })
                     foreach (bool hour in new[] { false, true })
                     {
                         Load1();
-                        if (hour) Chronicle.Ensure("player_k", "Kingdom of Arnor and Gondor", 5001);
+                        if (hour) { Chronicle.Ensure("player_k", "Kingdom of Arnor and Gondor", 5001); Chronicle.Ensure("orcs", Name("orcs"), 5001); }
                         Chronicle.For("player_k").Line(5001, "order", "Told before.");
                         Pieces(before);
                         int alarms = Diag.AlarmCount("history_unreadable");
                         bool other = Chronicle.For("orcs").Open;
+                        if (hour && !other) beside++;
                         Chronicle.ReadNow("player_k", "Kingdom of Arnor and Gondor", 5001);
                         Chronicle.For("player_k").Line(5001, "order", "Told after.");
                         Seen now = Look("player_k", 5001);
@@ -1682,7 +1702,7 @@ namespace SmokeTest
                         if (wrong != null) odd.Add("after " + before + " pieces, its first hour come: " + hour + ": " + wrong);
                         Put(s.Of("player_k"), file);
                     }
-                Check(odd.Count == 0, "contract Reading: ReadNow does all that is left for one realm at once, whatever was read before, and once" + First(odd));
+                Check(odd.Count == 0 && beside > 0, "contract Reading: ReadNow does all that is left for one realm at once, whatever was read before, and once, and leaves the other realm's to its pieces (" + beside + " times that one's was under way)" + First(odd));
 
                 // my words before any hour: the report on the spot
                 Load1();
@@ -1786,16 +1806,18 @@ namespace SmokeTest
                     for (Action a = Writes.Next(); a != null && steps < 5000; a = Writes.Next()) { a(); steps++; }
                     Check(Answers(dir, "held") == "", "memory.report-waits: a book, a page and a briefing of a realm whose history is held wait too (there: " + Answers(dir, "held") + ")");
                     hold.Dispose();
+                    dg.Line(5001.3, "order", "Free again, not read yet.");   // it stands behind those that waited, in the file too
                     bool open = Until(() => dg.Open, 8000, () => Pieces());
                     List<Row> want = Want(s, "dg", file);
                     want.Add(Said(5001.1, "Held 1.", "order"));
                     want.Add(Said(5001.2, "Held 2.", "war"));
                     want.Add(Said(5001.3, "Held 3.", "order"));
+                    want.Add(Said(5001.3, "Free again, not read yet.", "order"));
                     Seen seen = Look("dg", 5001);
                     string wrong = Differs(seen, want, 5001);
                     Check(open && wrong == null, "memory.history-held: once it is free it is read within the next tries, whole, with what came meanwhile after it in its order" + (wrong == null ? "" : ". " + wrong));
                     List<Row> added = Added(file, Take(s.Of("dg")), out wrong);
-                    Check(wrong == null && added.Where(r => r.From != "game").Select(r => r.Text).SequenceEqual(new[] { "Held 1.", "Held 2.", "Held 3." }) && added.Count == 4 && added.All(r => r.Load == "L2"),
+                    Check(wrong == null && added.Where(r => r.From != "game").Select(r => r.Text).SequenceEqual(new[] { "Held 1.", "Held 2.", "Held 3.", "Free again, not read yet." }) && added.Count == 5 && added.All(r => r.Load == "L2"),
                           "memory.history-lines: and what came meanwhile is written to its file then, each once (" + (wrong ?? string.Join(" ", added.Select(r => r.Text))) + ")");
                     Check(Alarms() == 2, "memory.history-held: no further alarm (" + Alarms() + ")");
                     Writes.Drain();
@@ -1884,6 +1906,7 @@ namespace SmokeTest
                     finally { hold.Dispose(); }
                     List<Row> added = Added(file, Take(s.Of("dg")), out string wrong);
                     int alarms = Diag.AlarmCount(lost) - before;
+                    if (right == null && other.Realms.Any(r => Rows(Take(other.Of(r))).Any(x => x.Text.StartsWith("Held") || x.Text == "Not held."))) right = "they are in the new game's file";
                     Check(right == null, "memory.left-reading: another game loaded while lines wait for a held history: none of them gets into it (" + (free ? "free by then" : "held still") + ")" + (right == null ? "" : ". " + right));
                     if (free)
                         Check(wrong == null && added.Select(r => r.Text).SequenceEqual(Enumerable.Range(1, 7).Select(i => "Held " + i + ".")) && added.All(r => r.Load == "L2") && alarms == 0,
