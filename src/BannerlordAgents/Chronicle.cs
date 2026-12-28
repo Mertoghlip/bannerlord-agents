@@ -139,7 +139,7 @@ namespace BannerlordAgents
         /// <summary>Lines the file could not take yet (another program holds it shut), in their order.</summary>
         private readonly Queue<ChronicleEntry> Unwritten = new Queue<ChronicleEntry>();
         private long _writeAt;
-        /// <summary>Lines of the very hour of one of the game's own: written once those stand in the file, so that the next load, which goes by the hour, finds them in their order.</summary>
+        /// <summary>Lines of the very hour of one of the game's own that may join: written once those stand in the file, so that the next load, which goes by the hour, finds them in their order. The lines after such a one wait with it.</summary>
         private readonly List<ChronicleEntry> Behind = new List<ChronicleEntry>();
         /// <summary>How often a file held shut is tried again (memory.try-again).</summary>
         private const int TryAgainMs = 5000;
@@ -382,17 +382,19 @@ namespace BannerlordAgents
 
         private static long Later() => Stopwatch.GetTimestamp() + TryAgainMs * Stopwatch.Frequency / 1000;
 
+        /// <summary>A record of the game's from before the save (of a new game: the first hour); no other joins the history.</summary>
+        private bool BeforeLoad(ChronicleEntry e) => e.Hours <= (double.IsNaN(_loadedAt) ? _knownAt : _loadedAt) + 0.01;
+
         /// <summary>The save's lines with the game's own for the time before them, oldest first.</summary>
         private void Settle(out List<ChronicleEntry> lines, out List<ChronicleEntry> older)
         {
             var all = new List<ChronicleEntry>(_reader?.Lines ?? new List<ChronicleEntry>());
-            double cutoff = double.IsNaN(_loadedAt) ? _knownAt : _loadedAt;
             older = new List<ChronicleEntry>();
             if (_fromGame != null && _realm == _seedRealm)
             {
                 // the game's own lines only for the time before ours begin, so nothing is told twice
                 double first = all.Count > 0 ? all.Min(e => e.Hours) : double.MaxValue;
-                older = _fromGame.Where(e => e.Hours < first - 0.01 && e.Hours <= cutoff + 0.01).ToList();
+                older = _fromGame.Where(e => e.Hours < first - 0.01 && BeforeLoad(e)).ToList();
                 foreach (ChronicleEntry e in older) e.Load = _history.Label;
                 all.AddRange(older);
             }
@@ -404,7 +406,16 @@ namespace BannerlordAgents
         {
             Settle(out List<ChronicleEntry> lines, out List<ChronicleEntry> older);
             yield return null;
-            if (ChannelOn) foreach (object piece in WriteChannel(lines)) yield return piece;
+            if (ChannelOn)
+            {
+                foreach (object piece in WriteBeside(lines)) yield return piece;
+                // both in the piece that opens the history: until then the agent's files are the old ones, both
+                foreach (string file in new[] { ChannelText, ChannelData })
+                {
+                    Files.Close(file);
+                    if (!Files.SwapIn(file)) throw new IOException(Path.GetFileName(file) + " could not be swapped in");
+                }
+            }
             OpenWith(lines, older);
         }
 
@@ -448,7 +459,7 @@ namespace BannerlordAgents
         /// <summary>A line into the file, behind all that stands there; kept while another program holds the file shut.</summary>
         private void Write(ChronicleEntry e)
         {
-            if (!_open && _fromGame != null && _realm == _seedRealm && _fromGame.Any(g => g.Hours == e.Hours)) { Behind.Add(e); return; }
+            if (!_open && _fromGame != null && _realm == _seedRealm && (Behind.Count > 0 || _fromGame.Any(g => g.Hours == e.Hours && BeforeLoad(g)))) { Behind.Add(e); return; }
             Unwritten.Enqueue(e);
             if (_upTo >= 0 && !_held && Stopwatch.GetTimestamp() >= _writeAt) WriteDown();
         }
@@ -505,12 +516,11 @@ namespace BannerlordAgents
         /// <summary>chronicle.jsonl, for the war room.</summary>
         private static IEnumerable<string> Rows(List<ChronicleEntry> lines) => lines.Select(e => Json.Line(new { e.Hours, e.Date, e.Kind, e.Text }) + "\n");
 
-        /// <summary>The whole chronicle into the agent channel, a piece at a time. Each file is written beside the old one, then swapped in.</summary>
-        private IEnumerable WriteChannel(List<ChronicleEntry> lines)
+        /// <summary>The whole chronicle for the agent channel, a piece at a time, each file beside the old one.</summary>
+        private IEnumerable WriteBeside(List<ChronicleEntry> lines)
         {
             foreach (KeyValuePair<string, IEnumerable<string>> file in new[] { new KeyValuePair<string, IEnumerable<string>>(ChannelText, Told(lines)), new KeyValuePair<string, IEnumerable<string>>(ChannelData, Rows(lines)) })
             {
-                Files.Close(file.Key);
                 using (StreamWriter w = Files.Beside(file.Key))
                 {
                     long began = Stopwatch.GetTimestamp();
@@ -522,7 +532,6 @@ namespace BannerlordAgents
                         began = Stopwatch.GetTimestamp();
                     }
                 }
-                if (!Files.SwapIn(file.Key)) throw new IOException(Path.GetFileName(file.Key) + " could not be swapped in");
                 yield return null;
             }
         }
