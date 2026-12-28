@@ -1286,6 +1286,8 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 **How to check the fix.** Flagged lines aged 70–72 hours fall to about 0.
 
+**Again, by another cause (open; my own game, Dec 27 and 28, modules 0.41.0 and 0.42.0).** Ids in a letter from another ruler are not on the known list. In letter l342 (Spring 16, 1090) Dol Guldur's ruler sent the Orcs the ids of the lords in the camp at Dol Guldur, for a strike they had agreed on; the Orcs' question book quotes the letter, and the check flagged 26 ids in it. 8 books in two launches, each time after a load: the ids an agent has named are only held in memory (`AgentChannel.cs:599`) and start empty then. Nothing hidden reached the agent. Fix to make: count the ids in letters a realm has received as known.
+
 ## 27. "Order stuck" fires when a lord comes out of a battle
 
 **Fixed in the play version (module 0.29.0, war room 0.24.0, Dec 6).** The playerless test runs keep the frozen tools, so the fault stays in their records.
@@ -1674,7 +1676,7 @@ The save's files are to be repaired, with the game closed and copies made first,
 - **Seen:** at the load itself no lord had his AI off (one party without a lord). At the day's look, 12:26:51, 97 lords were on tours, Halmod and Sulhana among them, the other two were free again, and nobody was held by anything unknown. In three runs of the series the same: of 57 lords warned of, 42 were on a tour at the next daily look, 15 free, none held by something else.
 - **Mending:** the same question in `CheckPastHandbacks`: `&& !OnRecruitingTour(p)`. Not in the frozen series.
 
-## 83. A crash in a battle on the screen, from my own change for more than 2,040 soldiers (repaired Dec 27, not yet proven in a battle; seen once)
+## 83. A crash in a battle on the screen, from my own change for more than 2,040 soldiers (repaired Dec 27; several castle defences on Dec 28 ended without it; seen once)
 
 - **What happened:** my own game (0.41.0, session 20261227-180615) crashed on Dec 27 at 23:07:06, a second after I had won the defence of Sirannon. The win wasn't saved; the last save was from 22:51:05, just before the battle.
 - **The sign:** access violation in the game's own code at `TaleWorlds.Native.dll+0x6cdeef`, on helper threads. The picture stands still about a minute first, because the main thread waits for them at `+0x1f3344`; that place alone says nothing about the cause.
@@ -1695,6 +1697,24 @@ The save's files are to be repaired, with the game closed and copies made first,
 - **The runs of the series** can't meet it, because nobody fights a battle on the screen in them.
 - **Mending:** TFAOMFixes 1b83776, for my own set of mods only: riders on mounts the game has no getting-off move for stay mounted when told to dismount, and nobody can climb onto such a mount. It goes into the game the next time I play. Then `boot_log.txt` should say "mount guard: on - getting off guarded at 4 of 4 doors".
 - **Records:** `C:\BannerlordArchive\crash-dumps-20261227`.
+
+## 85. After each load, orders wait 11 to 23 seconds while the realms' histories are read again (open; my own game, Dec 28)
+
+**What happens.** In the first hour the clock runs after a load, the background helper reads the chronicles of all four realms again, one after the other, as part of that hour's job. No order gets its next move until it is done. The clock runs on meanwhile, so with the game running fast the lords stand still for hours of the game.
+
+**Example.** Dec 28, 18:19:54: I sent out the lords at Glad Thaw through the lieutenant and ran the clock fast. The clock ran from 01:00 to 08:00 of Summer 9 in about 23 seconds, and the lords with new orders stood on "hold" all that time. I wrote "I think some are holding for no reason". They moved as soon as the clock ran again, at 18:20:50; the orders were in force all along.
+
+**How often.** At all three loads of the day that were looked at: 22.6 s (14:06), 11.4 s (16:02) and 18.3 s (18:19). The hour's own order work took 1.2 s of the last.
+
+**Why.** The history of my realm is read past 717,121 lines of other lines of history, which took 7 to 14 s alone; Dol Guldur's past 140,099, the Orcs' past 103,378, Rhun's past 6,565 (`Chronicle.cs:153` writes the line "loaded"). The files grow with every session.
+
+**Also seen, cause not looked into:** at 18:23:28 (Summer 12, 21:00), far from any load, one hour's order work took 18.0 s by itself, right after one of 5.4 s.
+
+**Effect.** Nothing is lost, but orders given right after a load start hours late when the clock runs fast.
+
+**Fix to make.** Read the chronicles before the clock can run or apart from the hour's job, and don't go through the other histories at every load.
+
+**Until then:** after a load, let the clock run at normal speed for about half a minute before running it fast.
 
 # Small wording faults
 
