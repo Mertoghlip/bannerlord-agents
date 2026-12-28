@@ -1994,10 +1994,15 @@
   "on": "2026-12-28",
   "text": "d7b2015aa97c03e5"
  },
+ "battle-retreat.last-fallen": {
+  "by": "battle-agent",
+  "on": "2026-12-28",
+  "text": "db6509e6ae2193b9"
+ },
  "battle-retreat.late-comers": {
   "by": "battle-agent",
   "on": "2026-12-28",
-  "text": "4d135ede08771f7a"
+  "text": "8006010408b9f747"
  },
  "battle-retreat.led-off": {
   "by": "battle-agent",
