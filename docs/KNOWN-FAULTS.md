@@ -1698,7 +1698,7 @@ The save's files are to be repaired, with the game closed and copies made first,
 - **Mending:** TFAOMFixes 1b83776, for my own set of mods only: riders on mounts the game has no getting-off move for stay mounted when told to dismount, and nobody can climb onto such a mount. It goes into the game the next time I play. Then `boot_log.txt` should say "mount guard: on - getting off guarded at 4 of 4 doors".
 - **Records:** `C:\BannerlordArchive\crash-dumps-20261227`.
 
-## 85. After each load, orders wait 11 to 23 seconds while the realms' histories are read again (open; my own game, Dec 28)
+## 85. After each load, orders wait 11 to 23 seconds while the realms' histories are read again (repaired Dec 28, tested outside the game only; my own game)
 
 **What happens.** In the first hour the clock runs after a load, the background helper reads the chronicles of all four realms again, one after the other, as part of that hour's job. No order gets its next move until it is done. The clock runs on meanwhile, so with the game running fast the lords stand still for hours of the game.
 
@@ -1708,13 +1708,36 @@ The save's files are to be repaired, with the game closed and copies made first,
 
 **Why.** The history of my realm is read past 717,121 lines of other lines of history, which took 7 to 14 s alone; Dol Guldur's past 140,099, the Orcs' past 103,378, Rhun's past 6,565 (`Chronicle.cs:153` writes the line "loaded"). The files grow with every session.
 
-**Also seen, cause not looked into:** at 18:23:28 (Summer 12, 21:00), far from any load, one hour's order work took 18.0 s by itself, right after one of 5.4 s.
+**Also seen, cause not looked into:** at 18:23:28 (Summer 12, 21:00), far from any load, one hour's order work took 18.0 s by itself, right after one of 5.4 s. (Looked into the same evening: another fault, entry 86.)
 
 **Effect.** Nothing is lost, but orders given right after a load start hours late when the clock runs fast.
 
 **Fix to make.** Read the chronicles before the clock can run or apart from the hour's job, and don't go through the other histories at every load.
 
 **Until then:** after a load, let the clock run at normal speed for about half a minute before running it fast.
+
+**Mending (Dec 28).** The helper reads the histories in pieces of about 20 ms from the load on, after the orders and before the reports, and only the stretches of the sessions the save lived through ([MEMORY.md](MEMORY.md), "How a load reads the chronicles"). The reports wait until each history is whole. On copies of my four files, on the helper's cores: my realm's 4.3 s became 0.1 s, and 0.3 s the first time, when the places of the sessions aren't noted yet; the lines and the agents' files are the same as before for 17 saves. With 456 MB of other saves' lines added it takes as long as before.
+
+**Not seen in a game yet.** To look at: the `chronicle` `loaded` lines of the trace after a load (`wall_ms`, `longest_piece_ms`), and that the first hours' `orders_total_ms` are like the later ones'.
+
+## 86. An hour's order work takes seconds when lords keep away from an enemy near the shore (repaired Dec 28, tested outside the game only; my own game)
+
+**What happens.** A lord who can reach no refuge looks for the way out in 24 directions, 12 points each, and asks for each point how soon every enemy near him could be there. A search for a way to a point in the water goes through all the ground there is to reach before it says there is none: about 1.4 ms on the helper's cores with the game closed, twice that beside it. The other orders of the hour wait.
+
+**Example.** Dec 28, 18:23:10 and 18:23:28 (Summer 12, 20:00 and 21:00): 5.4 s and 18.0 s. Ulfeytel, Gralza and Bard II kept away from 5 to 9 enemies outside Hrossdal, an hour later from 37; so did Valkava. The three together took 13.7 s, Valkava 4.1 s, with some 3,300 and 1,000 searches in vain.
+
+**Why so many.** A direction should end at the first point the lord can't reach himself. But a point within 5 of the end of his own march counts as reached, water too (`World.PlannedWayTo`), and then every enemy is asked about it.
+
+**How often.** On Dec 28, 24 hours in seven sessions, six of them of the runs of the series on 0.31.4, had more than 3 s of order work, these two among them. Rebuilt from the records with stand-ins for the enemies, whose places those records don't hold:
+- the same cause at about the same size: 09:08:05 (5.9 s), 09:08:11 (5.1), 12:19:59 (3.5), 12:20:11 (4.7), and 10:49:17 (2.6);
+- the same cause, but it explains only a part: 09:07:55 (8.1), 09:09:32 (4.3), 12:19:37 (6.2), 12:21:19 (4.4), 12:23:00 (4.9);
+- likely, not shown: 10:22:38 (4.0).
+
+**Two without a known cause.** 13:08:12 (session 20261228-124946, Autumn 8, 1089, 05:00, 4.1 s): the rebuilt hour doesn't show it. 10:43:44 (session 20261228-103935, Winter 5, 1088, 13:00, 3.1 s): not rebuilt. To find it, compare the times of the `tool` `step` lines within that hour in `trace.jsonl`: the gap stands before the lord whose turn took long, or after one who only goes on keeping away and writes no line.
+
+**Mending.** `Ways.Way` asks first whether the end is closed ground and then says "no way" at once, which is what the search always ended with: 60,000 ways on the game's own map are the same, and no lord chooses otherwise. The hour rebuilt from the records went from 9 to 12 s to 0.1 s.
+
+**Left as it is.** That a point in the water can count as reachable for the fleeing lord himself. Mending it could send him another way than today.
 
 # Small wording faults
 

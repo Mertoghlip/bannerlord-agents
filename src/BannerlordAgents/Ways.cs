@@ -89,6 +89,19 @@ namespace BannerlordAgents
             return new List<float[]> { new[] { sx, sy }, new[] { ex, ey } };
         }
 
+        /// <summary>
+        /// The copy's way (NavCopy.Path), but one that ends on closed ground, as water is for a land party, is answered at once. The search looks through all the ground there is to
+        /// reach before it says there is none, about 2 ms each, and never enters a closed face, so the answer is the same (Dec 28: a lord keeping away from 37 enemies on the shore
+        /// had a thousand such ways looked for, and four like him took 18 s of one hour's order work). Asked here and not in the copy, whose proof against the game's ways stands.
+        /// </summary>
+        internal static List<float[]> Way(NavMesh m, float sx, float sy, float ex, float ey, NavQuery q)
+        {
+            int s = m.FaceAt(sx, sy), t = m.FaceAt(ex, ey);
+            // the copy's own two answers without a search come first: the same face, and a clear straight line
+            if (s >= 0 && t >= 0 && s != t && !NavCopy.Open(m, q, t) && ((m.FFlags[s] & 12) != 0 || !NavCopy.LineClear(m, q, s, t, sx, sy, ex - sx, ey - sy))) return null;
+            return NavCopy.Path(m, sx, sy, ex, ey, q);
+        }
+
         // 0.21.4 (Nov 20, run 20261120-0212 fell 7 in-game hours behind with the reports): a way depends only on its two ends and the mesh, so each one worked out
         // is kept, by the exact ends, in two generations: the newer takes every way asked for, and once it holds KeepWays the older is dropped and the newer becomes
         // the older. Ways from lords standing still (inside a holding, camped, holding a post) and between holdings are asked again every hour and found here.
@@ -109,7 +122,7 @@ namespace BannerlordAgents
                 if (_older.TryGetValue(k, out kept)) { Keep(k, kept); return kept; }
             }
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
-            List<float[]> p = NavCopy.Path(Mesh, sx, sy, ex, ey, PartyQuery);
+            List<float[]> p = Way(Mesh, sx, sy, ex, ey, PartyQuery);
             float[][] pts = p?.ToArray();
             double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             lock (_keptLock) { Worked++; WorkedMs += ms; Keep(k, pts); }
@@ -147,7 +160,7 @@ namespace BannerlordAgents
             {
                 WayEnds k = todo[i];
                 long w0 = System.Diagnostics.Stopwatch.GetTimestamp();
-                List<float[]> p = NavCopy.Path(mesh, k.Sx, k.Sy, k.Ex, k.Ey, query);
+                List<float[]> p = Way(mesh, k.Sx, k.Sy, k.Ex, k.Ey, query);
                 float[][] pts = p?.ToArray();
                 double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - w0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 lock (_keptLock)

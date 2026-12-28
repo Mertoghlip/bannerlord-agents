@@ -459,7 +459,7 @@ namespace BannerlordAgents
         /// newest hour only: the checks, then each agent in a step of its own (its view, its poke with everything waiting since
         /// its last one, its look-ups), then the dashboard's picture. Hours that came while a round ran are folded into the next.
         /// Since 0.29.4 (CatchUp), with the newest hour reported and the clock stopped in a game somebody plays, what light rounds
-        /// left waiting is written from the newest hour.
+        /// left waiting is written from the newest hour. After a load no round begins until each realm's history is whole (Dec 28, Chronicle.Awaited).
         /// </summary>
         public static Action NextStep()
         {
@@ -467,6 +467,7 @@ namespace BannerlordAgents
             {
                 Snapshot s = Latest;
                 if (s == null) return null;
+                if (Chronicle.Awaited) return null;
                 if (!ReferenceEquals(s, _publishedOf)) BeginRound(s);
                 else if (!BeginCatchUp(s)) return null;
             }
@@ -559,6 +560,7 @@ namespace BannerlordAgents
             Snapshot v = ag?.Latest;
             if (v == null || !ag.On || !ag.Config.IsLieutenant || v.Watched == null || v.WatchedSees == null) return;
             string realm = v.Watched;
+            Chronicle.ReadNow(realm, Views.FactionName(v, realm), v.Hours);
             bool report = CatchUp.Behind(HourOf(LtReportHours, realm), v.Hours), look = CatchUp.Behind(HourOf(LtLookupsHours, realm), v.Hours);
             if (!report && !look)
             {
@@ -628,6 +630,7 @@ namespace BannerlordAgents
                 RealmAgent ag = Agents.Serving(v.Watched);
                 if (ag == null || !ag.On || !ag.Config.IsLieutenant || v.WatchedSees == null || ag.Latest != null) continue;   // an hour came meanwhile: its report stands
                 Memory m = Get(v.Watched);
+                Chronicle.ReadNow(v.Watched, Views.FactionName(v, v.Watched), v.Hours);   // Dec 28: its recent history was missing here until the clock had run an hour
                 View view = Views.Build(v, v.Watched, v.WatchedSees, v.HostileToWatched, m);
                 Tools.World w = Tools.Runner.WorldFor(v);
                 string report = Views.Report(view, null, new ReportExtras { InForce = Tools.Runner.InForce(w), Lookups = true, Ruler = Views.RulerLine(v), GarrisonLines = BannerlordAgents.Garrisons.GarrisonFacts.SectionFor(v.Watched) });

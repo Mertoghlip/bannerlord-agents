@@ -5624,6 +5624,36 @@
   "on": "2026-12-26",
   "text": "472435abf7804ce7"
  },
+ "memory.history-broken": {
+  "by": "campaign-agents",
+  "on": "2026-12-28",
+  "text": "a7d3dac20e87d517"
+ },
+ "memory.history-game": {
+  "by": "campaign-agents",
+  "on": "2026-12-28",
+  "text": "9c69294ca9ca9ef3"
+ },
+ "memory.history-held": {
+  "by": "campaign-agents",
+  "on": "2026-12-28",
+  "text": "4cad0747d4bb9308"
+ },
+ "memory.history-lines": {
+  "by": "campaign-agents",
+  "on": "2026-12-28",
+  "text": "5528fa0906fbd2db"
+ },
+ "memory.history-places": {
+  "by": "campaign-agents",
+  "on": "2026-12-28",
+  "text": "e7ad64761dead9ef"
+ },
+ "memory.left-reading": {
+  "by": "campaign-agents",
+  "on": "2026-12-28",
+  "text": "1b3379c808fce497"
+ },
  "memory.lost-in-row": {
   "by": "campaign-agents",
   "on": "2026-12-26",
@@ -5649,6 +5679,11 @@
   "on": "2026-12-26",
   "text": "a2d6e69eab3f9251"
  },
+ "memory.no-order-waits": {
+  "by": "campaign-agents",
+  "on": "2026-12-28",
+  "text": "3557d7854a169fa0"
+ },
  "memory.no-way": {
   "by": "campaign-agents",
   "on": "2026-12-26",
@@ -5658,6 +5693,21 @@
   "by": "campaign-agents",
   "on": "2026-12-26",
   "text": "c3a681f60071a412"
+ },
+ "memory.own-sessions": {
+  "by": "campaign-agents",
+  "on": "2026-12-28",
+  "text": "7e536aacd70b4242"
+ },
+ "memory.piece-most": {
+  "by": "campaign-agents",
+  "on": "2026-12-28",
+  "text": "b7f1ec546e91d5b1"
+ },
+ "memory.report-waits": {
+  "by": "campaign-agents",
+  "on": "2026-12-28",
+  "text": "2a87f63dc315d8cd"
  },
  "memory.rest-most": {
   "by": "campaign-agents",

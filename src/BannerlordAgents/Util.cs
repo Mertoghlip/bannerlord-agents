@@ -145,7 +145,8 @@ namespace BannerlordAgents
 
         public static int OpenCount { get { lock (Gate) return Open.Count; } }
 
-        public static void Append(string path, string line)
+        /// <summary>One line more at a file's end. False when it could not be written (told in the log; until Dec 28, 2026 only there).</summary>
+        public static bool Append(string path, string line)
         {
             lock (Gate)
             {
@@ -158,8 +159,9 @@ namespace BannerlordAgents
                         Open[path] = w;
                     }
                     w.WriteLine(line);
+                    return true;
                 }
-                catch (Exception e) { Diag.Error("writing " + Path.GetFileName(path), e); }
+                catch (Exception e) { Diag.Error("writing " + Path.GetFileName(path), e); return false; }
             }
         }
 
@@ -209,6 +211,41 @@ namespace BannerlordAgents
                 catch (Exception e2) { Diag.Error("writing " + Path.GetFileName(path), e2); written = false; }
                 try { if (File.Exists(tmp)) File.Delete(tmp); } catch (Exception e3) { Diag.Swallowed("removing " + Path.GetFileName(tmp), e3); }
                 return written;
+            }
+        }
+
+        /// <summary>For a file replaced whole but written piece by piece (Dec 28, the chronicle's mirror): the writer of the one beside it (name).new, for SwapIn once it is closed.</summary>
+        public static StreamWriter Beside(string path)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            return new StreamWriter(new FileStream(path + ".new", FileMode.Create, FileAccess.Write, FileShare.Read | FileShare.Delete), Utf8);
+        }
+
+        /// <summary>The file written with Beside takes the old one's place, or is copied over it when the swap is refused twice (Overwrite's rule).</summary>
+        public static bool SwapIn(string path)
+        {
+            string tmp = path + ".new";
+            for (int i = 0; ; i++)
+            {
+                try
+                {
+                    if (File.Exists(path)) File.Replace(tmp, path, null, true);
+                    else File.Move(tmp, path);
+                    return true;
+                }
+                catch (Exception) when (i < 1) { Diag.Count("files:swap tried again"); Thread.Yield(); }
+                catch (Exception e)
+                {
+                    Diag.Swallowed("swapping in " + Path.GetFileName(path), e);
+                    try
+                    {
+                        File.Copy(tmp, path, true);
+                        Diag.Count("files:rewritten in place");
+                        File.Delete(tmp);
+                        return true;
+                    }
+                    catch (Exception e2) { Diag.Error("writing " + Path.GetFileName(path), e2); return false; }
+                }
             }
         }
 

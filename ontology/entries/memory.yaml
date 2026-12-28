@@ -66,3 +66,51 @@
   kind: rule
   says: The first message after an outage names each wake the agent missed, once. Of older news it brings the newest, up to a set length, and says how many lines it leaves out.
   uses: [memory.news-most]
+- id: memory.history-lines
+  kind: rule
+  says: A realm's history keeps every line ever written, with the game session that wrote it. None is cut or changed. A load brings back the lines its save lived through, in their order, and leaves the rest in the file.
+  note: So since 0.9.1; written down Dec 28, 2026. The history is the file chronicle_<realm>.jsonl of the campaign.
+- id: memory.history-game
+  kind: rule
+  says: For the time before a realm's first line of its own, its history takes the game's own records about that realm, once.
+  uses: [memory.history-lines]
+  note: The game keeps most of them only for a week.
+- id: memory.history-broken
+  kind: rule
+  says: A line of a history that can't be read, such as one cut off by a crash, is passed over and stays in the file as it is. The next line begins on one of its own, so all others count.
+  uses: [memory.history-lines]
+  note: Until Dec 28, 2026 the first line written after a crash was stuck onto the half one, and both were lost.
+- id: memory.no-order-waits
+  kind: rule
+  says: "The histories are read in small pieces, from the moment a save is loaded. No order waits for them: one given right after a load gets its first move as fast as in any other hour."
+  uses: [reports.moves-first, memory.piece-most]
+  note: Dec 28, 2026. Until then they were read within the first hour's order work, 11 to 23 seconds in all, and the lords stood still for up to 7 hours of the game.
+- id: memory.piece-most
+  kind: setting
+  says: How long an order may have to wait for the piece of a history being read just then.
+  value: 50
+  unit: milliseconds
+  note: A guide for the code, which looks at the clock within each piece; the computer can make one longer.
+- id: memory.report-waits
+  kind: rule
+  says: After a load no agent gets a report, a briefing or an answer to a look-up while its realm's history isn't whole. What happens meanwhile is written down at once and comes after it, in its order.
+  uses: [memory.no-order-waits, memory.history-lines]
+  note: My lieutenant too. The rivals' reports of one hour are written in one go, so all wait for the last history.
+- id: memory.own-sessions
+  kind: rule
+  says: A load reads only the lines of the game sessions its save came through. So it doesn't take longer when lines of other saves pile up.
+  uses: [memory.history-lines]
+  note: On Dec 28, 2026 the four histories of my game held 1,019,967 lines; 59,534 were of its save's sessions.
+- id: memory.history-places
+  kind: rule
+  says: "A small file beside each history notes where each session's lines stand. The history itself is the truth: if that file is missing, broken or doesn't fit the history, it is made anew from it."
+  uses: [memory.own-sessions]
+- id: memory.left-reading
+  kind: rule
+  says: If I load a game while histories are still being read for the one before, that reading ends. Nothing of it gets into the game now up.
+  uses: [memory.own-campaign, memory.no-order-waits]
+- id: memory.history-held
+  kind: rule
+  says: While a history is there but can't be opened, it is tried again and its reports wait, as with an agent's notes. What happens meanwhile is kept and written into it once it opens. The orders go on, and I'm told.
+  uses: [memory.report-waits, memory.unreadable, memory.try-again]
+  note: My lieutenant answers all the same, without the history. If the game is closed before the file is free, the lines kept may be missing from it; the log then says so. Until Dec 28, 2026 such a history counted as empty.

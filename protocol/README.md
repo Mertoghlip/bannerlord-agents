@@ -21,7 +21,8 @@ The agents' answers are under [Agent channel](#agent-channel) below. Tool defini
 | `data\<campaign id>\reports\<realm id>_latest.txt` | the latest poke's report | overwritten each poke |
 | `data\<campaign id>\reports\<realm id>_now.txt` | the report from `agents.view` | overwritten each time |
 | `data\<campaign id>\notices.jsonl` | ruler notice | for the watched realm and the player's realm; `quiet` says why one was kept to the logs instead of poking (see below); `record_only`, one that goes only into the chronicle |
-| `data\<campaign id>\chronicle_<realm id>.jsonl` | line of the realm's chronicle (0.5) | `hours`, `date`, `kind`, `text`, `place`, `party`, `from` ("game" for a line from the game's own history log). Cut back to the save's date when an earlier save is loaded ([docs/MEMORY.md](../docs/MEMORY.md)). |
+| `data\<campaign id>\chronicle_<realm id>.jsonl` | line of the realm's chronicle (0.5) | `hours`, `date`, `kind`, `text`, `place`, `party`, `from` ("game" for a line from the game's own history log). Only ever added to; a load shows the lines of its save's sessions ([docs/MEMORY.md](../docs/MEMORY.md)). |
+| `data\<campaign id>\chronicle_<realm id>.index.json` | where each session's lines stand in the chronicle | `version`, `covers` (bytes), `stretches`: `load`, `from`, `bytes`, `lines`, `mark` (a fingerprint). Made anew whenever it is missing or doesn't fit; may be deleted with the game closed. |
 | `data\<campaign id>\orders.jsonl` | order event | issued, arrived, reissued, ended; for hand, agent and vassal orders, tools included |
 | `data\<campaign id>\record\decisions.jsonl` | decision of the player's | with what the player could see |
 | `data\<campaign id>\record\events.jsonl` | event around the player | entered or left a settlement, attacked, realm votes, vassal orders ended |
@@ -354,7 +355,7 @@ One folder per game launch, `logs\sessions\<yyyyMMdd-HHmmss>\`. What each file i
 | `tool` | library written (with any problems the checker found), started (tool, lord, places, lords, settings, next order), step (from, to, the rule that fired, the move), no target, sheltered and resumed (the safety rule), adjusted, then, replaced, ended (why, steps, hours), cleared |
 | `army` | formed (leader, place, lords called, lords sent to join (0.6), influence cost now and the far lords' cost now, the clan's influence before, army type); joined (0.6: the lord, the leader, the cost, the influence before) |
 | `recruitment` | day (0.6): the summary, how many lords sat where they could recruit, the hours counted |
-| `chronicle` | game history read (entries scanned, lines about the realm, unread, ms; at load), loaded (lines, cut, seeded from the game, the cutoff hour) |
+| `chronicle` | game history read (entries scanned, lines about the realm, unread, ms; at load), loaded (lines, those of other histories, seeded from the game; since Dec 28 `lines_read`, `places` (how the sessions' places were had), `bytes_searched`, `pieces`, `longest_piece_ms`, `meanwhile`, `wall_ms`), places don't fit |
 | `lord` | a change in what a lord of the watched realm (or a lord we hold) is doing |
 | `ai` | the game's AI weighing its options: kept plan (the best other option), changed plan or called an army (the options and their scores, the bar) |
 | `witness` | the movement watcher: who changed the plan of a lord holding our order, with the call trail |

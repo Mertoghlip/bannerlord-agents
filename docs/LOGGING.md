@@ -106,7 +106,7 @@ What is recorded:
 - `agents.recruits` prints the same as of now, and the last whole day.
 
 ### The realm's memory (since 0.5, Oct 9)
-- **At every load** (`chronicle` events): how many entries of the game's own history log were read, how many were about the watched realm, any that could not be read, and the time it took on the game's thread; then the chronicle's lines, how many were cut because an earlier save was loaded, and how many came from the game's log.
+- **At every load** (`chronicle` events): how many entries of the game's own history log were read, how many were about the watched realm, any that could not be read, and the time it took on the game's thread; then the chronicle's lines, how many were cut because an earlier save was loaded, and how many came from the game's log. Since Dec 28 also how many lines were read, in how many pieces, the longest, and the time from the load to the chronicle being whole. Alarms: `history_unreadable` (another program holds a chronicle shut), `history_lines_lost` (lines it could not take before the game was left).
 - **The chronicle itself** is the record: one dated line per thing the realm learned, in the campaign's folder ([MEMORY.md](MEMORY.md)). `agents.chronicle [n]` prints its last lines.
 
 ### The war room
