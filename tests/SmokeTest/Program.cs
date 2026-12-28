@@ -312,6 +312,8 @@ namespace SmokeTest
             OrderBesiegeTests(root);
             ZoneTests(root);
             LeftAtLoadTests(root);
+            WaysClosedGroundTests(root);   // Dec 28: a way that ends in water is answered at once, all others as before
+            ChronicleLoadTests(root);   // Dec 28: how the realms' histories are read after a load, while orders go on and reports wait
             LieutenantAnswersTests(root);   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
             OneOrderEndsUnitTests(root);   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
             LineAskedUnitTests(root);
