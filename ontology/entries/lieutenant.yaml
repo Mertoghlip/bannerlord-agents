@@ -170,7 +170,7 @@
   note: From my words of Dec 30, 2026. That the button stands in that window is a choice made for me, see the decisions.
 - id: lieutenant.grain-no-list
   kind: rule
-  says: If I can't send any grain at all just then, because I have none, am in no place to send it or no other lord leads a party, the button says why instead of showing me the lords.
+  says: If I can't send any grain at all just then, because I have none, am in no place to send it, serve no realm or no other lord of it leads a party, the button says why instead of showing me the lords.
   uses: [grain.not-out-of-a-siege, grain.inventory-open]
 - id: lieutenant.grain-lords
   kind: rule
@@ -197,6 +197,7 @@
   kind: rule
   says: "The last question names the lord and the amount and says that it can't be called back. It says when it arrives, how long his food lasts then, what he can't carry of it, and how long my own food lasts without it. Only my yes sends it."
   uses: [grain.at-once, grain.time, grain.room]
+  note: One question is one gift. A yes that was given counts once, whatever calls the box's action again, also when that yes couldn't be carried out.
 - id: lieutenant.grain-my-own-food
   kind: rule
   says: My own hand may send all my grain. If my food would then last fewer days than any other giver has to keep, the last question warns me of it.
@@ -227,6 +228,7 @@
   kind: rule
   says: My party keeps the days of food that every giver keeps. If the orders of one answer name other days, the most that any of them names holds for all of them.
   uses: [grain.keeps-food, grain.keep-days]
+  note: "An order that names no days counts with every giver's own number, so one day beside it doesn't hold. What takes grain back, or fails for its lord's sake, has no say in the days."
 - id: lieutenant.grain-fails-alone
   kind: rule
   says: An order for my grain that fails because of its lord, who can't be sent any or whom no way leads to, is refused by itself. The grain of the same answer for others is sent.
@@ -239,6 +241,7 @@
   kind: rule
   says: What keeps gold of mine from being given twice, by an old answer or in place of a gift that was already made keeps my grain from it in the same way, lord by lord and not clan by clan.
   uses: [gold.once, gold.unread-answer, gold.late-answer, gold.changed-too-late, gold.after-save, gold.asked-again]
+  note: "When my grain for a lord is on its way, I have read that, and I name another amount for him, it is a new gift on top. Refused is only what was meant to change the old one. What I sent by my own hand doesn't count as given already. A change of grain that comes too late doesn't stop the gold of the same answer, nor the other way round."
 - id: lieutenant.grain-nothing-after
   kind: rule
   says: An order for my grain moves only the grain. My own party does nothing for it, and an order that is to come after it isn't given, and my lieutenant is told so.

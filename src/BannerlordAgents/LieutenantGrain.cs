@@ -56,8 +56,8 @@ namespace BannerlordAgents
 
         private static bool Sends(JObject o) => FromMe(o) && Unread(o) == null && Number(o, "amount") >= 1;
 
-        /// <summary>The most days of food that any order of these names, of those that are to send something: it holds for all of them (lieutenant.grain-keeps-most). Null: none names any.</summary>
-        private static double? MostDays(IEnumerable<JObject> orders) => orders.Where(Sends).Select(o => Number(o, "keep_days")).Where(d => d != null).Select(d => (double?)GrainGifts.Keep(d, out _)).Max();
+        /// <summary>The days of food an order keeps by itself: those it names, or every giver's.</summary>
+        private static double Days(JObject o) => GrainGifts.Keep(Number(o, "keep_days"), out _);
 
         // ---------- an answer's orders ----------
 
@@ -77,8 +77,8 @@ namespace BannerlordAgents
         {
             List<AgentChannel.AgentOrder> grain = orders.Where(o => FromMe(o.Do, o.Lord)).ToList();
             if (grain.Count == 0) return;
-            double keep = GrainGifts.Keep(MostDays(grain.Select(o => o.Raw)), out _);
-            List<GoldBook.Gift> mine = grain.Select(o => new GoldBook.Gift { Order = o, Target = LieutenantGold.Plain(o.Target ?? o.At), Wanted = Number(o.Raw, "amount") ?? double.NaN, Keep = keep }).ToList();
+            // the most days hold for all that can be sent (GrainBook.Weighed): neither what is taken back nor what fails for its lord's sake has a say in them
+            List<GoldBook.Gift> mine = grain.Select(o => new GoldBook.Gift { Order = o, Target = LieutenantGold.Plain(o.Target ?? o.At), Wanted = Number(o.Raw, "amount") ?? double.NaN, Keep = Days(o.Raw) }).ToList();
             foreach (GoldBook.Gift g in mine) if (Unread(((AgentChannel.AgentOrder)g.Order).Raw) is string wrong) g.Refuse(wrong);
             Agree(chat, late, mine, realm);
         }
@@ -245,12 +245,23 @@ namespace BannerlordAgents
             return (amount != null ? N(amount.Value) : "An unnamed amount of") + " grain from your own inventory to " + whom + ", your party keeping food for " + GrainHand.Days(keep) + (note != null ? ", not " + asked.Value.ToString("0.#", Text.Inv) : "");
         }
 
-        /// <summary>A proposal's orders as they would be given: their numbers read, and where several send grain of mine, the most days of food that any of them names in each.</summary>
+        /// <summary>Whether an order would send grain of mine now, as far as its lord goes: only such a one has a say in the days kept.</summary>
+        private static bool Goes(JObject o) => Sends(o) && (Campaign.Current == null || Reaches(o));
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool Reaches(JObject o)
+        {
+            Hero me = Hero.MainHero;
+            Hero lord = me?.MapFaction is Kingdom realm ? LieutenantGold.Named(LieutenantGold.Plain(Str(o["target"]) ?? Str(o["at"])), realm, "grain", out _) : null;
+            return lord != null && GrainGifts.Bar(me, lord) == null;
+        }
+
+        /// <summary>A proposal's orders as they would be given: their numbers read, and where several send grain of mine, the most days of food that any of them keeps in each (lieutenant.grain-keeps-most).</summary>
         public static JArray AsGiven(JArray orders)
         {
             var given = new JArray((orders ?? new JArray()).Select(t => t is JObject o ? Settled(o) : t));
-            List<JObject> mine = given.OfType<JObject>().Where(Sends).ToList();
-            if (mine.Count < 2 || !(MostDays(mine) is double most)) return given;
+            List<JObject> mine = given.OfType<JObject>().Where(Goes).ToList();
+            if (mine.Count < 2) return given;
+            double most = mine.Max(Days);
             foreach (JObject o in mine)
             {
                 foreach (JProperty p in Numbers(o).Where(p => string.Equals(p.Name, "keep_days", StringComparison.OrdinalIgnoreCase))) p.Remove();
@@ -290,6 +301,8 @@ namespace BannerlordAgents
         protected override string Field => "grain";
 
         protected override double Most(int have, double keepDays) => LieutenantGrain.Stock(keepDays).CanSend;
+        /// <summary>The most days that any of them keeps hold for all of them, also when the turn of each comes.</summary>
+        protected override void Weighed(List<Gift> good, double keepDays) { foreach (Gift g in good) g.Keep = keepDays; }
 
         protected override string TooLittle(List<Gift> gifts, int have, double keepDays)
         {
