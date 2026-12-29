@@ -177,7 +177,7 @@ namespace BannerlordAgents.WarRoom
                            + (unseen ? " had" : orders == 1 ? " has" : " have");
             sb.AppendLine("ORDERS WAITING FOR THE CLOCK");
             sb.AppendLine("The game gives orders a few at a time, and only while its clock runs; it stopped before reaching them, so " + (unseen ? "when your ruler sent the words below " : "") + which + " not started. Diplomatic acts and letters are counted with the orders. That is why they are not in force or in the receipts. Nothing is wrong with them. "
-                          + "When the clock runs they start in the order you gave them, a later order for a lord replacing an earlier one (and a later gift from your ruler's purse to a lord one that still waits). Do not give them again: give only what your ruler wants changed. "
+                          + "When the clock runs they start in the order you gave them, a later order for a lord replacing an earlier one (and a later gift from your ruler's purse to a lord, or a later order for grain of his, one that still waits). Do not give them again: give only what your ruler wants changed. "
                           + "A save made before they start does not hold them: if your ruler means to save, tell him to let the clock run until they are carried out.");
             sb.AppendLine();
         }
@@ -194,6 +194,19 @@ namespace BannerlordAgents.WarRoom
                           + (Str(chat["gold_waiting"]) is string waiting ? " Not counted in it, gold from it that waits for the clock and leaves it by itself when it runs: " + waiting
                                                                          + ". Until then a new gift to one of these lords takes the place of his, so its amount is the new whole (20,000 more is the sum of both), and an amount of 0 takes his back; a new amount for a holding takes the place of the one that waits." : ""));
             if (Str(chat["building_gold"]) is string lies) sb.AppendLine("Set aside for building, out of the purse already: " + lies + ".");
+            sb.AppendLine();
+        }
+
+        /// <summary>My grain as it stood when I wrote (Dec 30, the module's LieutenantGrain): what I have, what could go and what is on its way, and the orders for it that wait for the clock.</summary>
+        private static void Grain(StringBuilder sb, JsonObject chat)
+        {
+            string grain = Str(chat["grain"]), waiting = Str(chat["grain_waiting"]);
+            if (grain == null && waiting == null) return;
+            sb.AppendLine("YOUR RULER'S GRAIN");
+            if (grain != null) sb.AppendLine(grain);
+            if (waiting != null)
+                sb.AppendLine("Not counted in it, your orders for it that wait for the clock and send it by themselves when it runs: " + waiting
+                              + ". Until then a new order for one of these lords takes the place of his, so its amount is the new whole (20 more is the sum of both), and an amount of 0 takes his back. Once it is sent neither can be done.");
             sb.AppendLine();
         }
 
@@ -260,9 +273,9 @@ namespace BannerlordAgents.WarRoom
             sb.AppendLine("\"" + Str(chat["said"]) + "\"");
             // words left in a file for this load are among these (Dec 24)
             if (IsInBattle(chat))
-                sb.AppendLine("(Your ruler wrote these words, or some of them, in a battle, not here; they say so. Take in what they say, answer it, and give what they ask for. They are no yes to a proposal of yours, and no gold is given on them: a gift from your ruler's purse, or gold for building out of it, waits as a proposal for your ruler's yes.)");
+                sb.AppendLine("(Your ruler wrote these words, or some of them, in a battle, not here; they say so. Take in what they say, answer it, and give what they ask for. They are no yes to a proposal of yours, and no gold is given on them: a gift from your ruler's purse, or gold for building out of it, waits as a proposal for your ruler's yes. So does grain from his inventory.)");
             else if (chat["gold_only_proposed"] is JsonValue g && g.TryGetValue(out bool only) && only)
-                sb.AppendLine("(These words, or some of them, were left in a file for this load, not typed by your ruler. A gift from your ruler's purse, or gold for building out of it, is not given by this answer: it waits as a proposal for your ruler's yes.)");
+                sb.AppendLine("(These words, or some of them, were left in a file for this load, not typed by your ruler. A gift from your ruler's purse, or gold for building out of it, is not given by this answer: it waits as a proposal for your ruler's yes. So does grain from his inventory.)");
         }
 
         /// <summary>Dec 25: among its words are some the ruler wrote in a battle (Lieutenant.OnPlayerSays, inBattle).</summary>
@@ -324,6 +337,7 @@ namespace BannerlordAgents.WarRoom
             if (unseen != null) sb.AppendLine(Str(unseen["text"])).AppendLine();
             WaitingForClock(sb, chat);
             Purse(sb, chat);
+            Grain(sb, chat);
             // what the ruler did with a proposal by the window's buttons (0.10.1), since your last answer
             if (chat["notes"] is JsonArray notes && notes.Count > 0)
             {
