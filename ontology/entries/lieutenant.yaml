@@ -259,11 +259,12 @@
   kind: rule
   says: "Grave is news of these, the gravest first: a relief for a place we besiege or a fight at our camp, a storm held back or waiting for a decision, a place of ours besieged or lost, a lord or an army attacked, beaten or taken, an order that failed."
   uses: [lieutenant.news]
-  note: An order that ended because it was done is no failed one. That a lord goes on as ordered, waits, rests or has long stayed inside isn't grave.
+  note: "An order that ended because it was done is no failed one. That a lord goes on as ordered, waits, rests or has long stayed inside isn't grave. A lord who rides to relieve another in a fight, or turns back from it, is news of a lord attacked. News of two kinds counts as the graver one. An order that ended undone has failed; a lord without food alone isn't grave."
 - id: lieutenant.news-together
   kind: rule
   says: News is one line when it says the same of the same place, the same enemy and the same kind of order, whatever our lords or the numbers in it. It has the newest numbers and hour, and names those lords up to a set number, the others as a count.
   uses: [lieutenant.news, lieutenant.news-names]
+  note: "Several lords riding to one fight are one line, also when their own orders are for different places. A relief for one place warned of twice is one line with the newest names. The two questions on the storm of one place, about the besieged realm's lords and about other realms' lords, stay two: each asks for another answer."
 - id: lieutenant.news-names
   kind: setting
   says: How many lords a line of order news drawn together names before it only counts them.
@@ -298,10 +299,12 @@
   min: 1
   max: 20
   unit: lines
+  note: "Watched news and other grave news each have this number for themselves."
 - id: lieutenant.news-watched
   kind: rule
   says: The order news of lords whom a watch follows is told in the same way, as that watch's news and not a second time beside it. It wakes my lieutenant as before, and I see no more lines of it at one time than of other grave news.
   uses: [lieutenant.watch, lieutenant.news-together, lieutenant.news-grave]
+  note: "Those lines stay out of the conversation's last lines too. What my lieutenant hadn't answered yet comes back after a load, once, as watch news or as order news."
 - id: lieutenant.news-no-new-right
   kind: rule
   says: Order news alone doesn't wake my lieutenant, however grave it is, and lets it do nothing it may not do anyway.
