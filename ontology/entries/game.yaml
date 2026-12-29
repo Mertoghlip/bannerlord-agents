@@ -103,3 +103,9 @@
   known_from: read
   where: InventoryLogic.Reset
   version: 1.4.8
+- id: game.camp-food-apart
+  kind: fact
+  says: In a siege camp each lord's men eat only what he carries himself. One can starve while the others have food for months.
+  known_from: seen
+  where: "My own game, Spring 3 to 13, 1090, camp at Dol Guldur (loads 20261226-203702-104 to 20261227-153115-896, hourly pictures): Náth, Lilizha, Malthorn and Galden fell from about 1,700 men to 3; others there had food for over 100 days."
+  version: 1.4.8

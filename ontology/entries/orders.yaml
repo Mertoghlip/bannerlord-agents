@@ -279,6 +279,15 @@
   says: What I do with a lord myself is a later word than what I wrote before it. An order that answers older words of mine doesn't take him out of an army I have called him to since; I am told. One that answers later words does.
   uses: [orders.ruler-first]
   note: "Dec 25, 2026: found by a reader. Such an order may have waited while I had the game paused. Told apart by the number of my message, not by a clock. The next order a lord carries was named before my call too, so it doesn't start. An army the game's own AI formed is another matter: out of that my lieutenant takes a lord, as I wished on Oct 29. For the version after 0.37.0."
+- id: orders.out-of-a-siege
+  kind: rule
+  says: "A lord inside a besieged castle or town of ours leaves it only on an order that is carried out elsewhere: at another place, or outside it, as attacking, watching or patrolling are. The answer to such an order says that he goes out past the besiegers."
+  uses: [orders.helps]
+  note: "Dec 30, 2026. My reading: an order to guard another place is carried out too, for whoever gives it can see that he is in a siege. Help in a fight our side would win may take him out as ever (orders.helps)."
+- id: orders.stays-with-him
+  kind: rule
+  says: A lord inside a besieged place whose order is to gather an army at that very place, or to follow or stand by a lord who is inside it too, waits inside. He goes out when the siege is over, or when that lord does. The answer says nothing of going out.
+  uses: [orders.out-of-a-siege]
 - id: orders.over-in-siege
   kind: rule
   says: A lord whose order is over inside a castle or town under siege stays there until the siege is over. Only then does he go on guard. The agent is told once.
@@ -309,3 +318,92 @@
   says: When the game refuses the guard order a lord goes on by himself, he holds where he is and tries again after a set time. The agent is told once.
   uses: [orders.goes-on-guard, orders.guard-again]
   note: "Dec 25, 2026: found by a reader."
+- id: orders.within-reach
+  kind: term
+  says: The enemies within reach of a place are the enemy lords and armies in sight who could march there in no more than a set number of hours, and those on their way there from farther off.
+  uses: [orders.sight, orders.reach-march, orders.reach-seen, orders.reach-who]
+  note: "Beside besiege.relief, which counts a host that stands still only when it is close to the place. That one stays as it is. Each is timed at his own pace, by day and night and over the ground as it is, to the gate or to our nearest lord there, as the orders reckon every march."
+- id: orders.reach-march
+  kind: setting
+  says: How many hours of march away an enemy may stand and still be within reach.
+  value: 24
+  min: 0
+  max: 72
+  unit: hours
+  note: The order's option near_hours. A day's march. Caradhras is 41 map units from Nanduhirion, about 12 to 19 hours for a lord. 0 leaves only those on their way.
+- id: orders.reach-seen
+  kind: setting
+  says: For how long after he was last seen an enemy still counts within reach, as if he hadn't moved since.
+  value: 24
+  min: 0
+  max: 72
+  unit: hours
+  note: "As if he hadn't moved, not as if he had come nearer all the while. Reckoned from the hourly pictures of what my side saw: counting everybody seen in three days as marching at us would have given 1.3 to 1.5 times our camp at Dale on Summer 17, 1091, and lifted a siege I won. Counted this way it was 0.1. At Dol Guldur and Nanduhirion both ways say nearly the same."
+- id: orders.reach-who
+  kind: rule
+  says: Lords of every realm at war with us count, also inside their own castles and towns. One who besieges another place, is shut in by a siege or fights elsewhere doesn't count until that is over.
+  uses: [orders.within-reach]
+  note: "Every realm at war with us, also one that is at war with the place's realm too: it would strike our camp as well. Bandits, garrisons, militia, caravans and patrols don't count. A lord whose siege or fight is over counts from that hour on, wherever he then stands."
+- id: orders.reach-defenders
+  kind: rule
+  says: The garrison, the militia and the lords inside a place we besiege are not among the enemies within reach. Whatever names those names the defenders beside them, with a strength of their own.
+  uses: [orders.within-reach]
+- id: orders.reach-ours
+  kind: term
+  says: Held against the enemies within reach, our side is the lords of ours who are at the place and those whose order takes them there and who could be there within the same hours.
+  uses: [orders.reach-march]
+  note: At a siege the lords camped there and this siege's lords, at a gathering its leader, those who have joined him and those named. Lords of ours who are held elsewhere don't count.
+- id: orders.limit-hours
+  kind: setting
+  says: For how many hours running a limit for pulling back must be reached before it counts as met.
+  value: 3
+  min: 1
+  max: 24
+  unit: hours
+- id: orders.limit-met
+  kind: term
+  says: A limit for pulling back is met when, at each hourly look for a set number of hours running, the enemies within reach had at least the share of our side's strength that it names.
+  uses: [orders.within-reach, orders.reach-ours, orders.limit-hours]
+  note: "By the strength the orders use already. In my own games: at Dol Guldur three quarters were reached on Spring 18, 1090, 08:00, two days before the attack; at Nanduhirion between Spring 19 and Spring 20, 1091, over six days before; at Dale in Summer 1091 never. Reckoned from the hourly pictures of what my side saw, roads taken as a fifth longer than the straight line."
+- id: orders.goes-home
+  kind: term
+  says: A lord goes home when he gives up what he was sent for and goes on guard at our nearest holding that will do. His order is over and his next order doesn't start. An army breaks up first, and each of its lords goes home.
+  uses: [orders.goes-on-guard, orders.over]
+  note: Out of a siege camp he goes as besiege.withdraws says, into a castle or town.
+- id: orders.cant-come
+  kind: term
+  says: A lord can't come any more when he is dead or taken, leads no party, is shut in by a siege somewhere else, or has an order that takes him elsewhere.
+- id: orders.can-bring
+  kind: term
+  says: All that a relief can still bring are the lords of ours whose order is to break that siege or to gather for it, wherever they stand, as long as they can still come, and the defenders if they would come out beside them.
+  uses: [orders.cant-come, game.defenders-come-out]
+  note: However late they would be. Who counts for the strike itself is said by together.in-time.
+- id: orders.named-lost
+  kind: rule
+  says: When a lord whom a gathering still waits for can't come any more, the agent is told at once who, why, and until when the others wait. That holds for an order an agent has written itself too.
+  uses: [orders.cant-come]
+  note: "In Summer 1090, 14 lords sat in Caras Laerolin until their full 160 hours were over, because the fifteenth was shut in at Erebor. They gathered by an order my lieutenant had written. For such an order the lords it names are those it waits for, as long as they aren't at its place. The lords a guard or a harasser names ride with him and aren't meant. The wait before a siege is."
+- id: orders.begin-hours
+  kind: setting
+  says: How long an order may take to begin before the agent is told that it hasn't.
+  value: 6
+  min: 2
+  max: 48
+  unit: hours
+- id: orders.begin-nearer
+  kind: setting
+  says: How much nearer a lord must have come to what his order names to count as having set out.
+  value: 2
+  min: 0.5
+  max: 10
+  unit: map units
+- id: orders.not-set-out
+  kind: rule
+  says: A lord hasn't set out when, a set time after his order, he is neither at what it names nor nearer to it by a set distance. An order that keeps him where he is, or lets him wait there, is never meant.
+  uses: [orders.begin-hours, orders.begin-nearer]
+  note: "Behind an enemy who moves, the way he has gone himself counts as well. Lets him wait: a relief until it is strong enough, a leader at his meeting place, a guard or a harasser who has begun."
+- id: orders.begin-told
+  kind: rule
+  says: That an order hasn't begun is told once, with what holds it as far as the game knows it, such as a fight, a shelter, a siege around him, an army he marches in or no way by land. If nothing is known, that is said.
+  uses: [orders.not-set-out, gather.nobody-comes, besiege.storm-not-begun]
+  note: What the agent was told already, such as that he shelters, isn't said again while it holds.
