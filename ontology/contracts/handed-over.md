@@ -24,7 +24,7 @@ Four parts that can be built and checked apart: the card and its limits, what wa
 
 `FrontRules.Judge(JObject order, FrontCard card, FrontWorld w)`, a `FrontVerdict`: `Allowed` (`bool`), `Why` (a `string`, when not), `Order` (the order as it is given, with the card's limit in it). It looks at the whole order, `then` and every lord, place, target and list in it.
 
-The option for the limit is `pull_back`, as in the contract of the safer orders (`safer-orders.md`).
+The limit goes into `pull_back` of besiege, relieve and gather (contract `safer-orders.md`), and into `give_up_odds` of engage; a smaller number is the stricter one.
 
 ## 2. What wakes it: `FrontNews`, `FrontWakes`, `FrontClock`, `FrontPace`
 
