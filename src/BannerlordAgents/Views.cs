@@ -456,7 +456,7 @@ namespace BannerlordAgents
                 // a siege seen only by its camp: what is inside the walls (the defenders, the food, so when a storm comes) is not seen (0.11.3)
                 bool known = ours || theirs || inspected;
                 bool fight = g.Storming || g.CampBattle != null;   // 0.31.3: a storm a relief joined is fought on as a battle outside the walls
-                string stormNow = fight || !known ? null : Forecast.StormNow(s, g, theirs, joiners, double.NaN, "A storm begun now", fid);
+                string stormNow = fight || !known ? null : Forecast.StormNow(s, g, theirs, joiners, double.NaN, c.Held == null ? "A storm begun now" : "A storm begun now, were it not held and only those came who are seen marching there,", fid);
                 // 0.20.0: and one begun once both wall stretches are down, when the clock sees them fall (the walls then count a quarter)
                 if (stormNow != null && !g.WallsDown && !double.IsNaN(c.WallsDownAt) && !double.IsNaN(c.AdvDown) && c.WallsDownAt > s.Hours + 0.5)
                 {

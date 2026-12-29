@@ -1116,7 +1116,8 @@ namespace BannerlordAgents.Tools
                     if (c != null) t.GuardWhy = GuardReason(c, w, t.Order.At, guard);
                     rule.HoldWhy = c != null ? t.GuardWhy : "this hour's weighing finds a storm clear, but a decision of the guard stands for 2 hours; when it last held the storm, "
                                                             + (t.GuardWhy ?? "it had found a relief that could reach the camp and turn it");
-                    rule.HoldEnds = "it ends once a weighing (each hour, a decision stands 2 hours) finds that a storm would be won with at least " + Math.Round(guard * 100)
+                    rule.HoldEnds = c == null ? "it ends when those 2 hours are over, unless enemies come within reach who would turn a storm, or when the order's storm_guard is set to 0"
+                                  : "it ends once a weighing (each hour, a decision stands 2 hours) finds that a storm would be won with at least " + Math.Round(guard * 100)
                                     + "% of the besiegers' men left, everybody counted who could still come in time, or when the order's storm_guard is set to 0";
                 }
             }
