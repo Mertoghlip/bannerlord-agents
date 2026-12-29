@@ -215,11 +215,11 @@ namespace BannerlordAgents
         public static Snapshot LatestFor(string realm) => Agents.Of(realm)?.Latest ?? Latest;
 
         /// <summary>A tool's call-back (worker): a notice for its realm, so it reaches the agent with this hour's poke.</summary>
-        public static void ToolNotice(string text, string party, double hours, string place = null, string realm = null)
+        public static void ToolNotice(string text, string party, double hours, string place = null, string realm = null, string news = null, string reason = null)
         {
             string fid = realm ?? Latest?.Watched;
             if (fid == null) return;
-            OnNotice(new Notice { Id = NoticeIds.Next(), Hours = hours, Kind = "tool", Text = text, Factions = { fid }, Party = party, Place = place });
+            OnNotice(new Notice { Id = NoticeIds.Next(), Hours = hours, Kind = "tool", Text = text, Factions = { fid }, Party = party, Place = place, News = news, Reason = reason });
         }
 
         /// <summary>Every id the agent may legitimately be shown this hour beyond the report's own lists (for the fog check).</summary>
@@ -1274,7 +1274,7 @@ namespace BannerlordAgents
 
         private static Trigger LineOf(Notice n) => new Trigger
         {
-            Hours = n.Hours, Kind = n.Kind, Text = n.Text, Party = n.Party, Place = n.Place, Notice = n.Id, Facts = n.Urgent ? new LineFacts { Urgent = true } : null
+            Hours = n.Hours, Kind = n.Kind, Text = n.Text, Party = n.Party, Place = n.Place, Notice = n.Id, Facts = n.Urgent ? new LineFacts { Urgent = true } : null, News = n.News, Reason = n.Reason
         };
 
         /// <summary>A poke the war room has not answered holds back the next for at most this many in-game hours (a call that failed never answers).</summary>
