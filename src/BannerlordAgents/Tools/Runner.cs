@@ -1182,26 +1182,30 @@ namespace BannerlordAgents.Tools
             // 0.31.3 (Dec 16, run 20261216-0808-C2, Erebor): and long enough for every lord of another realm that would fight beside the defenders (at war with the
             // besiegers, at peace with the place's realm) to come: held at 0 and 1, stormed at 2. Never while a battle is fought at the camp (nobody leaves it).
             double whole = Num("storm_whole_realm");
-            if (!rule.Hold && (now || rule.Mode != 2) && w != null && t.Order.At != null && t.Settings.ContainsKey("storm_whole_realm") && whole < 2 && !w.CampBattle(t.Order.At))
+            if ((now || rule.Mode != 2) && w != null && t.Order.At != null && t.Settings.ContainsKey("storm_whole_realm") && whole < 2 && !w.CampBattle(t.Order.At))
             {
                 World.StormCheckResult wc = w.StormCheck(t.Order.At);
+                string realms = null;
                 if (wc != null && whole <= 0 && wc.WholeRealm)
                 {
-                    rule.Hold = true;
-                    rule.HoldBy = "the question about whole realms";
-                    rule.HoldEnds = "it also ends once a storm would no longer last that long";
-                    rule.HoldWhy = "a storm begun now would last about " + Math.Round(wc.Hours) + " hours if nobody came, long enough for every lord of " + wc.Realm + " to reach it, even from its farthest castle or town ("
+                    realms = "a storm begun now would last about " + Math.Round(wc.Hours) + " hours if nobody came, long enough for every lord of " + wc.Realm + " to reach it, even from its farthest castle or town ("
                                    + wc.Farthest + ", about " + Math.Round(wc.RealmReach) + " hours off)"
                                    + (wc.Others.Count > 0 ? ", and of " + World.OthersText(wc) + ", whose lords would fight beside the defenders" : "")
                                    + ": the camp holds until you decide (storm_whole_realm " + (wc.Others.Count > 0 ? "2" : "1") + " storms anyway)";
                 }
                 else if (wc != null && wc.Others.Count > 0)
                 {
-                    rule.Hold = true;
-                    rule.HoldBy = "the question about whole realms";
-                    rule.HoldEnds = "it also ends once a storm would no longer last that long";
-                    rule.HoldWhy = "a storm begun now would last about " + Math.Round(wc.Hours) + " hours if nobody came, long enough for every lord of " + World.OthersText(wc)
+                    realms = "a storm begun now would last about " + Math.Round(wc.Hours) + " hours if nobody came, long enough for every lord of " + World.OthersText(wc)
                                    + " to reach it, realms at war with you and at peace with " + wc.Realm + ", whose lords would fight beside the defenders: the camp holds until you decide (storm_whole_realm 2 storms anyway)";
+                }
+                if (realms != null)
+                {
+                    // beside the storm guard's hold, not in its place: two holds at once are both named (Dec 30, besiege.held-said)
+                    const string by = "the question about whole realms", ends = "it also ends once a storm would no longer last that long";
+                    rule.HoldBy = rule.Hold ? rule.HoldBy + " and " + by : by;
+                    rule.HoldWhy = rule.Hold ? rule.HoldWhy + "; and " + realms : realms;
+                    rule.HoldEnds = rule.Hold ? "the guard's hold: " + rule.HoldEnds + "; the question's: " + ends : ends;
+                    rule.Hold = true;
                 }
             }
             return rule;
