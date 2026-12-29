@@ -341,7 +341,23 @@ namespace BannerlordAgents.Tools
                 World w = WorldFor(s0, t);
                 w.FirstLook = true;
                 Step(t, w);
+                if (OutOfSiege(t, w) is string leaves) NoteForReceipt(id, TakeReceiptNote(id) is string before ? before + ". " + leaves : leaves);
             }
+        }
+
+        /// <summary>
+        /// What an order's answer says of a lord whom it takes out of a besieged castle or town (Dec 30, orders.out-of-a-siege); null when it doesn't. The move he is given first decides: one
+        /// to another place, or one carried out outside, as attacking, watching and patrolling are.
+        /// </summary>
+        private static string OutOfSiege(ToolInstance t, World w)
+        {
+            if (t.Finished || !(Shut(w.Party(t.Order.Party), w) is SettlementRow shut) || !MoveNow(t, out Move m) || m.Verb == null || m.Verb == "hold" || m.Verb == "wait") return null;
+            bool within = m.Place == shut.Id && (m.Verb == "enter" || m.Verb == "goto" || m.Verb == "near" || m.Verb == "supply" || m.Verb == "recruit" || m.Verb == "tour" || m.Verb == "sell" || m.Verb == "buy")
+                          || (m.Verb == "follow" || m.Verb == "join") && w.Party(m.Party)?.InSettlement == shut.Id;
+            if (within) return null;
+            float camp = w.Siege(shut.Id)?.Attackers ?? 0;
+            return (t.Order.LordName ?? t.Order.Lord) + " is inside " + (shut.Name ?? shut.Id) + ", which is besieged" + (camp > 0 ? " (the camp's strength is " + Text.N((int)Math.Round(camp)) + ")" : "")
+                   + ": this order takes him out of it, past the besiegers";
         }
 
         // what an order's start has to say in its own receipt (Dec 7, KNOWN-FAULTS 57), by tool run, until the receipt takes it (worker thread, as the receipt)
