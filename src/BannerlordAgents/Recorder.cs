@@ -537,6 +537,13 @@ namespace BannerlordAgents
                  });
         }
 
+        /// <summary>Grain the player sent a lord by his own hand (Dec 30, GrainGifts).</summary>
+        public static void OnGrainSent(Hero lord, int amount, double hours)
+        {
+            if (!On || lord == null) return;
+            Emit("grain_sent", "You sent " + Text.N(amount) + " grain to " + Names.Hero(lord) + ".", Target(lord.PartyBelongedTo), lord.StringId, detail: new { amount, hours = Math.Round(hours, 1) });
+        }
+
         /// <summary>Prisoners the player sold (SellPrisonersAction; the ransom broker, a castle's or town's dungeon).</summary>
         public static void OnPrisonerSold(PartyBase seller, PartyBase buyer, TroopRoster prisoners)
         {

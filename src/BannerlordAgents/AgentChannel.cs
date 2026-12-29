@@ -452,6 +452,7 @@ namespace BannerlordAgents
             switch ((verb ?? "").Trim().ToLowerInvariant())
             {
                 case "gift": return name == "amount" || name == "keep";
+                case "grain": return name == "amount" || name == "keep_days";
                 case "wages": return name == "cap";
                 case "boost": return name == "cohesion";
                 case "adjust": return Tools.Library.All.Values.Any(d => d.Settings.ContainsKey(name));

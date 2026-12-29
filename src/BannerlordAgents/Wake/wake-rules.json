@@ -48,6 +48,6 @@
     { "name": "weak_lord_passing", "kinds": ["enemy_lord"], "lane": "digest" },
 
     { "name": "order_reports", "kinds": ["shelter", "fallback", "relief_ride", "watch", "refill", "few_recruits", "cashed", "rested", "back_clear", "army_form"], "lane": "digest" },
-    { "name": "for_the_record", "kinds": ["alliance", "proposal", "decided", "vote_settled", "offer_settled", "looted", "order_arrived"], "lane": "digest" }
+    { "name": "for_the_record", "kinds": ["alliance", "proposal", "decided", "vote_settled", "offer_settled", "looted", "order_arrived", "grain_sent", "grain_arrived", "grain_turned", "grain_back", "grain_lost"], "lane": "digest" }
   ]
 }

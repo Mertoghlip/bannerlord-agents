@@ -319,7 +319,7 @@ An answer file:
 ```
 
 - `lord`, `at` (a holding), `target` (a lord) and `lords` (a list) take the ids shown in [brackets], or names. `target` and `at` stand in for each other where a tool takes only one.
-- `do` is any order of the library in `tools.txt` (docs/TOOLS.md), or `free`, `release`, `add`, `disband`, `adjust`; later also `wages` (0.9.4), `gift` (0.18.3), `boost` (0.28.0) and, for the lieutenant only, `party_ai` (0.11.1).
+- `do` is any order of the library in `tools.txt` (docs/TOOLS.md), or `free`, `release`, `add`, `disband`, `adjust`; later also `wages` (0.9.4), `gift` (0.18.3), `boost` (0.28.0), `grain` (Dec 30) and, for the lieutenant only, `party_ai` (0.11.1).
 - A council's answer may also carry `"council_in"`: in-game hours until the next council (4 to 72); the war room reads it, the bridge ignores it.
 - Added later: `tools` (the agent's own tools, 0.13), `diplomacy` and `letters` (0.13, [docs/DIPLOMACY.md](../docs/DIPLOMACY.md)) and `watch` (a continuous agent's watches, 0.18) for the bridge; `review_in` (0.18) and `pages` (a files agent's own pages, war room 0.20) for the war room.
 - Settings are numbers: in `"settings": {...}`, or as any other number at the order's top level.

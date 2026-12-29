@@ -5129,6 +5129,11 @@
   "on": "2026-12-24",
   "text": "f272fb20c8808b27"
  },
+ "guard.inside-already": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "c326194c7cab24d8"
+ },
  "guard.inside-hours": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -5158,6 +5163,11 @@
   "by": "campaign-agents",
   "on": "2026-12-26",
   "text": "2930b172dfed1371"
+ },
+ "guard.looks-first": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "667cacc11cdf6792"
  },
  "guard.loop": {
   "by": "command-center",
@@ -6444,6 +6454,11 @@
   "on": "2026-12-24",
   "text": "52c0b8353a81e789"
  },
+ "orders.out-of-a-siege": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "e60c54ace4bad377"
+ },
  "orders.over": {
   "by": "owner",
   "on": "2026-12-24",
@@ -6933,6 +6948,11 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "0b352b6317008980"
+ },
+ "recruit.in-a-siege": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "992ce94acf378ed0"
  },
  "recruit.max-days": {
   "by": "command-center",

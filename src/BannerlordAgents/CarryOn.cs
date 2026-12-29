@@ -71,10 +71,11 @@ namespace BannerlordAgents
             Lieutenant.NotToldYet(ref waiting, ref answers, chats);   // and those a save before this one did not hold, while the lieutenant has not been told (Dec 25)
             // the agents' orders and acts still waiting for the clock (Dec 23): carried out after this moment or never, so not in the save; a load of it tells each agent
             JObject agents = WaitingNow();
+            JArray grain = at.Grain;
             // the urgent lane, as each hour's tool steps are: the tools are written as they stood at the hour the save was made in
             // whether garrison plans stood then: their own file is beside this one, and a load without it can tell a loss from none set (Dec 23)
             bool plans = !Garrisons.GarrisonKeeper.Book.Empty;
-            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats));
+            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats, grain));
         }
 
         // module 0.27.8: the save's own writes (its orders file here, its history note in BridgeBehavior) not done yet
@@ -144,7 +145,7 @@ namespace BannerlordAgents
             }
         }
 
-        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null)
+        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null, JArray grain = null)
         {
             var orders = new JArray();
             foreach (JObject h in held)
@@ -174,6 +175,8 @@ namespace BannerlordAgents
             if (lieutenantWaiting > 0) o["lieutenant_waiting"] = new JObject { ["orders"] = lieutenantWaiting, ["answers"] = lieutenantAnswers, ["chats"] = new JArray(lieutenantChats ?? new List<int>()) };
             if (agentsWaiting != null) o["waiting"] = agentsWaiting;
             if (garrisonPlans != null) o["garrison_plans"] = garrisonPlans.Value;
+            // the gifts of grain under way (Dec 30, GrainGifts): out of their givers' inventories in the save, so what is not written here is lost at a load of it
+            if (grain != null && grain.Count > 0) o["grain"] = grain;
             if (!Files.Overwrite(file, o.ToString(Formatting.None), patient: true))
             {
                 Diag.Alarm("orders_file_not_written", "The orders file of the save " + save + " could not be written (" + file + "), so a load of that save carries no order on.", true, new { save, file });
@@ -192,6 +195,7 @@ namespace BannerlordAgents
         {
             _onTheMap = _lieutenantNote = null;
             JObject o = Read(save, loadedAt, out string why);
+            GrainGifts.AtLoad(o?["grain"] as JArray);
             _ownFile = o != null;
             _plansAtSave = (bool?)o?["garrison_plans"];
             SetSaveMark(o);
@@ -274,11 +278,11 @@ namespace BannerlordAgents
 
         /// <summary>What every agent is told: what is not in force, as a fact. why: the file's part of it.</summary>
         internal static string NoFileForAgent(string why)
-            => "The game was loaded from a save, and " + why + ". So no order, wage cap or watch of yours from before this load is in force, whatever you remember giving.";
+            => "The game was loaded from a save, and " + why + ". So no order, wage cap or watch of yours from before this load is in force, whatever you remember giving. Grain that was on its way then is lost.";
 
         /// <summary>What I am told.</summary>
         internal static string NoFileForRuler(string save, string why)
-            => "The save " + save + " was loaded, but " + why + ". So none of the agents' orders, wage caps and watches from before are in force: their lords decide for themselves until new orders are given. The agents are told.";
+            => "The save " + save + " was loaded, but " + why + ". So none of the agents' orders, wage caps and watches from before are in force: their lords decide for themselves until new orders are given. Grain that was on its way then is lost. The agents are told.";
 
         private static void TellNoFile(string save, string why)
         {
@@ -565,6 +569,8 @@ namespace BannerlordAgents
         public History History;
         /// <summary>The orders and wage caps in force, as rows for the save's file (null: could not be listed).</summary>
         public List<JObject> Orders, Wages;
+        /// <summary>The gifts of grain under way (Dec 30).</summary>
+        public JArray Grain;
 
         /// <summary>Game's thread, before the lords are handed back; null when the bridge serves no campaign.</summary>
         public static SaveMoment Take()
@@ -576,6 +582,8 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Error("listing the orders for a save", e); }
             try { m.Wages = BannerlordAgents.Wages.KeepForSave(); }
             catch (Exception e) { Diag.Error("listing the wage caps for a save", e); }
+            try { m.Grain = GrainGifts.KeepForSave(); }
+            catch (Exception e) { Diag.Error("listing the gifts of grain for a save", e); }
             return m;
         }
     }

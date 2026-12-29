@@ -159,3 +159,7 @@ The option `help_back_at` on every order, offered and kept like `caution`, with 
 **A part of a siege camp** (orders.camp-leader-stays)
 - "Can be sent": he has an order of ours and could be there in time, nothing holds him back, and his own order wouldn't turn him back at once (`help_back_at`).
 - "That force is enough to beat the enemy" is measured as for everybody who helps: our side in the fight with all who really go must be the stronger. If it isn't, nobody goes for the sake of that fight, from the camp or from elsewhere.
+
+**An order given inside a besieged place** (orders.out-of-a-siege, guard.looks-first, guard.inside-already)
+- A lord is inside when his row's `InSettlement` names the holding, and it is besieged when the holding's `BesiegedBy` is set. What an order makes him do is the first move handed to `Runner.MoveSink` in `Runner.Start(id, order)`, which weighs the newest hour there is (`Brain.OnHour` before it).
+- The answer to an order takes its line on this from `Runner.TakeReceiptNote(id)`, once, after `Start`. No line (null) where the order keeps him inside. Another note may stand before it in the same text.

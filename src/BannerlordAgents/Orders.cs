@@ -328,7 +328,7 @@ namespace BannerlordAgents
         internal static string Further(string itsNext) => ". Further on, his" + itsNext.Substring("its".Length);
 
         /// <summary>The orders that are done the moment they are given and hold nobody.</summary>
-        internal static readonly HashSet<string> DoneAtOnce = new HashSet<string>(StringComparer.Ordinal) { "disband", "boost", "add", "release", "free", "wages", "my_army", "party_ai" };   // a gift starts its next order itself
+        internal static readonly HashSet<string> DoneAtOnce = new HashSet<string>(StringComparer.Ordinal) { "disband", "boost", "add", "release", "free", "wages", "my_army", "party_ai" };   // a gift, of gold or of grain, starts its next order itself
 
         /// <summary>Does such an order take a next one (then)? Any that holds its lord, a gift, and those about the army he leads (release: with lords named).</summary>
         internal static bool TakesNext(string verb, bool lords)
@@ -350,6 +350,8 @@ namespace BannerlordAgents
             // gold from one lord's purse to another's (0.18.3): the giver need not lead a party (a clan's leader in a holding still has his purse)
             // the human player's own gold only for an order his lieutenant's answer to his words handed in (Dec 24, LieutenantGold); the gift order itself takes none of it for anybody
             if (string.Equals((a.Do ?? "").Trim(), "gift", StringComparison.OrdinalIgnoreCase)) return LieutenantGold.Holds(a) ? LieutenantGold.Give(a, realm, ref status) : GiftOrder(a, realm, source, forceLive, ref status);
+            // grain from one lord's inventory to another's (Dec 30): no order for the giver either, whatever he is doing
+            if (GrainOrder.Is(a.Do)) return GrainOrder.Issue(a, realm, source, forceLive, ref status);
             Hero lord = FindLord(realm, a.Lord, out string error);
             if (lord == null) return error;
             // the two guards the vassal door always had (Oct 22): never the player, never a lord on a Party AI Controls order; the
@@ -576,11 +578,11 @@ namespace BannerlordAgents
         }
 
         /// <summary>The mode of the agent playing that realm (off, shadow or live).</summary>
-        private static string ModeOf(IFaction realm) => Agents.Of(realm?.StringId)?.Config.Mode ?? Settings.Agent;
+        internal static string ModeOf(IFaction realm) => Agents.Of(realm?.StringId)?.Config.Mode ?? Settings.Agent;
         /// <summary>Who obeys the agent playing that realm (all, or ids and names).</summary>
         private static string LordsOf(IFaction realm) => Agents.Of(realm?.StringId)?.Config.Lords ?? Settings.AgentLords;
 
-        private static bool ObeysAgent(Hero lord) => Obeys(LordsOf(lord.MapFaction), lord);
+        internal static bool ObeysAgent(Hero lord) => Obeys(LordsOf(lord.MapFaction), lord);
 
         /// <summary>Does this lord obey an agent whose agent.txt names these lords (all, or ids and names)?</summary>
         internal static bool Obeys(string lords, Hero lord)
@@ -593,7 +595,7 @@ namespace BannerlordAgents
                        .Any(x => string.Equals(x, lord.StringId, StringComparison.OrdinalIgnoreCase) || Text.Plain(x) == name);
         }
 
-        private static string NotYours(Hero lord)
+        internal static string NotYours(Hero lord)
             => Names.Hero(lord) + " does not take your orders in this test; only " + LordsOf(lord.MapFaction) + " do"
                + (ModeOf(lord.MapFaction) == "off" ? " (the agent channel is off)" : "");
 
@@ -1440,10 +1442,10 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// What becomes of the giver's orders after a gift (Dec 7, KNOWN-FAULTS 42), for its receipt: he keeps the order he holds, or its next order (then) starts for him now,
+        /// What becomes of the giver's orders after a gift of gold or grain (Dec 7, KNOWN-FAULTS 42), for its receipt: he keeps the order he holds, or its next order (then) starts for him now,
         /// checked as any order is (or refused, with why).
         /// </summary>
-        private static string GiftAfter(Hero giver, AgentChannel.AgentOrder a, Kingdom realm, string source, bool forceLive)
+        internal static string GiftAfter(Hero giver, AgentChannel.AgentOrder a, Kingdom realm, string source, bool forceLive)
         {
             string name = Names.Hero(giver);
             if (a.Then == null)
@@ -1466,7 +1468,7 @@ namespace BannerlordAgents
         }
 
         /// <summary>A lord of the realm by name or id for the gift order: one leading a party, else any living lord of its clans (a clan's leader in a holding, a prisoner).</summary>
-        private static Hero FindHero(Kingdom realm, string words, out string error)
+        internal static Hero FindHero(Kingdom realm, string words, out string error)
         {
             Hero h = FindLord(realm, words, out error);
             if (h != null) return h;

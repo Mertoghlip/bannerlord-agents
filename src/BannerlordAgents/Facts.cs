@@ -278,6 +278,11 @@ namespace BannerlordAgents
                                                         : fight + " until about " + Text.When(w.Hours + left) + ", then " + march;
         }
 
+        /// <summary>The grain an own lord carries and what is on its way to him (Dec 30, grain.seen), after his days of food; nothing when it isn't known.</summary>
+        internal static string GrainText(PartyRow r)
+            => (r.Grain >= 0 ? " (" + Text.N(r.Grain) + " grain)" : "")
+               + (r.GrainComing != null && r.GrainComing.Count > 0 ? ", on its way to him " + Text.List(r.GrainComing.Select(g => Text.N(g.Amount) + " grain, there " + Text.When(g.ArrivesAt)).ToList()) : "");
+
         private static string LordLine(World w, Lord l, string place)
             => l.Name + " [" + l.Tag + "] (strength " + Text.N((int)l.Strength) + ", " + HFor(w, l.Row, Hours(w, l.Row, place)) + ", " + l.Order + ")";
 
@@ -449,7 +454,7 @@ namespace BannerlordAgents
                 string ranks = r.SizeLimit > 0 ? ", ranks " + Math.Round(100.0 * r.Men / r.SizeLimit) + "%" : "";
                 string wounded = r.Men + r.Wounded > 0 ? ", wounded " + Math.Round(100.0 * r.Wounded / (r.Men + r.Wounded)) + "%" : "";
                 sb.AppendLine(l.Name + " [" + l.Tag + "]: " + Text.N(World.MenOf(r)) + " men" + (r.ArmyMen > 0 ? " in an army of " + r.ArmyParties + " parties" : "") + ", strength " + Text.N((int)l.Strength)
-                              + ranks + wounded + (r.FoodDays >= 0 ? ", food for " + r.FoodDays + " days" : "") + ", speed " + Text.D(World.Speed(r)) + "; " + Views.Doing(w.S, r) + "; " + l.Order
+                              + ranks + wounded + (r.FoodDays >= 0 ? ", food for " + r.FoodDays + " days" : "") + GrainText(r) + ", speed " + Text.D(World.Speed(r)) + "; " + Views.Doing(w.S, r) + "; " + l.Order
                               + ". As of " + Text.When(w.Hours) + ".");
                 string purse = PurseView.LordLine(r);
                 if (purse != null)
@@ -652,7 +657,7 @@ namespace BannerlordAgents
                 string clan = r.Clan != null && clanNames.TryGetValue(r.Clan, out ClanRow cr) ? "; clan " + cr.Name + (cr.Ruler ? " (yours)" : "") + ", influence " + Text.N((int)cr.Influence) : "";
                 string purse = PurseView.LordLine(r);
                 sb.AppendLine("- " + l.Name + " [" + l.Tag + "]: " + Text.N(r.Men) + ranks + " men" + army + ", strength " + Text.N((int)l.Strength)
-                              + (r.FoodDays >= 0 ? ", food " + r.FoodDays + " days" : "") + ", speed " + Text.D(World.Speed(r)) + "; " + Views.Doing(s, r) + "; " + l.Order + clan
+                              + (r.FoodDays >= 0 ? ", food " + r.FoodDays + " days" : "") + GrainText(r) + ", speed " + Text.D(World.Speed(r)) + "; " + Views.Doing(s, r) + "; " + l.Order + clan
                               + (purse != null ? "; " + purse : "") + ".");
             }
 
