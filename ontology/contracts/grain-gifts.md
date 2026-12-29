@@ -8,6 +8,7 @@ Two parts lean on this: the agents' order (below), and what my lieutenant's side
 
 - `GrainGifts.Has(Hero giver)`, an `int`: the grain (`DefaultItems.Grain`) in the inventory of the party he leads; 0 without one.
 - `GrainGifts.Bar(Hero giver, Hero lord)`, a `string`: why this giver can't send this lord any grain now, whatever the amount; null when he can. It is quick and looks for no way, so a list of lords may ask it for each.
+- `GrainGifts.Keep(double? asked, out string note)`, a `double`: the days of food an order holds back, from its `keep_days` (null: none given), within the limits of grain.keep-days; `note` says in words that a number was taken as the nearest limit, and is null when it wasn't.
 - `GrainGifts.Look(Hero giver, Hero lord, int amount, double keepDays)`, a `GrainLook`: what sending would do. It moves nothing. `keepDays` 0 holds nothing back: that is my own hand's (grain.keeps-food).
 - `GrainGifts.Send(Hero giver, Hero lord, int amount, double keepDays, string by, out string refusal)`, a `GrainLoad`: sends it, or gives back null and the reason. `by` is `"hand"`, `"lieutenant"` or `"agent"`. It asks everything anew, whatever a `Look` said before.
 - `GrainGifts.OnTheWay`, a list of `GrainLoad`: all grain under way, there, back or waiting for its giver.
@@ -24,7 +25,7 @@ Two parts lean on this: the agents' order (below), and what my lieutenant's side
 | `Hours`, `ArrivesAt` | how long the way takes, and the game's hour it arrives; `NaN` when no way was looked for or found |
 | `LordDays`, `LordDaysAfter` | the days the lord's food lasts now, and with this amount more |
 | `LordRoom` | how much more grain he can carry without being overloaded |
-| `Coming` | grain on its way to him already, from anybody |
+| `Coming` | grain others have sent him that is on its way already |
 
 `Has`, `CanSend`, `LordDays`, `LordRoom` and `Coming` are filled in with a refusal too, as far as both lead a party.
 
@@ -34,7 +35,7 @@ Two parts lean on this: the agents' order (below), and what my lieutenant's side
 
 - `{"do": "grain", "lord": "<giver>", "target": "<lord>", "amount": 40, "keep_days": 3}`, by ids or names as in every order; `then` may follow, as after a gift of gold. It goes through `Orders.FromAgent(order, (status, reason) => ...)`; `status` is `"applied"`, `"refused"`, or `"checked"` for an agent in shadow mode.
 - It is no order for the giver: he keeps the one he holds.
-- **For my lieutenant:** an order whose `lord` is `"ruler"` or my own id goes to `GrainOrder.ForRuler`, a delegate `string (AgentChannel.AgentOrder a, Kingdom realm, bool shadow, ref string status)`. While that is null, such an order is refused. A `target` that is me is refused in any case.
+- **For my lieutenant:** an order whose `lord` is `"ruler"` or my own id goes to `GrainOrder.ForRuler`, a delegate `string (AgentChannel.AgentOrder a, Kingdom realm, bool shadow, ref string status)`. It looks itself whether the order came out of my lieutenant's own answer to my words. While it is null, such an order is refused. A `target` that is me is refused in any case.
 
 ## For the checks
 

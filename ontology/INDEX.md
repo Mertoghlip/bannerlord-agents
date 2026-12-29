@@ -54,7 +54,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **goto.** arrives, close (setting)
 
-**grain.** agent-told, arrives, at-once, back-waits, brings-nothing, i-am-told, inventory-open, keep-days (setting), keeps-food, no-way, not-out-of-a-siege, not-smaller, room, seen, speed (setting), time, to-whom, turns-back, who-gives, with-the-save
+**grain.** agent-told, any-lord, arrives, at-once, back-waits, brings-nothing, i-am-told, inventory-open, keep-days (setting), keeps-food, no-way, not-out-of-a-siege, not-smaller, room, seen, speed (setting), time, to-whom, turns-back, who-gives, with-the-save
 
 **guard.** area (term), behind-walls, break-off (setting), breaks-siege, calm (setting), cant-get-in, caught-inside, chase-ends, chase-hours (setting), comes-out, danger (term), ends, enough (setting), enough-go, feed-not-worth, feeds, first-things, food-days (setting), food-enough (setting), food-mark (term), food-trip (setting), get-in-hours (setting), group (term), group-wait (setting), hideout, inside-hours (setting), least-men (setting), leg-hours (setting), look-again (setting), looks-at (setting), looks-few, loop (term), loses-sight, marched-on (term), moves-on, next-weakest, not-fit, nowhere-better, out-together, reach (setting), rest-after (setting), rides-loop, rides-on, ruler, shelter-at (setting), shelter-elsewhere, shelter-where, shelters, side (term), siege-shelter, stands-siege, start-stop (setting), stay-hours (setting), stay-inside (setting), strike-below (setting), strikes, takes-turns, tells, turn (setting), weigh-hours (setting), weighs-again, whom-first
 

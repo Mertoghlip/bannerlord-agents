@@ -356,7 +356,7 @@
 - id: grain-gifts
   what: Grain goes from a giver's inventory to a lord of the same realm and is there after the time the way takes; and the agents' order for it.
   owner: campaign agents
-  entries: [grain.who-gives, grain.to-whom, grain.not-out-of-a-siege, grain.at-once, grain.speed, grain.time, grain.no-way, grain.not-smaller, grain.keep-days, grain.keeps-food, grain.arrives, grain.turns-back, grain.back-waits, grain.brings-nothing, grain.room, grain.inventory-open, grain.with-the-save, grain.i-am-told, grain.agent-told, grain.seen]
+  entries: [grain.who-gives, grain.any-lord, grain.to-whom, grain.not-out-of-a-siege, grain.at-once, grain.speed, grain.time, grain.no-way, grain.not-smaller, grain.keep-days, grain.keeps-food, grain.arrives, grain.turns-back, grain.back-waits, grain.brings-nothing, grain.room, grain.inventory-open, grain.with-the-save, grain.i-am-told, grain.agent-told, grain.seen]
   outputs: [src/BannerlordAgents/GrainGifts.cs, src/BannerlordAgents/GrainOrder.cs]
   tests: [tests/SmokeTest/GrainGiftsUnit.cs]
   references: [ontology/contracts/grain-gifts.md]

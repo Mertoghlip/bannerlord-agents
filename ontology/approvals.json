@@ -4894,10 +4894,15 @@
   "on": "2026-12-30",
   "text": "d23e104f3fc38fc4"
  },
+ "grain.any-lord": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "bdb8821bc2b77142"
+ },
  "grain.arrives": {
   "by": "campaign-agents",
   "on": "2026-12-30",
-  "text": "534cdf0da1a5ab1c"
+  "text": "00e596eb83476f04"
  },
  "grain.at-once": {
   "by": "campaign-agents",
@@ -4907,7 +4912,7 @@
  "grain.back-waits": {
   "by": "campaign-agents",
   "on": "2026-12-30",
-  "text": "cb8555a207b5f2dd"
+  "text": "eb291970e8724138"
  },
  "grain.brings-nothing": {
   "by": "campaign-agents",
@@ -4957,7 +4962,7 @@
  "grain.seen": {
   "by": "campaign-agents",
   "on": "2026-12-30",
-  "text": "5841cfeee6a313c9"
+  "text": "8eeb987a5b6b2647"
  },
  "grain.speed": {
   "by": "campaign-agents",
@@ -4977,7 +4982,7 @@
  "grain.turns-back": {
   "by": "campaign-agents",
   "on": "2026-12-30",
-  "text": "b9cbcdd7389e8ac7"
+  "text": "ab2da9e7c5647245"
  },
  "grain.who-gives": {
   "by": "campaign-agents",
