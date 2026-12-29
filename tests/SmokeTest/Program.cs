@@ -2100,6 +2100,7 @@ namespace SmokeTest
             GarrisonWhoOrdersChecks(channel);
             ProposalsAndNextChecks(channel);
             RulersOwnOrderChecks();   // Dec 25: what I do by hand with a lord my lieutenant orders (orders.rulers-waiting, orders.ruler-first)
+            FrontCardChecks();   // Dec 30: a front handed to my lieutenant: its card, how it begins and ends, and which orders it allows
             CatchUpLieutenantTests(Seated, channel);
             Settings.AgentFolders.Clear();
             Settings.AgentDir = agentDir;

@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using BannerlordAgents.Tools;
 using Newtonsoft.Json.Linq;
 
 namespace BannerlordAgents
@@ -11,26 +13,209 @@ namespace BannerlordAgents
         public string Player;
         public ISet<string> ClanLords = new HashSet<string>();
         public Func<string, bool> IsLord = _ => true, LeadsNow = _ => true, IsPlace = _ => true, Ours = _ => true;
+        /// <summary>Where a place, a lord or a party is. An order may name one that isn't on the card by its name: PlaceAt and PartyAt are then asked with that name, as the game's own door reads it.</summary>
         public Func<string, double[]> PlaceAt = _ => null, LordAt = _ => null, PartyAt = _ => null;
         public Func<string, string> Name = id => id;
         /// <summary>An enemy host stands within a day's march of that place; how many of the task's lords guard it now; and which place that lord guards.</summary>
         public Func<string, bool> HostNear = _ => false;
         public Func<string, int> Guarding = _ => 0;
         public Func<string, string> GuardOf = _ => null;
+        /// <summary>The castle or town of ours nearest to that spot: a lord who pulls back may go there wherever it is. While nobody fills it, only the places on the card are compared.</summary>
+        public Func<double[], string> NearestOurs;
+        /// <summary>An order my lieutenant wrote itself, by its name (LieutenantWords.Own); null when there is none. Without it such an order counts as unknown.</summary>
+        public Func<string, ToolDef> OwnOrder = _ => null;
+
+        /// <summary>The name I read; the id when nobody knows one.</summary>
+        internal string Called(string id)
+        {
+            string n = id == null ? null : Name?.Invoke(id);
+            return string.IsNullOrWhiteSpace(n) ? id ?? "?" : n;
+        }
+
+        internal string Called(IEnumerable<string> ids) => Text.List(ids.Select(Called).ToList());
     }
 
-    /// <summary>The card of a front or another piece of work I hand to my lieutenant (unit front-card, the lieutenant.task* entries).</summary>
+    /// <summary>
+    /// The card of a front or another piece of work I hand to my lieutenant (unit front-card, the lieutenant.task* entries). All I decide about a task stands on it. It is read in two ways: as an answer
+    /// writes it (Read, With), where whatever can't stand is named, and out of a save (Kept), where what is missing or strange has the setting's value.
+    /// </summary>
     internal sealed class FrontCard
     {
+        /// <summary>lieutenant.task-pulls-back, lieutenant.task-stays-behind and lieutenant.task-report-days: what a card has that names no number, and what it may name.</summary>
+        public const double PullBackUsual = 0.75, PullBackLeast = 0.3, PullBackMost = 3, ReportUsual = 3, ReportLeast = 1, ReportMost = 30;
+        public const int StayUsual = 3, StayMost = 20;
+
         public string Name, Goal, EndsWhen;
         public List<string> Hold = new List<string>(), Take = new List<string>(), Places = new List<string>(), Lords = new List<string>();
         public bool ClanLords;
-        public double PullBack, ReportDays, Since;
-        public int Stay, Given;
+        public double PullBack = PullBackUsual, ReportDays = ReportUsual, Since;
+        public int Stay = StayUsual, Given;
 
-        public static FrontCard Read(JObject o, FrontWorld w, out List<string> faults) => throw new NotImplementedException();
-        public JObject ToJson() => throw new NotImplementedException();
-        public List<string> Words(FrontWorld w) => throw new NotImplementedException();
-        public bool Same(FrontCard other) => throw new NotImplementedException();
+        private static readonly string[] Fields = { "name", "goal", "hold", "take", "places", "lords", "clan_lords", "pull_back", "stay", "report_days", "ends_when" };
+
+        /// <summary>A card as an answer writes it. faults: what can't stand, each with the name it is about.</summary>
+        public static FrontCard Read(JObject o, FrontWorld w, out List<string> faults)
+        {
+            faults = new List<string>();
+            var c = new FrontCard();
+            if (o == null) { faults.Add("there is no card to read"); return c; }
+            c.Fill(o, faults);
+            c.Weigh(w ?? new FrontWorld(), null, faults);
+            return c;
+        }
+
+        /// <summary>
+        /// This card with the fields that change. Only what is new on it is weighed: a place that has been lost or a lord who was taken since it began is no reason to refuse that it reports more often.
+        /// </summary>
+        internal FrontCard With(JObject fields, FrontWorld w, out List<string> faults)
+        {
+            faults = new List<string>();
+            FrontCard c = Copy();
+            if (fields == null || !Fields.Any(f => fields[f] != null)) { faults.Add("it names nothing to change on the card"); return c; }
+            c.Fill(fields, faults);
+            c.Weigh(w ?? new FrontWorld(), this, faults);
+            return c;
+        }
+
+        /// <summary>A card out of a save; null when there is none.</summary>
+        internal static FrontCard Kept(JObject o)
+        {
+            if (o == null) return null;
+            var c = new FrontCard();
+            c.Fill(o, new List<string>());
+            return c;
+        }
+
+        internal FrontCard Copy()
+        {
+            var c = (FrontCard)MemberwiseClone();
+            c.Hold = Hold.ToList();
+            c.Take = Take.ToList();
+            c.Places = Places.ToList();
+            c.Lords = Lords.ToList();
+            return c;
+        }
+
+        /// <summary>The card as an answer writes it. Which message gave it and since when it runs is the book's to keep (FrontBook).</summary>
+        public JObject ToJson() => new JObject
+        {
+            ["name"] = Name, ["goal"] = Goal, ["hold"] = new JArray(Hold), ["take"] = new JArray(Take), ["places"] = new JArray(Places), ["lords"] = new JArray(Lords), ["clan_lords"] = ClanLords,
+            ["pull_back"] = PullBack, ["stay"] = Stay, ["report_days"] = ReportDays, ["ends_when"] = EndsWhen
+        };
+
+        /// <summary>The lines I read before I say yes: everything the card decides, with names.</summary>
+        public List<string> Words(FrontWorld w)
+        {
+            w = w ?? new FrontWorld();
+            var lines = new List<string> { string.IsNullOrEmpty(Name) ? "A task without a name" : Name };
+            if (!string.IsNullOrEmpty(Goal)) lines.Add("Goal: " + Goal);
+            lines.Add("Holds: " + (Hold.Count == 0 ? "no place" : w.Called(Hold) + (Stay == 0 ? "; no lord has to stay there" :
+                "; at least " + Stay + (Stay == 1 ? " lord stays" : " lords stay") + (Hold.Count > 1 ? " in each" : " there") + " while an enemy host is within a day's march")));
+            lines.Add("May take: " + (Take.Count == 0 ? "no place, so it lays no siege" : w.Called(Take)));
+            if (Places.Count > 0) lines.Add("Also belongs to it: " + w.Called(Places));
+            lines.Add("Lords (" + Lords.Count + "): " + (Lords.Count == 0 ? "none" : Text.List(Lords.Select(l => w.Called(l) + (w.LeadsNow(l) ? "" : " (leads no party now)")).ToList())));
+            lines.Add("Lords of your own clan: " + (ClanLords ? "may be used" : "not used"));
+            lines.Add("An army pulls back when the enemies within a day's march reach " + (PullBack * 100).ToString("0.#", Text.Inv) + "% of its strength");
+            lines.Add("Reports " + (ReportDays == 1 ? "every day" : "every " + ReportDays.ToString("0.##", Text.Inv) + " days") + ", and at once when something big happens");
+            lines.Add("Ends: " + (string.IsNullOrEmpty(EndsWhen) ? "when its goal is reached or you take it back" : EndsWhen));
+            return lines;
+        }
+
+        /// <summary>Does the other card say the same? The order of a list says nothing; when it was given and since when it runs isn't on a card.</summary>
+        public bool Same(FrontCard other)
+        {
+            bool Texts(string a, string b) => string.Equals((a ?? "").Trim(), (b ?? "").Trim(), StringComparison.Ordinal);
+            bool Lists(List<string> a, List<string> b) => new HashSet<string>(a, StringComparer.OrdinalIgnoreCase).SetEquals(b);
+            bool Numbers(double a, double b) => Math.Abs(a - b) < 1e-9;
+            return other != null && Texts(Name, other.Name) && Texts(Goal, other.Goal) && Texts(EndsWhen, other.EndsWhen) && Lists(Hold, other.Hold) && Lists(Take, other.Take)
+                   && Lists(Places, other.Places) && Lists(Lords, other.Lords) && ClanLords == other.ClanLords && Numbers(PullBack, other.PullBack) && Numbers(ReportDays, other.ReportDays) && Stay == other.Stay;
+        }
+
+        // ---------- reading ----------
+
+        internal static bool In(IEnumerable<string> ids, string id) => id != null && ids.Contains(id, StringComparer.OrdinalIgnoreCase);
+
+        internal static string Clean(string s) => (s ?? "").Trim().Trim('[', ']').Trim();
+
+        /// <summary>The words of a list as an answer may write it: a list, one word, or one string with commas. What is no word stands there as it was written, so that it isn't passed over.</summary>
+        internal static List<string> Listed(JToken t)
+        {
+            var words = new List<string>();
+            if (t is JArray a) foreach (JToken x in a) words.AddRange(x is JArray ? Listed(x) : new List<string> { x is JValue v ? Clean(v.ToString(Text.Inv)) : x.ToString(Newtonsoft.Json.Formatting.None) });
+            else if (t is JValue one) words.AddRange(one.ToString(Text.Inv).Split(',').Select(Clean));
+            else if (t != null) words.Add(t.ToString(Newtonsoft.Json.Formatting.None));
+            return words.Where(x => x.Length > 0).ToList();
+        }
+
+        /// <summary>A number, in quotes too; null for anything else.</summary>
+        internal static double? Number(JToken t)
+        {
+            if (t == null) return null;
+            double d;
+            if (t.Type == JTokenType.Integer || t.Type == JTokenType.Float) d = (double)t;
+            else if (t.Type != JTokenType.String || !double.TryParse((string)t, System.Globalization.NumberStyles.Float, Text.Inv, out d)) return null;
+            return double.IsNaN(d) || double.IsInfinity(d) ? (double?)null : d;
+        }
+
+        /// <summary>Takes over what is written. A value that can't be used is named, and what was there before stays.</summary>
+        private void Fill(JObject o, List<string> faults)
+        {
+            string Said(string key, string had)
+            {
+                JToken t = o[key];
+                if (t == null) return had;
+                if (t is JContainer) { faults.Add("\"" + key + "\": a sentence belongs there"); return had; }
+                return ((JValue)t).ToString(Text.Inv).Trim();
+            }
+            List<string> Ids(string key, List<string> had) => o[key] == null ? had : Listed(o[key]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            double Between(string key, double had, double least, double most, bool whole)
+            {
+                JToken t = o[key];
+                if (t == null || t.Type == JTokenType.Null) return had;
+                double? d = Number(t);
+                if (d >= least && d <= most && (!whole || d == Math.Floor(d.Value))) return d.Value;
+                faults.Add("\"" + key + "\": " + (whole ? "a whole number" : "a number") + " from " + least.ToString(Text.Inv) + " to " + most.ToString(Text.Inv) + " belongs there, not " + t.ToString(Newtonsoft.Json.Formatting.None));
+                return had;
+            }
+
+            Name = Said("name", Name);
+            Goal = Said("goal", Goal);
+            EndsWhen = Said("ends_when", EndsWhen);
+            Hold = Ids("hold", Hold);
+            Take = Ids("take", Take);
+            Places = Ids("places", Places).Where(p => !In(Hold, p) && !In(Take, p)).ToList();   // held or to be taken says more than that it belongs to it
+            Lords = Ids("lords", Lords);
+            PullBack = Between("pull_back", PullBack, PullBackLeast, PullBackMost, false);
+            ReportDays = Between("report_days", ReportDays, ReportLeast, ReportMost, false);
+            Stay = (int)Between("stay", Stay, 0, StayMost, true);
+            JToken clan = o["clan_lords"];
+            if (clan == null || clan.Type == JTokenType.Null) return;
+            string yes = clan is JValue c ? c.ToString(Text.Inv).Trim().ToLowerInvariant() : "";
+            if (yes == "true" || yes == "yes" || yes == "1") ClanLords = true;
+            else if (yes == "false" || yes == "no" || yes == "0") ClanLords = false;
+            else faults.Add("\"clan_lords\": true or false belongs there");
+        }
+
+        /// <summary>What can't stand, by the game as it is; before: the card that this one changes, whose places and lords aren't weighed again.</summary>
+        private void Weigh(FrontWorld w, FrontCard before, List<string> faults)
+        {
+            if (string.IsNullOrEmpty(Name)) faults.Add("the card has no name");
+            if (string.IsNullOrEmpty(Goal)) faults.Add("the card doesn't say what the goal is");
+            if (Hold.Count + Take.Count + Places.Count == 0) faults.Add("the card names no place, so nobody could be sent anywhere");
+            if (Lords.Count == 0) faults.Add("the card names no lord");
+            foreach (string p in Hold.Concat(Take).Concat(Places).Distinct(StringComparer.OrdinalIgnoreCase))
+                if (before != null && In(before.Hold.Concat(before.Take).Concat(before.Places), p) && (In(before.Hold, p) || !In(Hold, p))) continue;
+                else if (!w.IsPlace(p)) faults.Add(p + ": there is no such castle, town or village");
+                else if (In(Hold, p) && !w.Ours(p)) faults.Add(w.Called(p) + " isn't ours, so it can't be held");
+            bool clansToo = before != null && before.ClanLords && !ClanLords;   // those on it already are weighed anew when my clan's may no longer be used
+            foreach (string l in Lords)
+            {
+                bool known = before != null && In(before.Lords, l), clans = w.ClanLords != null && In(w.ClanLords, l);
+                if (known && !(clansToo && clans)) continue;
+                if (string.Equals(l, w.Player, StringComparison.OrdinalIgnoreCase)) faults.Add(w.Called(l) + ": your own party can't be on a card");
+                else if (!known && !w.IsLord(l)) faults.Add(l + ": your realm has no such lord who leads a party");
+                else if (clans && !ClanLords) faults.Add(w.Called(l) + " is of your own clan, and the card doesn't say that your clan's lords may be used");
+            }
+        }
     }
 }
