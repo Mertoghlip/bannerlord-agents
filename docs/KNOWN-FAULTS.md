@@ -1763,6 +1763,28 @@ The save's files are to be repaired, with the game closed and copies made first,
 
 **Not looked into.** Whether each of the 126 had no troops: the record doesn't say it, only that no battle names him.
 
+## 89. A question about the ground of a battle is lost when its file is read at the moment it is written (open; found Dec 29 in my own game; seen once)
+
+**What happens.** The battle room asks the game for a look at the ground by putting a file `look-a<n>.json` into the battle's folder; the game looks there twenty times a second. If it opens the file while that is still in another program's hands, the read fails. The name is by then already on the list of the questions seen, so the file is never opened again. The commander waits its time out and is told that the question was not answered.
+
+**Example.** Dec 29, 20:33:43, the siege on Summer 17, 1091, 12:00: the enemy commander's question a19 (the formation infantry 3). `errors.log`: "the battle agent: reading the battle room's answers (handled), #1", an IOException on `look-a19.json`. Its eighteen earlier questions in that battle were answered; its next orders came at 20:34:06.
+
+**How often.** 3 of the 391 questions of all battles so far went unanswered; the other two are of Dec 25, and I haven't looked into their cause.
+
+**Where.** `BattleChannel.Read` (`BattleChannel.cs:236-240`): `_asked.Add(name)` comes before `File.ReadAllText(path)`.
+
+**To mend.** Put the name on the list only once the file has been read, or take it off again when the read fails; the next look, 50 ms later, then finds it.
+
+## 90. After a load, lords on a recruiting tour are reported as frozen (open; a false alarm; found Dec 29 in my own game)
+
+**What happens.** At each load the module looks whether lords it once handed back still have the game's AI switched off, and raises the serious alarm `load_frozen` if so. It leaves out the lords held by an order of its own or by Party AI Controls, but not those on TFAOMFixes' recruiting tour, which switches the game's AI off on purpose. The daily sweep knows that tour.
+
+**Example.** Dec 29, 20:16:47: Lilizha, Mary and Ushka. The sweep of 20:17:28 has all three among the 128 lords on tour, and by 20:17:31 the AI was back on for Lilizha, not by the module.
+
+**Where.** `Orders.CheckPastHandbacks` (`Orders.cs:2466-2482`); `DailySweep` below it tells the tour apart.
+
+**Not looked into.** Whether earlier alarms of the kind were the same, as the 47 lords on day 174 of a run whose cause the change log leaves open.
+
 # Small wording faults
 
 | # | Fault | Example | How often (run 20261205-1200-C2) | Later runs (doctrine / facts) | Cause | Fix |
