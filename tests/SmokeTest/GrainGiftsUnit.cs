@@ -163,6 +163,13 @@ namespace SmokeTest
 
         private static bool None(string s) => string.IsNullOrWhiteSpace(s);
 
+        /// <summary>A new world has nothing under way: with grain of the last one in it, no count here would mean anything, and some would never end.</summary>
+        private new void Anew(double hour = Start)
+        {
+            base.Anew(hour);
+            if (Loads.Count > 0) throw new InvalidOperationException("contract, Reset: grain of the game before is still under way: " + Loads.Count + " loads");
+        }
+
         /// <summary>This grain can't be sent: every way to ask says so with a reason, and nothing moves or is told. atFault: the two can't have to do with each other, so Bar says it too.</summary>
         private void Refuses(string id, string what, Hero from, Hero to, int amount = 20, double keep = 0, bool atFault = true, string by = "agent")
         {
