@@ -357,7 +357,7 @@ namespace BannerlordAgents.Tools
             if (within) return null;
             float camp = w.Siege(shut.Id)?.Attackers ?? 0;
             return (t.Order.LordName ?? t.Order.Lord) + " is inside " + (shut.Name ?? shut.Id) + ", which is besieged" + (camp > 0 ? " (the camp's strength is " + Text.N((int)Math.Round(camp)) + ")" : "")
-                   + ": this order takes him out of it, past the besiegers";
+                   + ": this order takes him out of it, " + (m.Verb == "engage" && w.Party(m.Party)?.Besieging == shut.Id ? "at the besiegers" : "past the besiegers");
         }
 
         // what an order's start has to say in its own receipt (Dec 7, KNOWN-FAULTS 57), by tool run, until the receipt takes it (worker thread, as the receipt)
