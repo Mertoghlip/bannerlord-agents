@@ -5744,6 +5744,51 @@
   "on": "2026-12-26",
   "text": "4ca1d0a7ccc24c6c"
  },
+ "mods.crossing-deep": {
+  "by": "command-center",
+  "on": "2026-12-29",
+  "text": "811c28e5cbb54f23"
+ },
+ "mods.crossing-else": {
+  "by": "my-game",
+  "on": "2026-12-29",
+  "text": "d029ff3e58cacf10"
+ },
+ "mods.crossing-near": {
+  "by": "command-center",
+  "on": "2026-12-29",
+  "text": "a91e09fb388239d8"
+ },
+ "mods.crossing-overlooked": {
+  "by": "command-center",
+  "on": "2026-12-29",
+  "text": "fd903ef10d963991"
+ },
+ "mods.crossing-own-bank": {
+  "by": "my-game",
+  "on": "2026-12-29",
+  "text": "583a19a1512dd3d8"
+ },
+ "mods.crossing-parts": {
+  "by": "my-game",
+  "on": "2026-12-29",
+  "text": "767fb531746b0fe1"
+ },
+ "mods.crossing-start": {
+  "by": "command-center",
+  "on": "2026-12-29",
+  "text": "85a028da54c27d21"
+ },
+ "mods.crossing-wades": {
+  "by": "command-center",
+  "on": "2026-12-29",
+  "text": "756ac32c5fd1d8b0"
+ },
+ "mods.crossing-whose-bank": {
+  "by": "my-game",
+  "on": "2026-12-29",
+  "text": "f6c4a8fab2223269"
+ },
  "mods.crowd-how-much-less": {
   "by": "command-center",
   "on": "2026-12-26",

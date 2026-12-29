@@ -164,3 +164,64 @@
   says: "A good layer is never touched, and no layer on a map with a bridge, as the deck rightly lies above the river. Whatever goes wrong while a layer is looked at, the map stays exactly as the map maker made it, and the battle opens as before."
   because: [mods.ground-coarse]
   note: "Built on Dec 28, 2026. One line in the helper's log for each map says what was found and done."
+- id: mods.crossing-wades
+  kind: fact
+  says: On ground made from the campaign map water less than 2 m deep is open to walking. The map maker digs its rivers 3 m deep with slanting banks, so a small one can be waded along much of its length.
+  known_from: tried
+  where: "ProceduralScenes. The field by Dale, Dec 29, 2026, 21:26: 39% of its water was shallower than 2 m. Dug 10 m deep, none of 117 fields at bridges and fords had a gap left"
+  version: 1.4.8
+- id: mods.crossing-overlooked
+  kind: fact
+  says: The map maker lays the path on which both armies start by a rule of its own and takes no notice of a river, a bridge or a ford. Both can end up on one bank, hundreds of metres from the bridge.
+  known_from: tried
+  where: "ProceduralScenes, spawn_path_01 in scene.xscene. By Dale, Dec 29, 2026: my army 450 m south-west of the bridge, the enemy 370 m north-west of it, both south of the river"
+  version: 1.4.8
+- id: mods.lines-around-a-point
+  kind: fact
+  says: The game lays all lines of an army around one point of that path, facing one way, and cuts them off where the walking ground ends. A second army of the same side stands farther back on the path, reinforcements at the path's end.
+  known_from: read
+  where: DefaultDeploymentPlan.DeployFlanks, DefaultBattleMissionAgentSpawnLogic. The area for deployment is everything behind the first line, across a river too
+  version: 1.4.8
+- id: mods.drowns
+  kind: fact
+  says: A soldier of the game's AI who gets into deep water is hurt again and again and pulled under until he drowns. So a man who falls off a bridge can't keep a battle from ending.
+  known_from: read
+  where: "Mission, MissionTickAction.RegisterDrownBlow: 10 points each time and a pull downward for men of the AI. When the engine begins with it I have not seen"
+  version: 1.4.8
+- id: mods.crossing-near
+  kind: setting
+  says: A battle is fought over a bridge or a ford that lies no farther than this from the line between the two sides on the campaign map.
+  value: 5
+  unit: map units
+- id: mods.crossing-deep
+  kind: setting
+  says: How deep the river is dug on a field for a battle at a crossing, so that nobody wades it.
+  value: 10
+  unit: metres
+- id: mods.crossing-start
+  kind: setting
+  says: How far an army's middle stands from its end of the crossing, where the ground has room for its lines.
+  value: 160
+  unit: metres
+- id: mods.crossing-parts
+  kind: rule
+  says: When the two sides meet near a bridge or a ford of the campaign map, the battle is fought over it. The river is deep and has no gaps, and the map's own bridges and fords are the only ways over.
+  uses: [mods.crossing-near, mods.crossing-deep]
+  because: [mods.crossing-wades]
+  note: "My words, Dec 29, 2026: \"we didn't spawn on either sides of the river. Further, the river itself doesn't split the battlefield so the battle doesn't really feel like a 'bridge' battle over a chokepoint.\" TAOMProceduralScenes 0.5.0; the switch is crossing.txt. Where the river begins or ends on the field it can be walked around, far from the bridge."
+- id: mods.crossing-own-bank
+  kind: rule
+  says: In a battle at a crossing each army starts on its own bank, in open dry ground, facing the crossing. Its reinforcements come in behind it on the same bank. Nobody starts in the water or deploys on the other bank.
+  uses: [mods.crossing-parts, mods.crossing-start]
+  because: [mods.crossing-overlooked, mods.lines-around-a-point]
+  note: "Built on Dec 29, 2026: CrossingField.cs chooses the places, CrossingStart.cs gives them to the game."
+- id: mods.crossing-whose-bank
+  kind: rule
+  says: Each army gets the bank it stands on on the campaign map. When both stand on one, the army that is farther along toward the crossing gets the far bank. When neither is ahead, the defenders keep theirs.
+  uses: [mods.crossing-own-bank]
+  note: Settled by the chat for my own game on Dec 29, 2026 (card mygame-crossing-banks).
+- id: mods.crossing-else
+  kind: rule
+  says: When a field can't be made that way, the battle opens on the one the map maker made first, and the log says why. Every battle away from a crossing stays exactly as it was.
+  uses: [mods.crossing-parts]
+  note: Built on Dec 29, 2026. The new field is made and checked in a folder of its own before it takes the first one's place.
