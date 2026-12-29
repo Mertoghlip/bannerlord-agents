@@ -14,6 +14,7 @@ Two parts lean on this: the agents' order (below), and what my lieutenant's side
 - `GrainGifts.OnTheWay`, a list of `GrainLoad`: all grain under way, there, back or waiting for its giver.
 - `GrainGifts.Hour(double now)`: what falls due by that hour of the game is given, turned round or given back. The game calls it once an hour, before the hourly copy is taken.
 - `GrainGifts.Reset()`: nothing is under way (a load begins). `GrainGifts.KeepForSave()`, a `JArray`, and `GrainGifts.AtLoad(JArray kept)` (null: none) take it over a save. In the game they go through `SaveMoment.Grain` into the field `grain` of the save's orders file (`CarryOn`).
+- `GrainGifts.InSave()`, a `JObject`: `realms`, how much is under way of each realm by its id, and `mine`, how much of it is my own. It goes into the save's note (`History.NoteFor(save, hours, grain)`, field `grain`), and `History.Of(...)` gives it back as `Grain` (null: the note says nothing). What is told of a missing file: `CarryOn.NoFileForRuler(save, why, mine)`, `CarryOn.NoFileForAgent(why, realms)`, and with no agent switched on `CarryOn.GrainLost(save, why, mine)`; with 0 the first two say nothing of grain.
 
 `GrainLook`:
 
@@ -22,14 +23,14 @@ Two parts lean on this: the agents' order (below), and what my lieutenant's side
 | `Refusal` | null: it can be sent |
 | `Has`, `CanSend` | the grain the giver carries, and how much of it may go with `keepDays` |
 | `GiverDays` | the days his food lasts after it (`double.PositiveInfinity`: he eats nothing) |
-| `Hours`, `ArrivesAt` | how long the way takes, and the game's hour it arrives; `NaN` when no way was looked for or found |
+| `Hours`, `ArrivesAt` | how long the way takes, and the full hour of the game at which it is there; `NaN` when no way was looked for or found |
 | `LordDays`, `LordDaysAfter` | the days the lord's food lasts now, and with this amount more |
 | `LordRoom` | how much more grain he can carry without being overloaded |
 | `Coming` | grain others have sent him that is on its way already |
 
 `Has`, `CanSend`, `LordDays`, `LordRoom` and `Coming` are filled in with a refusal too, as far as both lead a party.
 
-`GrainLoad`: `Id` (`int`), `Giver` and `Lord` (hero ids), `GiverName`, `LordName`, `Realm` (id), `Amount`, `SentAt`, `ArrivesAt` (hours of the game; on the way back the hour it is back), `Back` (`bool`: it turned round), `Mine` (`bool`: it was my own grain), `By`.
+`GrainLoad`: `Id` (`int`), `Giver` and `Lord` (hero ids), `GiverName`, `LordName`, `Realm` (id), `Amount`, `SentAt`, `DueAt` (hours of the game, to the minute), `ArrivesAt` (the full hour at which it is there, on the way back the one at which it is back), `Back` (`bool`: it turned round), `Mine` (`bool`: it was my own grain), `By`.
 
 ## The agents' order
 
@@ -47,4 +48,4 @@ Two parts lean on this: the agents' order (below), and what my lieutenant's side
 - `GrainGifts.Tell`, an `Action<IFaction, string, string, string, bool>`: realm, kind, text, party id, and whether it only goes into the history. In the game it is `Notices.Order`. The kinds: `grain_sent`, `grain_arrived`, `grain_turned`, `grain_back`, `grain_lost`.
 - Whether a line wakes an agent: `WakeRules.Sort(trigger)`, then `WakeRules.SortSelf(trigger, null)` for one that sets its own wakes, with a `Trigger { Kind, Text, Hours }`; `Lane` is then not `WakeRules.Now`.
 - The game's message log: the event `InformationManager.DisplayMessageInternal`.
-- grain.seen: `PartyRow.Grain` (-1: not known) and `PartyRow.GrainComing`, a list of `GrainDue { Amount, ArrivesAt }` or null, on the rows of an agent's own lords in the hourly copy. The lord's own page (`Facts`, `lookups/<id>.txt`) says both; `Text.When(hours)` is how an hour is written.
+- grain.seen: `PartyRow.Grain` (-1: not known) and `PartyRow.GrainComing`, a list of `GrainDue { Amount, ArrivesAt }` or null, on the rows of an agent's own lords in the hourly copy. The lord's own page (`Facts`, `lookups/<id>.txt`) says both, also that of one who marches in an army (`Attached`, `ArmyLeader`), and his leader's page names him with both; `Text.When(hours)` is how an hour is written.
