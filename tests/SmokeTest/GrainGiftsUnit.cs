@@ -362,7 +362,7 @@ namespace SmokeTest
             GrainLoad over = Send(from, Brand, most + 1, keep, "agent", out string why);
             bool after = Grain(from) == has;
             GrainLoad all = most > 0 ? Send(from, Brand, most, keep, "agent", out _) : null;
-            _check(look.Has == has && look.CanSend == most && over == null && after && (most == 0 || (all != null && Grain(from) == has - most)) && Has(why, has, most),
+            _check(look.Has == has && look.CanSend == most && over == null && after && (most == 0 || (all != null && Grain(from) == has - most)) && Has(why, has) && (Has(why, most) || most == 0 && Regex_(why, @"\b(none|nothing|no grain|not any|not one)\b")),
                    "grain.keeps-food: " + what + ": " + most + " of " + has + " can go and not one more, and the refusal says both (" + look.Has + ", " + look.CanSend + "; " + why + "; " + Shown(all) + ")");
         }
 
