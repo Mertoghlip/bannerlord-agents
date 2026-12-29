@@ -30,7 +30,11 @@
   "states": {
     "ride": { "about": "on the loop around {at}, riding to {places[i]}", "do": "goto places[i]",
       "when": [
-        { "if": "hours_in_state >= 1 or fresh > 0", "go": "look", "set": {"fresh": "0", "chk": "now", "hs": "pick(hours_to(nearest_fort()) != none, min(hours_to(nearest_fort()) + 2, reach_hours), reach_hours)"} } ] },
+        { "if": "hours_in_state >= 1", "go": "look", "set": {"fresh": "0", "chk": "now", "hs": "pick(hours_to(nearest_fort()) != none, min(hours_to(nearest_fort()) + 2, reach_hours), reach_hours)"} },
+        { "if": "fresh > 0 and not in_army and (inside(at) and besieged(at) or nearest_fort() != none and inside(nearest_fort()) and (marched_on(at, pace * reach_hours * 2) != none or threat_within(me, reach_hours) > 0))", "go": "first", "set": {"fresh": "0"} } ] },
+    "first": { "about": "looking round him before he rides, on his guard of {at}", "do": "hold",
+      "when": [
+        { "if": "hours_in_state >= 1", "go": "look", "set": {"chk": "now", "hs": "pick(hours_to(nearest_fort()) != none, min(hours_to(nearest_fort()) + 2, reach_hours), reach_hours)"} } ] },
     "pause": { "about": "standing at {places[i]}", "do": "hold",
       "when": [
         { "if": "true", "go": "look" } ] },
