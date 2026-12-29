@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 
 namespace BannerlordAgents.WarRoom
 {
@@ -110,7 +111,7 @@ namespace BannerlordAgents.WarRoom
             List<JsonObject> history = ReadHistory(historyFile, HistoryLines);
             string report = Room.ReadShared(Path.Combine(_c.ChannelDir, "report.txt")) ?? "(The realm's report is not written yet: the game writes it every in-game hour.)";
             CatchUp(chat, written);   // a message sent before the last answer had reached the game
-            List<string> receipts = Tail(Path.Combine(_c.ChannelDir, "receipts.log"), 12);
+            List<string> receipts = Receipts(Path.Combine(_c.ChannelDir, "receipts.log"), OpeningReceipts, null, out _);
             RouteTool routes = Routes(campaign, realm, n);
             string system = SystemFile(routes != null);
             string prompt = Message(chat, history, report, receipts, string.Join("\n\n", new[] { ChronicleIndex(_c.ChannelDir), OtherTalksNote(_c.ChannelDir) }.Where(x => x != null)));
@@ -296,13 +297,28 @@ namespace BannerlordAgents.WarRoom
             sb.AppendLine(talk != null ? Room.ShownIn(talk, head, body, hours, true) : section).AppendLine();
         }
 
+        /// <summary>
+        /// Dec 30 (lieutenant.news-none-lost, news-no-new-right): what the game said of orders since the last message it answered, as the game's side drew it together (order_news). In every kind
+        /// of message, and by itself: until then such lines came among the receipts and the conversation, and beyond the last few of them were lost.
+        /// </summary>
+        private static void OrderNews(StringBuilder sb, JsonObject chat)
+        {
+            if (chat["order_news"] is not JsonArray news || news.Count == 0) return;
+            sb.AppendLine("ORDER NEWS SINCE YOUR LAST ANSWER (what the game said of orders in force and ended: the grave first, then the newest; news alike is one line with its newest numbers, and each piece stands word for word in conversation.txt)");
+            foreach (JsonNode l in news) sb.AppendLine("- " + Str(l));
+            if (news.Any(l => Str(l)?.Contains("GRAVE, ", StringComparison.Ordinal) == true)) sb.AppendLine("(Your ruler saw the gravest of these as they came. News is no order: what you would do about it, unless your ruler's words ask for it, you propose.)");
+            sb.AppendLine();
+        }
+
         /// <summary>What became of the orders, the orders waiting for the clock, what the ruler did by the window's buttons, the allies' letters, and the proposal waiting.</summary>
         private static void Middle(StringBuilder sb, JsonObject chat, List<string> receipts, string receiptsHead, string noReceipts)
         {
             sb.AppendLine(receiptsHead);
+            receipts = receipts.Where(l => !Speaks.IsMatch(l)).ToList();
             if (receipts.Count == 0) sb.AppendLine(noReceipts);
             foreach (string l in receipts) sb.AppendLine("- " + l);
             sb.AppendLine();
+            OrderNews(sb, chat);
             // the last answer, when this message was sent before it had reached the game (LastAnswer)
             var unseen = chat["unseen"] as JsonObject;
             if (unseen != null) sb.AppendLine(Str(unseen["text"])).AppendLine();
@@ -573,12 +589,27 @@ namespace BannerlordAgents.WarRoom
             return list.Skip(Math.Max(0, list.Count - last)).ToList();
         }
 
-        private static List<string> Tail(string file, int last)
+        /// <summary>How many receipts a message shows at most: a first one, and a later one of those since the last answer.</summary>
+        private const int OpeningReceipts = 12, LaterReceipts = 60;
+
+        /// <summary>An order that speaks while it runs writes into receipts.log too ("tool: ..."); that is order news and comes by itself (order_news).</summary>
+        private static readonly Regex Speaks = new Regex(@"^(?:\d\d:\d\d:\d\d\s+)?tool: ", RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// What receipts.log says of the orders given and refused, the newest so many (most), with a line on how many more there are; after: only those after this line, the last a message showed
+        /// (null, or gone from the file: from its beginning). newest: the file's last line, for the next time (null: the file is empty).
+        /// Dec 30: until then the last 12 or 60 lines of the file were looked at, whatever they were. With hundreds of lines a day of orders speaking, no receipt was left among them.
+        /// </summary>
+        private static List<string> Receipts(string file, int most, string after, out string newest)
         {
             string text = Room.ReadShared(file);
-            if (text == null) return new List<string>();
-            List<string> lines = text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
-            return lines.Skip(Math.Max(0, lines.Count - last)).ToList();
+            string[] all = text == null ? new string[0] : text.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToArray();
+            newest = all.Length > 0 ? all[all.Length - 1] : null;
+            int from = after != null ? Array.LastIndexOf(all, after) + 1 : 0;
+            List<string> receipts = all.Skip(from).Where(l => !Speaks.IsMatch(l)).ToList();
+            if (receipts.Count <= most) return receipts;
+            int older = receipts.Count - most;
+            return receipts.Skip(older).Prepend("(" + older.ToString("N0", CultureInfo.InvariantCulture) + " older one" + (older == 1 ? "" : "s") + (from > 0 ? " since then" : "") + " not shown here: receipts.log has " + (older == 1 ? "it" : "them") + ")").ToList();
         }
 
         /// <summary>War room 0.26.0: an enemy's whole page asked of the game (GamePage); null when the game is not running or made none.</summary>
