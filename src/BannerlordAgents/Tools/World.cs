@@ -1117,14 +1117,19 @@ namespace BannerlordAgents.Tools
             return g.Prep >= 1 ? 0 : g.PrepRate > 0 ? (1 - g.Prep) / g.PrepRate : double.NaN;
         }
 
-        /// <summary>"The camp may storm now." or "The camp's preparations are done in about 12 hours (Summer 19, 16:00); it cannot storm before."</summary>
+        /// <summary>That something holds the storm of the realm's own camp at a place, by the rule of the order that decides there, weighed this hour (Dec 30, besiege.held-said); null when nothing does.</summary>
+        private string HeldStorm(string place)
+            => Runner.StormRuleIn(this, place) is StormRule r && r.Hold ? "The camp doesn't storm now: " + Forecast.HoldText(r) + "." : null;
+
+        /// <summary>"The camp may storm now." or "The camp's preparations are done in about 12 hours (Summer 19, 16:00); it cannot storm before.", and of a storm that is held, that it is.</summary>
         public string StormText(string place)
         {
             double h = PrepHours(place);
             if (double.IsNaN(h)) return "No siege of it is known.";
             string fight = CampBattleText(Siege(place), "it");
             if (fight != null) return fight;
-            return h <= 0.05 ? "The camp may storm now." : "The camp's preparations are done in about " + Forecast.HoursText(h) + " (" + Text.When(Hours + h) + "); it cannot storm before.";
+            string held = HeldStorm(place);
+            return h <= 0.05 ? held ?? "The camp may storm now." : "The camp's preparations are done in about " + Forecast.HoursText(h) + " (" + Text.When(Hours + h) + "); it cannot storm before." + (held != null ? " " + held : "");
         }
 
         public bool Besieged(SettlementRow h) => h != null && h.BesiegedBy != null;
@@ -1868,6 +1873,7 @@ namespace BannerlordAgents.Tools
             sb.Append(endless ? "a storm begun then would not end within " + Common.GameBattle.HorizonWords(Common.GameBattle.StormHorizon) + "."
                               : "a storm begun then, if nobody came, should last about " + Forecast.HoursText(c.Hours) + ", ending about " + Text.When(Hours + start + c.Hours) + ".");
             // 0.31.3: the realms whose every lord could come before it ends, the place's and those that would fight beside its defenders
+            if (HeldStorm(place) is string held) sb.Append(' ').Append(held);
             string realms = (c.WholeRealm ? "every lord of " + c.Realm + " (its farthest castle or town " + c.Farthest + ", about " + Math.Round(c.RealmReach) + " hours off)" : null);
             string others = OthersText(c);
             if (others != null) realms = (realms != null ? realms + ", and " : "") + "every lord of " + others + ", realms whose lords would fight beside its defenders";

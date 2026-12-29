@@ -558,7 +558,7 @@ namespace BannerlordAgents
         private static void NoteHistory(string name, SaveMoment at)
         {
             if (at.History == null || string.IsNullOrEmpty(name)) return;
-            object note = at.History.NoteFor(name, at.Hours);
+            object note = at.History.NoteFor(name, at.Hours, at.GrainSum);
             string file = History.NotesFile(Paths.Data(at.Campaign));
             // 0.27.8: on the urgent lane and counted, so the autopilot's save is done and its quit goes ahead only once it is written (CarryOn.SaveWritesPending)
             CarryOn.PostSaveWrite("save history note", () => { Files.Append(file, Json.Line(note)); Files.FlushAll(); });

@@ -165,6 +165,9 @@ namespace BannerlordAgents.Tools
         /// <summary>A siege order's storm rule as it was last handed to the game (Dec 30), and why the storm guard last held the storm.</summary>
         public StormRule Storm;
         public string GuardWhy;
+        /// <summary>His step's own move while a siege keeps him inside instead (Dec 30, StayInSiege); none when he makes it.</summary>
+        public Move Kept;
+        public bool HasKept;
         /// <summary>The siege of ours whose camp he left to ride to a fight, until he is back in it with no fight to ride to: he counts as gone from it (orders.help-from-camp).</summary>
         public string FromCamp;
         /// <summary>The order he was handed on to (Left), for a save made before the game's side has started it: it starts at his first hour after the load.</summary>
@@ -341,7 +344,51 @@ namespace BannerlordAgents.Tools
                 World w = WorldFor(s0, t);
                 w.FirstLook = true;
                 Step(t, w);
+                if (OutOfSiege(t, w) is string leaves) NoteForReceipt(id, TakeReceiptNote(id) is string before ? before + ". " + leaves : leaves);
             }
+        }
+
+        /// <summary>
+        /// A lord inside a besieged castle or town who waits for others at that very place (gather), or stays by a lord who is inside it too (follow, reserve), waits inside (Dec 30,
+        /// orders.out-of-a-siege): the game takes a lord out of the gate for a move to a point near it, and for riding along with a party that stands in it. His step's own move is kept,
+        /// and given as soon as the siege is over, or the lord he stays by goes out.
+        /// </summary>
+        private static void StayInSiege(ToolInstance t, PartyRow me, World w)
+        {
+            if (t.HasPending) t.HasKept = false;   // a move chosen this hour, whatever it was before
+            else if (!t.HasKept && !t.HasCurrent) return;
+            if (t.Finished || t.Shelter != null || t.SupplyAt != null || t.ReliefOf != null || t.GoingBack) return;
+            Move m = t.HasPending ? t.Pending : t.HasKept ? t.Kept : t.Current;
+            SettlementRow shut = Shut(me, w);
+            bool stays = shut != null && (m.Verb == "near" ? m.Place == shut.Id : (m.Verb == "follow" || m.Verb == "shadow") && m.Party != null && w.Party(m.Party)?.InSettlement == shut.Id);
+            if (stays)
+            {
+                t.Kept = m;
+                t.HasKept = true;
+                t.Pending = new Move { Verb = "enter", Place = shut.Id };
+                t.HasPending = true;
+            }
+            else if (t.HasKept)
+            {
+                t.HasKept = false;
+                t.Pending = m;
+                t.HasPending = true;
+            }
+        }
+
+        /// <summary>
+        /// What an order's answer says of a lord whom it takes out of a besieged castle or town (Dec 30, orders.out-of-a-siege); null when it doesn't. The move he is given first decides: one
+        /// to another place, or one carried out outside, as attacking, watching and patrolling are.
+        /// </summary>
+        private static string OutOfSiege(ToolInstance t, World w)
+        {
+            if (t.Finished || !(Shut(w.Party(t.Order.Party), w) is SettlementRow shut) || !MoveNow(t, out Move m) || m.Verb == null || m.Verb == "hold" || m.Verb == "wait") return null;
+            bool within = m.Place == shut.Id && (m.Verb == "enter" || m.Verb == "goto" || m.Verb == "near" || m.Verb == "supply" || m.Verb == "recruit" || m.Verb == "tour" || m.Verb == "sell" || m.Verb == "buy")
+                          || (m.Verb == "follow" || m.Verb == "join") && w.Party(m.Party)?.InSettlement == shut.Id;
+            if (within) return null;
+            float camp = w.Siege(shut.Id)?.Attackers ?? 0;
+            return (t.Order.LordName ?? t.Order.Lord) + " is inside " + (shut.Name ?? shut.Id) + ", which is besieged" + (camp > 0 ? " (the camp's strength is " + Text.N((int)Math.Round(camp)) + ")" : "")
+                   + ": this order takes him out of it, " + (m.Verb == "engage" && w.Party(m.Party)?.Besieging == shut.Id ? "at the besiegers" : "past the besiegers");
         }
 
         // what an order's start has to say in its own receipt (Dec 7, KNOWN-FAULTS 57), by tool run, until the receipt takes it (worker thread, as the receipt)
@@ -409,7 +456,7 @@ namespace BannerlordAgents.Tools
                 ["detour_until"] = Num(t.DetourUntil), ["detour_tried"] = t.DetourTried, ["detour_x"] = t.DetourX, ["detour_y"] = t.DetourY,
                 ["close_on"] = t.CloseOn, ["struck"] = t.Struck, ["close_since"] = Num(t.CloseSince),
                 ["state"] = t.State, ["state_since"] = Num(t.StateSince), ["started"] = Num(t.Started), ["move_since"] = Num(t.MoveSince),
-                ["current"] = t.HasCurrent ? MoveJson(t.Current) : null, ["pending"] = t.HasPending ? MoveJson(t.Pending) : null,
+                ["current"] = t.HasCurrent ? MoveJson(t.Current) : null, ["pending"] = t.HasPending ? MoveJson(t.Pending) : null, ["kept"] = t.HasKept ? MoveJson(t.Kept) : null,
                 ["shelter"] = t.Shelter, ["shelter_from"] = t.ShelterFrom, ["supply_at"] = t.SupplyAt, ["running"] = t.Running, ["aside_since"] = Num(t.AsideSince),
                 ["relief_of"] = t.ReliefOf, ["relief_target"] = t.ReliefTarget, ["siege_left"] = t.SiegeLeft, ["sally"] = t.Sally,
                 ["steps"] = t.Steps, ["last_step"] = t.LastStep, ["still_x"] = t.StillX, ["still_y"] = t.StillY, ["still_since"] = Num(t.StillSince), ["stall_told"] = Num(t.StallTold),
@@ -517,6 +564,7 @@ namespace BannerlordAgents.Tools
             owner.Tools[id] = t;
             NoteUsedId(id);
             // the move in force at the save (or the one about to be given) is given again: the lord was only held until now
+            if (!t.StartOver && MoveOf(j["kept"]) is Move his) { t.Kept = his; t.HasKept = true; }
             Move? m = t.StartOver ? null : MoveOf(j["pending"]) ?? MoveOf(j["current"]);
             if (m != null)
             {
@@ -954,6 +1002,7 @@ namespace BannerlordAgents.Tools
                 Detour(t, me, w, scope);
                 Stalled(t, me, w, scope);
             }
+            StayInSiege(t, me, w);
             Issue(t, w);
             if (t.Settings.ContainsKey("storm")) HandStorm(t, StormRuleOf(t, w));
             if (t.Settings.ContainsKey("engines")) DrillSink(t.Order.Party, DrillRuleOf(t));
@@ -1069,6 +1118,13 @@ namespace BannerlordAgents.Tools
         {
             ToolInstance t = ForParty(party);
             return t == null || !t.Settings.ContainsKey("storm") || !Besieges(t) ? null : t.Storm ?? StormRuleOf(t, WorldFor(s, t));
+        }
+
+        /// <summary>The rule of the order that decides on the storm of our camp at a place, weighed on this hour's world, for an order's own words in the middle of its hour; null when none does.</summary>
+        internal static StormRule StormRuleIn(World w, string place)
+        {
+            ToolInstance t = ForParty(Decider(w.S, w.Realm, place));
+            return t == null ? null : StormRuleOf(t, w);
         }
 
         /// <summary>Why the storm guard holds a storm: who could come and when, how strong against the camp, and what they would do to it.</summary>

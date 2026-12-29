@@ -341,9 +341,12 @@ namespace BannerlordAgents
             string met = c.Rule != null ? (double.IsNaN(c.RuleStormAt) ? "the rule itself isn't met within 10 days" : "the rule itself is met " + At(c.RuleStormAt))
                        : c.Within240 <= 0 ? "the game's commander would hardly choose to storm within 10 days anyway"
                        : "the game's commander, left to himself, could choose to storm " + (c.FirstChanceAt <= c.Now + 0.2 ? "already" : "from about " + Text.When(c.FirstChanceAt));
-            return "Your storm rule: " + r.Words() + "; but the storm is held now by " + (r.HoldBy ?? "the storm guard") + ", and none begins while it is: " + (r.HoldWhy ?? "a relief could turn it")
-                   + (r.HoldEnds != null ? "; " + r.HoldEnds : "") + "; " + met;
+            return "Your storm rule: " + r.Words() + "; but " + HoldText(r) + "; " + met;
         }
+
+        /// <summary>By what a storm is held, why, and what would end it.</summary>
+        internal static string HoldText(StormRule r)
+            => "the storm is held now by " + (r.HoldBy ?? "the storm guard") + ", and none begins while it is: " + (r.HoldWhy ?? "a relief could turn it") + (r.HoldEnds != null ? "; " + r.HoldEnds : "");
         // ontology:end storm-held
 
         /// <summary>
