@@ -381,3 +381,31 @@
   outputs: [src/BannerlordAgents/OrderNews.cs]
   tests: [tests/SmokeTest/OrderNewsUnit.cs]
   references: [ontology/contracts/order-news.md]
+- id: front-card
+  what: The card of a front or task I hand to my lieutenant, how it begins, changes and ends, and which orders it allows.
+  owner: lieutenant
+  entries: [lieutenant.task, lieutenant.task-card, lieutenant.task-begins, lieutenant.task-changed, lieutenant.task-most, lieutenant.task-one-more, lieutenant.task-whom, lieutenant.task-area, lieutenant.task-around, lieutenant.task-where, lieutenant.task-never, lieutenant.task-sieges, lieutenant.task-stays-behind, lieutenant.task-keeps-places, lieutenant.task-pulls-back, lieutenant.task-limit-in-orders, lieutenant.task-over-the-card, lieutenant.task-never-over-mine, lieutenant.task-lord-gone]
+  outputs: [src/BannerlordAgents/FrontCard.cs, src/BannerlordAgents/FrontBook.cs, src/BannerlordAgents/FrontRules.cs]
+  tests: [tests/SmokeTest/FrontCardUnit.cs]
+  references: [ontology/contracts/handed-over.md]
+- id: front-wakes
+  what: What wakes a task I handed over, what comes together, how many answers it may use, and the game slowing down for a danger.
+  owner: lieutenant
+  entries: [lieutenant.task-news, lieutenant.task-host, lieutenant.task-danger, lieutenant.task-gathers-news, lieutenant.task-when, lieutenant.task-quiet, lieutenant.task-every-hour, lieutenant.task-slows, lieutenant.task-slows-on, lieutenant.task-answers-an-hour, lieutenant.task-kept-for-danger, lieutenant.task-used-up, lieutenant.task-waits]
+  outputs: [src/BannerlordAgents/FrontWakes.cs, src/BannerlordAgents/FrontClock.cs, src/BannerlordAgents/FrontPace.cs]
+  tests: [tests/SmokeTest/FrontWakesUnit.cs]
+  references: [ontology/contracts/handed-over.md]
+- id: front-talk
+  what: "A handed-over task in the game: its messages and answers, my own orders to its lords, its reports, the window, saves and taking it back."
+  owner: lieutenant
+  entries: [lieutenant.hands-over, lieutenant.task-asked, lieutenant.task-alone, lieutenant.task-mine-wins, lieutenant.task-told-to-other, lieutenant.task-changed-meanwhile, lieutenant.task-no-answer, lieutenant.task-report-days, lieutenant.task-reports, lieutenant.task-report-true, lieutenant.task-report-where, lieutenant.task-needs-me, lieutenant.task-taken-back, lieutenant.task-lords-after, lieutenant.task-ends, lieutenant.task-with-the-save, lieutenant.task-seen]
+  outputs: [src/BannerlordAgents/FrontTalk.cs, src/BannerlordAgents/FrontReports.cs]
+  tests: [tests/SmokeTest/FrontTalkUnit.cs]
+  references: [ontology/contracts/handed-over.md]
+- id: front-room
+  what: The conversation of a handed-over task in the war room, beside the one I have with my lieutenant.
+  owner: lieutenant
+  entries: [lieutenant.task-own-talk, lieutenant.task-gets, lieutenant.task-asks-first, lieutenant.task-report-says, lieutenant.task-model]
+  outputs: [src/BannerlordAgents.WarRoom/FrontRoom.cs]
+  tests: [src/BannerlordAgents.WarRoom/SelfTestFrontUnit.cs]
+  references: [ontology/contracts/handed-over.md]
