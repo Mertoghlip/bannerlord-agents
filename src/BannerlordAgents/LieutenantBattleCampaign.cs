@@ -79,7 +79,7 @@ namespace BannerlordAgents
 
         private static void Talk(StringBuilder sb)
         {
-            List<string> last = Thread.Where(l => (string)l["k"] != "battle").Select(l => ForLieutenant(l, false)).Where(l => l != null).ToList();
+            List<string> last = Thread.Where(l => (string)l["k"] != "battle" && !IsOrderNews(l)).Select(l => ForLieutenant(l, false)).Where(l => l != null).ToList();
             if (last.Count == 0) return;
             sb.Append("\nWHAT WE LAST SAID ON THE MAP (oldest first)\n");
             foreach (string l in last.Skip(Math.Max(0, last.Count - TalkBefore))) sb.Append(l.Length > 500 ? l.Substring(0, 500) + " [cut]" : l).Append('\n');

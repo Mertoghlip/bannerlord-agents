@@ -88,6 +88,7 @@ namespace BannerlordAgents.WarRoom
             bool opening = !_talk.Started;
             if (opening) { _talk.Sent.Clear(); _talk.SentAt.Clear(); _talk.Static.Clear(); }
             object[] mark = _talk.Mark();
+            _talk.Sent.TryGetValue(ReceiptKey, out string receiptsShown);
             CatchUp(chat, written);   // a message sent before the last answer had reached the game
             string report = Room.ReadShared(Path.Combine(_c.ChannelDir, "report.txt")) ?? "(The realm's report is not written yet: the game writes it every in-game hour.)";
             string prompt = (opening ? Opening(chat, memDir, report, hours) : Later(chat, report, carried, hours)).Replace("\r\n", "\n");
@@ -108,6 +109,7 @@ namespace BannerlordAgents.WarRoom
                 r.Cost += r2.Cost;
             }
             bool given = Give(chat, n, ref answer, pending, ref problem);
+            if (!given || problem != null) ReceiptsNotTold(receiptsShown);
             Disk.Record(Path.Combine(folder, "answer.json"), answer.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             if (given) Remember(Path.Combine(memDir, "chat.jsonl"), n, chat, answer);
             if (!double.IsNaN(hours)) _talk.LastHours = double.IsNaN(_talk.LastHours) ? hours : Math.Max(_talk.LastHours, hours);
@@ -159,8 +161,8 @@ namespace BannerlordAgents.WarRoom
             if (_talk.Unsent != null) sb.AppendLine(_talk.Unsent).AppendLine();
             string past = PastTalk.OpeningLine(memDir, _talk.Past);
             if (past != null) sb.AppendLine(past).AppendLine();
-            List<string> receipts = Tail(Path.Combine(_c.ChannelDir, "receipts.log"), 12);
-            if (receipts.Count > 0) _talk.Sent[ReceiptKey] = receipts[receipts.Count - 1];
+            List<string> receipts = Receipts(Path.Combine(_c.ChannelDir, "receipts.log"), OpeningReceipts, null, out string newest);
+            if (newest != null) _talk.Sent[ReceiptKey] = newest;
             string chronicle = string.Join("\n\n", new[] { ChronicleIndex(_c.ChannelDir), OtherTalksNote(_c.ChannelDir) }.Where(x => x != null));
             string pac = Str(chat["party_ai"]);
             if (pac != null && pac.Trim().Length > 0) Room.ShownIn(_talk, "PARTY AI CONTROLS NOW", pac.Trim(), hours, false);
@@ -209,19 +211,20 @@ namespace BannerlordAgents.WarRoom
         /// <summary>The key under which the conversation keeps the last line of receipts.log it was shown.</summary>
         private const string ReceiptKey = "#receipts";
 
-        /// <summary>The lines of receipts.log after the last one this conversation was shown (its last 12 when that line is gone), and that line kept.</summary>
+        /// <summary>The receipts after the last line of receipts.log this conversation was shown (the newest few when it knows of none), and the file's last line kept.</summary>
         private List<string> NewReceipts(string file)
         {
-            List<string> all = Tail(file, 60);
-            int from = 0;
-            if (_talk.Sent.TryGetValue(ReceiptKey, out string last) && last != null)
-            {
-                int at = all.LastIndexOf(last);
-                from = at >= 0 ? at + 1 : Math.Max(0, all.Count - 12);
-            }
-            else from = Math.Max(0, all.Count - 12);
-            if (all.Count > 0) _talk.Sent[ReceiptKey] = all[all.Count - 1];
-            return all.Skip(from).ToList();
+            _talk.Sent.TryGetValue(ReceiptKey, out string last);
+            List<string> receipts = Receipts(file, last != null ? LaterReceipts : OpeningReceipts, last, out string newest);
+            if (newest != null) _talk.Sent[ReceiptKey] = newest;
+            return receipts;
+        }
+
+        /// <summary>The message had no answer that counts, so its receipts are not told yet: the next one brings them again (Dec 30), after the line shown before it (null: none).</summary>
+        private void ReceiptsNotTold(string shown)
+        {
+            if (shown != null) _talk.Sent[ReceiptKey] = shown;
+            else _talk.Sent.Remove(ReceiptKey);
         }
 
         /// <summary>The whole report for an opening, each section kept as shown (so later messages can shorten it) and the chronicle's lines marked as seen.</summary>
