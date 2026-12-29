@@ -156,7 +156,7 @@ namespace BannerlordAgents
 
         /// <summary>
         /// An order as it is given: without the first of its next ones (then) that can't be, and what comes after that. next: what was left out, and why; null when all of it can be given.
-        /// Left out are the next one of an order that takes none (Orders.TakesNext), a gift from my purse and an order for a garrison or a building (gold.who-gives, plans.orders-alone), one
+        /// Left out are the next one of an order that takes none (Orders.TakesNext), a gift from my purse, grain of mine and an order for a garrison or a building (gold.who-gives, lieutenant.grain-nothing-after, plans.orders-alone), one
         /// whose name nobody knows or that can't follow this one (Unfit), one the game refuses for what is written in it, and what can't be read: a list, a word, or an order that doesn't say
         /// what to do. Until Dec 25 a list or a word was dropped without a word, an unknown name took the order before it along, and an unreadable one the rest of the answer. An empty "then"
         /// is none. own: my lieutenant's own orders, by name.
@@ -192,8 +192,10 @@ namespace BannerlordAgents
             string verb = VerbOf(at);
             if (GarrisonOrders.IsVerb(verb) || GarrisonOrders.IsVerb(VerbOf(then as JObject))) return GarrisonOrders.Alone;
             if (LieutenantGold.Words(at) != null) return "a gift from the ruler's purse takes no next order";
+            if (LieutenantGrain.Words(at) != null) return "sending the ruler's grain takes no next order";
             if (!Orders.TakesNext(verb, HasLords(at))) return verb + " takes no next order";
-            string no = Unread(then) ?? (LieutenantGold.Words((JObject)then) != null ? "a gift from the ruler's purse stands by itself in the answer" : null) ?? Unfit(verb, (JObject)then, own);
+            string no = Unread(then) ?? (LieutenantGold.Words((JObject)then) != null ? "a gift from the ruler's purse stands by itself in the answer" : LieutenantGrain.Words((JObject)then) != null ? "sending the ruler's grain stands by itself in the answer" : null)
+                        ?? Unfit(verb, (JObject)then, own);
             if (no == null) Read((JObject)then, lord, own, out _, out no);
             return no;
         }
@@ -206,8 +208,8 @@ namespace BannerlordAgents
         {
             string after = (before ?? "").Trim().ToLowerInvariant(), name = VerbOf(then).ToLowerInvariant();
             if (Library.Get(name) != null || name == "free" || name == "disband" || own(name) != null || OwnLibrary.ByHash(Str(then["tool_hash"])) != null) return null;
-            if (name != "gift" && name != "adjust" && !Orders.DoneAtOnce.Contains(name)) return "no order is called " + name;
-            return after == "gift" || Orders.DoneAtOnce.Contains(after) ? null : name + " can't follow an order that keeps its lord busy";
+            if (name != "gift" && name != "grain" && name != "adjust" && !Orders.DoneAtOnce.Contains(name)) return "no order is called " + name;
+            return after == "gift" || after == "grain" || Orders.DoneAtOnce.Contains(after) ? null : name + " can't follow an order that keeps its lord busy";
         }
 
         /// <summary>Why this can't be read as an order; null when it can.</summary>
@@ -299,6 +301,14 @@ namespace BannerlordAgents
                 whose = "";
                 return Done(o["target"] == null && o["at"] == null && a.At != null ? LieutenantGold.Words(new JObject(o) { ["at"] = a.At }) : gold);
             }
+            if (LieutenantGrain.Words(o) is string mine)   // from my inventory (Dec 30)
+            {
+                if (string.IsNullOrEmpty(a.Target != null ? Named("target") : At())) f.Refuse("it names nobody to send to");
+                if (Number("amount") is double most) { if (most != 0 && !(most >= 1)) f.Refuse("it sends at least 1"); } else f.Refuse("it names no amount");   // 0 takes back what still waits
+                Number("keep_days");
+                whose = "";
+                return Done(o["target"] == null && o["at"] == null && a.At != null ? LieutenantGrain.Words(new JObject(o) { ["at"] = a.At }) : mine);
+            }
             string lords;
             switch (kind)
             {
@@ -343,6 +353,14 @@ namespace BannerlordAgents
                     // what the giver holds back, as the game does when nothing is said: he gives less when he has not enough above it
                     if (Number("keep") is double keep) Show("keep", Math.Max(0, keep), keep); else shown.Add("keep " + Text(ToolDef.GiftKeep));
                     return Done(kind + (string.IsNullOrEmpty(to) ? "" : " " + Name(to)));
+                case "grain":   // from one lord of the realm to another (Dec 30)
+                    string getter = a.Target != null ? Named("target") : At();
+                    if (string.IsNullOrEmpty(getter)) f.Refuse("it names nobody to send to");
+                    if (Number("amount") is double load && load >= 1) Show("amount", Math.Round(load), load); else f.Refuse("it names no amount");
+                    double? days = Number("keep_days");
+                    double kept = GrainGifts.Keep(days, out _);
+                    Show("keep_days", kept, days ?? kept);
+                    return Done(kind + (string.IsNullOrEmpty(getter) ? "" : " " + Name(getter)));
             }
 
             // an order that holds its lord: ours, else one of my lieutenant's own

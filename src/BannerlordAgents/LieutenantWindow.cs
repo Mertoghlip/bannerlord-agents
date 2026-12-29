@@ -17,7 +17,7 @@ namespace BannerlordAgents
     /// instead of the game's chat box, which keeps T (ChatHook, since 0.10.2). It holds the conversation (everything since the
     /// load, newest at the bottom; since 0.10.3 it scrolls: I should be able to scroll up and down to see the full answers
     /// of my lieutenant and the chat's history), the lieutenant's proposal waiting with Approve and Decline (its list scrolls too),
-    /// a line to type in (Enter sends), and Close (Esc). The
+    /// a line to type in (Enter sends), Close (Esc), and a button that sends grain of mine by my own hand (Dec 30, GrainHand). The
     /// game stands still while it is open, and the clock cannot be started from the map meanwhile; it runs again as it ran when the
     /// window closes. Its look is the game's own text pop-up's (LieutenantWindow.xml). Game's thread (the UI's), every frame.
     /// </summary>
@@ -28,7 +28,7 @@ namespace BannerlordAgents
         private static ScreenBase _screen;
         private static LieutenantVM _vm;
         private static CampaignTimeControlMode? _clockBefore;
-        private static bool _openAsked, _closeAsked, _paused;
+        private static bool _openAsked, _closeAsked, _grainAsked, _paused;
         // the conversation's scrollbar (found once the window is up) and the frames left to hold it at the newest line
         private static ScrollbarWidget _scrollbar;
         private static int _seek, _toEnd;
@@ -68,11 +68,17 @@ namespace BannerlordAgents
         /// <summary>Close was clicked (inside the window's own event): it closes next frame, outside the window's handling.</summary>
         public static void AskClose() => _closeAsked = true;
 
+        /// <summary>Send grain was clicked: the window closes in the same way, and in the same frame the first question comes, which holds the game still in the window's place.</summary>
+        public static void AskGrain()
+        {
+            if (IsOpen) _closeAsked = _grainAsked = true; else GrainHand.Open();
+        }
+
         public static void Reset()
         {
             if (IsOpen) Close();
             Lines.Clear();
-            _openAsked = false;
+            _openAsked = _grainAsked = false;
             if (_fromBattle != null && _draft.TrimEnd().EndsWith(_fromBattle, StringComparison.Ordinal)) _draft = _draft.TrimEnd().Substring(0, _draft.TrimEnd().Length - _fromBattle.Length).TrimEnd();
             _fromBattle = null;
         }
@@ -119,9 +125,16 @@ namespace BannerlordAgents
                     _openAsked = false;
                     if (!IsOpen && OnMap() && Lieutenant.Active) Open();
                 }
-                if (!IsOpen) { _closeAsked = false; return; }
+                if (!IsOpen) { _closeAsked = _grainAsked = false; return; }
                 // every frame while open: nothing that allocates
-                if (_closeAsked || !OnMap() || ScreenManager.TopScreen != _screen) { _closeAsked = false; Close(); return; }
+                if (_closeAsked || !OnMap() || ScreenManager.TopScreen != _screen)
+                {
+                    bool grain = _grainAsked;
+                    _closeAsked = _grainAsked = false;
+                    Close();
+                    if (grain && OnMap()) GrainHand.Open();
+                    return;
+                }
                 if (_scrollbar == null && _seek > 0) { _seek--; _scrollbar = FindScrollbar(); }
                 if (_toEnd > 0) { _toEnd--; if (_scrollbar != null) _scrollbar.ValueFloat = _scrollbar.MaxValue; }
                 // the words typed: while they grow, the box keeps their end in view (no allocation: their length only)
@@ -245,6 +258,7 @@ namespace BannerlordAgents
         [DataSourceProperty] public string TitleText => "Your lieutenant";
         [DataSourceProperty] public string SendText => "Send";
         [DataSourceProperty] public string CloseText => "Close";
+        [DataSourceProperty] public string GrainText => "Send grain";
         [DataSourceProperty] public string ApproveText => "Approve";
         [DataSourceProperty] public string DeclineText => "Decline";
         [DataSourceProperty] public string HintText => "Type to your lieutenant, as much as you like, and press Enter. Scroll for earlier lines. Esc closes, and keeps what you have typed for when you open it again. The game is paused while this is open.";
@@ -326,6 +340,8 @@ namespace BannerlordAgents
         public void ExecuteApprove() => Lieutenant.Approve();
         public void ExecuteDecline() => Lieutenant.Decline();
         public void ExecuteClose() => LieutenantWindow.AskClose();
+        /// <summary>I send grain of mine by my own hand.</summary>
+        public void ExecuteGrain() => LieutenantWindow.AskGrain();
     }
 
     internal sealed class LieutenantLineVM : ViewModel
