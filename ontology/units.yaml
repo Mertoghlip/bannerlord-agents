@@ -360,3 +360,10 @@
   outputs: [src/BannerlordAgents/GrainGifts.cs, src/BannerlordAgents/GrainOrder.cs]
   tests: [tests/SmokeTest/GrainGiftsUnit.cs]
   references: [ontology/contracts/grain-gifts.md]
+- id: storm-held
+  what: What tells an agent of a siege of its own says when the storm is held, why, and what would end that.
+  owner: campaign agents
+  entries: [besiege.held-said, besiege.held-why]
+  outputs: [src/BannerlordAgents/Forecast.cs#storm-held, src/BannerlordAgents/Tools/Runner.cs#storm-held]
+  tests: [tests/SmokeTest/StormHeldUnit.cs]
+  references: [ontology/contracts/storm-held.md]
