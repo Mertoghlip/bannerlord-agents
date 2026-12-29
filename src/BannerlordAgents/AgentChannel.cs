@@ -520,6 +520,17 @@ namespace BannerlordAgents
         // ontology:end read-answer
 
         /// <summary>
+        /// A bare number, or one in quotes (Dec 30: "keep_days": "5" on a way that doesn't pass Settle was dropped without a word, and the usual number taken). What is no number at all is
+        /// refused before it comes here, with the reason (BadNumber).
+        /// </summary>
+        private static bool IsNumber(JToken v, out double n)
+        {
+            n = 0;
+            if (v.Type == JTokenType.Integer || v.Type == JTokenType.Float) { n = (double)v; return true; }
+            return v.Type == JTokenType.String && double.TryParse((string)v, NumberStyles.Float, Text.Inv, out n) && !double.IsNaN(n) && !double.IsInfinity(n);
+        }
+
+        /// <summary>
         /// One order from its JSON: lord, do, at (a holding) or target (a lord), lords (a list), settings (numbers, also
         /// accepted at the order's top level), why, and then (the next order, for the same lord). Also used for "then".
         /// </summary>
@@ -540,9 +551,9 @@ namespace BannerlordAgents
             else if (places != null && places.Type == JTokenType.String) a.Places.AddRange(((string)places).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0));
             if (o["settings"] is JObject set)
                 foreach (JProperty p in set.Properties())
-                    if (p.Value.Type == JTokenType.Integer || p.Value.Type == JTokenType.Float) a.Settings[p.Name] = (double)p.Value;
+                    if (IsNumber(p.Value, out double n)) a.Settings[p.Name] = n;
             foreach (JProperty p in o.Properties())
-                if (!OrderKeys.Contains(p.Name) && (p.Value.Type == JTokenType.Integer || p.Value.Type == JTokenType.Float)) a.Settings[p.Name] = (double)p.Value;
+                if (!OrderKeys.Contains(p.Name) && IsNumber(p.Value, out double n)) a.Settings[p.Name] = n;
             // a next order naming a tool its answer wrote carries that tool's fingerprint (Channel.Attach): it starts that very tool
             if (o["tool_hash"] is JValue th && th.Type == JTokenType.String) a.Tool = Tools.OwnLibrary.ByHash((string)th);
             return a;
