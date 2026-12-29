@@ -1739,7 +1739,7 @@ The save's files are to be repaired, with the game closed and copies made first,
 
 **Left as it is.** That a point in the water can count as reachable for the fleeing lord himself. Mending it could send him another way than today.
 
-## 87. The end of a test run takes the waiting answers of my own game's rivals (open: put back by hand on Dec 28; my own game; seen once)
+## 87. The end of a test run takes the waiting answers of my own game's rivals (mended for control runs Dec 29, open for the others; my own game; seen once)
 
 **What happens.** When I close my own game just after a save, its rivals' last answers come while it closes. They lie in the rivals' orders folders until the next load, which takes them, since they answer wakes from before the save (`CarryOn.TakesByPoke`). If a test run plays in between and reaches its end, `autopilot.ps1` (`Keep-LeftOrders`) moves them into that run's records: it empties the orders folder of every agent in the settings, also of those that are off in the run. The next load of my game then doesn't find them, and the rivals believe they have given orders that never came.
 
@@ -1749,7 +1749,19 @@ The save's files are to be repaired, with the game closed and copies made first,
 
 **Put right that time.** Copies with their old times back in the rivals' `warroom\orders`; the originals stay in the run's records with a note.
 
-**To mend.** The scripts that set my game aside for a run (`back-to-run.ps1`, `start-next.ps1`) should set the rivals' waiting answers aside too, and `to-mine.ps1` bring them back, as they already do with the kingdom's. Until then: before the next run, look into the three rivals' orders folders.
+**To mend.** The scripts that set my game aside for a run (`back-to-run.ps1`, `start-next.ps1`) should set the rivals' waiting answers aside too, and `to-mine.ps1` bring them back, as they already do with the kingdom's. Since Dec 29 the scripts of the control runs do it (`start-controls.ps1` sets them aside, `to-mine.ps1` brings them back); `back-to-run.ps1` and `start-next.ps1` don't yet. Before a run started with those two: look into the three rivals' orders folders.
+
+## 88. No list and no page of a place names the lords who stay there without troops (open; found Dec 29 in the twenty runs)
+
+**What happens.** A lord of the realm who has just been freed, or lost his party, stays in a town or castle without troops. If the place falls, the game takes him prisoner. The agent's page of the place names the lords inside only if they lead a party, the page of lords with no order leaves the others out, and no order can move them. Only a look-up by the lord's own name says where he is (KNOWN-FAULTS 67). So the agent weighs a relief, or gives a place up, without knowing who is lost with it.
+
+**How often.** In the twenty runs of the series 126 of the kingdom's 1,493 lost lords were taken as a place fell without standing in any battle, at least one in every run; eight at once in Goblin Town (facts-only 1, day 25), seven in Dale (doctrine 3, day 168).
+
+**What the agent wrote.** Doctrine 10, after Dale fell on day 190: "8 of our lords who were sitting inside the town without parties were taken with it [...] I never checked who was inside."
+
+**Where.** `HeroesWithoutParty` is read only in `TestSetup.cs`; `Capture.cs` keeps a lord without a party for his own page alone.
+
+**Not looked into.** Whether each of the 126 had no troops: the record doesn't say it, only that no battle names him.
 
 # Small wording faults
 

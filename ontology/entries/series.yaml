@@ -167,6 +167,29 @@
   min: 77
   max: 77
   unit: of 100 pairs
+- id: series.control
+  kind: rule
+  says: A control run is the same war with the game's own AI giving every order. It has the same start, tools, mod files and map settings as the runs it stands beside, and no agent is awake in it.
+  uses: [series.tools-frozen, series.mods-frozen, series.map-pace]
+  note: New on Dec 29, 2026, for the seven control runs and the doc on the twenty runs. The changed rules of the game that act without an agent act in a control too, so it is not the unmodded game's AI.
+- id: series.control-groups
+  kind: rule
+  says: Control runs played on other tools than the series are shown apart from those on its tools. The two groups are not counted together unless I say so.
+  uses: [series.control]
+  note: "New on Dec 29, 2026: the three controls of Nov 25 and 26 are on modules 0.24.6 and 0.24.7, the seven new ones on 0.31.4. The recruiting sweep for the kingdom's lords came in between."
+- id: series.told-counts
+  kind: rule
+  says: What else is counted in a run, such as sieges, lords taken, villages looted or gold given, tells how its result came about. It never decides which kind of instructions is better.
+  uses: [series.result, series.better]
+  note: New on Dec 29, 2026, for the doc on the twenty runs.
+- id: series.lords-lost
+  kind: rule
+  says: A lord of the kingdom counts as lost when an enemy takes them. A lord held by the kingdom's own side, after a fight with raiders in which its lords stood on both sides, is told apart.
+  note: New on Dec 29, 2026. The game lets the kingdom's lords join either side of a fight between raiders and an enemy realm, since both are its enemies. 43 lords in the twenty runs; two cases looked at closely (doctrine 5, day 81; facts-only 10, day 79).
+- id: series.answer-delay
+  kind: rule
+  says: How late an answer comes is the game's hours from the report that woke the agent to the moment the game reads its orders. Answers to a wake and answers from a review are told apart.
+  note: "New on Dec 29, 2026, for the doc on the twenty runs. It is the way the delays of the class paper seem to have been measured: the same script gives about its numbers on four earlier runs."
 - id: series.claude-code
   kind: fact
   says: Claude Code updates itself with VS Code. Versions 2.1.348 and 2.1.357 send the ruling agent's calls alike; only their own stamp and an unused billing entry differ.

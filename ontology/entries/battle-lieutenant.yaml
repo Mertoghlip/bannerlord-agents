@@ -1,32 +1,4 @@
 # My lieutenant in battles: What holds when my lieutenant commands my own men on my word, and shows me on the field what the tools answer.
-- id: battle-lieutenant.our-error
-  kind: rule
-  says: When our own code fails while carrying out one of its orders, only that order ends. Its formation is mine again, a line says which one and that the fault is ours, and all its other orders go on.
-  uses: [battle-lieutenant.our-error-all, battle-lieutenant.our-error-men]
-  note: "My words, Dec 27, 2026, in the command center's chat: \"End only the order it happened in.\" Until then every failure ended all its orders. One order is what one formation has been given, with the next one it carries; an order for an engine is one of its own. So are, by my reading of these words, calling men back from a machine and a move of men between two formations: when the move fails, both keep what they had."
-- id: battle-lieutenant.our-error-all
-  kind: rule
-  says: "When our code fails outside any one of its orders, all of them end, its formations are mine again, and a line says so. The same when it has failed too often in a battle, wherever that was: then it gives no more orders in that battle."
-  uses: [battle-lieutenant.our-errors-most, battle-lieutenant.our-error-men]
-  note: "My words, Dec 27, 2026, in the command center's chat: \"End only the order it happened in.\" The rest stays as it was in my plan \"Lieutenant:\" of Dec 25."
-- id: battle-lieutenant.our-errors-most
-  kind: setting
-  says: How many failures of our code in one battle are too many for my lieutenant's part.
-  value: 3
-  min: 1
-  max: 10
-  unit: failures
-  note: Failures while carrying out one order count, too.
-- id: battle-lieutenant.our-error-men
-  kind: rule
-  says: Men whose order has ended because our code failed keep the last one they were told. Only those under an order that goes on by itself stand where they are, or stay at the castle's place that some of them hold.
-  uses: [battle-lieutenant.no-ai, battle-siege.keeps-its-place]
-  note: So since 0.38.0, for sieges since 0.39.0. Until Dec 27, 2026, it stood in battle-lieutenant.our-error.
-- id: battle-lieutenant.stop
-  kind: rule
-  says: By a word or a key I end all its orders at once, not only one of them. Its formations are mine again, and their men do the same as after a failure of our own code.
-  uses: [battle-lieutenant.our-error-men]
-  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat. Words I sent before I stopped it move nobody any more, as after an order of my own."
 - id: battle-lieutenant.does-what-i-say
   kind: decision
   says: In a battle my lieutenant does what my words ask of my own men, with the tools the enemy's agent has. It moves nobody of its own accord, and proposes something only when I ask for advice.
@@ -193,6 +165,34 @@
   says: If no answer comes or its program stops, its formations keep the order they have, and written orders go on by themselves.
   uses: [battle-lieutenant.no-ai]
   note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.our-error
+  kind: rule
+  says: When our own code fails while carrying out one of its orders, only that order ends. Its formation is mine again, a line says which one and that the fault is ours, and all its other orders go on.
+  uses: [battle-lieutenant.our-error-all, battle-lieutenant.our-error-men]
+  note: "My words, Dec 27, 2026, in the command center's chat: \"End only the order it happened in.\" Until then every failure ended all its orders. One order is what one formation has been given, with the next one it carries; an order for an engine is one of its own. So are, by my reading of these words, calling men back from a machine and a move of men between two formations: when the move fails, both keep what they had."
+- id: battle-lieutenant.our-error-all
+  kind: rule
+  says: "When our code fails outside any one of its orders, all of them end, its formations are mine again, and a line says so. The same when it has failed too often in a battle, wherever that was: then it gives no more orders in that battle."
+  uses: [battle-lieutenant.our-errors-most, battle-lieutenant.our-error-men]
+  note: "My words, Dec 27, 2026, in the command center's chat: \"End only the order it happened in.\" The rest stays as it was in my plan \"Lieutenant:\" of Dec 25."
+- id: battle-lieutenant.our-errors-most
+  kind: setting
+  says: How many failures of our code in one battle are too many for my lieutenant's part.
+  value: 3
+  min: 1
+  max: 10
+  unit: failures
+  note: Failures while carrying out one order count, too.
+- id: battle-lieutenant.our-error-men
+  kind: rule
+  says: Men whose order has ended because our code failed keep the last one they were told. Only those under an order that goes on by itself stand where they are, or stay at the castle's place that some of them hold.
+  uses: [battle-lieutenant.no-ai, battle-siege.keeps-its-place]
+  note: So since 0.38.0, for sieges since 0.39.0. Until Dec 27, 2026, it stood in battle-lieutenant.our-error.
+- id: battle-lieutenant.stop
+  kind: rule
+  says: By a word or a key I end all its orders at once, not only one of them. Its formations are mine again, and their men do the same as after a failure of our own code.
+  uses: [battle-lieutenant.our-error-men]
+  note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat. Words I sent before I stopped it move nobody any more, as after an order of my own."
 - id: battle-lieutenant.i-fall
   kind: decision
   says: When I fall it keeps the formations it has and still acts only on my words. Our code takes just these back from the game's AI, in the battle's next frame.
@@ -328,6 +328,57 @@
   says: "Code puts the number only where a line speaks of a formation of mine: the first time with the name beside it, after that alone. A wall, a kind of men or an enemy with the same word stays as it is, and so do words in quotation marks."
   uses: [battle-lieutenant.says-numbers]
   note: What my lieutenant writes itself is shown as it wrote it. Built in 0.40.0 and written down here on Dec 26, when I had every chat go through what it had built.
+- id: battle-lieutenant.answer-takes
+  kind: fact
+  says: In my storm of Dale my lieutenant, on Opus 5.5, took 14 to 37 seconds for each of its five answers to words of mine.
+  known_from: seen
+  where: battle\lieutenant\calls.jsonl, battle 20261226-211111
+  version: 0.39.0
+  note: Until 0.41.0 its instructions promised some eight seconds; now they name this time. Since Dec 26 it plays my battles on Opus 5.6; to be measured again after the next one.
+- id: battle-lieutenant.gives-lines
+  kind: rule
+  says: When my words draw a line for my men, such as "along the left wall, round the bend" or "from the gate to the tower", my lieutenant gives them the shaped formation there. For all other places it keeps to its other orders.
+  uses: [battle-shaped.as-points, battle-lieutenant.at-once]
+  note: "For 0.41.0. My word, Dec 26, 2026, in the command center's chat: the shaped formation is approved, and the lieutenant gives it too, by a list of points or a named wall, tower or gate, and says how many men have a place and how many can shoot."
+- id: battle-lieutenant.can-shoot
+  kind: term
+  says: A man can shoot from his place when he has something to shoot and nothing solid stands between him and the field outside. Whether an enemy is free for his shot at that moment is counted apart.
+  uses: [battle-shaped.free]
+  note: For 0.41.0. Settled by the lieutenant's chat on Dec 26.
+- id: battle-lieutenant.line-told
+  kind: rule
+  says: As soon as the places of a line it gave are worked out, code tells me in one line how many men have a place there, how many of them can shoot from it, how many wait and where, and what the enemy holds of it.
+  example: "group 6 (archers 3) along the left wall: 82 of 108 men have a place, 64 of them can shoot from there, 26 wait in the yard"
+  uses: [battle-lieutenant.gives-lines, battle-lieutenant.can-shoot, battle-lieutenant.says-numbers, battle-shaped.told-numbers]
+  note: "For 0.41.0. My word, Dec 26, 2026, in the command center's chat: the shaped formation is approved, and the lieutenant gives it too, by a list of points or a named wall, tower or gate, and says how many men have a place and how many can shoot."
+- id: battle-lieutenant.line-told-again
+  kind: rule
+  says: I am told of a line's places again only when their number has changed much.
+  uses: [battle-lieutenant.line-told, battle-lieutenant.line-changed]
+  note: For 0.41.0. Settled by the lieutenant's chat on Dec 26.
+- id: battle-lieutenant.line-changed
+  kind: setting
+  says: By how much the number of places in a line must have changed before I am told again.
+  value: 20
+  min: 5
+  max: 100
+  unit: percent
+  note: For 0.41.0.
+- id: battle-lieutenant.line-arrived
+  kind: rule
+  says: A line is reached when enough of its places are taken, by the same share as at any other place. Men for whom it has no place, and who wait, don't count as missing.
+  uses: [battle-lieutenant.gives-lines, battle-talk.arrived-share, battle-my-sieges.told-of-orders]
+  note: For 0.41.0. Settled by the lieutenant's chat and the battle agent's on Dec 26. As with other marches I am told of it in sieges only.
+- id: battle-lieutenant.line-asked
+  kind: rule
+  says: When I only ask how many would fit along a wall, my lieutenant answers with the same numbers and can show me the places on the field. Nobody moves.
+  uses: [battle-lieutenant.where-shows, battle-shaped.told-numbers, battle-lieutenant.line-named]
+  note: For 0.41.0. Settled by the lieutenant's chat on Dec 26.
+- id: battle-lieutenant.line-stands
+  kind: rule
+  says: When its orders end, by my key, an error of ours, a stop or the end of the battle, a line it has given stands on as if I had drawn it, and the formation is mine.
+  uses: [battle-lieutenant.gives-lines, battle-lieutenant.stop, battle-lieutenant.our-error, battle-safety.stop-told]
+  note: For 0.41.0. Settled by the lieutenant's chat on Dec 26.
 - id: battle-lieutenant.left-alone
   kind: rule
   says: When I have typed nothing in its box for a while, the box shuts by itself and keeps what I had written. The battle runs at full speed again.
@@ -366,6 +417,11 @@
   min: 60
   max: 900
   unit: seconds
+- id: battle-lieutenant.line-named
+  kind: rule
+  says: "A line that was only asked about gets a name and is marked by it like a spot: small flags where the men would stand, and its numbers beside them."
+  uses: [battle-lieutenant.marks, battle-lieutenant.flags-most]
+  note: For 0.41.0. Settled by the lieutenant's chat on Dec 26.
 - id: battle-lieutenant.ordered-once
   kind: rule
   says: My guards, and a formation given back in the same answer, get an order only once and are mine again right after. They take no order that goes on by itself, no next one, and in a siege no storm, no holding and no taking back of a side.
@@ -377,62 +433,6 @@
   example: "infantry: \"side\" (left) means nothing for \"go\", and is left out"
   uses: [battle-lieutenant.words-answered]
   note: "Dec 26, 2026, for 0.41.0. The command center's word, after a look through what was built: a side given to the reserve had been passed over in silence."
-- id: battle-lieutenant.answer-takes
-  kind: fact
-  says: In my storm of Dale my lieutenant, on Opus 5.5, took 14 to 37 seconds for each of its five answers to words of mine.
-  known_from: seen
-  where: battle\lieutenant\calls.jsonl, battle 20261226-211111
-  version: 0.39.0
-  note: Until 0.41.0 its instructions promised some eight seconds; now they name this time. Since Dec 26 it plays my battles on Opus 5.6; to be measured again after the next one.
-- id: battle-lieutenant.gives-lines
-  kind: rule
-  says: When my words draw a line for my men, such as "along the left wall, round the bend" or "from the gate to the tower", my lieutenant gives them the shaped formation there. For all other places it keeps to its other orders.
-  uses: [battle-shaped.as-points, battle-lieutenant.at-once]
-  note: "For 0.41.0. My word, Dec 26, 2026, in the command center's chat: the shaped formation is approved, and the lieutenant gives it too, by a list of points or a named wall, tower or gate, and says how many men have a place and how many can shoot."
-- id: battle-lieutenant.can-shoot
-  kind: term
-  says: A man can shoot from his place when he has something to shoot and nothing solid stands between him and the field outside. Whether an enemy is free for his shot at that moment is counted apart.
-  uses: [battle-shaped.free]
-  note: For 0.41.0. Settled by the lieutenant's chat on Dec 26.
-- id: battle-lieutenant.line-told
-  kind: rule
-  says: As soon as the places of a line it gave are worked out, code tells me in one line how many men have a place there, how many of them can shoot from it, how many wait and where, and what the enemy holds of it.
-  example: "group 6 (archers 3) along the left wall: 82 of 108 men have a place, 64 of them can shoot from there, 26 wait in the yard"
-  uses: [battle-lieutenant.gives-lines, battle-lieutenant.can-shoot, battle-lieutenant.says-numbers, battle-shaped.told-numbers]
-  note: "For 0.41.0. My word, Dec 26, 2026, in the command center's chat: the shaped formation is approved, and the lieutenant gives it too, by a list of points or a named wall, tower or gate, and says how many men have a place and how many can shoot. Since Dec 27 it also says for how many there is no ground at all, not even to wait."
-- id: battle-lieutenant.line-told-again
-  kind: rule
-  says: I am told of a line's places again only when their number has changed much.
-  uses: [battle-lieutenant.line-told, battle-lieutenant.line-changed]
-  note: For 0.41.0. Settled by the lieutenant's chat on Dec 26.
-- id: battle-lieutenant.line-changed
-  kind: setting
-  says: By how much the number of places in a line must have changed before I am told again.
-  value: 20
-  min: 5
-  max: 100
-  unit: percent
-  note: For 0.41.0.
-- id: battle-lieutenant.line-arrived
-  kind: rule
-  says: A line is reached when enough of its places are taken, by the same share as at any other place. Men for whom it has no place, and who wait, don't count as missing.
-  uses: [battle-lieutenant.gives-lines, battle-talk.arrived-share, battle-my-sieges.told-of-orders]
-  note: For 0.41.0. Settled by the lieutenant's chat and the battle agent's on Dec 26. As with other marches I am told of it in sieges only. Since Dec 27 the line also says for how many there is no ground at all.
-- id: battle-lieutenant.line-asked
-  kind: rule
-  says: When I only ask how many would fit along a wall, my lieutenant answers with the same numbers and can show me the places on the field. Nobody moves.
-  uses: [battle-lieutenant.where-shows, battle-shaped.told-numbers, battle-lieutenant.line-named]
-  note: For 0.41.0. Settled by the lieutenant's chat on Dec 26.
-- id: battle-lieutenant.line-stands
-  kind: rule
-  says: When its orders end, by my key, an error of ours, a stop or the end of the battle, a line it has given stands on as if I had drawn it, and the formation is mine.
-  uses: [battle-lieutenant.gives-lines, battle-lieutenant.stop, battle-lieutenant.our-error, battle-safety.stop-told]
-  note: For 0.41.0. Settled by the lieutenant's chat on Dec 26.
-- id: battle-lieutenant.line-named
-  kind: rule
-  says: "A line that was only asked about gets a name and is marked by it like a spot: small flags where the men would stand, and its numbers beside them."
-  uses: [battle-lieutenant.marks, battle-lieutenant.flags-most]
-  note: For 0.41.0. Settled by the lieutenant's chat on Dec 26.
 - id: battle-lieutenant.in-the-chat
   kind: rule
   says: "While its box is shut, what my lieutenant says to me in a battle and what code tells me of its orders and our talk stands in the game's own chat at the lower left: one line each, beginning with \"Lieutenant\" or naming it. No area of ours opens for it."

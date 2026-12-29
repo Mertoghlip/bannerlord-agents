@@ -5734,10 +5734,20 @@
   "on": "2026-12-26",
   "text": "2ec6ca1bedd489c7"
  },
+ "mods.bow-damage": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "9c9c546892458904"
+ },
  "mods.bow-like-a-ballista": {
   "by": "my-game",
   "on": "2026-12-26",
   "text": "4ca1d0a7ccc24c6c"
+ },
+ "mods.crowd-how-much-less": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "f4cfd80e34da5059"
  },
  "mods.crowd-lets-go": {
   "by": "my-game",
@@ -5749,15 +5759,30 @@
   "on": "2026-12-26",
   "text": "edd7282b45635596"
  },
+ "mods.crush-begins": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "0a202bc26d626888"
+ },
  "mods.cut-through-how": {
   "by": "my-game",
   "on": "2026-12-26",
   "text": "612eaae4368f5f55"
  },
+ "mods.cut-through-share": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "9e7edd5622e1c547"
+ },
  "mods.cut-through-whom": {
   "by": "my-game",
   "on": "2026-12-26",
   "text": "098b58d8674eddc0"
+ },
+ "mods.dense-crush": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "b26051e716286aef"
  },
  "mods.ground-as-made": {
   "by": "my-game",
@@ -5813,6 +5838,21 @@
   "by": "my-game",
   "on": "2026-12-28",
   "text": "97e78060a1e6dfe3"
+ },
+ "mods.my-bodyguards": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "bebd685158aaef60"
+ },
+ "mods.named-man": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "6c28d7622f5002a1"
+ },
+ "mods.place-used-again": {
+  "by": "command-center",
+  "on": "2026-12-26",
+  "text": "b4f1afb88f9b2eca"
  },
  "mods.real-battles-only": {
   "by": "my-game",
