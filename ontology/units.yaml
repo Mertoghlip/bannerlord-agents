@@ -353,3 +353,10 @@
   entries: [battle-shaped.as-points, battle-shaped.one-name, battle-shaped.agent-faces, battle-shaped.same-line, battle-shaped.same-answer, battle-shaped.told-numbers, battle-shaped.reached, battle-shaped.face-enemy, battle-shaped.face-again, battle-shaped.scatter-stops, battle-shaped.guards-line, battle-shaped.other-words, battle-shaped.fails-alone, battle-shaped.thin-from, battle-shaped.ends, battle-shaped.castle-later, battle-shaped.face-known, battle-shaped.end-without-ground, battle-shaped.stop-on-the-way, battle-shaped.way-in-steps, battle-shaped.face-lines]
   outputs: [src/BannerlordAgents/Battle/BattleHandsShape.cs]
   tests: [tests/SmokeTest/ShapedOrdersUnit.cs]
+- id: grain-gifts
+  what: Grain goes from a giver's inventory to a lord of the same realm and is there after the time the way takes; and the agents' order for it.
+  owner: campaign agents
+  entries: [grain.who-gives, grain.to-whom, grain.not-out-of-a-siege, grain.at-once, grain.speed, grain.time, grain.no-way, grain.not-smaller, grain.keep-days, grain.keeps-food, grain.arrives, grain.turns-back, grain.back-waits, grain.brings-nothing, grain.room, grain.inventory-open, grain.with-the-save, grain.i-am-told, grain.agent-told, grain.seen]
+  outputs: [src/BannerlordAgents/GrainGifts.cs, src/BannerlordAgents/GrainOrder.cs]
+  tests: [tests/SmokeTest/GrainGiftsUnit.cs]
+  references: [ontology/contracts/grain-gifts.md]

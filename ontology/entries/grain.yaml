@@ -1,0 +1,89 @@
+# Gifts of grain: from the giver's inventory to a lord of the same realm, who gets them after the time the way takes.
+- id: grain.who-gives
+  kind: rule
+  says: I can send grain from my inventory to a lord of my realm, by my own hand or through my lieutenant. An agent can send it from one of its lords to another. Nobody else takes grain from me, and no agent sends me any.
+  note: From my words of Dec 30, 2026. That no agent sends me any is a reading, since I spoke only of gifts to lords.
+- id: grain.to-whom
+  kind: rule
+  says: Grain goes to a lord of the giver's own realm who leads a party, one of the giver's own clan too. None can be sent to a prisoner, a lord without a party or one inside a besieged castle or town.
+  note: "From my words of Dec 30, 2026. A lord in a siege camp isn't inside the place. Clans hired for pay count as the realm's, as for gold."
+- id: grain.not-out-of-a-siege
+  kind: rule
+  says: A giver who is himself inside a besieged castle or town can't send any, nor can a prisoner or one without a party.
+  uses: [grain.to-whom, supply.ends]
+  note: My reading. Nobody rides in past the besiegers with food either (supply.ends).
+- id: grain.at-once
+  kind: rule
+  says: Sent grain leaves the giver's inventory at that moment. It can't be called back or changed after that, and nobody can take it on its way.
+- id: grain.speed
+  kind: setting
+  says: The speed at which sent grain travels, in the game's own measure of a party's speed.
+  value: 3
+  min: 0.5
+  max: 10
+  unit: speed on the map
+  uses: [game.speed-in-an-hour]
+  note: My number of Dec 30, 2026.
+- id: grain.time
+  kind: rule
+  says: Grain takes as long as a party at a set speed, the same by day and night and on any ground, along the way the game finds from the giver to the lord as they stand when it is sent. Its hour is fixed then, wherever they go.
+  uses: [grain.speed]
+  note: From my words of Dec 30, 2026. The way over the map, not as the crow flies. If the game can't be asked, the straight line stands in for it.
+- id: grain.no-way
+  kind: rule
+  says: If the game finds no way over land from the giver to the lord, no grain is sent.
+- id: grain.not-smaller
+  kind: rule
+  says: If the giver has less grain than asked, or would keep too little food, nothing is sent. The refusal says how much grain he has and how much of it he could send.
+  uses: [grain.keeps-food]
+- id: grain.keep-days
+  kind: setting
+  says: How many days of food a giver of grain keeps for his own men when the order names no other number.
+  value: 3
+  min: 0
+  max: 30
+  unit: days
+  note: The order's option keep_days. The same as for a lord who brings food into a castle or town (supply.keep-days).
+- id: grain.keeps-food
+  kind: rule
+  says: After an order to send grain, the giver still has food for a set number of days for his own men, all his food counted. What I send by my own hand isn't held back by that.
+  uses: [grain.keep-days]
+- id: grain.arrives
+  kind: rule
+  says: At its hour the grain is in the lord's inventory, wherever he is by then, if grain could still be sent to him.
+  uses: [grain.to-whom, grain.time]
+  note: At the first full hour of the game on or after the hour it was given.
+- id: grain.turns-back
+  kind: rule
+  says: "If he can't be given it at that hour, the grain turns round: it is back in the giver's inventory after the same time once more."
+  uses: [grain.arrives]
+  example: A lord is besieged when the grain reaches him after 20 hours. 20 hours later the giver has it back, also if he serves another realm by then.
+- id: grain.back-waits
+  kind: rule
+  says: Grain that has come back waits while its giver is a prisoner, has no party or is inside a besieged place, and is his as soon as that ends. If he is dead, it goes to the head of his clan in the same way. Only without a head is it lost.
+  uses: [grain.turns-back]
+- id: grain.brings-nothing
+  kind: rule
+  says: A gift of grain brings nobody gold, influence or better relations.
+- id: grain.room
+  kind: rule
+  says: If the lord can't carry that much, it is sent all the same, but whoever sends it is told beforehand, or with the order's answer, how much more he can carry.
+  because: [game.lords-throw-away]
+- id: grain.inventory-open
+  kind: rule
+  says: While I have an inventory or a trade open, no grain can be sent out of my inventory.
+  because: [game.inventory-goes-back]
+- id: grain.with-the-save
+  kind: rule
+  says: Grain on its way belongs to the save. A load carries on what was on its way when that save was made, with the same hours, and nothing that was sent in another game.
+  note: Kept in the file of orders beside the save, never in the save itself. If that file is missing, the grain is lost, and what I am told of the missing file says so.
+- id: grain.i-am-told
+  kind: rule
+  says: "Of my own grain I'm told in the game's message log: what was sent to whom and when it arrives, that it arrived, that it turned back and why, and that it is back or lost. The realm's history has the same lines, so my lieutenant reads them too."
+- id: grain.agent-told
+  kind: rule
+  says: The answer to an agent's order says how much grain goes and when it arrives. That it arrived stands in the realm's history. That it turned back, is back or is lost comes with the agent's next message. None of this wakes it.
+  uses: [grain.arrives, grain.turns-back, wakes.listed]
+- id: grain.seen
+  kind: rule
+  says: An agent reads how much grain each of its lords carries, and what is on its way to him with the hour it arrives. It learns nothing of another realm's grain.

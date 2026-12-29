@@ -4644,10 +4644,20 @@
   "on": "2026-12-26",
   "text": "9f219abda334a129"
  },
+ "game.inventory-goes-back": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "68176d9c4cbe2982"
+ },
  "game.lord-ransom": {
   "by": "command-center",
   "on": "2026-12-24",
   "text": "0f4b0bca2c92d73c"
+ },
+ "game.lords-throw-away": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "258973400b8abfed"
  },
  "game.my-battle-ring": {
   "by": "campaign-agents",
@@ -4683,6 +4693,11 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "3dc4550a94d2da8d"
+ },
+ "game.speed-in-an-hour": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "fa466243cd37a266"
  },
  "game.storm-prepared": {
   "by": "command-center",
@@ -4873,6 +4888,106 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "6c28cfaac15d7809"
+ },
+ "grain.agent-told": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "d23e104f3fc38fc4"
+ },
+ "grain.arrives": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "534cdf0da1a5ab1c"
+ },
+ "grain.at-once": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "a51d35ae9fb3620a"
+ },
+ "grain.back-waits": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "cb8555a207b5f2dd"
+ },
+ "grain.brings-nothing": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "b1b2c5a19cbd5b9f"
+ },
+ "grain.i-am-told": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "c5c6f327afc8f4b4"
+ },
+ "grain.inventory-open": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "9c0a73053a6882c1"
+ },
+ "grain.keep-days": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "fc24a0e379661ddf"
+ },
+ "grain.keeps-food": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "efbf0c2500abfc5c"
+ },
+ "grain.no-way": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "a300746fdfbdabbe"
+ },
+ "grain.not-out-of-a-siege": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "1448799ef7f33ebd"
+ },
+ "grain.not-smaller": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "5c5b2cb4b365b72d"
+ },
+ "grain.room": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "292ab78a7df8acd0"
+ },
+ "grain.seen": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "5841cfeee6a313c9"
+ },
+ "grain.speed": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "037848a833c8fcf0"
+ },
+ "grain.time": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "6506b122b6a46ed0"
+ },
+ "grain.to-whom": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "81f713b5856e598c"
+ },
+ "grain.turns-back": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "b9cbcdd7389e8ac7"
+ },
+ "grain.who-gives": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "f2654fa8972f5f00"
+ },
+ "grain.with-the-save": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "2128ee49b237dd30"
  },
  "guard.area": {
   "by": "command-center",
