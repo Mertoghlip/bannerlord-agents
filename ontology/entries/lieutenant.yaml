@@ -160,3 +160,90 @@
   uses: [game.clan-purse]
   because: [gold.clan-floor]
   note: Built in 0.37.0 (ticket C6) by the campaign's chat. The agents of other realms read the same of their own clans.
+- id: lieutenant.grain-button
+  kind: rule
+  says: "My lieutenant's window has a button for sending grain by my own hand. It asks me three things one after the other: to whom, how much, and whether I am sure. The game's clock stands still meanwhile, and I can stop at each of them."
+  uses: [grain.who-gives]
+  note: From my words of Dec 30, 2026. That the button stands in that window is a choice made for me, see the decisions.
+- id: lieutenant.grain-no-list
+  kind: rule
+  says: If I can't send any grain at all just then, because I have none or am in no place to send it, the button says why instead of showing me the lords.
+  uses: [grain.not-out-of-a-siege, grain.inventory-open]
+- id: lieutenant.grain-lords
+  kind: rule
+  says: The list has every lord of my realm who leads a party, him whose food ends first at the top. It says how many men he has, how many days his food lasts and how much grain is on its way to him.
+  uses: [grain.to-whom]
+- id: lieutenant.grain-lord-barred
+  kind: rule
+  says: A lord to whom no grain can be sent stands in the list with the reason and can't be chosen.
+  uses: [lieutenant.grain-lords, grain.to-whom]
+- id: lieutenant.grain-how-much
+  kind: rule
+  says: Before I type how much, I read how much grain I have, how many days the lord's food lasts, how much more he can carry, what is on its way to him already and how many hours mine would take.
+  uses: [grain.time, grain.room]
+- id: lieutenant.grain-typed
+  kind: rule
+  says: What I type goes on only if it is a whole number of at least one and no more than the grain I have. Otherwise the box says what is wrong with it.
+  uses: [grain.not-smaller]
+- id: lieutenant.grain-sure
+  kind: rule
+  says: "The last question names the lord and the amount and says that it can't be called back. It says when it arrives, how long his food lasts then, what he can't carry of it, and how long my own food lasts without it. Only my yes sends it."
+  uses: [grain.at-once, grain.time, grain.room]
+- id: lieutenant.grain-my-own-food
+  kind: rule
+  says: My own hand may send all my grain. If my food would then last fewer days than any other giver has to keep, the last question warns me of it.
+  uses: [grain.keeps-food, grain.keep-days]
+- id: lieutenant.grain-yes-too-late
+  kind: rule
+  says: If the grain can't be sent any more at the moment I say yes, nothing leaves my inventory and I read why.
+  uses: [grain.at-once]
+- id: lieutenant.grain-on-my-word
+  kind: rule
+  says: My lieutenant sends grain of mine only in an answer to words I typed. After a watch, or when words from a file or out of a battle are among those it answers, sending it only becomes a proposal.
+  uses: [grain.who-gives, gold.else-proposes, lieutenant.my-word]
+  note: "As for my gold. Whether it may ever send some without a word of mine belongs to the plan of Dec 30, 2026 for handing it a front."
+- id: lieutenant.grain-may-propose
+  kind: rule
+  says: When it speaks to me anyway, my lieutenant may propose by itself to send grain to a lord whose food runs out. It isn't woken for that.
+  uses: [lieutenant.grain-on-my-word, lieutenant.only-on-word]
+- id: lieutenant.grain-whole-name
+  kind: rule
+  says: Whom an order for my grain means is found out as for a gift of my gold. A name that isn't whole, or that several lords have, sends nothing.
+  uses: [gold.whole-name]
+- id: lieutenant.grain-together
+  kind: rule
+  says: All grain of mine that one answer sends is weighed together. If I have less, or would keep food for too few days, none of it is sent, and the refusal says how much I have and how much could go.
+  uses: [grain.not-smaller, lieutenant.grain-keeps-most]
+  because: [decision.gold-in-doubt]
+- id: lieutenant.grain-keeps-most
+  kind: rule
+  says: My party keeps the days of food that every giver keeps. If the orders of one answer name other days, the most that any of them names holds for all of them.
+  uses: [grain.keeps-food, grain.keep-days]
+- id: lieutenant.grain-fails-alone
+  kind: rule
+  says: An order for my grain that fails because of its lord, who can't be sent any or whom no way leads to, is refused by itself. The grain of the same answer for others is sent.
+  uses: [grain.to-whom, grain.no-way, lieutenant.grain-together]
+- id: lieutenant.grain-while-it-waits
+  kind: rule
+  says: While its order waits for the clock, a newer one for the same lord takes its place, so its amount is the new whole, and an amount of zero takes it back. Once the grain is on its way neither can be done, and it is refused.
+  uses: [lieutenant.waits, grain.at-once, gold.changed]
+- id: lieutenant.grain-not-twice
+  kind: rule
+  says: What keeps gold of mine from being given twice, by an old answer or in place of a gift that was already made keeps my grain from it in the same way, lord by lord and not clan by clan.
+  uses: [gold.once, gold.unread-answer, gold.late-answer, gold.changed-too-late, gold.after-save, gold.asked-again]
+- id: lieutenant.grain-nothing-after
+  kind: rule
+  says: An order for my grain moves only the grain. My own party does nothing for it, and an order that is to come after it isn't given, and my lieutenant is told so.
+  uses: [lieutenant.who-obeys]
+- id: lieutenant.grain-told
+  kind: rule
+  says: "When my lieutenant sends grain of mine, changes it, takes it back or can't send it, the game's message log says so: to whom, how much, when it arrives and what I have left, or why not. The lieutenant's window stays as it is."
+  uses: [grain.i-am-told, gold.told]
+- id: lieutenant.grain-seen
+  kind: rule
+  says: Each message tells my lieutenant how much grain I have, how many days my food lasts, how much grain it could send, what of mine is on its way with its hour, and which orders for it still wait.
+  uses: [gold.seen, grain.keeps-food]
+- id: lieutenant.grain-proposal
+  kind: rule
+  says: "A proposal to send my grain is shown as it would be given: to whom, how much, and how many days of food my party keeps."
+  uses: [lieutenant.proposal-whole]
