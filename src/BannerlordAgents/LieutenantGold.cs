@@ -612,6 +612,7 @@ namespace BannerlordAgents
             if (good.Count > 0)
             {
                 double keep = good.Max(g => g.Keep);
+                Weighed(good, keep);
                 if (good.Sum(g => g.Amount) > Most(gold, keep))
                 {
                     string why = TooLittle(good, gold, keep);
@@ -622,6 +623,9 @@ namespace BannerlordAgents
         }
 
         private static string N(double n) => n.ToString("N0", Text.Inv);
+
+        /// <summary>Those of an answer that can be made are weighed with this much kept. For gold each still keeps what its own order says when its turn comes.</summary>
+        protected virtual void Weighed(List<Gift> good, double keep) { }
 
         protected virtual string TooLittle(List<Gift> gifts, int gold, double keep)
         {

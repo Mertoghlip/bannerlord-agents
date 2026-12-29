@@ -224,6 +224,7 @@
   kind: rule
   says: My party keeps the days of food that every giver keeps. If the orders of one answer name other days, the most that any of them names holds for all of them.
   uses: [grain.keeps-food, grain.keep-days]
+  note: "An order that names no days counts with every giver's own number, so one day beside it doesn't hold. What takes grain back, or fails for its lord's sake, has no say in the days."
 - id: lieutenant.grain-fails-alone
   kind: rule
   says: An order for my grain that fails because of its lord, who can't be sent any or whom no way leads to, is refused by itself. The grain of the same answer for others is sent.
@@ -236,6 +237,7 @@
   kind: rule
   says: What keeps gold of mine from being given twice, by an old answer or in place of a gift that was already made keeps my grain from it in the same way, lord by lord and not clan by clan.
   uses: [gold.once, gold.unread-answer, gold.late-answer, gold.changed-too-late, gold.after-save, gold.asked-again]
+  note: "When my grain for a lord is on its way, I have read that, and I name another amount for him, it is a new gift on top. Refused is only what was meant to change the old one. What I sent by my own hand doesn't count as given already. A change of grain that comes too late doesn't stop the gold of the same answer, nor the other way round."
 - id: lieutenant.grain-nothing-after
   kind: rule
   says: An order for my grain moves only the grain. My own party does nothing for it, and an order that is to come after it isn't given, and my lieutenant is told so.

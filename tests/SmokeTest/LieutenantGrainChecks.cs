@@ -405,11 +405,11 @@ namespace SmokeTest
                 Anew();
                 Asked(Grain("lord_girion", "60", ", \"keep_days\": 1"), Grain("lord_beorn", "50", ", \"keep_days\": 9"));
                 _check(most == "200 | " && Receipt(k).Contains("110") && Receipt(k).Contains("9 days") && State() == "90 | 60 to lord_girion by lieutenant; 50 to lord_beorn by lieutenant", "the most days that any order of the answer names hold for all of them (" + most + " | " + Receipt(k) + " | " + State() + ")");
-                // also when the order that names them can't go itself
+                // but one that fails for its lord's sake has no say in them
                 Anew();
                 Inside(_beorn, true);
                 int shut = Asked(Grain("lord_girion", "150", ", \"keep_days\": 1"), Grain("lord_beorn", "10", ", \"keep_days\": 9"));
-                _check(State() == "200 | " && Receipt(shut).Contains("only 110 can go") && Receipt(shut, 2).Contains("besieged"), "also when the order that names them is refused for its lord's sake (" + State() + " | " + Receipt(shut) + ")");
+                _check(State() == "50 | 150 to lord_girion by lieutenant" && Receipt(shut, 2).Contains("besieged"), "an order refused for its lord's sake has no say in the days kept (" + State() + " | " + Receipt(shut) + ")");
                 // all my food counts, but only grain goes
                 Anew();
                 var meat = Bare<ItemObject>();
@@ -435,17 +435,17 @@ namespace SmokeTest
                 Told(Grain("lord_girion", "50"));
                 Asked(Grain("lord_girion", "0", ", \"keep_days\": 9"), Grain("lord_beorn", "190", ", \"keep_days\": 1"));
                 _check(back == "10 | 190 to lord_beorn by lieutenant" && State() == back, "an order that takes grain back has no say in the days kept (" + back + " | " + State() + " | " + Receipt(n, 2) + ")");
-                // of two that send, only the one that names days says how many
+                // of two that send, the one that names no days counts with the usual 3
                 Anew();
                 Asked(Grain("lord_girion", "90"), Grain("lord_beorn", "100", ", \"keep_days\": 1"));
                 string one = State();
                 Anew();
                 int none = Asked(Grain("lord_girion", "90"), Grain("lord_beorn", "100"));
-                _check(one == "10 | 90 to lord_girion by lieutenant; 100 to lord_beorn by lieutenant" && State() == "200 | " && Receipt(none).Contains("only 170 can go"), "nor does one that names none; when none does, it is the usual 3 (" + one + " | " + State() + " | " + Receipt(none) + ")");
+                _check(one == "200 | " && State() == "200 | " && Receipt(none).Contains("only 170 can go"), "one that names no days counts with the usual 3, beside one that names 1 as well (" + one + " | " + State() + " | " + Receipt(none) + ")");
                 int p = Say("What would you send?");
                 Answer(p, Proposes(Grain("lord_son", "0", ", \"keep_days\": 9"), Grain("lord_girion", "90"), Grain("lord_beorn", "100", ", \"keep_days\": 1")));
                 string[] l = Lieutenant.ProposalWords().Split('\n').Where(x => x.StartsWith("- ", StringComparison.Ordinal)).ToArray();
-                _check(l.Length == 3 && l.Skip(1).All(x => x.EndsWith("keeping food for 1 day", StringComparison.Ordinal)), "and a proposal shows it so (" + string.Join(" | ", l) + ")");
+                _check(l.Length == 3 && l.Skip(1).All(x => x.EndsWith("keeping food for 3 days", StringComparison.Ordinal)), "and a proposal shows it so (" + string.Join(" | ", l) + ")");
             }
 
             private void InQuotes()
