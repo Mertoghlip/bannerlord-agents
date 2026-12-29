@@ -3,6 +3,10 @@
   kind: rule
   says: I can send grain from my inventory to a lord of my realm, by my own hand or through my lieutenant. An agent can send it from one of its lords to another. Nobody else takes grain from me, and no agent sends me any.
   note: From my words of Dec 30, 2026. That no agent sends me any is a reading, since I spoke only of gifts to lords.
+- id: grain.any-lord
+  kind: rule
+  says: The lord who gets it can be any lord of the realm, also one the agent doesn't command. Nobody sends grain to himself.
+  uses: [grain.who-gives]
 - id: grain.to-whom
   kind: rule
   says: Grain goes to a lord of the giver's own realm who leads a party, one of the giver's own clan too. None can be sent to a prisoner, a lord without a party or one inside a besieged castle or town.
@@ -43,24 +47,24 @@
   min: 0
   max: 30
   unit: days
-  note: The order's option keep_days. The same as for a lord who brings food into a castle or town (supply.keep-days).
+  note: The order's option keep_days. The same as for a lord who brings food into a castle or town (supply.keep-days). A number outside the limits is taken as the nearest limit, as with every order, and the answer says so.
 - id: grain.keeps-food
   kind: rule
   says: After an order to send grain, the giver still has food for a set number of days for his own men, all his food counted. What I send by my own hand isn't held back by that.
   uses: [grain.keep-days]
 - id: grain.arrives
   kind: rule
-  says: At its hour the grain is in the lord's inventory, wherever he is by then, if grain could still be sent to him.
+  says: At its hour the grain is in the lord's inventory, wherever he is by then, if he still belongs to the realm it was sent in and could still be given it. What has become of the giver doesn't matter.
   uses: [grain.to-whom, grain.time]
   note: At the first full hour of the game on or after the hour it was given.
 - id: grain.turns-back
   kind: rule
-  says: "If he can't be given it at that hour, the grain turns round: it is back in the giver's inventory after the same time once more."
+  says: "If he can't be given it at that hour, the grain turns round: it is back in the giver's inventory after the same time once more, counted from the hour it was due."
   uses: [grain.arrives]
   example: A lord is besieged when the grain reaches him after 20 hours. 20 hours later the giver has it back, also if he serves another realm by then.
 - id: grain.back-waits
   kind: rule
-  says: Grain that has come back waits while its giver is a prisoner, has no party or is inside a besieged place, and is his as soon as that ends. If he is dead, it goes to the head of his clan in the same way. Only without a head is it lost.
+  says: Grain that is back waits while its giver is a prisoner, has no party or is in a besieged place, and is his as soon as that ends. If he is dead, it goes to the head of his clan in the same way. If the clan has no living head either, it is lost.
   uses: [grain.turns-back]
 - id: grain.brings-nothing
   kind: rule
@@ -86,4 +90,4 @@
   uses: [grain.arrives, grain.turns-back, wakes.listed]
 - id: grain.seen
   kind: rule
-  says: An agent reads how much grain each of its lords carries, and what is on its way to him with the hour it arrives. It learns nothing of another realm's grain.
+  says: An agent reads how much grain each of its lords carries, and what others have sent him, with the hour it arrives. His own grain on its way back isn't counted there. It learns nothing of another realm's grain.

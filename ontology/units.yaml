@@ -356,7 +356,7 @@
 - id: grain-gifts
   what: Grain goes from a giver's inventory to a lord of the same realm and is there after the time the way takes; and the agents' order for it.
   owner: campaign agents
-  entries: [grain.who-gives, grain.to-whom, grain.not-out-of-a-siege, grain.at-once, grain.speed, grain.time, grain.no-way, grain.not-smaller, grain.keep-days, grain.keeps-food, grain.arrives, grain.turns-back, grain.back-waits, grain.brings-nothing, grain.room, grain.inventory-open, grain.with-the-save, grain.i-am-told, grain.agent-told, grain.seen]
+  entries: [grain.who-gives, grain.any-lord, grain.to-whom, grain.not-out-of-a-siege, grain.at-once, grain.speed, grain.time, grain.no-way, grain.not-smaller, grain.keep-days, grain.keeps-food, grain.arrives, grain.turns-back, grain.back-waits, grain.brings-nothing, grain.room, grain.inventory-open, grain.with-the-save, grain.i-am-told, grain.agent-told, grain.seen]
   outputs: [src/BannerlordAgents/GrainGifts.cs, src/BannerlordAgents/GrainOrder.cs]
   tests: [tests/SmokeTest/GrainGiftsUnit.cs]
   references: [ontology/contracts/grain-gifts.md]
@@ -374,3 +374,10 @@
   outputs: [src/BannerlordAgents/OrderNews.cs]
   tests: [tests/SmokeTest/OrderNewsUnit.cs]
   references: [ontology/contracts/order-news.md]
+- id: storm-held
+  what: What tells an agent of a siege of its own says when the storm is held, why, and what would end that.
+  owner: campaign agents
+  entries: [besiege.held-said, besiege.held-why]
+  outputs: [src/BannerlordAgents/Forecast.cs#storm-held, src/BannerlordAgents/Tools/Runner.cs#storm-held]
+  tests: [tests/SmokeTest/StormHeldUnit.cs]
+  references: [ontology/contracts/storm-held.md]
