@@ -39,6 +39,7 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--grain-gifts") return GrainGiftsAlone(args);   // gifts of grain between the lords of a realm, their checks alone
             if (args.Length > 0 && args[0] == "--storm-held") return StormHeldAlone(args);   // what an agent is told of a siege of its own whose storm is held, its checks alone
             if (args.Length > 0 && args[0] == "--my-grain") return MyGrainAlone(args);   // grain from my own inventory, by my hand and by my lieutenant, their checks alone
+            if (args.Length > 0 && args[0] == "--inside-a-siege") return InsideASiegeAlone();   // orders given to a lord inside a besieged place, their checks alone
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
             if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);
             if (args.Length > 2 && args[0] == "--waysdump") return WaysDump(args);
@@ -321,6 +322,7 @@ namespace SmokeTest
             GrainGiftTests(root);   // Dec 30: gifts of grain, on the way, turned round, over a save
             StormHeldTests(root);   // Dec 30: what an agent is told of a siege of its own whose storm is held
             MyGrainTests(root);   // Dec 30: grain from my own inventory, in three questions or by my lieutenant on my word
+            InsideASiegeTests(root);   // Dec 30: an order given to a lord inside a besieged holding, and who may go out of it
             LieutenantAnswersTests(root);   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
             OneOrderEndsUnitTests(root);   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
             LineAskedUnitTests(root);
