@@ -162,6 +162,9 @@ namespace BannerlordAgents.Tools
         public bool Nowhere, GuardRefused;
         /// <summary>A guard put off is tried again from this hour on (NextRefused), without a word; NaN: at once (GuardDue).</summary>
         public double GuardFrom = double.NaN;
+        /// <summary>A siege order's storm rule as it was last handed to the game (Dec 30), and why the storm guard last held the storm.</summary>
+        public StormRule Storm;
+        public string GuardWhy;
         /// <summary>The siege of ours whose camp he left to ride to a fight, until he is back in it with no fight to ride to: he counts as gone from it (orders.help-from-camp).</summary>
         public string FromCamp;
         /// <summary>The order he was handed on to (Left), for a save made before the game's side has started it: it starts at his first hour after the load.</summary>
@@ -530,8 +533,10 @@ namespace BannerlordAgents.Tools
             if (t.Settings.ContainsKey("storm") && StormRuleOf(t) is StormRule waits)
             {
                 waits.Hold = true;
+                waits.HoldBy = "the load of the save";
                 waits.HoldWhy = "a save was just loaded, and the order hasn't weighed a storm since";
-                StormSink(o.Party, waits);
+                waits.HoldEnds = "it ends with the order's next hour, when it weighs one";
+                HandStorm(t, waits);
             }
             Diag.Count("tool:carried on");
             Diag.Event("tool", "carried on", new { id, tool = def.Name, version = def.VersionText, author = def.Author, lord = o.Lord, party = o.Party, state = t.State, move = m?.ToString() });
@@ -950,7 +955,7 @@ namespace BannerlordAgents.Tools
                 Stalled(t, me, w, scope);
             }
             Issue(t, w);
-            if (t.Settings.ContainsKey("storm")) StormSink(t.Order.Party, StormRuleOf(t, w));
+            if (t.Settings.ContainsKey("storm")) HandStorm(t, StormRuleOf(t, w));
             if (t.Settings.ContainsKey("engines")) DrillSink(t.Order.Party, DrillRuleOf(t));
             return own;
         }
@@ -1045,8 +1050,38 @@ namespace BannerlordAgents.Tools
         {
             Snapshot s = t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm);
             if (s?.Watched == null || !t.Entered || !t.Settings.ContainsKey("storm")) return;
-            StormSink(t.Order.Party, StormRuleOf(t, WorldFor(s, t)));
+            HandStorm(t, StormRuleOf(t, WorldFor(s, t)));
         }
+
+        // ontology:begin storm-held
+        /// <summary>A siege order's storm rule to the game, kept with the order, so that whatever tells of the siege says what the game goes by.</summary>
+        private static void HandStorm(ToolInstance t, StormRule r)
+        {
+            t.Storm = r;
+            StormSink(t.Order.Party, r);
+        }
+
+        /// <summary>
+        /// The storm rule the game goes by for a party's siege order, with what holds the storm (Dec 30: the siege's line was made from the order's numbers alone, so it never knew of a
+        /// hold); one that hasn't been handed over yet is weighed now. Null: he holds no siege order, or it doesn't besiege now.
+        /// </summary>
+        public static StormRule StormRuleGiven(string party, Snapshot s)
+        {
+            ToolInstance t = ForParty(party);
+            return t == null || !t.Settings.ContainsKey("storm") || !Besieges(t) ? null : t.Storm ?? StormRuleOf(t, WorldFor(s, t));
+        }
+
+        /// <summary>Why the storm guard holds a storm: who could come and when, how strong against the camp, and what they would do to it.</summary>
+        private static string GuardReason(World.StormCheckResult c, World w, string place, double guard)
+        {
+            List<string> first = c.Comers.OrderByDescending(x => x.Strength).Take(3).Select(x => w.Name(x.Id) + " (strength " + Text.N((int)Math.Round(x.Strength)) + ") about " + Text.When(w.Hours + x.At)).ToList();
+            float camp = w.Siege(place)?.Attackers ?? 0;
+            return "enemy strength " + Text.N((int)Math.Round(c.ReliefStrength)) + " (" + c.ReliefCount + (c.ReliefCount == 1 ? " lord or army" : " lords and armies")
+                   + (first.Count == 0 ? "" : c.ReliefCount > first.Count ? ", the strongest " + Text.List(first) : ", " + Text.List(first)) + ") could reach the camp" + (camp > 0 ? ", of strength " + Text.N((int)Math.Round(camp)) + "," : "")
+                   + " within the " + Math.Round(c.Hours) + " hours a storm would last if nobody came, and, " + (c.Massed ? "holding back and striking together once the last of them is there" : "joining one by one as each arrives")
+                   + " (the worse of the two), would " + (c.Won ? "leave the besiegers " + Math.Round(c.LeftShare * 100) + "% of their men, fewer than the " + Math.Round(guard * 100) + "% they must keep" : "turn it");
+        }
+        // ontology:end storm-held
 
         private static StormRule StormRuleOf(ToolInstance t, World w = null)
         {
@@ -1077,10 +1112,12 @@ namespace BannerlordAgents.Tools
                 if (hold)
                 {
                     rule.Hold = true;
-                    rule.HoldWhy = c == null ? "the storm guard holds it (its last weighing found a relief that could turn it; it is weighed again within 2 hours)"
-                                 : "enemy strength " + Math.Round(c.ReliefStrength) + " (" + c.ReliefCount + (c.ReliefCount == 1 ? " lord or army" : " lords and armies") + ") could reach the camp within the "
-                                   + Math.Round(c.Hours) + " hours a storm would last if nobody came, and, " + (c.Massed ? "holding back and striking together once the last of them is there" : "joining one by one as each arrives")
-                                   + " (the worse of the two), would " + (c.Won ? "leave the besiegers " + Math.Round(c.LeftShare * 100) + "% of their men" : "turn it");
+                    rule.HoldBy = "the storm guard";
+                    if (c != null) t.GuardWhy = GuardReason(c, w, t.Order.At, guard);
+                    rule.HoldWhy = c != null ? t.GuardWhy : "this hour's weighing finds a storm clear, but a decision of the guard stands for 2 hours; when it last held the storm, "
+                                                            + (t.GuardWhy ?? "it had found a relief that could reach the camp and turn it");
+                    rule.HoldEnds = "it ends once a weighing (each hour, a decision stands 2 hours) finds that a storm would be won with at least " + Math.Round(guard * 100)
+                                    + "% of the besiegers' men left, everybody counted who could still come in time, or when the order's storm_guard is set to 0";
                 }
             }
             // module 0.27.2 (Nov 30): a storm long enough for the whole defending realm to come is held until the agent decides (storm_whole_realm 1 storms anyway);
@@ -1094,6 +1131,8 @@ namespace BannerlordAgents.Tools
                 if (wc != null && whole <= 0 && wc.WholeRealm)
                 {
                     rule.Hold = true;
+                    rule.HoldBy = "the question about whole realms";
+                    rule.HoldEnds = "it also ends once a storm would no longer last that long";
                     rule.HoldWhy = "a storm begun now would last about " + Math.Round(wc.Hours) + " hours if nobody came, long enough for every lord of " + wc.Realm + " to reach it, even from its farthest castle or town ("
                                    + wc.Farthest + ", about " + Math.Round(wc.RealmReach) + " hours off)"
                                    + (wc.Others.Count > 0 ? ", and of " + World.OthersText(wc) + ", whose lords would fight beside the defenders" : "")
@@ -1102,6 +1141,8 @@ namespace BannerlordAgents.Tools
                 else if (wc != null && wc.Others.Count > 0)
                 {
                     rule.Hold = true;
+                    rule.HoldBy = "the question about whole realms";
+                    rule.HoldEnds = "it also ends once a storm would no longer last that long";
                     rule.HoldWhy = "a storm begun now would last about " + Math.Round(wc.Hours) + " hours if nobody came, long enough for every lord of " + World.OthersText(wc)
                                    + " to reach it, realms at war with you and at peace with " + wc.Realm + ", whose lords would fight beside the defenders: the camp holds until you decide (storm_whole_realm 2 storms anyway)";
                 }
@@ -1647,7 +1688,7 @@ namespace BannerlordAgents.Tools
         {
             string end = last.End;
             t.Finished = true;
-            if (t.Settings.ContainsKey("storm")) StormSink(t.Order.Party, null);
+            if (t.Settings.ContainsKey("storm")) HandStorm(t, null);
             if (t.Settings.ContainsKey("engines")) DrillSink(t.Order.Party, null);
             // the tool run's outcome is taken here, where the tool itself ends, not later when the lord's hold ends (0.13)
             Outcomes.End(t.Id, end == "fail" ? "failed" : end == "stop" ? "stopped" : t.Order.Then != null && end != "stop" ? "done, next order" : end == "hold" ? "done, holds" : "done",
@@ -1695,7 +1736,7 @@ namespace BannerlordAgents.Tools
             t.GuardFrom = double.NaN;
             t.Sally = null;
             t.SiegeLeft = false;
-            if (t.Settings.ContainsKey("storm")) StormSink(t.Order.Party, null);
+            if (t.Settings.ContainsKey("storm")) HandStorm(t, null);
             if (t.Settings.ContainsKey("engines")) DrillSink(t.Order.Party, null);
             t.HasStand = t.GoingBack = false;
             t.Shelter = t.ShelterFrom = t.SupplyAt = t.ReliefOf = t.ReliefTarget = null;
