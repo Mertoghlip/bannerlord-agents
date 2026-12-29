@@ -57,8 +57,11 @@ namespace BannerlordAgents
             Hero lord = Hero.Find(id);
             string no = GrainGifts.Look(Hero.MainHero, lord, amount, 0).Refusal;
             if (no != null) { Nothing(no); return; }
+            bool said = false;
             InformationManager.ShowInquiry(new InquiryData("Send " + Text.N(amount) + " grain to " + Names.Hero(lord) + "?", Question(lord, amount), true, true, "Send it", "Stop", () => Safely(() =>
             {
+                if (said) return;   // one question is one gift, whatever calls its yes again
+                said = true;
                 string late = Yes(Hero.Find(id), amount);
                 if (late != null) Nothing(late);
             }), () => { }), true);
@@ -81,7 +84,7 @@ namespace BannerlordAgents
 
         /// <summary>Why I can't send any grain at all now; null when I can.</summary>
         public static string Bar()
-            => Shut("you are", "you lead") ?? (GrainGifts.InventoryOpen() ? "an inventory or a trade is open: close it first" : GrainGifts.Has(Hero.MainHero) < 1 ? "you have no grain" : Leaders().Count == 0 ? "no other lord of your realm leads a party now" : null);
+            => Shut("you are", "you lead") ?? (!(Hero.MainHero.MapFaction is Kingdom) ? "you serve no realm, and grain goes to the lords of your own" : GrainGifts.InventoryOpen() ? "an inventory or a trade is open: close it first" : GrainGifts.Has(Hero.MainHero) < 1 ? "you have no grain" : Leaders().Count == 0 ? "no other lord of your realm leads a party now" : null);
 
         internal static bool Leads(Hero h) => h?.PartyBelongedTo is MobileParty p && p.IsActive && p.LeaderHero == h && p.PartyComponent is LordPartyComponent;
 
