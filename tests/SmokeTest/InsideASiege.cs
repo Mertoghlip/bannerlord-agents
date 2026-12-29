@@ -101,7 +101,7 @@ namespace SmokeTest
                 s.InspectedByWatched.Add(Town);
                 s.InspectedByWatched.Add(TownVillage);
                 foreach (string id in new[] { Castle, Keep, Town }) { SettlementRow c = s.SettlementById[id]; c.Food = _food; c.FoodCap = 400; c.FoodPerDay = 30; }
-                foreach (string id in _besieged) { s.SettlementById[id].BesiegedBy = "player_k"; s.SettlementById[id].Besieger = _camp?.Id; }
+                foreach (string id in _besieged) { s.SettlementById[id].BesiegedBy = "player_k"; s.SettlementById[id].Besieger = _parties.FirstOrDefault(p => p.Besieging == id)?.Id ?? _camp?.Id; }
                 return s;
             }
 
@@ -614,10 +614,10 @@ namespace SmokeTest
             private void OnesOwnPlace()
             {
                 // whom he follows or is held ready for is inside with him: he stays as long as that one does, and goes out with him
-                foreach (string tool in new[] { "follow", "reserve" })
+                foreach (string tool in new[] { "follow", "reserve", "join" })
                 {
                     Fresh();
-                    PartyRow him = In(Castle, 300), chief = In(Castle, 600, "chief", "Ugluk");
+                    PartyRow him = In(Castle, 300), chief = Leading(In(Castle, 600, "chief", "Ugluk"));
                     Siege(Castle, 3000);
                     Look();
                     int with = Give(him, An(tool, null, "p_chief"), ("caution", 0));
@@ -666,23 +666,20 @@ namespace SmokeTest
                 Look();
                 int away = Give(alone, An("follow", null, "p_back"), ("caution", 0));
                 Check(Goes(away, Castle) && SaysOut(Runner.TakeReceiptNote(away)), "orders.out-of-a-siege: ordered to follow a lord who is outside, he goes out to him, and the answer says so (" + Did(away) + ")");
-                // whether this one is carried out inside or outside is open; what the answer says has to be what he does
-                PartyRow me;
-                foreach (Given x in new[]
-                {
-                    An("relieve", Town), An("join", null, "p_chief")
-                })
-                {
-                    Fresh();
-                    me = In(Castle, 300);
-                    In(Castle, 600, "chief", "Ugluk");
-                    Siege(Castle, 3000);
-                    _besieged.Add(Town);
-                    Look();
-                    int a = Give(me, x, ("caution", 0));
-                    string note = Runner.TakeReceiptNote(a);
-                    Check(Goes(a, Castle) == SaysOut(note), "orders.out-of-a-siege: inside besieged Orc Castle, ordered " + x.Shown + ": the answer says that he goes out if he does, and nothing of it if he stays (" + Did(a) + "; " + (note ?? "no note") + ")");
-                }
+                // to relieve another besieged place he has to go out: with a side strong enough at once, and the answer says so
+                Fresh();
+                PartyRow me = In(Castle, 6000);
+                Siege(Castle, 300);
+                PartyRow camp = Party("camp2", "Theoden", "player_k", 300, Spot(Town).X + 1, Spot(Town).Y + 1, 0.3f);
+                camp.Besieging = camp.TargetSettlement = Town;
+                camp.Doing = "BesiegeSettlement";
+                _besieged.Add(Town);
+                Look();
+                int relief = Give(me, An("relieve", Town), ("caution", 0));
+                string said = Runner.TakeReceiptNote(relief), at = Did(relief);
+                Hours(3);
+                Check(Moves(relief).Any(m => !Inside(m, Castle)), "orders.out-of-a-siege: inside besieged Orc Castle, ordered to relieve besieged Orc Town, and strong enough for it: he goes out (at once: " + at + "; within three hours: " + Did(relief) + ")");
+                Check(SaysOut(said), "orders.out-of-a-siege: and the answer says that he goes out past the besiegers (" + (said ?? "no note") + ")");
                 // two places besieged, and he is in one of them
                 Fresh();
                 me = In(Castle, 300);
