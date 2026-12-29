@@ -133,6 +133,8 @@ namespace BannerlordAgents
             if (lord == null) return "there is nobody to send the grain to";
             if (giver == lord) return Names.Hero(giver) + " can't send grain to himself";
             if (lord == Hero.MainHero) return "grain is sent to the lords of the realm, not to " + Names.Hero(lord) + ", the human player";
+            // an open inventory puts the goods back as they were when it was opened, if what was done in it is undone: the grain would be there twice
+            if (giver == Hero.MainHero && InventoryOpen()) return "an inventory is open; close it first";
             return Shut(giver) ?? LordBar(giver.MapFaction, lord);
         }
 
@@ -192,8 +194,6 @@ namespace BannerlordAgents
         public static GrainLoad Send(Hero giver, Hero lord, int amount, double keepDays, string by, out string refusal)
         {
             bool mine = giver != null && giver == Hero.MainHero;
-            // an open inventory puts the goods back as they were when it was opened, if what was done in it is undone: the grain would be there twice
-            if (mine && InventoryOpen()) { refusal = "an inventory is open; close it first"; return null; }
             GrainLook k = Look(giver, lord, amount, keepDays);
             refusal = k.Refusal;
             if (refusal != null) return null;
