@@ -4379,6 +4379,16 @@
   "on": "2026-12-24",
   "text": "4895739091eb286c"
  },
+ "besiege.held-said": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "eaab317f3954e09f"
+ },
+ "besiege.held-why": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "fb5f8ab3746a130f"
+ },
  "besiege.holds-off": {
   "by": "owner",
   "on": "2026-12-24",
@@ -4894,10 +4904,15 @@
   "on": "2026-12-30",
   "text": "d23e104f3fc38fc4"
  },
+ "grain.any-lord": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "bdb8821bc2b77142"
+ },
  "grain.arrives": {
   "by": "campaign-agents",
   "on": "2026-12-30",
-  "text": "534cdf0da1a5ab1c"
+  "text": "00e596eb83476f04"
  },
  "grain.at-once": {
   "by": "campaign-agents",
@@ -4907,17 +4922,32 @@
  "grain.back-waits": {
   "by": "campaign-agents",
   "on": "2026-12-30",
-  "text": "cb8555a207b5f2dd"
+  "text": "eb291970e8724138"
  },
  "grain.brings-nothing": {
   "by": "campaign-agents",
   "on": "2026-12-30",
   "text": "b1b2c5a19cbd5b9f"
  },
+ "grain.file-missing": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "a612fc3276d401cd"
+ },
+ "grain.full-hour": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "a0e026445e4618a1"
+ },
  "grain.i-am-told": {
   "by": "campaign-agents",
   "on": "2026-12-30",
   "text": "c5c6f327afc8f4b4"
+ },
+ "grain.instructions": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "ed1a8af3180dde38"
  },
  "grain.inventory-open": {
   "by": "campaign-agents",
@@ -4957,7 +4987,7 @@
  "grain.seen": {
   "by": "campaign-agents",
   "on": "2026-12-30",
-  "text": "5841cfeee6a313c9"
+  "text": "8eeb987a5b6b2647"
  },
  "grain.speed": {
   "by": "campaign-agents",
@@ -4977,7 +5007,7 @@
  "grain.turns-back": {
   "by": "campaign-agents",
   "on": "2026-12-30",
-  "text": "b9cbcdd7389e8ac7"
+  "text": "ab2da9e7c5647245"
  },
  "grain.who-gives": {
   "by": "campaign-agents",
@@ -5114,6 +5144,11 @@
   "on": "2026-12-24",
   "text": "f272fb20c8808b27"
  },
+ "guard.inside-already": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "c326194c7cab24d8"
+ },
  "guard.inside-hours": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -5143,6 +5178,11 @@
   "by": "campaign-agents",
   "on": "2026-12-26",
   "text": "2930b172dfed1371"
+ },
+ "guard.looks-first": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "a1d1ac95eb91f493"
  },
  "guard.loop": {
   "by": "command-center",
@@ -5607,7 +5647,7 @@
  "lieutenant.grain-no-list": {
   "by": "lieutenant",
   "on": "2026-12-30",
-  "text": "93fc2872f044da1c"
+  "text": "45ff5f28a2c943fb"
  },
  "lieutenant.grain-not-twice": {
   "by": "lieutenant",
@@ -5628,6 +5668,11 @@
   "by": "lieutenant",
   "on": "2026-12-30",
   "text": "d8304c7a4dcb11d0"
+ },
+ "lieutenant.grain-search": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "48c48fb88d575479"
  },
  "lieutenant.grain-seen": {
   "by": "lieutenant",
@@ -6429,6 +6474,11 @@
   "on": "2026-12-24",
   "text": "52c0b8353a81e789"
  },
+ "orders.out-of-a-siege": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "e60c54ace4bad377"
+ },
  "orders.over": {
   "by": "owner",
   "on": "2026-12-24",
@@ -6498,6 +6548,11 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "4b6a03c4ae8d7f8b"
+ },
+ "orders.stays-with-him": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "a11c4fa74d48b075"
  },
  "orders.target-danger": {
   "by": "owner",
@@ -6918,6 +6973,11 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "0b352b6317008980"
+ },
+ "recruit.in-a-siege": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "992ce94acf378ed0"
  },
  "recruit.max-days": {
   "by": "command-center",

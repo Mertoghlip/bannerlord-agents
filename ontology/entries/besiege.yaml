@@ -224,6 +224,15 @@
   kind: rule
   says: When the storm guard no longer holds the storm, the camp storms by its order's usual rule, and the agent is told. Each decision stands for a set time, but new enemies within reach bring the guard back at once.
   uses: [besiege.guard-stands, besiege.guard-new]
+- id: besiege.held-said
+  kind: rule
+  says: While something holds the storm of a camp of ours, whatever tells an agent of that siege says that the storm is held, by what and why, and what would end it. It gives no hour for the storm, only when the order's own rule for it would be met.
+  uses: [besiege.guard-holds, besiege.asks-first, besiege.after-a-load, besiege.leader-decides]
+  note: "Dec 30, 2026, from my own game: at Nanduhirion the guard held the storm, but the report said that by its rule the camp storms now, and my lieutenant told me so. It holds for the siege's line in the report, its page and the answers that repeat it, and for the hour by which a siege counts as decided. An order that leaves the storm to the game's commander has no rule of its own that could be met, so nothing is said of when he might choose to storm."
+- id: besiege.held-why
+  kind: rule
+  says: For a storm the guard holds, the reason names how many enemies could arrive in time, the strongest of them with their hours, their strength against the camp's, and whether they would turn the storm or how much of the camp they would leave.
+  uses: [besiege.held-said, besiege.guard-share]
 - id: besiege.after-a-load
   kind: rule
   says: After a save is loaded, no camp of ours storms until its siege orders have looked at the siege once. The engines go on by the order from the first moment.
