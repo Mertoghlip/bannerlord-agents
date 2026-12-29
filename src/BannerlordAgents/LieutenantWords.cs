@@ -303,6 +303,7 @@ namespace BannerlordAgents
             }
             if (LieutenantGrain.Words(o) is string mine)   // from my inventory (Dec 30)
             {
+                if (LieutenantGrain.Unread(o) is string wrong) f.Refuse(wrong);
                 if (string.IsNullOrEmpty(a.Target != null ? Named("target") : At())) f.Refuse("it names nobody to send to");
                 if (Number("amount") is double most) { if (most != 0 && !(most >= 1)) f.Refuse("it sends at least 1"); } else f.Refuse("it names no amount");   // 0 takes back what still waits
                 Number("keep_days");

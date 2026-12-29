@@ -1262,7 +1262,7 @@ namespace BannerlordAgents
             var chained = new List<(AgentChannel.AgentOrder Of, JToken Next, string Why)>();
             foreach (JObject written in (p.Orders ?? new JArray()).OfType<JObject>())
             {
-                JObject o = LieutenantWords.Cut(written, own, out JToken next, out string never);
+                JObject o = LieutenantWords.Cut(LieutenantGrain.Settled(written), own, out JToken next, out string never);
                 // one that cannot be read ("why" written as a list, say) is refused by itself: thrown here, it would leave the rest of the answer half taken
                 AgentChannel.AgentOrder order;
                 string why = null;

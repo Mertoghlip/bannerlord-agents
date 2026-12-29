@@ -25,12 +25,16 @@
     "stay_inside": [0, 0, 1, "1: he stands a siege in the holding even if it wouldn't hold (if it falls, he is taken with it); 0: only when it would hold, or when there is no other holding for him to guard"],
     "idle_days": [4, 0, 30, "after this many days inside one place with no siege of it and no battle of his you are told, and again every as many days; 0: never"]
   },
-  "init": {"fresh": "1", "i": "pick(friendly(places[pick(start_stop < count(places), start_stop, 0)]) and not besieged(places[pick(start_stop < count(places), start_stop, 0)]), pick(start_stop < count(places), start_stop, 0), pick(start_stop < count(places), start_stop, 0) + stops_on(places, pick(start_stop < count(places), start_stop, 0)) - pick(pick(start_stop < count(places), start_stop, 0) + stops_on(places, pick(start_stop < count(places), start_stop, 0)) >= count(places), count(places), 0))", "slot": "turn", "group": "1 + min(4, count(lords))", "phase": "0", "leg": "now", "chk": "now", "arr": "0", "took": "0", "foe": "none", "rel": "0", "rt": "0", "weigh_at": "0", "chase_gap": "0", "best_at": "0", "hs": "reach_hours", "left": "{}", "haven": "at", "went": "0", "out_at": "-100", "said": "0", "nb": "0", "brc": "0", "feed_after": "0", "feeding": "0", "fed_at": "0", "told_idle": "-1000000"},
+  "init": {"fresh": "1", "stood": "0", "i": "pick(friendly(places[pick(start_stop < count(places), start_stop, 0)]) and not besieged(places[pick(start_stop < count(places), start_stop, 0)]), pick(start_stop < count(places), start_stop, 0), pick(start_stop < count(places), start_stop, 0) + stops_on(places, pick(start_stop < count(places), start_stop, 0)) - pick(pick(start_stop < count(places), start_stop, 0) + stops_on(places, pick(start_stop < count(places), start_stop, 0)) >= count(places), count(places), 0))", "slot": "turn", "group": "1 + min(4, count(lords))", "phase": "0", "leg": "now", "chk": "now", "arr": "0", "took": "0", "foe": "none", "rel": "0", "rt": "0", "weigh_at": "0", "chase_gap": "0", "best_at": "0", "hs": "reach_hours", "left": "{}", "haven": "at", "went": "0", "out_at": "-100", "said": "0", "nb": "0", "brc": "0", "feed_after": "0", "feeding": "0", "fed_at": "0", "told_idle": "-1000000"},
   "start": "ride",
   "states": {
     "ride": { "about": "on the loop around {at}, riding to {places[i]}", "do": "goto places[i]",
       "when": [
-        { "if": "hours_in_state >= 1 or fresh > 0", "go": "look", "set": {"fresh": "0", "chk": "now", "hs": "pick(hours_to(nearest_fort()) != none, min(hours_to(nearest_fort()) + 2, reach_hours), reach_hours)"} } ] },
+        { "if": "hours_in_state >= 1", "go": "look", "set": {"fresh": "0", "chk": "now", "hs": "pick(hours_to(nearest_fort()) != none, min(hours_to(nearest_fort()) + 2, reach_hours), reach_hours)"} },
+        { "if": "fresh > 0 and not in_army and (inside(at) and besieged(at) or nearest_fort() != none and inside(nearest_fort()) and (marched_on(at, pace * reach_hours * 2) != none or threat_within(me, reach_hours) > 0))", "go": "first", "set": {"fresh": "0", "stood": "1"} } ] },
+    "first": { "about": "looking round him before he rides, on his guard of {at}", "do": "hold",
+      "when": [
+        { "if": "hours_in_state >= 1", "go": "look", "set": {"chk": "now", "hs": "pick(hours_to(nearest_fort()) != none, min(hours_to(nearest_fort()) + 2, reach_hours), reach_hours)"} } ] },
     "pause": { "about": "standing at {places[i]}", "do": "hold",
       "when": [
         { "if": "true", "go": "look" } ] },
@@ -65,6 +69,7 @@
     "loop": { "about": "on the loop around {at}, at stop {places[i]}",
       "when": [
         { "if": "count(places) > 1 and phase == 0 and (not friendly(places[i]) or besieged(places[i]))", "go": "ride", "set": {"slot": "slot + stops_on(places, i) - group * round((slot + stops_on(places, i) - (group - 1) / 2) / group)", "i": "i + stops_on(places, i) - pick(i + stops_on(places, i) >= count(places), count(places), 0)", "phase": "0", "leg": "now"} },
+        { "if": "phase == 0 and stood > 0", "go": "ride", "set": {"stood": "0", "leg": "now"} },
         { "if": "phase == 0 and (within(places[i], 3) or inside(places[i]) or arrived) and lords_near(places[i], 3) >= lords_count() and slot == 0", "go": "take", "set": {"phase": "2", "took": "now"} },
         { "if": "phase == 0 and (within(places[i], 3) or inside(places[i]) or arrived) and lords_near(places[i], 3) >= lords_count()", "go": "pause", "set": {"phase": "2", "took": "now"} },
         { "if": "phase == 0 and (within(places[i], 3) or inside(places[i]) or arrived)", "go": "pause", "set": {"phase": "1", "arr": "now"} },

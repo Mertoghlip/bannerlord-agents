@@ -36,7 +36,7 @@ namespace BannerlordAgents
             if (bar != null) { Nothing(bar); return; }
             List<InquiryElement> lords = Lords().Select(r => new InquiryElement(r.Lord.StringId, r.Line, null, r.Bar == null, Hint(r.Bar))).ToList();
             MBInformationManager.ShowMultiSelectionInquiry(new MultiSelectionInquiryData("Send grain to whom?", "You have " + Text.N(GrainGifts.Has(Hero.MainHero)) + " grain. Whose food ends first stands at the top.", lords, true, 1, 1, "Next", "Stop",
-                chosen => Safely(() => HowMuch(chosen?.FirstOrDefault()?.Identifier as string)), _ => { }), true);
+                chosen => Safely(() => HowMuch(chosen?.FirstOrDefault()?.Identifier as string)), _ => { }, "", true), true);
         });
 
         private static void HowMuch(string id)

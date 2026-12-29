@@ -72,7 +72,7 @@ namespace SmokeTest
             {
                 World();
                 Ready();
-                foreach (Action part in new Action[] { TheList, NoList, ThreeBoxes, WhatITyped, TheLastQuestion, BetweenTheBoxes, OnMyWord, NobodyElse, WhileItWaits, Together, ByItself, NotTwice, OnlyProposed, WhatItReads, OverALoad }) Part(part);
+                foreach (Action part in new Action[] { TheList, NoList, ThreeBoxes, WhatITyped, TheLastQuestion, BetweenTheBoxes, OnMyWord, NobodyElse, WhileItWaits, Together, DaysKept, InQuotes, ByItself, NotTwice, OnlyProposed, WhatItReads, OverALoad }) Part(part);
             }
 
             private void Ready()
@@ -222,7 +222,7 @@ namespace SmokeTest
                 _check(rows[1].Bar != null && rows[1].Bar.Contains("besieged") && rows.Count(r => r.Bar != null) == 1 && _ways == 0, "a lord inside a besieged place stands there with the reason, and the list looks for no way (" + _ways + ")");
                 GrainHand.Open();
                 InquiryElement barred = List.InquiryElements.First(e => (string)e.Identifier == "lord_girion");
-                _check(_boxes.Count == 1 && !barred.IsEnabled && barred.Hint.Contains("besieged") && List.InquiryElements.Count(e => e.IsEnabled) == 3 && List.MinSelectableOptionCount == 1 && List.MaxSelectableOptionCount == 1 && List.IsExitShown && _paused && _ways == 0, "the first box: one lord is chosen, he can't be, the game stands still, and I can stop");
+                _check(_boxes.Count == 1 && !barred.IsEnabled && barred.Hint.Contains("besieged") && List.InquiryElements.Count(e => e.IsEnabled) == 3 && List.MinSelectableOptionCount == 1 && List.MaxSelectableOptionCount == 1 && List.IsSeachAvailable && List.IsExitShown && _paused && _ways == 0, "the first box: one lord is chosen, he can't be, I can search for a name, the game stands still, and I can stop");
             }
 
             private void NoList()
@@ -422,6 +422,51 @@ namespace SmokeTest
                 Anew();
                 int one = Asked(Grain("lord_girion", "201", ", \"keep_days\": 0"));
                 _check(all == "0 | 200 to lord_girion by lieutenant" && Receipt(one).Contains("REFUSED") && Receipt(one).Contains("200 grain"), "other food of mine counts for the days kept, and more than I have is refused (" + all + " | " + Receipt(one) + ")");
+            }
+
+            private void DaysKept()
+            {
+                // "not him, Beorn, and one day is enough": what is taken back sends nothing, so it has no say in the days, named or not
+                Anew();
+                Told(Grain("lord_girion", "50"));
+                int n = Asked(Grain("lord_girion", "0"), Grain("lord_beorn", "190", ", \"keep_days\": 1"));
+                string back = State();
+                Anew();
+                Told(Grain("lord_girion", "50"));
+                Asked(Grain("lord_girion", "0", ", \"keep_days\": 9"), Grain("lord_beorn", "190", ", \"keep_days\": 1"));
+                _check(back == "10 | 190 to lord_beorn by lieutenant" && State() == back, "an order that takes grain back has no say in the days kept (" + back + " | " + State() + " | " + Receipt(n, 2) + ")");
+                // of two that send, only the one that names days says how many
+                Anew();
+                Asked(Grain("lord_girion", "90"), Grain("lord_beorn", "100", ", \"keep_days\": 1"));
+                string one = State();
+                Anew();
+                int none = Asked(Grain("lord_girion", "90"), Grain("lord_beorn", "100"));
+                _check(one == "10 | 90 to lord_girion by lieutenant; 100 to lord_beorn by lieutenant" && State() == "200 | " && Receipt(none).Contains("only 170 can go"), "nor does one that names none; when none does, it is the usual 3 (" + one + " | " + State() + " | " + Receipt(none) + ")");
+                int p = Say("What would you send?");
+                Answer(p, Proposes(Grain("lord_son", "0", ", \"keep_days\": 9"), Grain("lord_girion", "90"), Grain("lord_beorn", "100", ", \"keep_days\": 1")));
+                string[] l = Lieutenant.ProposalWords().Split('\n').Where(x => x.StartsWith("- ", StringComparison.Ordinal)).ToArray();
+                _check(l.Length == 3 && l.Skip(1).All(x => x.EndsWith("keeping food for 1 day", StringComparison.Ordinal)), "and a proposal shows it so (" + string.Join(" | ", l) + ")");
+            }
+
+            private void InQuotes()
+            {
+                Anew();
+                int n = Asked(Grain("lord_girion", "\"110\"", ", \"keep_days\": \"9\""));
+                string sent = State();
+                Anew();
+                int over = Asked(Grain("lord_girion", "\"111\"", ", \"keep_days\": \"9\""));
+                string kept = State();
+                Anew();
+                Asked("{\"lord\": \"ruler\", \"do\": \"grain\", \"target\": \"lord_girion\", \"settings\": {\"amount\": \" 40 \", \"keep_days\": \"9\"}}");
+                _check(sent == "90 | 110 to lord_girion by lieutenant" && kept == "200 | " && Receipt(over).Contains("food for 9 days") && State() == "160 | 40 to lord_girion by lieutenant", "numbers in quotes are read as numbers (" + sent + " | " + Receipt(n) + " | " + Receipt(over) + " | " + State() + ")");
+                Anew();
+                int bad = Asked(Grain("lord_girion", "10", ", \"keep_days\": \"ten\""), Grain("lord_son", "\"forty\""), Grain("lord_beorn", "20", ", \"keep_days\": true"), Grain("lord_dain", "5"));
+                _check(State() == "195 | 5 to lord_dain by lieutenant" && Receipt(bad).Contains("REFUSED") && Receipt(bad).Contains("\"keep_days\" is a word, and a number belongs there") && Receipt(bad, 2).Contains("\"amount\" is a word") && Receipt(bad, 3).Contains("\"keep_days\" is true")
+                       && new[] { "lord_girion", "lord_son", "lord_beorn" }.All(x => _log.Any(m => m.Contains("no grain to " + x))), "one that can't be read as a number refuses its order aloud, and the others go (" + State() + " | " + Receipt(bad) + " | " + Receipt(bad, 2) + " | " + Receipt(bad, 3) + " | " + Log() + ")");
+                int p = Say("What would you send?");
+                Answer(p, Proposes(Grain("lord_girion", "\"40\"", ", \"keep_days\": \"9\""), Grain("lord_beorn", "10", ", \"keep_days\": \"ten\"")));
+                string[] l = Lieutenant.ProposalWords().Split('\n').Where(x => x.StartsWith("- ", StringComparison.Ordinal)).ToArray();
+                _check(l.Length == 2 && l[0].EndsWith("40 grain from your own inventory to lord_girion (clan_girion), your party keeping food for 9 days", StringComparison.Ordinal) && l[1].Contains("won't be given: \"keep_days\" is a word"), "and a proposal reads them the same way (" + string.Join(" | ", l) + ")");
             }
 
             private void ByItself()
