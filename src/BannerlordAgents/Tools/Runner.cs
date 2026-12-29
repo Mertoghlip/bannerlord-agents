@@ -168,6 +168,8 @@ namespace BannerlordAgents.Tools
         /// <summary>His step's own move while a siege keeps him inside instead (Dec 30, StayInSiege); none when he makes it.</summary>
         public Move Kept;
         public bool HasKept;
+        /// <summary>The sort of news, and the word for why, of the rule that ends the order now (Finish says it with where its lord goes).</summary>
+        public string EndNews, EndReason;
         /// <summary>The siege of ours whose camp he left to ride to a fight, until he is back in it with no fight to ride to: he counts as gone from it (orders.help-from-camp).</summary>
         public string FromCamp;
         /// <summary>The order he was handed on to (Left), for a save made before the game's side has started it: it starts at his first hour after the load.</summary>
@@ -1042,6 +1044,19 @@ namespace BannerlordAgents.Tools
             return s.PartyById.TryGetValue(h.Besieger, out PartyRow lead) && lead.Faction == realm ? lead.Id : null;
         }
 
+        /// <summary>The parties whose orders take them to a place, or to a party (Dec 30, orders.reach-ours): the lords of every order in force there, and those it names.</summary>
+        internal static HashSet<string> BoundFor(World w, string place, string party)
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            foreach (ToolInstance t in InForceOf(w))
+            {
+                if (t.Finished || !(place != null && t.Order.At == place || party != null && (t.Order.Party == party || t.Order.Target == party))) continue;
+                set.Add(t.Order.Party);
+                foreach (string lord in t.Order.Lords) set.Add(lord);
+            }
+            return set;
+        }
+
         /// <summary>A realm's siege orders whose lords besiege a place now.</summary>
         private static IEnumerable<ToolInstance> SiegesAt(string realm, string place)
             => (Agents.Serving(realm)?.Tools.Values ?? Enumerable.Empty<ToolInstance>()).Where(t => t.Order.At == place && t.Settings.ContainsKey("storm") && Besieges(t));
@@ -1344,7 +1359,9 @@ namespace BannerlordAgents.Tools
                 // what a rule says as it ends the order goes out with where its lord goes from there (Finish), in one message
                 string says = fired.Poke != null ? Template.Fill(fired.Poke, scope, v => Show(v, w)) : null;
                 bool ends = t.Def.States.TryGetValue(fired.Go, out StateDef last) && last.End != null && !string.Equals(fired.Go, t.State, StringComparison.OrdinalIgnoreCase);
-                if (says != null && !ends) Poke(t, says, w);
+                if (says != null && !ends) Poke(t, says, w, fired.News, fired.Reason);
+                t.EndNews = ends ? fired.News : null;
+                t.EndReason = ends ? fired.Reason : null;
                 string from = t.State;
                 if (string.Equals(fired.Go, from, StringComparison.OrdinalIgnoreCase))
                 {
@@ -1757,14 +1774,14 @@ namespace BannerlordAgents.Tools
             bool failed = end == "fail" || end == "stop";
             if (!failed && t.Order.Then != null)
             {
-                if (says != null) Poke(t, says, w);
+                if (says != null) Poke(t, says, w, t.EndNews, t.EndReason);
                 Diag.Event("tool", "then", new { id = t.Id, tool = t.Def.Name, lord = t.Order.Lord, next = t.Order.Then.ToString(Newtonsoft.Json.Formatting.None) });
                 HandOn(t, t.Order.Then, guard: false);
                 return;
             }
             if (end == "hold")
             {
-                if (says != null) Poke(t, says, w);
+                if (says != null) Poke(t, says, w, t.EndNews, t.EndReason);
                 t.Pending = new Move { Verb = "hold" };
                 t.HasPending = true;
                 return;
@@ -1809,7 +1826,7 @@ namespace BannerlordAgents.Tools
                 // out of a besieged place he would ride into the camp, and the defenders would lose him (orders.over-in-siege)
                 string stays = lord + " stays inside " + w.Name(shut.Id) + " while it is besieged, and goes on guard once the siege is over";
                 if (where != null) where.Add(stays);
-                else if (!told) Tell(t, says + " " + stays + ".", w);
+                else if (!told) Tell(t, says + " " + stays + ".", w, t.EndNews, t.EndReason);
                 t.GuardDue = "";
                 t.Pending = new Move { Verb = "hold" };
                 t.HasPending = true;
@@ -1825,11 +1842,11 @@ namespace BannerlordAgents.Tools
                 t.HasPending = true;
                 if (where != null) where.Add(lord + " holds where he is (no holding of yours is fit for him to guard now)");
                 else if (told) Tell(t, lord + " cannot go on guard and holds where he is: no holding of yours is fit for him to guard now.", w);
-                else Tell(t, says + " " + lord + " holds where he is: no holding of yours is fit for him to guard now (each is under siege, just given up by him, out of his reach, or would not hold against an enemy marching on it).", w);
+                else Tell(t, says + " " + lord + " holds where he is: no holding of yours is fit for him to guard now (each is under siege, just given up by him, out of his reach, or would not hold against an enemy marching on it).", w, t.EndNews, t.EndReason);
                 return;
             }
             if (where != null) where.Add(lord + " goes on guard at " + w.Name(h.Id) + " [" + h.Id + "]");
-            else if (!told) Tell(t, says + " " + lord + " goes on guard at " + w.Name(h.Id) + " [" + h.Id + "] (a defend order with its usual numbers) until you give him another order.", w);
+            else if (!told) Tell(t, says + " " + lord + " goes on guard at " + w.Name(h.Id) + " [" + h.Id + "] (a defend order with its usual numbers) until you give him another order.", w, t.EndNews, t.EndReason);
             HandOn(t, GuardOrder(h), guard: true);
         }
 
@@ -3993,7 +4010,7 @@ namespace BannerlordAgents.Tools
 
         // ---------- what the agent hears ----------
 
-        private static void Poke(ToolInstance t, string text, World w)
+        private static void Poke(ToolInstance t, string text, World w, string news = null, string reason = null)
         {
             if (t.Tried) return;
             // an agent's own tool calls back at most CallBacksPerDay times an in-game day; the rest are held, and summed when the day is out (0.13, A5)
@@ -4014,16 +4031,16 @@ namespace BannerlordAgents.Tools
                     return;
                 }
             }
-            Tell(t, text, w);
+            Tell(t, text, w, news, reason);
         }
 
-        private static void Tell(ToolInstance t, string text, World w)
+        private static void Tell(ToolInstance t, string text, World w, string news = null, string reason = null)
         {
             if (t.Tried) return;
             // 0.25.0 (item 26): an hour count with no road behind it is never said (129 notices read "about none hours to reach it")
             if (text != null && text.IndexOf("none hours", StringComparison.Ordinal) >= 0) text = text.Replace("about none hours", "no road known").Replace("none hours", "no road known");
             Diag.Count("tool:call-backs");
-            Brain.ToolNotice(text, t.Order.Party, w.Hours, t.Order.At, t.Owner?.Realm ?? t.Order.Realm ?? w.Realm);
+            Brain.ToolNotice(text, t.Order.Party, w.Hours, t.Order.At, t.Owner?.Realm ?? t.Order.Realm ?? w.Realm, news, reason);
             (t.Owner?.Channel ?? AgentChannel.For(w.Realm)).Event("tool: " + text);
             Outcomes.CallBack(t, text, w.Hours);
         }
@@ -5473,6 +5490,12 @@ namespace BannerlordAgents.Tools
                     case "relief_of": return _w.ReliefText(Id(a[0]), Expr.Number(a[1]));
                     // the relief due within so many hours (by the game's marching rules), the hours until a camp may storm, and that in words (0.7.4)
                     case "relief_within": return _w.ReliefWithin(Id(a[0]), Expr.Number(a[1]), Expr.Number(a[2]));
+                    // Dec 30 (safer orders): the enemies who could be at a place or a party within so many hours, wherever they are now, and ours held against them
+                    case "reach_strength": return _w.WithinADay(Id(a[0]), Expr.Number(a[1])).Strength;
+                    case "reach_men": return (double)_w.WithinADay(Id(a[0]), Expr.Number(a[1])).Men;
+                    case "reach_count": return (double)_w.WithinADay(Id(a[0]), Expr.Number(a[1])).Lords;
+                    case "reach_side": return _w.WithinADay(Id(a[0]), Expr.Number(a[1])).Ours;
+                    case "reach_text": return _w.ReachText(Id(a[0]), Expr.Number(a[1]));
                     case "prep_hours": return Nan(_w.PrepHours(Id(a[0])));
                     case "storm_text": return _w.StormText(Id(a[0]));
                     // what a lord's last sale brought, if he made it while this order ran (0.9.4, the sell order's call-back)
