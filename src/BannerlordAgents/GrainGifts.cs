@@ -6,6 +6,7 @@ using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.GameState;
 using TaleWorlds.CampaignSystem.Map;
 using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Party.PartyComponents;
 using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Core;
@@ -63,6 +64,9 @@ namespace BannerlordAgents
         /// <summary>grain.keep-days: the days of food a giver keeps for his own men when an order names no other number.</summary>
         public const double KeepDays = Tools.ToolDef.GrainKeepDays;
 
+        /// <summary>Hours a party of speed 1 needs for a map unit (1.2, game.speed-in-an-hour), without the last digits of a float: a long way would else fall due just after its hour.</summary>
+        private static readonly double HoursPerUnit = Math.Round(1.0 / Common.GamePace.UnitsPerSpeedHour, 5);
+
         private static readonly List<GrainLoad> Loads = new List<GrainLoad>();
         private static int _last;
 
@@ -82,7 +86,7 @@ namespace BannerlordAgents
         private static MobileParty Leads(Hero h)
         {
             MobileParty p = h?.PartyBelongedTo;
-            return p != null && p.IsActive && p.LeaderHero == h && p.IsLordParty ? p : null;
+            return p != null && p.IsActive && p.LeaderHero == h && p.PartyComponent is LordPartyComponent ? p : null;
         }
 
         private static int Grain(MobileParty p) => p?.ItemRoster?.GetItemNumber(DefaultItems.Grain) ?? 0;
@@ -166,12 +170,12 @@ namespace BannerlordAgents
             {
                 string name = Names.Hero(giver);
                 k.Refusal = k.Has == 0 ? name + " has no grain to send"
-                          : name + " has " + Text.N(k.Has) + " grain" + (amount > k.Has ? ", not " + Text.N(amount) : "") + ", and could send " + (k.CanSend < k.Has ? Text.N(k.CanSend) + " of it" + Kept(keep) : "all " + Text.N(k.Has));
+                          : name + " has " + Text.N(k.Has) + " grain" + (amount > k.Has ? ", not " + Text.N(amount) : "") + ", and could send " + (k.CanSend < k.Has ? (k.CanSend == 0 ? "none" : Text.N(k.CanSend)) + " of it" + Kept(keep) : "all " + Text.N(k.Has));
                 return k;
             }
             double way = WayLength(from, to);
             if (double.IsNaN(way) || double.IsInfinity(way) || way < 0) { k.Refusal = "there is no way over land from " + Names.Hero(giver) + " to " + Names.Hero(lord); return k; }
-            k.Hours = way / (Speed * Common.GamePace.UnitsPerSpeedHour);
+            k.Hours = way / Speed * HoursPerUnit;
             k.ArrivesAt = CampaignTime.Now.ToHours + k.Hours;
             return k;
         }
