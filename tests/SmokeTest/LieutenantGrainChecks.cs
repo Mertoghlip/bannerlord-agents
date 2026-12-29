@@ -241,6 +241,12 @@ namespace SmokeTest
                 Put(_me, "_partyBelongedTo", null);
                 try { _boxes.Clear(); GrainHand.Open(); noParty = Box<InquiryData>()?.Text; }
                 finally { Put(_me, "_partyBelongedTo", his); }
+                string noRealm;
+                object realm = Field(typeof(Clan), "_kingdom").GetValue(_me.Clan);
+                Put(_me.Clan, "_kingdom", null);
+                try { _boxes.Clear(); GrainHand.Open(); noRealm = Box<InquiryData>()?.Text ?? "a list"; }
+                finally { Put(_me.Clan, "_kingdom", realm); }
+                _check(noRealm.Contains("You serve no realm"), "when I serve no realm the button says so and shows no lords (" + noRealm + ")");
                 _check(none == "You have no grain." && inside.Contains("besieged") && open.Contains("inventory") && noParty == "You lead no party.", "when I can't send any at all the button says why, in a box with one button, and shows no lords (" + none + " | " + inside + " | " + open + " | " + noParty + ")");
             }
 
@@ -259,6 +265,19 @@ namespace SmokeTest
                 sure.AffirmativeAction();
                 GrainLoad sent = GrainGifts.OnTheWay.SingleOrDefault();
                 _check(State() == "160 | 40 to lord_beorn by hand" && _boxes.Count == 3 && sent.Mine && Math.Abs(sent.ArrivesAt - sent.SentAt - 20) < 1e-6 && _log.Count == 1, "my yes sends it, and no box comes after (" + State() + ", " + Log() + ")");
+                sure.AffirmativeAction();
+                sure.AffirmativeAction();
+                _check(State() == "160 | 40 to lord_beorn by hand" && _boxes.Count == 3, "the same yes given again sends no second time (" + State() + ", " + _boxes.Count + ")");
+                // a yes that came too late counts as given as well
+                Anew();
+                GrainHand.Open(); Choose("lord_beorn"); Box<TextInquiryData>().AffirmativeAction("40");
+                var late = Box<InquiryData>();
+                _inventory = true;
+                late.AffirmativeAction();
+                string why = Box<InquiryData>().Text;
+                _inventory = false;
+                late.AffirmativeAction();
+                _check(State() == "200 | " && _boxes.Count == 4 && why.Contains("inventory"), "a yes that couldn't be carried out says why once and sends nothing later (" + State() + ", " + _boxes.Count + ", " + why + ")");
                 // stopped at each
                 Anew();
                 GrainHand.Open(); List.NegativeAction(null);

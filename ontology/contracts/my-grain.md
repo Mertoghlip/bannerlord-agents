@@ -13,7 +13,8 @@ All of it runs on the game's thread.
   3. sure: `InformationManager.OnShowInquiry`, an `InquiryData`. Its `AffirmativeAction` sends.
   - Every one of them has a button to stop, and stops the clock (`pauseGameActiveState` is true).
 - What they say, without the boxes: `GrainHand.Bar()`, a `string`, why I can't send any at all (null: I can); `GrainHand.Lords()`, a list of `GrainRow { Hero Lord, string Line, string Bar }` in the order shown; `GrainHand.Before(Hero lord)`, the text over the box I type in; `GrainHand.Read(string typed, out int amount)`, null or what is wrong with it; `GrainHand.Question(Hero lord, int amount)`, the text of the last question; `GrainHand.Yes(Hero lord, int amount)`, which sends it with `by` = `"hand"` and gives back null, or the reason why nothing was sent, which I read in a box with one button.
-- The button: `LieutenantVM.GrainText` and `LieutenantVM.ExecuteGrain()`. The window closes and the first question comes.
+- The button: `LieutenantVM.GrainText` and `LieutenantVM.ExecuteGrain()`. With the window open, it closes in the next frame (`LieutenantWindow.Frame()`) and the first question comes in that same frame. With no window open, as in a check that makes a `LieutenantVM` of its own, the first question, or the reason why there is none, comes within the call itself.
+- The action of a box may be called more than once by whoever holds it. The yes of one last question sends once at most.
 
 ## My lieutenant's order
 
@@ -21,5 +22,5 @@ All of it runs on the game's thread.
 - `GrainOrder.ForRuler` is filled from the start of the game on. An order that didn't come out of the lieutenant's own answer (`Orders.FromAgent` called by itself, another realm's agent, the console, a next order) is refused there.
 - **How a check gives an order:** as in [ruler-gold](ruler-gold.md): `Lieutenant.Sent(n)`, or `Lieutenant.Sent(n, true)` for words out of a file; the answer as a file `chat-n.json`, read by `Lieutenant.ReadAnswer(path, realmId, out _)`; then `Background.DrainToUi`, and `Background.DrainToMain` only while the clock is to run. `Lieutenant.ProposalWords()` holds what waits for my yes, and `receipts.log` one line for each order, `APPLIED.` or `REFUSED.` with the reason.
 - What is on its way after it: `GrainGifts.OnTheWay`, with `By` = `"lieutenant"` and `Mine` true. What the game's log says: `InformationManager.DisplayMessageInternal`.
-- **What each message tells it:** `LieutenantGrain.Words()`, the section on my grain, a `string` (null only when I lead no party). `LieutenantGrain.WaitingWords()`, the orders that still wait (null: none). The game puts them into the message's file `chat.json` as `grain` and `grain_waiting`, and the war room writes them into the message, whether they changed or not.
+- **What each message tells it:** `LieutenantGrain.Words()`, the section on my grain, a `string` (null only when I lead no party and nothing of mine is on its way or waits to come back). `LieutenantGrain.WaitingWords()`, the orders that still wait (null: none). The game puts them into the message's file `chat.json` as `grain` and `grain_waiting`, and the war room writes them into the message, whether they changed or not.
 - A load ends what waited: `LieutenantGrain.Reset()`, called with the gold's.

@@ -167,7 +167,7 @@
   note: From my words of Dec 30, 2026. That the button stands in that window is a choice made for me, see the decisions.
 - id: lieutenant.grain-no-list
   kind: rule
-  says: If I can't send any grain at all just then, because I have none, am in no place to send it or no other lord leads a party, the button says why instead of showing me the lords.
+  says: If I can't send any grain at all just then, because I have none, am in no place to send it, serve no realm or no other lord of it leads a party, the button says why instead of showing me the lords.
   uses: [grain.not-out-of-a-siege, grain.inventory-open]
 - id: lieutenant.grain-lords
   kind: rule
@@ -194,6 +194,7 @@
   kind: rule
   says: "The last question names the lord and the amount and says that it can't be called back. It says when it arrives, how long his food lasts then, what he can't carry of it, and how long my own food lasts without it. Only my yes sends it."
   uses: [grain.at-once, grain.time, grain.room]
+  note: One question is one gift. A yes that was given counts once, whatever calls the box's action again, also when that yes couldn't be carried out.
 - id: lieutenant.grain-my-own-food
   kind: rule
   says: My own hand may send all my grain. If my food would then last fewer days than any other giver has to keep, the last question warns me of it.
