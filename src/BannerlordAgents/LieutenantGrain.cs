@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Newtonsoft.Json.Linq;
@@ -32,6 +33,32 @@ namespace BannerlordAgents
         private static bool FromMe(string verb, string lord) => string.Equals((verb ?? "").Trim(), "grain", StringComparison.OrdinalIgnoreCase) && LieutenantGold.IsMe(lord);
         private static bool FromMe(JObject o) => o != null && FromMe(LieutenantWords.VerbOf(o), Str(o["lord"]));
 
+        // ---------- its numbers ----------
+
+        private static bool IsNumber(string name) => string.Equals(name, "amount", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "keep_days", StringComparison.OrdinalIgnoreCase);
+        /// <summary>The numbers of an order for my grain as they are written: at its top, which wins, and in "settings".</summary>
+        private static List<JProperty> Numbers(JObject o) => o.Properties().Concat((o["settings"] as JObject)?.Properties() ?? Enumerable.Empty<JProperty>()).Where(p => IsNumber(p.Name)).ToList();
+        private static double? Number(JObject o, string name)
+            => Numbers(o).Where(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase) && OrderFields.IsNumber(p.Value)).Select(p => (double?)p.Value).FirstOrDefault();
+
+        /// <summary>An order for my grain with its numbers in quotes as numbers, as the other agents' orders are read (AgentChannel.Settle); any other order as it is.</summary>
+        public static JObject Settled(JObject written)
+        {
+            if (!FromMe(written)) return written;
+            var o = (JObject)written.DeepClone();
+            foreach (JProperty p in Numbers(o))
+                if (p.Value.Type == JTokenType.String && double.TryParse((string)p.Value, NumberStyles.Float, Text.Inv, out double d) && !double.IsNaN(d) && !double.IsInfinity(d)) p.Value = d;
+            return o;
+        }
+
+        /// <summary>Why a number of an order for my grain can't be read as one; null when all can. Such an order is refused with it, for without the number it would do something else.</summary>
+        public static string Unread(JObject settled) => AgentChannel.BadNumber(settled, IsNumber);
+
+        private static bool Sends(JObject o) => FromMe(o) && Unread(o) == null && Number(o, "amount") >= 1;
+
+        /// <summary>The most days of food that any order of these names, of those that are to send something: it holds for all of them (lieutenant.grain-keeps-most). Null: none names any.</summary>
+        private static double? MostDays(IEnumerable<JObject> orders) => orders.Where(Sends).Select(o => Number(o, "keep_days")).Where(d => d != null).Select(d => (double?)GrainGifts.Keep(d, out _)).Max();
+
         // ---------- an answer's orders ----------
 
         /// <summary>An answer to words I did not type, alone or among those it answers: what it would send of my grain joins what it proposes and waits for my yes.</summary>
@@ -48,22 +75,18 @@ namespace BannerlordAgents
         /// <summary>An answer's orders for my grain, agreed to in my words. late: the answer to later words of mine was taken before it.</summary>
         public static void Agree(int chat, bool late, List<AgentChannel.AgentOrder> orders, string realm)
         {
-            List<GoldBook.Gift> mine = orders.Where(o => FromMe(o.Do, o.Lord)).Select(o => new GoldBook.Gift
-            {
-                Order = o, Target = LieutenantGold.Plain(o.Target ?? o.At), Wanted = o.Settings.TryGetValue("amount", out double amount) ? amount : double.NaN, Keep = KeepOf(o, out _)
-            }).ToList();
-            if (mine.Count > 0) Agree(chat, late, mine, realm);
+            List<AgentChannel.AgentOrder> grain = orders.Where(o => FromMe(o.Do, o.Lord)).ToList();
+            if (grain.Count == 0) return;
+            double keep = GrainGifts.Keep(MostDays(grain.Select(o => o.Raw)), out _);
+            List<GoldBook.Gift> mine = grain.Select(o => new GoldBook.Gift { Order = o, Target = LieutenantGold.Plain(o.Target ?? o.At), Wanted = Number(o.Raw, "amount") ?? double.NaN, Keep = keep }).ToList();
+            foreach (GoldBook.Gift g in mine) if (Unread(((AgentChannel.AgentOrder)g.Order).Raw) is string wrong) g.Refuse(wrong);
+            Agree(chat, late, mine, realm);
         }
-
-        private static double KeepOf(AgentChannel.AgentOrder o, out string note) => GrainGifts.Keep(o.Settings.TryGetValue("keep_days", out double days) ? days : (double?)null, out note);
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void Agree(int chat, bool late, List<GoldBook.Gift> mine, string realmId)
         {
             Kingdom realm = Bridge.SeatOf(realmId);
-            // the most days of food that any order of the answer names hold for all of them
-            double keep = mine.Max(g => g.Keep);
-            foreach (GoldBook.Gift g in mine) g.Keep = keep;
             Book.Agree(chat, late, mine, g => Find(g, realm));
             // told at once, while the clock may still stand: what will not be sent, taken back or changed, before anything leaves
             foreach (GoldBook.Gift g in mine)
@@ -127,7 +150,7 @@ namespace BannerlordAgents
             if (!shadow && mode != "live") g.Refuse("the lieutenant gives no orders in this game");
             else if (me.MapFaction != realm) g.Refuse("your ruler is not of this realm");
             Book.Turn(g, GrainGifts.Has(me), now, x => Find(x, realm));
-            KeepOf(a, out string note);
+            GrainGifts.Keep(Number(a.Raw, "keep_days"), out string note);
             note = note != null ? ". " + note : "";
             if (g.Refusal == null && shadow)
             {
@@ -209,9 +232,6 @@ namespace BannerlordAgents
 
         // ---------- a proposal ----------
 
-        private static JToken Setting(JObject o, string key) => o[key] ?? (o["settings"] as JObject)?[key];
-        private static double? Number(JToken t) => t != null && (t.Type == JTokenType.Integer || t.Type == JTokenType.Float) ? (double)t : (double?)null;
-
         /// <summary>A proposal's or an answer's line for grain of mine (null: it is another order).</summary>
         public static string Words(JObject o)
         {
@@ -219,27 +239,24 @@ namespace BannerlordAgents
             string to = LieutenantGold.Plain(Str(o["target"]) ?? Str(o["at"]));
             Hero h = to.Length > 0 && Campaign.Current != null ? Hero.Find(to) : null;
             string whom = h != null ? Names.Hero(h) + (h.Clan != null ? " (" + Names.Faction(h.Clan) + ")" : "") : to;
-            double? amount = Number(Setting(o, "amount")), asked = Number(Setting(o, "keep_days"));
+            double? amount = Number(o, "amount"), asked = Number(o, "keep_days");
             if (amount == 0) return "Take back the grain for " + whom + " that is not sent yet";
             double keep = GrainGifts.Keep(asked, out string note);
             return (amount != null ? N(amount.Value) : "An unnamed amount of") + " grain from your own inventory to " + whom + ", your party keeping food for " + GrainHand.Days(keep) + (note != null ? ", not " + asked.Value.ToString("0.#", Text.Inv) : "");
         }
 
-        /// <summary>A proposal's orders as they would be given: where several send grain of mine, the most days of food that any of them names stand in each (lieutenant.grain-keeps-most).</summary>
+        /// <summary>A proposal's orders as they would be given: their numbers read, and where several send grain of mine, the most days of food that any of them names in each.</summary>
         public static JArray AsGiven(JArray orders)
         {
-            if (orders == null) return new JArray();
-            List<JObject> mine = orders.OfType<JObject>().Where(FromMe).ToList();
-            if (mine.Count < 2) return orders;
-            double keep = mine.Max(o => GrainGifts.Keep(Number(Setting(o, "keep_days")), out _));
-            return new JArray(orders.Select(t =>
+            var given = new JArray((orders ?? new JArray()).Select(t => t is JObject o ? Settled(o) : t));
+            List<JObject> mine = given.OfType<JObject>().Where(Sends).ToList();
+            if (mine.Count < 2 || !(MostDays(mine) is double most)) return given;
+            foreach (JObject o in mine)
             {
-                if (!mine.Contains(t)) return t.DeepClone();
-                var o = (JObject)t.DeepClone();
-                (o["settings"] as JObject)?.Remove("keep_days");
-                o["keep_days"] = keep;
-                return o;
-            }));
+                foreach (JProperty p in Numbers(o).Where(p => string.Equals(p.Name, "keep_days", StringComparison.OrdinalIgnoreCase))) p.Remove();
+                o["keep_days"] = most;
+            }
+            return given;
         }
 
         // ---------- a save made with orders still waiting ----------

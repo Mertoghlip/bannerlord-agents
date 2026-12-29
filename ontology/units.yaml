@@ -363,7 +363,7 @@
 - id: my-grain
   what: Grain from my own inventory, sent by my own hand in three questions, or by my lieutenant on my word.
   owner: lieutenant
-  entries: [lieutenant.grain-button, lieutenant.grain-no-list, lieutenant.grain-lords, lieutenant.grain-lord-barred, lieutenant.grain-how-much, lieutenant.grain-typed, lieutenant.grain-sure, lieutenant.grain-my-own-food, lieutenant.grain-yes-too-late, lieutenant.grain-on-my-word, lieutenant.grain-may-propose, lieutenant.grain-whole-name, lieutenant.grain-together, lieutenant.grain-keeps-most, lieutenant.grain-fails-alone, lieutenant.grain-while-it-waits, lieutenant.grain-not-twice, lieutenant.grain-nothing-after, lieutenant.grain-told, lieutenant.grain-seen, lieutenant.grain-proposal]
+  entries: [lieutenant.grain-button, lieutenant.grain-no-list, lieutenant.grain-lords, lieutenant.grain-search, lieutenant.grain-lord-barred, lieutenant.grain-how-much, lieutenant.grain-typed, lieutenant.grain-sure, lieutenant.grain-my-own-food, lieutenant.grain-yes-too-late, lieutenant.grain-on-my-word, lieutenant.grain-may-propose, lieutenant.grain-whole-name, lieutenant.grain-together, lieutenant.grain-keeps-most, lieutenant.grain-fails-alone, lieutenant.grain-while-it-waits, lieutenant.grain-not-twice, lieutenant.grain-nothing-after, lieutenant.grain-told, lieutenant.grain-seen, lieutenant.grain-proposal]
   outputs: [src/BannerlordAgents/GrainHand.cs, src/BannerlordAgents/LieutenantGrain.cs]
   tests: [tests/SmokeTest/MyGrainUnit.cs]
   references: [ontology/contracts/my-grain.md, ontology/contracts/grain-gifts.md, ontology/contracts/ruler-gold.md]

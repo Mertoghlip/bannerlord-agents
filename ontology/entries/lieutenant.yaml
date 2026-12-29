@@ -167,12 +167,17 @@
   note: From my words of Dec 30, 2026. That the button stands in that window is a choice made for me, see the decisions.
 - id: lieutenant.grain-no-list
   kind: rule
-  says: If I can't send any grain at all just then, because I have none or am in no place to send it, the button says why instead of showing me the lords.
+  says: If I can't send any grain at all just then, because I have none, am in no place to send it or no other lord leads a party, the button says why instead of showing me the lords.
   uses: [grain.not-out-of-a-siege, grain.inventory-open]
 - id: lieutenant.grain-lords
   kind: rule
   says: The list has every lord of my realm who leads a party, him whose food ends first at the top. It says how many men he has, how many days his food lasts and how much grain is on its way to him.
   uses: [grain.to-whom]
+- id: lieutenant.grain-search
+  kind: rule
+  says: The list of lords has a field for searching, in which I type a part of a name.
+  uses: [lieutenant.grain-lords]
+  note: With a hundred lords in the realm the list is long.
 - id: lieutenant.grain-lord-barred
   kind: rule
   says: A lord to whom no grain can be sent stands in the list with the reason and can't be chosen.

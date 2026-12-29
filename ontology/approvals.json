@@ -5647,7 +5647,7 @@
  "lieutenant.grain-no-list": {
   "by": "lieutenant",
   "on": "2026-12-30",
-  "text": "93fc2872f044da1c"
+  "text": "6de8e3e16f1b7aaa"
  },
  "lieutenant.grain-not-twice": {
   "by": "lieutenant",
@@ -5668,6 +5668,11 @@
   "by": "lieutenant",
   "on": "2026-12-30",
   "text": "d8304c7a4dcb11d0"
+ },
+ "lieutenant.grain-search": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "48c48fb88d575479"
  },
  "lieutenant.grain-seen": {
   "by": "lieutenant",
