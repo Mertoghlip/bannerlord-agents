@@ -247,3 +247,63 @@
   kind: rule
   says: "A proposal to send my grain is shown as it would be given: to whom, how much, and how many days of food my party keeps."
   uses: [lieutenant.proposal-whole]
+- id: lieutenant.news
+  kind: term
+  says: Order news is what the game says of an order while it runs or as it ends, for example that its lord waits, holds a storm, turns back, has no food left or was beaten.
+- id: lieutenant.news-none-lost
+  kind: rule
+  says: No order news is dropped without a word. Each message brings my lieutenant all that came since the last one it answered, however much, drawn together and the gravest first, and says how much it doesn't show and where that stands.
+  uses: [lieutenant.news, lieutenant.news-grave, lieutenant.news-together, lieutenant.news-beyond]
+  note: "My yes of Dec 30, 2026. Until then it got only the first six of each bundle and, once there were too many, the last twelve of all. On Spring 14 and Summer 6, 1091 the warnings for the camp at Nanduhirion were among the lost ones."
+- id: lieutenant.news-grave
+  kind: rule
+  says: "Grave is news of these: a relief for a place we besiege, a fight at our camp, a lord or an army of ours attacked, beaten or taken, a storm that is held back or waits for a decision, a place of ours besieged, and an order that failed."
+  uses: [lieutenant.news]
+  note: An order that ended because it was done is no failed one. That a lord goes on as ordered, waits, rests or has long stayed inside isn't grave.
+- id: lieutenant.news-together
+  kind: rule
+  says: News that says the same of the same place or the same enemy is one line, whatever lords or numbers it names. It has the newest numbers and hour, and names the lords it holds for up to a set number, the others as a count.
+  uses: [lieutenant.news, lieutenant.news-names]
+- id: lieutenant.news-names
+  kind: setting
+  says: How many lords a line of order news drawn together names before it only counts them.
+  value: 6
+  min: 1
+  max: 40
+  unit: lords
+- id: lieutenant.news-lines
+  kind: setting
+  says: How many lines of order news one message to my lieutenant shows at most, grave ones not counted.
+  value: 30
+  min: 5
+  max: 200
+  unit: lines
+- id: lieutenant.news-beyond
+  kind: rule
+  says: Grave news is always shown. Of the rest a message shows a set number of lines, the newest, and then says how many more there were of which kind and that all of them stand word for word in the conversation's file.
+  uses: [lieutenant.news-lines, lieutenant.news-grave]
+- id: lieutenant.news-answered
+  kind: rule
+  says: News counts as told only once my lieutenant has answered a message that held it. Until then the next one brings it again. A load leaves it with the game it was heard in.
+  uses: [lieutenant.news-none-lost, lieutenant.own-game]
+- id: lieutenant.news-for-me
+  kind: rule
+  says: Of order news I see only the grave kind, drawn together, in my lieutenant's window and in the game's message log. From one hour come at most a set number of lines, and the last of them says how many more there are.
+  uses: [lieutenant.news-grave, lieutenant.news-together, lieutenant.news-my-lines, lieutenant.window]
+  note: "Read more exactly for me on Dec 30, 2026: on Nov 8 I didn't want the window to list what the game did with each order. A danger to an army isn't that. Everything else stays out of it."
+- id: lieutenant.news-my-lines
+  kind: setting
+  says: How many lines of grave order news from one hour I am shown at most.
+  value: 3
+  min: 1
+  max: 20
+  unit: lines
+- id: lieutenant.news-watched
+  kind: rule
+  says: The order news of lords whom a watch follows is told in the same way, the gravest first and drawn together. It wakes my lieutenant as before, and what isn't shown line by line is counted.
+  uses: [lieutenant.watch, lieutenant.news-together, lieutenant.news-grave]
+- id: lieutenant.news-no-new-right
+  kind: rule
+  says: Order news alone doesn't wake my lieutenant, however grave it is, and lets it do nothing it may not do anyway.
+  uses: [lieutenant.what-wakes, lieutenant.wake-proposes]
+  note: Whether that changes belongs to the plan of Dec 30, 2026 for handing it a front.

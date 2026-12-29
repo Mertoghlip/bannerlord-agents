@@ -5709,6 +5709,66 @@
   "on": "2026-12-25",
   "text": "af519306b4439729"
  },
+ "lieutenant.news": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "e7541f4331b9143f"
+ },
+ "lieutenant.news-answered": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "21d7b04c49076c20"
+ },
+ "lieutenant.news-beyond": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "afad33fe2e907476"
+ },
+ "lieutenant.news-for-me": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "4403f620597e75bd"
+ },
+ "lieutenant.news-grave": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "f066ae2d5fd2c1f4"
+ },
+ "lieutenant.news-lines": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "30cf57624ef79d45"
+ },
+ "lieutenant.news-my-lines": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "88ebc3df3b7fe909"
+ },
+ "lieutenant.news-names": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "5c1eda05ea2b4ed9"
+ },
+ "lieutenant.news-no-new-right": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "3ed71a7a11040638"
+ },
+ "lieutenant.news-none-lost": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "45994900be3f4ce3"
+ },
+ "lieutenant.news-together": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "0cd1ccb56b096e4c"
+ },
+ "lieutenant.news-watched": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "d14a861d079a575a"
+ },
  "lieutenant.only-on-word": {
   "by": "lieutenant",
   "on": "2026-12-25",
