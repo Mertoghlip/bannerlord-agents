@@ -86,8 +86,10 @@ namespace BannerlordAgents.Tools
         /// <summary>The order words that are not tools (Orders.Plain, the lieutenant's party_ai): no tool of an agent's may take them.</summary>
         /// <summary>What a giver keeps at least when a gift order names no "keep" (0.18.3).</summary>
         public const int GiftKeep = 10000;
+        /// <summary>The speed sent grain travels at (grain.speed), and the days of food its giver keeps when an order names none (grain.keep-days); the war room has no GrainGifts.</summary>
+        public const double GrainSpeed = 3, GrainKeepDays = 3, GrainKeepMost = 30;
 
-        public static readonly HashSet<string> Reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "free", "release", "adjust", "add", "disband", "boost", "wages", "gift", "party_ai", "then", "garrison_plan", "garrison_template", "garrison_defaults", "garrison_party", "projects" };
+        public static readonly HashSet<string> Reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "free", "release", "adjust", "add", "disband", "boost", "wages", "gift", "grain", "party_ai", "then", "garrison_plan", "garrison_template", "garrison_defaults", "garrison_party", "projects" };
         /// <summary>What each thing the tool takes is, in the writer's words ("takes"), shown in the library beside its kind.</summary>
         public readonly Dictionary<string, string> TakesAbout = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>The tool as written (an agent's own, kept whole in the library and the toolbook).</summary>
@@ -802,6 +804,11 @@ namespace BannerlordAgents.Tools
                           + "A clan's gold is its leader's purse, which tops the clan's lords up and sets their wage caps each day: gold given to a poor clan's leader lets its lords recruit again, and gold given to a lord himself pays for his recruits now. "
                           + "amount: how many denars; keep: what the giver keeps at least (" + ToolDef.GiftKeep.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " when you give none), giving only what is above it. Given before the other orders of the same answer. "
                           + "A gift is no order for the giver: he keeps the order he holds. A then on a gift is the giver's next order, started as soon as the gift is made.");
+            sb.AppendLine("- **grain** (target, amount; keep_days): sends grain from this lord's own inventory to another lord of your realm who leads a party (target). It leaves the giver at once and is with the other lord after the time a party of speed "
+                          + ToolDef.Num(ToolDef.GrainSpeed) + " would need, day and night, along the way between the two as they stand when it is sent; the hour is fixed then, wherever they go, and no party carries it on the map. "
+                          + "amount: how much grain; keep_days: the days of food the giver keeps for his own men (" + ToolDef.Num(ToolDef.GrainKeepDays) + " when you give none), all his food counted. Nothing is sent when he has less than that, when either of the two is inside a besieged castle or town, "
+                          + "or when no way over land leads there; the answer says how much he has and could send. If the lord can't be given it when it is there (besieged by then, taken prisoner, without a party, no longer of your realm), it turns round and is back with the giver after the same time again. "
+                          + "Each lord's page says how much grain he carries and what is on its way to him. It is no order for the giver, and a then on it works as on a gift.");
             sb.AppendLine("- **sell** (above, a tool): sends a lord to cash in his loot and prisoners.");
             sb.AppendLine();
             sb.AppendLine("Changing orders:");

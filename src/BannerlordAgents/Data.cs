@@ -96,6 +96,9 @@ namespace BannerlordAgents
         /// <summary>Own lords (0.13.21): the food items he carries and what his men eat a day, for what a supply order brings.</summary>
         public int FoodItems = -1;
         public float FoodEats;
+        /// <summary>Own lords (Dec 30, GrainGifts): the grain among it (-1: not known), and the grain on its way to him, soonest first (null: none).</summary>
+        public int Grain = -1;
+        public List<GrainDue> GrainComing;
         /// <summary>
         /// The watched realms' own lords too (0.9.4, Purse): his gold; his wages a day and their cap (-1: no cap; CapOurs: the
         /// agent set it); the loot he carries (its worth at base value, and pieces); his prisoners (soldiers, lords, and their

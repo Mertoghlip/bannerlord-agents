@@ -350,6 +350,9 @@ namespace BannerlordAgents
             {
                 double hours = CampaignTime.Now.ToHours;
                 Watchdog.HourlyBeat(hours);
+                // what falls due of the grain under way, before the copy, which shows where it is now (Dec 30)
+                try { GrainGifts.Hour(hours); }
+                catch (Exception e) { Diag.Error("the gifts of grain", e); }
                 Snapshot snap = Capture.Take(Bridge.Seats, true);
                 if (_lastSightCheck < 0 || hours - _lastSightCheck >= 3)
                 {

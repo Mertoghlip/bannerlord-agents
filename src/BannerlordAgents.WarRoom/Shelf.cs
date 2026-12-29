@@ -1564,7 +1564,7 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>The plain orders, which have no definition file of their own (the game writes tools\(name).json only for the tools, ours and the realm's own).</summary>
-        private static readonly HashSet<string> NoDefinition = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "free", "release", "adjust", "add", "disband", "boost", "wages", "gift", "party_ai", "then" };
+        private static readonly HashSet<string> NoDefinition = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "free", "release", "adjust", "add", "disband", "boost", "wages", "gift", "grain", "party_ai", "then" };
 
         /// <summary>
         /// The whole path of an order's definition in the channel (tools\(name).json beside the files folder, Dec 7, KNOWN-FAULTS 33), or null when it has none: a plain order, or
