@@ -429,7 +429,7 @@
   uses: [lieutenant.task, lieutenant.task-area, lieutenant.task-host]
 - id: lieutenant.task-host
   kind: term
-  says: "An enemy host is what the realm's report names as one that gathers: enemy lords in sight close to each other, more than a set number of men together."
+  says: "An enemy host is what the realm's report names as one that gathers: enemy lords in sight who stand close to each other, at least a set number of them with a set strength together."
   note: The numbers belong to the report's own rules (the safer orders of the same day).
 - id: lieutenant.task-danger
   kind: term
