@@ -367,3 +367,17 @@
   outputs: [src/BannerlordAgents/Forecast.cs#storm-held, src/BannerlordAgents/Tools/Runner.cs#storm-held]
   tests: [tests/SmokeTest/StormHeldUnit.cs]
   references: [ontology/contracts/storm-held.md]
+- id: my-grain
+  what: Grain from my own inventory, sent by my own hand in three questions, or by my lieutenant on my word.
+  owner: lieutenant
+  entries: [lieutenant.grain-button, lieutenant.grain-no-list, lieutenant.grain-lords, lieutenant.grain-lord-barred, lieutenant.grain-how-much, lieutenant.grain-typed, lieutenant.grain-sure, lieutenant.grain-my-own-food, lieutenant.grain-yes-too-late, lieutenant.grain-on-my-word, lieutenant.grain-may-propose, lieutenant.grain-whole-name, lieutenant.grain-together, lieutenant.grain-keeps-most, lieutenant.grain-fails-alone, lieutenant.grain-while-it-waits, lieutenant.grain-not-twice, lieutenant.grain-nothing-after, lieutenant.grain-told, lieutenant.grain-seen, lieutenant.grain-proposal]
+  outputs: [src/BannerlordAgents/GrainHand.cs, src/BannerlordAgents/LieutenantGrain.cs]
+  tests: [tests/SmokeTest/MyGrainUnit.cs]
+  references: [ontology/contracts/my-grain.md, ontology/contracts/grain-gifts.md, ontology/contracts/ruler-gold.md]
+- id: order-news
+  what: The order news my lieutenant gets with each message and I see of it, drawn together, the gravest first, and nothing lost without a word.
+  owner: lieutenant
+  entries: [lieutenant.news, lieutenant.news-none-lost, lieutenant.news-grave, lieutenant.news-together, lieutenant.news-names, lieutenant.news-lines, lieutenant.news-beyond, lieutenant.news-answered, lieutenant.news-for-me, lieutenant.news-my-lines, lieutenant.news-watched, lieutenant.news-no-new-right]
+  outputs: [src/BannerlordAgents/OrderNews.cs]
+  tests: [tests/SmokeTest/OrderNewsUnit.cs]
+  references: [ontology/contracts/order-news.md]

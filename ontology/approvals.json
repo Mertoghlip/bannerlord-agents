@@ -5604,6 +5604,111 @@
   "on": "2026-12-26",
   "text": "7369b84463121d36"
  },
+ "lieutenant.grain-button": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "e4b875391b2448a0"
+ },
+ "lieutenant.grain-fails-alone": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "07bf0477af92f72e"
+ },
+ "lieutenant.grain-how-much": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "a67163cb57a2bd7a"
+ },
+ "lieutenant.grain-keeps-most": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "41401846523c5be6"
+ },
+ "lieutenant.grain-lord-barred": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "f937a317491e6b22"
+ },
+ "lieutenant.grain-lords": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "b7302a81028bbdd3"
+ },
+ "lieutenant.grain-may-propose": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "1fbf155035e2740a"
+ },
+ "lieutenant.grain-my-own-food": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "d987226431ac8f5f"
+ },
+ "lieutenant.grain-no-list": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "93fc2872f044da1c"
+ },
+ "lieutenant.grain-not-twice": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "8c7bd348218d9336"
+ },
+ "lieutenant.grain-nothing-after": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "9f4db99b91c68a4e"
+ },
+ "lieutenant.grain-on-my-word": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "bc602b062268e85d"
+ },
+ "lieutenant.grain-proposal": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "d8304c7a4dcb11d0"
+ },
+ "lieutenant.grain-seen": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "a2183bf072e24605"
+ },
+ "lieutenant.grain-sure": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "95b2c73037d778e2"
+ },
+ "lieutenant.grain-together": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "949a2e1267c86d4f"
+ },
+ "lieutenant.grain-told": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "6db817564d905373"
+ },
+ "lieutenant.grain-typed": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "b2881792db6bcbf4"
+ },
+ "lieutenant.grain-while-it-waits": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "b88782463fb4db12"
+ },
+ "lieutenant.grain-whole-name": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "57c6c8be1eb4b80e"
+ },
+ "lieutenant.grain-yes-too-late": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "b6e6100c21326744"
+ },
  "lieutenant.handover": {
   "by": "lieutenant",
   "on": "2026-12-25",
@@ -5643,6 +5748,66 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "af519306b4439729"
+ },
+ "lieutenant.news": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "e7541f4331b9143f"
+ },
+ "lieutenant.news-answered": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "21d7b04c49076c20"
+ },
+ "lieutenant.news-beyond": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "afad33fe2e907476"
+ },
+ "lieutenant.news-for-me": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "4403f620597e75bd"
+ },
+ "lieutenant.news-grave": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "f066ae2d5fd2c1f4"
+ },
+ "lieutenant.news-lines": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "30cf57624ef79d45"
+ },
+ "lieutenant.news-my-lines": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "88ebc3df3b7fe909"
+ },
+ "lieutenant.news-names": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "5c1eda05ea2b4ed9"
+ },
+ "lieutenant.news-no-new-right": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "3ed71a7a11040638"
+ },
+ "lieutenant.news-none-lost": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "45994900be3f4ce3"
+ },
+ "lieutenant.news-together": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "0cd1ccb56b096e4c"
+ },
+ "lieutenant.news-watched": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "d14a861d079a575a"
  },
  "lieutenant.only-on-word": {
   "by": "lieutenant",
