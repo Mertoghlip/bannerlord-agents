@@ -1193,10 +1193,22 @@ namespace BannerlordAgents.Tools
         public string ReachText(string id, double hours, int most = 4)
         {
             Reach r = WithinADay(id, hours);
-            if (r.Who.Count == 0) return "nobody";
+            string defend = r.Defenders > 0 ? "; its defenders, apart from them, have strength " + Text.N((int)Math.Round(r.Defenders)) + " (" + Text.N(r.DefenderMen) + " men)" : "";
+            if (r.Who.Count == 0) return "nobody" + defend;
             return r.Lords + (r.Lords == 1 ? " enemy lord" : " enemy lords") + " with " + Text.N(r.Men) + " men, strength " + Text.N((int)Math.Round(r.Strength)) + ", the nearest " + string.Join("; ", r.Who.Take(most).Select(c =>
-                       c.Name + " (strength " + Text.N((int)Math.Round(c.Strength)) + ", " + (double.IsInfinity(c.Eta) ? "on the way" : "about " + Forecast.HoursText(c.Eta) + " away") + ", " + (c.Doing ?? "doing unknown")
-                       + (c.SeenAgo > 0 ? ", seen " + Math.Round(c.SeenAgo) + " hours ago" : "") + ")"));
+                       c.Name + " (strength " + Text.N((int)Math.Round(c.Strength)) + ", " + (double.IsInfinity(c.Eta) ? "on the way" : "about " + Forecast.HoursText(c.Eta) + " away") + ", " + Stands(c.Id) + (c.Doing ?? "doing unknown")
+                       + (c.SeenAgo > 0 ? ", seen " + Math.Round(c.SeenAgo) + " hours ago" : "") + ")")) + defend;
+        }
+
+        /// <summary>Where a party stands, or was last seen, by the holding nearest to it ("3 from Dale, "); nothing for one inside a holding, which its doing names.</summary>
+        private string Stands(string id)
+        {
+            float x, y;
+            if (Party(id) is PartyRow r && Visible(r)) { r = Lead(r) ?? r; if (r.InSettlement != null) return ""; x = r.X; y = r.Y; }
+            else if (_lastSeen.TryGetValue(id, out ViewParty v)) { x = v.X; y = v.Y; }
+            else return "";
+            SettlementRow near = Views.NearestSettlement(S, x, y, out float d);
+            return near == null ? "" : (d < 1f ? "at " : Math.Round(d) + " from ") + (near.Name ?? near.Id) + ", ";
         }
         // ontology:end safer-count
 

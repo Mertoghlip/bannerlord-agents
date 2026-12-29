@@ -54,6 +54,8 @@ namespace BannerlordAgents
             /// <summary>The holdings a tool that takes "places" works through (0.13): ids or names, in the order given.</summary>
             public readonly List<string> Places = new List<string>();
             public readonly Dictionary<string, double> Settings = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            /// <summary>Those of its settings that my starting values put in (Dec 30, OrderStarts); none but in my lieutenant's orders.</summary>
+            public readonly List<string> Starts = new List<string>();
             /// <summary>The order to start when this one finishes (same lord).</summary>
             public JObject Then;
             /// <summary>The order as written (the lieutenant's party_ai reads its settings from it, 0.11.1).</summary>
@@ -543,6 +545,7 @@ namespace BannerlordAgents
                     if (p.Value.Type == JTokenType.Integer || p.Value.Type == JTokenType.Float) a.Settings[p.Name] = (double)p.Value;
             foreach (JProperty p in o.Properties())
                 if (!OrderKeys.Contains(p.Name) && (p.Value.Type == JTokenType.Integer || p.Value.Type == JTokenType.Float)) a.Settings[p.Name] = (double)p.Value;
+            if (o[OrderStarts.Mark] is JArray put) a.Starts.AddRange(put.Select(x => (string)x).Where(a.Settings.ContainsKey));
             // a next order naming a tool its answer wrote carries that tool's fingerprint (Channel.Attach): it starts that very tool
             if (o["tool_hash"] is JValue th && th.Type == JTokenType.String) a.Tool = Tools.OwnLibrary.ByHash((string)th);
             return a;
