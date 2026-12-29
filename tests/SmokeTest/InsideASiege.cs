@@ -184,8 +184,8 @@ namespace SmokeTest
             /// <summary>He is inside, and none of the moves since then takes him out.</summary>
             private bool Stays(int id, string place) => Moves(id).All(m => Inside(m, place));
             private bool Goes(int id, string place) => Moves(id).Count > 0 && !Inside(Moves(id)[0], place);
-            /// <summary>The line on this in the order's answer: he goes out past the besiegers.</summary>
-            private static bool SaysOut(string note) => note != null && Regex.IsMatch(note, "besieger|siege camp|through the camp", RegexOptions.IgnoreCase);
+            /// <summary>The line on this in the order's answer: he goes out, and there are besiegers. How it is said is free.</summary>
+            private static bool SaysOut(string note) => note != null && Regex.IsMatch(note, @"besieg|\bsieges?\b|\bthe camp\b", RegexOptions.IgnoreCase) && Regex.IsMatch(note, @"\b(out|past|through|leaves?|leaving)\b", RegexOptions.IgnoreCase);
 
             public void Run()
             {
