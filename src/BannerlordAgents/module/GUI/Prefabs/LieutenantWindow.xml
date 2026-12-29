@@ -3,7 +3,7 @@
        (Native\GUI\Prefabs\Information\Inquiries\TextQueryPopup.xml): its title, the conversation (everything since the load,
        newest at the bottom, scrolled with the wheel or the bar as the game's chat log is, SPChatLog.xml; the bar in the look of
        MultiSelectionQueryPopup.xml's), the proposal waiting with Decline and Approve (its list scrolls when long), the line to
-       type in (focused when the window opens), and Close and Send. LieutenantWindow.cs opens it with Enter on the campaign map
+       type in (focused when the window opens), and Close, Send grain and Send. LieutenantWindow.cs opens it with Enter on the campaign map
        and finds LinesScrollbar by its Id to follow the newest line; the data is LieutenantVM. -->
   <Window>
     <TextQueryParentWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" TextInputWidget="Panel\Content\InputParent\InputPanel\InputClip\InputWidget">
@@ -104,15 +104,20 @@
                 </Widget>
                 <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="26" MarginLeft="34" MarginRight="34" MarginTop="4" Brush="Popup.Description.Text" Brush.FontSize="15" Text="@HintText" />
 
-                <!--Close and Send-->
+                <!--Close, Send grain (GrainHand's three questions) and Send: three of 232 and two gaps of 16 fit the window's 780-->
                 <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" MarginTop="4" MarginBottom="18" StackLayout.LayoutMethod="HorizontalLeftToRight">
                   <Children>
-                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="251" SuggestedHeight="64" Brush="Popup.Cancel.Button" Command.Click="ExecuteClose">
+                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="232" SuggestedHeight="64" Brush="Popup.Cancel.Button" Command.Click="ExecuteClose">
                       <Children>
                         <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="32" VerticalAlignment="Center" MarginLeft="40" MarginRight="40" Brush="Popup.Button.Text" Text="@CloseText" />
                       </Children>
                     </ButtonWidget>
-                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="251" SuggestedHeight="64" MarginLeft="20" Brush="Popup.Done.Button" Command.Click="ExecuteSend">
+                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="232" SuggestedHeight="64" MarginLeft="16" Brush="Popup.Done.Button" Command.Click="ExecuteGrain">
+                      <Children>
+                        <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="32" VerticalAlignment="Center" MarginLeft="30" MarginRight="30" Brush="Popup.Button.Text" Text="@GrainText" />
+                      </Children>
+                    </ButtonWidget>
+                    <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="232" SuggestedHeight="64" MarginLeft="16" Brush="Popup.Done.Button" Command.Click="ExecuteSend">
                       <Children>
                         <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="32" VerticalAlignment="Center" MarginLeft="40" MarginRight="40" Brush="Popup.Button.Text" Text="@SendText" />
                       </Children>

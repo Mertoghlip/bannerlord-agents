@@ -33,11 +33,13 @@ namespace BannerlordAgents
             _note = null;
         }
 
-        private static string Plain(string id) => (id ?? "").Trim().Trim('[', ']').Trim();
+        internal static string Plain(string id) => (id ?? "").Trim().Trim('[', ']').Trim();
 
-        private static bool FromMe(string verb, string lord)
+        private static bool FromMe(string verb, string lord) => string.Equals((verb ?? "").Trim(), "gift", StringComparison.OrdinalIgnoreCase) && IsMe(lord);
+
+        /// <summary>Does an order name me as the giver? For my gold and my grain alike (LieutenantGrain).</summary>
+        internal static bool IsMe(string lord)
         {
-            if (!string.Equals((verb ?? "").Trim(), "gift", StringComparison.OrdinalIgnoreCase)) return false;
             string w = Plain(lord);
             return string.Equals(w, Giver, StringComparison.OrdinalIgnoreCase) || (w.Length > 0 && IsMyId(w));
         }
@@ -284,18 +286,8 @@ namespace BannerlordAgents
             if (g.Building) return FindHolding(g, realm);
             if (g.Target.Length == 0) return "the order needs \"target\", the leader of the clan that gets the gold (YOUR PURSE in the report has each clan's), and \"amount\"";
             if (realm == null) return "the realm is no longer under watch";
-            Hero h = Hero.Find(g.Target);
-            if (h == null)
-            {
-                string q = Text.Plain(g.Target);
-                List<Hero> all = realm.Clans.SelectMany(c => c.Heroes).Where(x => x != null && x.IsAlive).Distinct().ToList(), whole = all.Where(x => Text.Plain(Names.Hero(x)) == q).ToList();
-                List<Hero> part = whole.Count > 0 ? whole : all.Where(x => Text.Plain(Names.Hero(x)).Contains(q)).ToList();
-                if (whole.Count != 1)
-                    return part.Count == 0 ? "nobody living in the realm is called " + g.Target
-                         : (whole.Count > 1 ? "several lords are called " + g.Target : "no lord's whole name is " + g.Target + ", and gold goes only by an id or a whole name") + ": "
-                           + string.Join(", ", part.Take(8).Select(x => Names.Hero(x) + " [" + x.StringId + "]" + (x.Clan != null ? " of " + Names.Faction(x.Clan) : ""))) + (part.Count > 8 ? " and " + (part.Count - 8) + " more" : "");
-                h = whole[0];
-            }
+            Hero h = Named(g.Target, realm, "gold", out string nobody);
+            if (h == null) return nobody;
             if (!h.IsAlive || h.MapFaction != realm) return Names.Hero(h) + (h.IsAlive ? " is not of this realm" : " is dead");
             g.Hero = h;
             g.To = h.StringId;
@@ -306,6 +298,22 @@ namespace BannerlordAgents
             if (h == Hero.MainHero) return "it cannot go back to the giver";
             if (h.Clan == null || h.Clan == Clan.PlayerClan) return "this gold goes to the other clans of the realm, and " + g.Name + " is of " + (h.Clan == null ? "none" : "the giver's own");
             if (!g.Withdraws && !(g.Wanted >= 1)) return "the order needs \"amount\": how many denars to give";
+            return null;
+        }
+
+        /// <summary>The lord an order means, by his id or his whole name; null, and who it could be, when it is neither. thing: what he is to get, gold or grain.</summary>
+        internal static Hero Named(string target, Kingdom realm, string thing, out string nobody)
+        {
+            nobody = null;
+            Hero h = Hero.Find(target);
+            if (h != null) return h;
+            string q = Text.Plain(target);
+            List<Hero> all = realm.Clans.SelectMany(c => c.Heroes).Where(x => x != null && x.IsAlive).Distinct().ToList(), whole = all.Where(x => Text.Plain(Names.Hero(x)) == q).ToList();
+            if (whole.Count == 1) return whole[0];
+            List<Hero> part = whole.Count > 0 ? whole : all.Where(x => Text.Plain(Names.Hero(x)).Contains(q)).ToList();
+            nobody = part.Count == 0 ? "nobody living in the realm is called " + target
+                   : (whole.Count > 1 ? "several lords are called " + target : "no lord's whole name is " + target + ", and " + thing + " goes only by an id or a whole name") + ": "
+                     + string.Join(", ", part.Take(8).Select(x => Names.Hero(x) + " [" + x.StringId + "]" + (x.Clan != null ? " of " + Names.Faction(x.Clan) : ""))) + (part.Count > 8 ? " and " + (part.Count - 8) + " more" : "");
             return null;
         }
 
@@ -375,9 +383,31 @@ namespace BannerlordAgents
     ///
     /// Gold for building (Building) is the whole amount that is to lie at a holding, so it needs none of the rules on giving twice: said again, it costs nothing. It is weighed with the
     /// gifts by what is missing there, a newer amount takes the place of one that waits, and one that takes no gold (Frees) is never refused for the purse's sake.
+    ///
+    /// My grain has a book of its own kind (GrainBook, Dec 30): the same rules, with its own words and its own reckoning of how much can go.
     /// </summary>
-    internal sealed class GoldBook
+    internal class GoldBook
     {
+        // ---------- what a book of another thing says and reckons its own way ----------
+
+        /// <summary>What stands after an amount, and how the giving is spoken of.</summary>
+        protected virtual string Thing => "";
+        protected virtual string Given => "given";
+        protected virtual string Paid => "paid";
+        protected virtual string Gives => "gives";
+        protected virtual string AGift => "gift";
+        protected virtual string OnItsWay => "is on its way";
+        protected virtual string GivenOnce => "its gold is given once";
+        protected virtual string NotBack => "gold given cannot be taken back";
+        protected virtual string OnTop => "Give more only if your ruler asks for more on top of that";
+        /// <summary>The field of the save's conversation that holds what was given (Lieutenant.Keep).</summary>
+        protected virtual string Field => "g";
+
+        /// <summary>The most that can go when so much is kept. have: what I have.</summary>
+        protected virtual double Most(int have, double keep) => have - keep;
+
+        private string A(double n) => N(n) + Thing;
+
         /// <summary>A message sent to the lieutenant in this load.</summary>
         private sealed class Message
         {
@@ -470,8 +500,6 @@ namespace BannerlordAgents
         /// <summary>Whether words from a file were sent after the last answer I had (seen) and up to message upTo.</summary>
         public bool FileWordsOpen(int seen, int upTo = int.MaxValue) => _sent.Any(x => x.Value.FromFile && x.Key > seen && x.Key <= upTo);
 
-        private const string OnTop = "Give more only if your ruler asks for more on top of that";
-
         /// <summary>
         /// An answer's gifts are agreed to. find: who gets one, or why he cannot. outOfTurn: it came in after the answer to later words of mine, which may have changed its gold ("make it 30,000"),
         /// so none of it is given (Dec 25; until then the refusal said that the message had been answered before). The book refuses a second answer to one message the same way.
@@ -497,18 +525,18 @@ namespace BannerlordAgents
                     continue;
                 }
                 Gift first = _all.LastOrDefault(p => p.Of != answer && p.Of.Chat == chat && p.To == g.To && !p.Withdraws && (p.Paid || (p.Waiting && p.Refusal == null)));
-                g.Refuse("message #" + chat + " had been answered already" + (first != null ? ", and " + N(first.Amount) + " to " + first.Name + (first.Paid ? " has been given" : " is on its way") + " by that answer" : "") + "; its gold is given once", OnTop);
+                g.Refuse("message #" + chat + " had been answered already" + (first != null ? ", and " + A(first.Amount) + " to " + first.Name + (first.Paid ? " has been " + Given : " " + OnItsWay) + " by that answer" : "") + "; " + GivenOnce, OnTop);
             }
             // those taken back first: a gift of the same answer may be meant in their place
             Gift Old(Gift g) => ahead.LastOrDefault(p => p.Refusal == null && p.To == g.To);
             List<Gift> back = gifts.Where(g => g.Withdraws).ToList(), given = gifts.Where(g => !g.Withdraws).ToList();
             foreach (Gift g in back.Where(x => x.Refusal == null))
             {
-                if (Old(g) is Gift old) Replace(old, g, "the answer to message #" + chat + " took it back before it was paid");
+                if (Old(g) is Gift old) Replace(old, g, "the answer to message #" + chat + " took it back before it was " + Paid);
                 else
                 {
                     Gift paid = _all.LastOrDefault(p => p.Paid && p.To == g.To);
-                    g.Refuse(paid != null ? N(paid.Amount) + " has been given to " + g.Name + " by the answer to message #" + paid.Of.Chat + ", and gold given cannot be taken back" : "no gift to " + g.Name + " is waiting");
+                    g.Refuse(paid != null ? A(paid.Amount) + " has been " + Given + " to " + g.Name + " by the answer to message #" + paid.Of.Chat + ", and " + NotBack : "no " + AGift + " to " + g.Name + " is waiting");
                 }
             }
             if (back.FirstOrDefault(g => g.Refusal != null) is Gift late)
@@ -518,15 +546,15 @@ namespace BannerlordAgents
                 Gift g = given[i];
                 Gift same = given.Take(i).FirstOrDefault(p => p.Refusal == null && p.To == g.To);
                 if (same != null && g.Building && g.Refusal == null) Replace(same, g, "the same answer says " + N(g.Wanted) + " for it later on");
-                else if (same != null) g.Refuse("the same answer gives " + N(same.Amount) + " to " + g.Name + " already: one gift to a lord in an answer");
-                if (g.Refusal == null && Old(g) is Gift old) Replace(old, g, "the answer to message #" + chat + " put " + N(g.Building ? g.Wanted : g.Amount) + " in its place before it was " + (g.Building ? "done" : "paid"));
+                else if (same != null) g.Refuse("the same answer " + Gives + " " + A(same.Amount) + " to " + g.Name + " already: one " + AGift + " to a lord in an answer");
+                if (g.Refusal == null && Old(g) is Gift old) Replace(old, g, "the answer to message #" + chat + " put " + A(g.Building ? g.Wanted : g.Amount) + " in its place before it was " + (g.Building ? "done" : Paid));
             }
         }
 
         /// <summary>A gift of an answer that also changes one, which came too late: it may have been meant out of that gold ("Brand instead", "split it with Brand").</summary>
-        private static void MeantInstead(Gift g, Gift late)
-            => g.Refuse("the same answer was to " + (late.Withdraws ? "take back a gift to " : "make smaller a gift to ") + (late.Name ?? late.Target) + ", which could not be done, and this one may have been meant in its place",
-                        "Tell your ruler what has been given, and give this only when your ruler says so");
+        private void MeantInstead(Gift g, Gift late)
+            => g.Refuse("the same answer was to " + (late.Withdraws ? "take back a " : "make smaller a ") + AGift + " to " + (late.Name ?? late.Target) + ", which could not be done, and this one may have been meant in its place",
+                        "Tell your ruler what has been " + Given + ", and give this only when your ruler says so");
 
         private static void Replace(Gift old, Gift by, string why)
         {
@@ -553,7 +581,7 @@ namespace BannerlordAgents
             if (!g.Of.Weighed) Weigh(g.Of, gold, hours, find);
             if (g.Building && Ask(find, g) is string no) g.Refuse(no);   // what lies there may have changed since
             if (g.OnlyFrees && !g.Frees) g.Refuse("some of what lay there has been spent, so more would leave the purse now, and nobody typed words for that");
-            if (!g.Withdraws && !g.Frees && g.Amount > gold - g.Keep) g.Refuse(TooLittle(new List<Gift> { g }, gold, g.Keep));   // the purse has shrunk since they were weighed
+            if (!g.Withdraws && !g.Frees && g.Amount > Most(gold, g.Keep)) g.Refuse(TooLittle(new List<Gift> { g }, gold, g.Keep));   // the purse has shrunk since they were weighed
         }
 
         public void Settle(Gift g, bool paid, double hours)
@@ -584,7 +612,7 @@ namespace BannerlordAgents
             if (good.Count > 0)
             {
                 double keep = good.Max(g => g.Keep);
-                if (good.Sum(g => g.Amount) > gold - keep)
+                if (good.Sum(g => g.Amount) > Most(gold, keep))
                 {
                     string why = TooLittle(good, gold, keep);
                     foreach (Gift g in good) g.Refuse(why);
@@ -595,7 +623,7 @@ namespace BannerlordAgents
 
         private static string N(double n) => n.ToString("N0", Text.Inv);
 
-        private static string TooLittle(List<Gift> gifts, int gold, double keep)
+        protected virtual string TooLittle(List<Gift> gifts, int gold, double keep)
         {
             double most = Math.Max(0, gold - keep);
             bool building = gifts.Any(g => g.Building);
@@ -607,7 +635,7 @@ namespace BannerlordAgents
         private void Twice(Gift g, double hours)
         {
             List<Gift> paid = _all.Where(p => p.Paid && p.Of != g.Of).ToList();
-            string Given(Gift p) => N(p.Amount) + " has been given to " + p.Name + (p.To == g.To ? "" : " of the same clan, " + p.ClanName + ",") + " by the answer to message #" + p.Of.Chat;
+            string Was(Gift p) => A(p.Amount) + " has been " + Given + " to " + p.Name + (p.To == g.To ? "" : " of the same clan, " + p.ClanName + ",") + " by the answer to message #" + p.Of.Chat;
             void Refuse(Gift p, string why)
             {
                 g.Refuse(why, OnTop);
@@ -616,23 +644,23 @@ namespace BannerlordAgents
             // it took the place of a waiting gift of that answer (or of one that had): what else the answer gave its clan is no reason to lose the change
             bool Changes(Answer a) { for (Gift o = g.InPlaceOf; o != null; o = o.InPlaceOf) if (o.Of == a) return true; return false; }
             if (paid.LastOrDefault(p => p.To == g.To && g.Of.WaitedThen.Contains(p)) is Gift since)
-                Refuse(since, Given(since) + ", which still waited for the clock when message #" + g.Of.Chat + " was written, so this gift was meant in its place");
+                Refuse(since, Was(since) + ", which still waited for the clock when message #" + g.Of.Chat + " was written, so this " + AGift + " was meant in its place");
             if (paid.LastOrDefault(p => !p.FromSave && p.Of.Chat > g.Of.Seen && p.Clan == g.Clan && !Changes(p.Of)) is Gift unseen)
-                Refuse(unseen, Given(unseen) + ", which had not been read yet when message #" + g.Of.Chat + " was written");
+                Refuse(unseen, Was(unseen) + ", which had not been read yet when message #" + g.Of.Chat + " was written");
             if (g.Refusal == null && paid.LastOrDefault(p => p.FromSave && p.To == g.To && p.Amount == g.Amount && p.ToldIn > g.Of.Seen && hours - p.Hours <= AfterSaveHours) is Gift saved)
             {
                 saved.ToldIn = Math.Min(saved.ToldIn, g.Of.Chat);
-                g.Refuse(Given(saved) + ", before the save this game was loaded from was made, and is in this game", OnTop);
+                g.Refuse(Was(saved) + ", before the save this game was loaded from was made, and is in this game", OnTop);
             }
         }
 
-        /// <summary>The gifts the save's conversation holds as paid (their "g") by the answers of which it did not hold every order.</summary>
+        /// <summary>The gifts the save's conversation holds as paid (Field) by the answers of which it did not hold every order.</summary>
         public List<Gift> FromSave(IEnumerable<JObject> conversation, ICollection<int> answers)
         {
             var paid = new List<Gift>();
             foreach (JObject l in conversation)
             {
-                if (l["n"] == null || !(l["g"] is JObject g) || !answers.Contains((int)l["n"])) continue;
+                if (l["n"] == null || !(l[Field] is JObject g) || !answers.Contains((int)l["n"])) continue;
                 paid.Add(new Gift
                 {
                     Of = new Answer { Chat = (int)l["n"], Weighed = true }, To = (string)g["to"], Name = (string)g["name"], Clan = (string)g["clan"], ClanName = (string)g["clan_name"],

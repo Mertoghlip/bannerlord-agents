@@ -116,7 +116,7 @@ namespace BannerlordAgents.WarRoom
             sb.AppendLine("Your ruler sent the words below before that answer had reached the game. So he had not read it when he wrote, and what the game put in this message does not count it. "
                           + "It is not lost: the game takes your answers one after another.");
             string fate = gave ? Fate(sb, a, orders, carry ? parts.SelectMany(k => List(k).Select((x, i) => (Kind: Receipted[k], Index: i + 1, Words: InWords(k, x)))).ToList() : null) : null;
-            if (gave) sb.AppendLine("Do not give any of these again: given twice, an order is carried out twice (a gift is paid twice). Give only what his words below add or change, and a refused order only put right.");
+            if (gave) sb.AppendLine("Do not give any of these again: given twice, an order is carried out twice (a gift is paid twice, grain is sent twice). Give only what his words below add or change, and a refused order only put right.");
             else sb.AppendLine("It gave no orders.");
             if (proposes)
             {
@@ -145,7 +145,10 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>A gift of the ruler's own gold (the module's LieutenantGold).</summary>
-        private static bool FromPurse(JsonObject o) => string.Equals(Str(o["do"])?.Trim(), "gift", StringComparison.OrdinalIgnoreCase) && string.Equals(Str(o["lord"])?.Trim(), "ruler", StringComparison.OrdinalIgnoreCase);
+        private static bool FromPurse(JsonObject o) => FromRuler(o, "gift");
+        /// <summary>Grain from the ruler's own inventory (LieutenantGrain).</summary>
+        private static bool FromStores(JsonObject o) => FromRuler(o, "grain");
+        private static bool FromRuler(JsonObject o, string what) => string.Equals(Str(o["do"])?.Trim(), what, StringComparison.OrdinalIgnoreCase) && string.Equals(Str(o["lord"])?.Trim(), "ruler", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>The name receipts.log gives each part of an answer beside its orders.</summary>
         private static readonly Dictionary<string, string> Receipted = new Dictionary<string, string> { ["tools"] = "tool", ["diplomacy"] = "diplomacy", ["letters"] = "letter" };
@@ -179,7 +182,8 @@ namespace BannerlordAgents.WarRoom
             if (waiting.Count > 0)
                 sb.AppendLine("- Not started yet " + Of(waiting.Count) + ": " + InWords(waiting, orders) + ". The game gives orders a few at a time, and only while its clock runs; these start by themselves when it does. "
                               + "A save made before then does not hold them."
-                              + (waiting.Any(FromPurse) ? " A gift from your ruler's purse that has not started can still be changed: a new one to the same lord takes its place (its amount is the new whole), and an amount of 0 takes it back." : ""));
+                              + (waiting.Any(FromPurse) ? " A gift from your ruler's purse that has not started can still be changed: a new one to the same lord takes its place (its amount is the new whole), and an amount of 0 takes it back." : "")
+                              + (waiting.Any(FromStores) ? " So can an order for your ruler's grain that has not started, in the same way." : ""));
             // Dec 25: until then an order whose next one was refused at once read as started with it
             List<int> cut = next.Keys.Where(i => i >= 1 && i <= orders.Count && !refusals.ContainsKey(("order", i))).ToList();
             if (cut.Count > 0)

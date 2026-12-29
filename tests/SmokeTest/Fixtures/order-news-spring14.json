@@ -1,0 +1,156 @@
+[
+{
+"hours": 2199763.239,
+"kind": "tool",
+"text": "Idrún waited 36 hours near Nanduhirion; 5 of 6 lords came. Besieging now.",
+"party": "lord_E6_4_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199765.231,
+"kind": "tool",
+"text": "Dáin II Ironfoot waited 36 hours near Nanduhirion; 5 of 6 lords came. Besieging now.",
+"party": "lord_E1_1_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199765.231,
+"kind": "tool",
+"text": "Arindor waited 36 hours near Nanduhirion; 4 of 5 lords came. Besieging now.",
+"party": "lord_M6_4_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199765.231,
+"kind": "tool",
+"text": "Calarnor waited 36 hours near Nanduhirion; 5 of 6 lords came. Besieging now.",
+"party": "CharacterObject_8279_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199765.231,
+"kind": "tool",
+"text": "Galyk waited 36 hours near Nanduhirion; 5 of 6 lords came. Besieging now.",
+"party": "lord_S8_u_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199765.231,
+"kind": "tool",
+"text": "Dúnhere Dúning waited 36 hours near Nanduhirion; 5 of 6 lords came. Besieging now.",
+"party": "lord_rohan_9_1_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199766.286,
+"kind": "tool",
+"text": "Chastimir has stayed inside Felegoth for at least 4 days with no siege there and no battle: 373 men, ranks at 57%, wounded 0%. Inside, he takes recruits only at Felegoth, shared with every lord there.",
+"party": "lord_S9_u_party_1",
+"place": "town_M1"
+},
+{
+"hours": 2199767.31,
+"kind": "tool",
+"text": "Táli waited 36 hours near Nanduhirion; 4 of 5 lords came. Besieging now.",
+"party": "lord_E4_4_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199767.31,
+"kind": "tool",
+"text": "Imák waited 36 hours near Nanduhirion; 4 of 5 lords came. Besieging now.",
+"party": "lord_E3_3_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199767.31,
+"kind": "tool",
+"text": "Vizhduna waited 36 hours near Nanduhirion; 5 of 6 lords came. Besieging now.",
+"party": "lord_2_14_3_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199767.31,
+"kind": "tool",
+"text": "Decide on the storm of Nanduhirion: a storm begun now would last about 175 hours if nobody came, long enough for every lord of Misty Mountain Orcs to reach it, even from its farthest castle or town, Helm's Deep, about 136 hours off. The camp holds its storm until you decide: adjust storm_whole_realm 1 to storm knowing they could bring their full strength there, or keep the siege and wait. More men do not shorten a storm (the besiegers' blows grow only with the defenders' number), though more men outlast a relief; starving the defenders does (once their food is gone a tenth of the garrison falls wounded each day), and so do fewer defenders. Your battle odds question shows every way a storm could go.",
+"party": "lord_L1_1_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199767.31,
+"kind": "tool",
+"text": "Ælfwynn Æthellafing waited 36 hours near Nanduhirion; 5 of 6 lords came. Besieging now.",
+"party": "lord_4_27_3_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199768.235,
+"kind": "tool",
+"text": "Decide on the storm of Nanduhirion: a storm begun now would last about 174 hours if nobody came, long enough for every lord of other realms, at war with you and at peace with Misty Mountain Orcs, whose lords would fight beside its defenders, to reach it, even from their farthest castles or towns: Isengard (its farthest castle or town Orthanc, about 115 hours off). The camp holds its storm until you decide: adjust storm_whole_realm 2 to storm knowing they could bring their full strength there, or keep the siege and wait. Your battle odds question shows every way a storm could go.",
+"party": "lord_L1_1_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199769.23,
+"kind": "tool",
+"text": "Ratagost has food for 0 days and lost 1 men in 2 hours; the nearest market with food is Hrossdal, 8 hours by road.",
+"party": "lord_2_15_party_1",
+"place": "castle_S1"
+},
+{
+"hours": 2199769.23,
+"kind": "tool",
+"text": "Lek waited 36 hours near Nanduhirion; 5 of 6 lords came. Besieging now.",
+"party": "lord_2_9_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199769.23,
+"kind": "tool",
+"text": "Dakhila waited 36 hours near Nanduhirion; 5 of 6 lords came. Besieging now.",
+"party": "lord_S9_m_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199776.271,
+"kind": "tool",
+"text": "Decide on the storm of Nanduhirion: a storm begun now would last about 195 hours if nobody came, long enough for every lord of Misty Mountain Orcs to reach it, even from its farthest castle or town, Helm's Deep, about 136 hours off. The camp holds its storm until you decide: adjust storm_whole_realm 1 to storm knowing they could bring their full strength there, or keep the siege and wait. More men do not shorten a storm (the besiegers' blows grow only with the defenders' number), though more men outlast a relief; starving the defenders does (once their food is gone a tenth of the garrison falls wounded each day), and so do fewer defenders. Your battle odds question shows every way a storm could go.",
+"party": "lord_M4_1_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199777.25,
+"kind": "tool",
+"text": "Anarhir has stayed inside Dannenglor for at least 4 days with no siege there and no battle: 1 men, ranks at 0%, wounded 100%. Inside, he takes recruits only at Dannenglor, shared with every lord there.",
+"party": "CharacterObject_8276_party_1",
+"place": "castle_DG4"
+},
+{
+"hours": 2199777.25,
+"kind": "tool",
+"text": "Decide on the storm of Nanduhirion: a storm begun now would last about 196 hours if nobody came, long enough for every lord of other realms, at war with you and at peace with Misty Mountain Orcs, whose lords would fight beside its defenders, to reach it, even from their farthest castles or towns: Isengard (its farthest castle or town Orthanc, about 115 hours off); Dol Guldur (its farthest castle or town Flogalith, about 181 hours off). The camp holds its storm until you decide: adjust storm_whole_realm 2 to storm knowing they could bring their full strength there, or keep the siege and wait. Your battle odds question shows every way a storm could go.",
+"party": "lord_M4_1_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199778.259,
+"kind": "tool",
+"text": "Galenor holds the storm of Nanduhirion (the storm guard): enemy strength 70,447 could reach the camp before a storm begun now would end if nobody came, about 197 hours, and, joining one by one or holding back to strike together (the worse of the two), would turn it. It storms the first hour that is no longer so; the relief bars still stand.",
+"party": "lord_M4_1_party_1",
+"place": "town_MM3"
+},
+{
+"hours": 2199779.299,
+"kind": "tool",
+"text": "Wærburg Æthellafing rides with all haste to relieve Asela, fighting Gundabad Orc Raiders 9 south-west of Tawar Beleg (there in about 4 hours; the fight should last about 8 hours more with the riders coming in): your side there, with the 1 of your lords riding to it, 715, against 642 with the 2 enemy lords, armies or bands who could join it by then. The order resumes once the fight is over.",
+"party": "lord_4_27_1_party_1",
+"place": "town_M2"
+},
+{
+"hours": 2199783.224,
+"kind": "tool",
+"text": "Eadgifu Ordlacing has stayed inside Erebor for 16 days on his guard of Westoft, with no siege there and no battle: 60 men, ranks at 9%, wounded 0%. Inside, he takes recruits only at Erebor, shared with every lord there.",
+"party": "lord_4_21_4_party_1",
+"place": "castle_S1"
+}
+]
