@@ -1071,6 +1071,13 @@ namespace BannerlordAgents.Tools
             return t == null || !t.Settings.ContainsKey("storm") || !Besieges(t) ? null : t.Storm ?? StormRuleOf(t, WorldFor(s, t));
         }
 
+        /// <summary>The rule of the order that decides on the storm of our camp at a place, weighed on this hour's world, for an order's own words in the middle of its hour; null when none does.</summary>
+        internal static StormRule StormRuleIn(World w, string place)
+        {
+            ToolInstance t = ForParty(Decider(w.S, w.Realm, place));
+            return t == null ? null : StormRuleOf(t, w);
+        }
+
         /// <summary>Why the storm guard holds a storm: who could come and when, how strong against the camp, and what they would do to it.</summary>
         private static string GuardReason(World.StormCheckResult c, World w, string place, double guard)
         {
