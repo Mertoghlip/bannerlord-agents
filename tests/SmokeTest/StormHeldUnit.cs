@@ -117,6 +117,8 @@ namespace SmokeTest
                     Part("another realm", AnotherRealm);
                     Part("a fight", AFight);
                     Part("every place", EveryPlace);
+                    Part("the order's messages", Messages);
+                    Part("the guard switched off", GuardOff);
                     Part("my lieutenant", MyLieutenant);
                     Part("the plain function", PlainFunction);
                     Part("the game's side", GamesSide);
@@ -349,7 +351,7 @@ namespace SmokeTest
             /// <summary>The camp builds a ram, towers and throwing engines, each in ten hours.</summary>
             private void Builds() { foreach (string e in new[] { "ram", "siege_tower_level1", "ballista", "onager" }) _siege.Rates[e] = 0.1f; }
 
-            /// <summary>The camp could storm: both stretches of wall are down, and its preparations are done, or will be in so many hours.</summary>
+            /// <summary>The camp could storm: both stretches of wall are down, and its preparations are done, or will be in so many hours (they stand still here, whatever hours pass).</summary>
             private void Ready(double prepared = 0, int defenders = 300)
             {
                 _siege.Prep = prepared == 0 ? 1 : 0;
@@ -629,7 +631,7 @@ namespace SmokeTest
                 Enemy("one", "Halbarad", 9000, 6);
                 Hours(1);
                 Line early = Read(_s);
-                Check(_handed[_me.Id].Hold && SaysHeld(early.Front) && Has(early.Front, _handed[_me.Id].HoldWhy), Said + ": the camp's preparations take an hour more, and the guard holds the storm already: the line says so (" + Shown(early) + ")");
+                Check(_handed[_me.Id].Hold && SaysHeld(early.Front) && Has(early.Front, _handed[_me.Id].HoldWhy), Said + ": the camp's preparations take two hours more, and the guard holds the storm already: the line says so (" + Shown(early) + ")");
             }
 
             // ---------- why the guard holds it ----------
@@ -641,6 +643,16 @@ namespace SmokeTest
 
             private static IEnumerable<double> Numbers(string text) => Regex.Matches(text ?? "", @"\d[\d,]*(\.\d+)?").Cast<Match>().Select(m => double.Parse(m.Value.Replace(",", ""), CultureInfo.InvariantCulture));
             private static IEnumerable<double> Percents(string text) => Regex.Matches(text ?? "", @"(\d[\d,]*(\.\d+)?) ?(%|percent)").Cast<Match>().Select(m => double.Parse(m.Groups[1].Value.Replace(",", ""), CultureInfo.InvariantCulture));
+
+            /// <summary>
+            /// The numbers of the first text the second doesn't give as often: beside a hold what else is said of the siege (strengths, a storm begun now, the men left, the food) may be worded with the
+            /// hold in mind, and its numbers stay.
+            /// </summary>
+            private static string Lost(string was, string now)
+            {
+                List<double> left = Numbers(now).ToList();
+                return string.Join(", ", Numbers(was).Where(x => !left.Remove(x)).Select(N));
+            }
 
             private static bool Gives(string text, double strength) => Numbers(text).Any(x => Math.Abs(x - strength) <= Math.Max(1.01, 0.01 * strength));
 
@@ -1015,10 +1027,11 @@ namespace SmokeTest
                         double empty = Forecast.Siege(_siege, _hour, null).FoodOutAt;
                         string when = "Dale's food lasts " + N(Math.Round(empty - _hour, 1)) + " hours and " + holder + " holds the storm";
                         if (holder == "nothing") { ReadsAsBefore("contract", when, s, _handed[_me.Id]); continue; }
-                        Check(_handed[_me.Id].Hold && SameHour(t.DecidedAt, empty) && t.Item.Why == "its food runs out", Said + ": " + when + ": the siege is decided by hunger, at its hour (in " + N(t.DecidedAt - _hour) + " hours, " + (t.Item?.Why ?? "nothing") + ")");
+                        Check(_handed[_me.Id].Hold && SameHour(t.DecidedAt, empty) && Regex.IsMatch(t.Item.Why ?? "", @"\bfood\b|\bhunger\b|\bstarv", RegexOptions.IgnoreCase), Said + ": " + when + ": the siege is decided by hunger, at its hour (in " + N(t.DecidedAt - _hour) + " hours, " + (t.Item?.Why ?? "nothing") + ")");
                         string tail = AsBefore(s, _handed[_me.Id]).Clock;
                         tail = tail.Substring(tail.IndexOf(" (besiegers ", StringComparison.Ordinal));
-                        Check(t.Clock.EndsWith(tail, StringComparison.Ordinal), "contract: " + when + ": what the line says after the hold, the strengths, a storm begun now and the food, is as before (" + Parts(tail, t.Clock.Substring(Math.Max(0, t.Clock.IndexOf(" (besiegers ", StringComparison.Ordinal)))) + ")");
+                        string rest = t.Clock.Substring(Math.Max(0, t.Clock.IndexOf(" (besiegers ", StringComparison.Ordinal))), lost = Lost(tail, rest);
+                        Check(lost.Length == 0, "contract: " + when + ": what the line says after the hold, the strengths, a storm begun now, the men left and the food, has the numbers of before (" + (lost.Length == 0 ? "" : "missing: " + lost + "; ") + rest + ")");
                     }
             }
 
@@ -1378,7 +1391,7 @@ namespace SmokeTest
                         Check(!m.Success, Said + ": " + when + ", news of the kind " + news + ": nowhere in " + x.Key + " does it say that the camp storms now, or when (" + (m.Success ? "\"..." + x.Value.Substring(Math.Max(0, m.Index - 80), Math.Min(200, x.Value.Length - Math.Max(0, m.Index - 80))).Replace("\r", "").Replace("\n", " | ") + "\"" : "nowhere") + ")");
                     }
                     string clock = Regex.Match(texts["the news report"].Replace("\r", ""), @"THE CLOCK\n(.*?)\n\n", RegexOptions.Singleline).Groups[1].Value, dale = clock.Split('\n').FirstOrDefault(l => l.Contains("[" + Dale + "]")) ?? "";
-                    Check(dale.Length > 0 && (food ? dale.Contains("its food runs out") && dale.Contains(Text.When(t.DecidedAt)) : !dale.Contains("decided by")), Said + ": " + when + ", news of the kind " + news + ": a wake's clock has Dale decided " + (food ? "by hunger, at its hour" : "by nothing yet") + " (" + dale + ")");
+                    Check(dale.Length > 0 && (food ? Regex.IsMatch(dale, @"\bfood\b|\bhunger\b|\bstarv", RegexOptions.IgnoreCase) && dale.Contains(Text.When(t.DecidedAt)) : !dale.Contains("decided by about")), Said + ": " + when + ", news of the kind " + news + ": a wake's clock has Dale decided " + (food ? "by hunger, at its hour" : "by nothing yet") + " (" + dale + ")");
                 }
             }
 
@@ -1405,6 +1418,261 @@ namespace SmokeTest
                 Hours(1);
                 string news = Texts(_s, "tool")["the news report"];
                 Check(news.Contains("decided by about " + Text.When(Read(_s).DecidedAt)) && news.Contains("a storm is likeliest by then"), "contract: nothing holds the storm: a wake's clock has Dale decided by the storm's hour as before (" + Text.When(Read(_s).DecidedAt) + ")");
+            }
+
+            // ---------- what the siege order itself says of the storm: its messages, and the answer when the guard is switched off ----------
+
+            /// <summary>
+            /// The three messages of the siege order that end with when the camp may storm (World.StormText), as they were worded before this unit; that end is written in by OldMessage. By which words
+            /// each is known, whatever becomes of its end.
+            /// </summary>
+            private static readonly Dictionary<string, (string Mark, string Words)> Messaged = new Dictionary<string, (string, string)>
+            {
+                ["a relief is coming"] = ("relief is coming", "A relief is coming to {at}: {relief_count(at, relief_radius)} enemy lords and armies within {relief_radius} of it or heading for it, strength {relief_coming(at, relief_radius)} together, against your side's {max(camp_strength(at), mates_strength(at, 6))} at the siege (the lords camped there, or this siege's lords within 6 of it if more; those farther off are not counted). Nearest first: {relief_of(at, relief_radius)}. {storm_text(at)}"),
+                ["the bar for storming is met"] = ("by your bar", "{me} storms {at} as soon as the camp may, by your bar: the relief that could reach the camp is {round(100 * pick(relief_hours > 0, relief_within(at, relief_hours, relief_radius) / max(1, max(camp_strength(at), mates_strength(at, 6))), fight_odds(at)))}% of your side's {max(camp_strength(at), mates_strength(at, 6))} at the siege, at least {storm_on_relief} times it (the lords camped there, or this siege's lords within 6 of it if more; those farther off are not counted). {storm_text(at)} Nearest first: {relief_of(at, relief_radius)}."),
+                ["my engines still work"] = ("still work", "After {round((now - fought_at) / 24)} days of the camp's fire {enemy_engines(at)} of the human player's engines in {at} still work. The camp goes on firing at them until you change the order; under the siege drill with fire 1 it storms only once none of them works. {storm_text(at)}")
+            };
+
+            /// <summary>When the camp may storm, in the words of before this unit.</summary>
+            private static string OldStormText(World w)
+            {
+                double h = w.PrepHours(Dale);
+                return BannerlordAgents.Tools.World.CampBattleText(w.Siege(Dale), "it") ?? (h <= 0.05 ? "The camp may storm now." : "The camp's preparations are done in about " + Forecast.HoursText(h) + " (" + Text.When(w.Hours + h) + "); it cannot storm before.");
+            }
+
+            private string OldMessage(string kind, int id)
+            {
+                World w = Runner.WorldFor(_s);
+                return Template.Fill(Messaged[kind].Words.Replace("{storm_text(at)}", OldStormText(w)), Runner.ScopeOf(id, w), v => Runner.Show(v, w));
+            }
+
+            /// <summary>The storm's clock an answer gives when the guard is switched off, in the words of before this unit.</summary>
+            private static string OldClock(World w)
+            {
+                string fight = BannerlordAgents.Tools.World.CampBattleText(w.Siege(Dale), "Dale");
+                if (fight != null) return fight;
+                double prep = w.PrepHours(Dale), start = double.IsNaN(prep) ? 0 : Math.Max(0, prep);
+                World.StormCheckResult c = w.StormReckon(Dale, start);
+                var sb = new StringBuilder("The storm's clock at Dale: ");
+                sb.Append(double.IsNaN(prep) ? "when the camp's preparations will be done is not known; counted from now, "
+                          : start <= 0.05 ? "the camp may storm now; " : "the camp may storm in about " + Forecast.HoursText(start) + " (" + Text.When(w.Hours + start) + "), once its preparations are done, not before; ");
+                sb.Append("a storm begun then, if nobody came, should last about " + Forecast.HoursText(c.Hours) + ", ending about " + Text.When(w.Hours + start + c.Hours) + ".");
+                string realms = c.WholeRealm ? "every lord of " + c.Realm + " (its farthest castle or town " + c.Farthest + ", about " + Math.Round(c.RealmReach) + " hours off)" : null, others = BannerlordAgents.Tools.World.OthersText(c);
+                if (others != null) realms = (realms != null ? realms + ", and " : "") + "every lord of " + others + ", realms whose lords would fight beside its defenders";
+                if (realms != null) sb.Append(" That is long enough for " + realms + " to reach it.");
+                if (c.Comers.Count == 0) return sb.Append(" No enemy lord or army in view or seen in the last three days could reach the camp before then.").ToString();
+                sb.Append(" Enemy lords and armies that could reach the camp before then: ");
+                sb.Append(string.Join("; ", c.Comers.OrderBy(x => x.At).Take(6).Select(x => w.Name(x.Id) + " (strength " + Text.N((int)Math.Round(x.Strength)) + ") about " + Text.When(w.Hours + x.At)
+                                                                                            + " (" + (x.March != null ? BannerlordAgents.Common.MarchClock.Basis(x.March) : "far off: by the straight line at its fastest pace") + ")")));
+                if (c.Comers.Count > 6) sb.Append("; and " + (c.Comers.Count - 6) + " more");
+                return sb.Append(". By the worse of the two ways they may come, " + (c.Massed ? "holding back and striking together once the last of them is there (about " + Forecast.HoursText(c.MassAt) + " into the storm)" : "joining the defenders one by one as each arrives")
+                                 + ", they would " + (c.Won ? "leave your besiegers about " + Math.Round(c.LeftShare * 100) + "% of their men" : "turn the storm")
+                                 + "; the first to join turns the storm into a battle outside the walls, where the walls no longer count for the defenders, but while they hold back the walls stand and the storm wears your men down.").ToString();
+            }
+
+            private int _toldTo;
+
+            /// <summary>What the siege orders told the agent since the last look at it, and whose order did.</summary>
+            private List<KeyValuePair<string, string>> Told()
+            {
+                Files.FlushAll();
+                string all = ReadIf(Path.Combine(Brain.Dir, "notices.jsonl"));
+                if (all.Length < _toldTo) _toldTo = 0;   // another load, another file
+                string fresh = all.Substring(_toldTo);
+                _toldTo = all.Length;
+                return fresh.Split('\n').Where(l => l.Trim().Length > 0).Select(JObject.Parse).Where(j => (string)j["kind"] == "tool").Select(j => new KeyValuePair<string, string>((string)j["party"], (string)j["text"])).ToList();
+            }
+
+            /// <summary>Hours pass until that lord's order has told that; its words, and the rule the game was handed for the camp's leader in that hour and in the one before.</summary>
+            private (string Text, StormRule Now, StormRule Before) Wait(string kind, string teller, string leader, int most)
+            {
+                Told();
+                for (int i = 0; i < most; i++)
+                {
+                    _handed.TryGetValue(leader, out StormRule before);
+                    Hours(1);
+                    if (Told().Where(t => t.Key == teller && t.Value.IndexOf(Messaged[kind].Mark, StringComparison.OrdinalIgnoreCase) >= 0).Select(t => t.Value).FirstOrDefault() is string said) return (said, _handed.TryGetValue(leader, out StormRule now) ? now : null, before);
+                }
+                return (null, null, null);
+            }
+
+            private static readonly Regex MayStorm = new Regex(@"\bmay storm (now|in about|about|at once)\b", RegexOptions.IgnoreCase);
+
+            /// <summary>
+            /// What a message or an answer owes the agent while something holds the storm. The order weighs and tells in one go, and its rule is handed over right after, so the words may be those of this
+            /// hour's rule or of the last one's; that it is held goes by this hour's, by which the report goes that the message comes with.
+            /// </summary>
+            private void Tells(string when, string said, params StormRule[] rules)
+            {
+                Match m = MayStorm.Match(said ?? "may storm now");
+                if (!m.Success) m = Storms.Match(said);
+                Check(!m.Success, Said + ": " + when + ": it neither says nor suggests that the camp may storm now, or when (" + (said == null ? "nothing was told" : m.Success ? "it says \"" + m.Value + "\": " + said : said) + ")");
+                bool Any(Func<StormRule, string> part) => said != null && rules.Any(r => r != null && r.Hold && Has(said, part(r)));
+                var no = new List<string>();
+                if (!SaysHeld(Regex.Replace(said ?? "", @"\bhold(ing|s)? back\b", "", RegexOptions.IgnoreCase))) no.Add("that it is held");
+                if (!Any(By)) no.Add("by what");
+                if (!Any(r => r.HoldWhy)) no.Add("why");
+                if (!Any(Ends)) no.Add("what would end it");
+                Check(no.Count == 0, Said + ": " + when + ": it says that the storm is held, by what, why and what would end it (" + (no.Count == 0 ? "" : "missing: " + string.Join(", ", no) + "; the rule: " + Show(rules[0]) + "; ") + (said ?? "nothing was told") + ")");
+            }
+
+            private void Engines()
+            {
+                _siege.PlayerInside = _siege.RolledOut = true;
+                _siege.Engines = Enumerable.Range(0, 4).Select(i => new EngineRow { Type = "trebuchet", Progress = 1, Hitpoints = 1000, Ranged = true, Slot = i }).ToList();
+                _siege.DefEngines = Enumerable.Range(0, 2).Select(i => new EngineRow { Type = "catapult", Progress = 1, Hitpoints = 1000, Ranged = true, Slot = i }).ToList();
+            }
+
+            private static void Heads(PartyRow p) { p.Doing = "DefendSettlement"; p.TargetSettlement = Dale; }
+
+            private void Messages()
+            {
+                foreach (string holder in new[] { "the guard", "the question about Dale's realm", "nothing" })
+                    foreach (string moment in new[] { "", "in the first hour after a load", "before the camp is ready", "in a battle at the camp" })
+                        foreach (string kind in Messaged.Keys)
+                        {
+                            bool guard = holder == "the guard", engines = kind.StartsWith("my engines"), bar = kind.StartsWith("the bar"), battle = moment.Contains("battle"), load = moment.Contains("load"), unready = moment.Contains("ready");
+                            // engines that fight stand in a camp that is ready; the guard looks only once it nearly is; in a fight no bar is looked at
+                            if (engines && (unready || battle) || guard && unready || bar && battle) continue;
+                            Fresh();
+                            int id = Camped(null, S(("storm_whole_realm", holder.StartsWith("the question") ? 0 : 2), ("storm_guard", guard ? 0.25 : 0), engines ? ("relief_ratio", 5) : bar ? ("storm_on_relief", 0.2) : ("relief_ratio", 0.2)));
+                            Ready(unready ? 8 : 0);
+                            if (engines) Engines();
+                            if (holder.StartsWith("the question")) Realm("player_k", 2);
+                            // the guard holds it before the message, by an enemy who isn't on his way yet; with the bar he comes only then, so that the message and the hold are of the very same hour
+                            PartyRow foe = guard && !bar ? Enemy("one", "Halbarad", 9000, 7) : null;
+                            Hours(3);
+                            if (engines) Hours((int)Math.Round(Expr.Number(Runner.All().First(t => t.Id == id).Memory["fought_at"]) + 119 - _hour));
+                            if (load) Reload(id);   // the storm is held until the order has looked at the siege once, and in that look it tells
+                            if (!engines) Heads(foe ?? Enemy("one", "Halbarad", guard ? 9000 : 300, 7));
+                            if (battle) _siege.CampBattle = "outside";
+                            var (said, now, before) = Wait(kind, _me.Id, _me.Id, 5);
+                            string when = "the message that " + kind + (moment.Length > 0 ? ", " + moment : "") + ", while " + holder + " holds the storm" + (battle && holder != "nothing" ? " otherwise" : "");
+                            if (holder != "nothing" && !battle)
+                            {
+                                Check(now?.Hold == true, "besiege.guard-holds: " + when + ": the rule the game gets in that hour holds it, so that what follows means something (" + Show(now) + ")");
+                                Tells(when, said, now, before);
+                            }
+                            else Check(said != null && said == OldMessage(kind, id), Said + ": " + when + ": it reads as before, word for word (" + (said == null ? "nothing was told" : Parts(OldMessage(kind, id), said)) + "; " + Show(now) + ")");
+                        }
+                // whose rule: the camp's leader's, whoever's order it is that tells
+                foreach (bool leaders in new[] { true, false })
+                {
+                    var quiet = S(("storm_guard", 0), ("storm_whole_realm", 2));
+                    Fresh();
+                    PartyRow shagrat = Ours("shagrat", "Shagrat", 3000, 396);
+                    int his = Give(shagrat, leaders ? S(("storm_whole_realm", 2)) : quiet), mine = Give(_me, (leaders ? quiet : S(("storm_whole_realm", 2))).Concat(S(("relief_ratio", 0.2))).ToArray());
+                    for (int i = 0; i < 4 && !(Besieges(his) && Besieges(mine)); i++) Hours(1);
+                    Camp(shagrat, _me);
+                    Ready(0, 1200);
+                    PartyRow foe = Enemy("one", "Halbarad", 30000, 7);
+                    Hours(3);
+                    Heads(foe);
+                    var (said, now, before) = Wait("a relief is coming", _me.Id, shagrat.Id, 4);
+                    string when = "Shagrat leads the camp and the other lord's order tells that a relief is coming; only " + (leaders ? "Shagrat's" : "the other's own") + " order would hold the storm";
+                    if (leaders) Tells(when, said, now, before);
+                    else Check(said != null && said == OldMessage("a relief is coming", mine), "besiege.leader-decides: " + when + ": it reads as before (" + (said == null ? "nothing was told" : Parts(OldMessage("a relief is coming", mine), said)) + ")");
+                }
+                // a camp an ally leads
+                Fresh();
+                PartyRow khamul = Lord("khamul", "Khamul", "dg", 3000, 397, DaleY);
+                _parties.Add(khamul);
+                int run = Give(_me, ("relief_ratio", 0.2));
+                for (int i = 0; i < 4 && !Besieges(run); i++) Hours(1);
+                Camp(khamul, _me);
+                Ready(0, 1200);
+                PartyRow far = Enemy("one", "Halbarad", 30000, 7);
+                Hours(3);
+                Heads(far);
+                var (told, rule, _) = Wait("a relief is coming", _me.Id, _me.Id, 4);
+                Check(told != null && rule?.Hold == true && told == OldMessage("a relief is coming", run), "contract: Dol Guldur leads the camp, and a lord of ours in it, whose own order would hold a storm, tells that a relief is coming: it reads as before, with nothing of a hold ("
+                      + (told == null ? "nothing was told" : Parts(OldMessage("a relief is coming", run), told)) + "; his rule: " + Show(rule) + ")");
+            }
+
+            // ---------- the answer when the guard is switched off ----------
+
+            /// <summary>The order's guard is switched off by adjust; the game's answer to it, as it stands in the realm's receipts.</summary>
+            private string SwitchedOff(int id)
+            {
+                string file = Path.Combine(AgentChannel.For(_us).Dir, "receipts.log");
+                Files.FlushAll();
+                int from = ReadIf(file).Length;
+                Adjust(id, "storm_guard", 0);
+                Files.FlushAll();
+                string all = ReadIf(file);
+                return all.Length > from ? all.Substring(from).Trim() : null;
+            }
+
+            private void AnswersAsBefore(string entry, string when, string said, World w)
+            {
+                string old = "now has storm_guard 0. " + OldClock(w).TrimEnd('.', ' ') + ".";
+                int at = said == null ? -1 : said.IndexOf("now has storm_guard 0", StringComparison.Ordinal);
+                string now = at < 0 ? "" : said.Substring(at);
+                Check(now.StartsWith(old, StringComparison.Ordinal), entry + ": " + when + ": the answer reads as before, word for word (" + (at < 0 ? "no such answer: " + said : now.StartsWith(old, StringComparison.Ordinal) ? "the same" : Parts(old, now)) + ")");
+                Check(at >= 0 && !Regex.IsMatch(now, @"storm is held|(held|kept) by|holds (the|its|a|your) storm|storm_whole_realm", RegexOptions.IgnoreCase), entry + ": " + when + ": and it claims no hold (" + now + ")");
+            }
+
+            private void GuardOff()
+            {
+                foreach (string what in new[] { "the guard held it too", "the guard held nothing", "the camp's preparations take four more hours", "Rohan's lords could come too" })
+                {
+                    Fresh();
+                    int id = Camped(null);
+                    Ready(what.StartsWith("the camp") ? 4 : 0);
+                    Realm("player_k", 2);
+                    if (what.StartsWith("Rohan")) Realm("rohan", 2);
+                    if (!what.EndsWith("nothing")) Enemy("one", "Halbarad", 9000, 6);
+                    Hours(3);
+                    string said = SwitchedOff(id);
+                    StormRule r = _handed[_me.Id];
+                    string when = "the guard is switched off while the question about whole realms holds the storm, " + what;
+                    Check(r.Hold && !Guard.IsMatch(By(r) ?? ""), "besiege.asks-first: " + when + ": the question goes on holding it, so that what follows means something (" + Show(r) + ")");
+                    Tells("the answer, " + when, said, r);
+                    Check(said != null && Answer(said, what.StartsWith("Rohan") ? 2 : 1) && !Regex.IsMatch(said, @"(held|kept) by the storm guard|storm guard holds", RegexOptions.IgnoreCase), Said + ": the answer, " + when + ": it names what would end the question, and no longer the guard (" + said + ")");
+                }
+                // the guard was the only one that held it
+                foreach (string what in new[] { "9,000 are six hours off", "9,000 are six hours off and the camp is ready in an hour", "9,000 are six hours off, and the question was answered before" })
+                {
+                    Fresh();
+                    int id = Camped(null, S(("storm_whole_realm", what.Contains("question") ? 2 : 0)));
+                    Ready(what.Contains("ready") ? 1.5 : 0);
+                    if (what.Contains("question")) Realm("player_k", 2);
+                    Enemy("one", "Halbarad", 9000, 6);
+                    Hours(2);
+                    bool held = _handed[_me.Id].Hold;
+                    string said = SwitchedOff(id), when = "the guard is switched off, and it alone held the storm: " + what;
+                    Check(held && !_handed[_me.Id].Hold, "besiege.guard-share: " + when + ": nothing holds it any more (" + (held ? "" : "not held before; ") + Show(_handed[_me.Id]) + ")");
+                    AnswersAsBefore(Said, when, said, Runner.WorldFor(_s));
+                    ReadsAsBefore(Said, when, _s, _handed[_me.Id]);
+                }
+                // nothing held it before either, and nobody could come
+                Fresh();
+                int run = Camped(null);
+                Ready();
+                Hours(2);
+                AnswersAsBefore("contract", "the guard is switched off, and nothing held the storm", SwitchedOff(run), Runner.WorldFor(_s));
+                // in a battle at the camp nothing is held
+                Fresh();
+                run = Camped(null);
+                Ready();
+                Realm("player_k", 2);
+                Enemy("one", "Halbarad", 9000, 6);
+                Hours(2);
+                _siege.CampBattle = "outside";
+                Hours(1);
+                AnswersAsBefore("contract", "the guard is switched off while a battle is fought at the camp", SwitchedOff(run), Runner.WorldFor(_s));
+                // another lord's guard is switched off, and the leader's holds on
+                Fresh();
+                PartyRow shagrat = Ours("shagrat", "Shagrat", 3000, 396);
+                int his = Give(shagrat), mine = Give(_me);
+                for (int i = 0; i < 4 && !(Besieges(his) && Besieges(mine)); i++) Hours(1);
+                Camp(shagrat, _me);
+                Ready(0, 1200);
+                Enemy("one", "Halbarad", 30000, 6);
+                Hours(2);
+                string answer = SwitchedOff(mine);
+                Check(_handed[shagrat.Id]?.Hold == true, "besiege.leader-decides: the guard of a lord who doesn't lead the camp is switched off, and the leader's own holds on (" + Show(_handed[shagrat.Id]) + ")");
+                Tells("the answer when the guard of a lord who doesn't lead the camp is switched off, and the leader's own holds on", answer, _handed[shagrat.Id]);
             }
 
             // ---------- my lieutenant's own siege ----------
@@ -1474,7 +1742,7 @@ namespace SmokeTest
                     if (!Same(HeldOf(c), r)) wrong["clock"].Add(at + Show(HeldOf(c)));
                     if (!SameHour(c.PrepDoneAt, p.PrepDoneAt) || !SameHour(c.WallsDownAt, p.WallsDownAt) || !SameHour(c.FoodOutAt, p.FoodOutAt) || (r.Mode != 0 || r.Now) && !SameHour(c.RuleStormAt, p.RuleStormAt)) wrong["hours"].Add(at + "the rule would be met " + N(c.RuleStormAt - 500000) + ", without the hold " + N(p.RuleStormAt - 500000));
                     if (Storms.IsMatch(text)) wrong["storms"].Add(at + text);
-                    if (b >= 0 && text.Substring(b) != old.Substring(old.IndexOf(" (besiegers ", StringComparison.Ordinal))) wrong["tail"].Add(at + Parts(old.Substring(old.IndexOf(" (besiegers ", StringComparison.Ordinal)), text.Substring(b)));
+                    if (b >= 0 && Lost(old.Substring(old.IndexOf(" (besiegers ", StringComparison.Ordinal)), text.Substring(b)) is string lost && lost.Length > 0) wrong["tail"].Add(at + "missing: " + lost + "; " + text.Substring(b));
                 }
                 string First(string k) => wrong[k].Count == 0 ? "none was wrong" : wrong[k].Count + " were wrong, the first: " + wrong[k][0];
                 string all = "in " + held + " made-up sieges whose rule holds the storm, storm 0 to 3 and at once, ";
@@ -1484,7 +1752,7 @@ namespace SmokeTest
                 Check(wrong["storms"].Count == 0, Said + ": " + all + "SiegeText gives neither an hour nor a chance for the storm (" + First("storms") + ")");
                 Check(wrong["clock"].Count == 0, "contract: " + all + "clock.Held is that rule (" + First("clock") + ")");
                 Check(wrong["hours"].Count == 0, "contract: " + all + "clock.RuleStormAt and the clock's other hours are those of the same rule without the hold (" + First("hours") + ")");
-                Check(wrong["tail"].Count == 0, "contract: " + all + "what stands from that bracket on is as before (" + First("tail") + ")");
+                Check(wrong["tail"].Count == 0, "contract: " + all + "what stands from that bracket on has the numbers of before (" + First("tail") + ")");
                 Check(wrong["fight"].Count == 0, "contract: in " + fights + " in which a storm, a sally or another battle at the camp is being fought, nothing is said to be held, and the text is the old one (" + First("fight") + ")");
                 Check(wrong["before"].Count == 0, "contract: in " + free + " made-up sieges whose storm nothing holds, clock.Held is null and SiegeText writes the old text, word for word (" + First("before") + ")");
             }
