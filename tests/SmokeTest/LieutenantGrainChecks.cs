@@ -61,6 +61,7 @@ namespace SmokeTest
             private readonly HashSet<string> _noWay = new HashSet<string>();
             private readonly Dictionary<MobileParty, double> _eats = new Dictionary<MobileParty, double>(), _room = new Dictionary<MobileParty, double>();
             private int _ways;
+            private double _way = 50;   // 20 hours at speed 3
             private bool _inventory;
             private readonly List<string> _log = new List<string>();
             // the boxes as they were put, the newest last
@@ -111,7 +112,7 @@ namespace SmokeTest
                 }
                 foreach (Hero h in new[] { _me, _girion, _beorn, _son, _dain, Of("lord_gothmog") }) Party(h);
 
-                GrainGifts.WayLength = (a, b) => { _ways++; return _noWay.Contains(b.LeaderHero.StringId) ? double.NaN : 50; };   // 20 hours at speed 3
+                GrainGifts.WayLength = (a, b) => { _ways++; return _noWay.Contains(b.LeaderHero.StringId) ? double.NaN : _way; };
                 GrainGifts.Eats = p => _eats.TryGetValue(p, out double e) ? e : 0;
                 GrainGifts.Room = p => _room.TryGetValue(p, out double r) ? r : 100000;
                 GrainGifts.InventoryOpen = () => _inventory;
@@ -183,6 +184,7 @@ namespace SmokeTest
                 _boxes.Clear();
                 _log.Clear();
                 _ways = 0;
+                _way = 50;
                 _paused = true;
             }
 
@@ -285,6 +287,11 @@ namespace SmokeTest
                 string q = GrainHand.Question(_beorn, 40), when = Text.When(CampaignTime.Now.ToHours + 20);
                 _check(q.Contains("40 grain to lord_beorn") && q.Contains("can't be called back") && q.Contains(when) && q.Contains("2 days now, and for 7 days with it") && q.Contains("only 25 grain more, so 15 of it") && q.Contains("your own food lasts 16 days") && !q.Contains("Beware"),
                        "the last question names the lord, the amount, that it can't be called back, its hour, his food, what he can't carry and my own food (" + q.Replace("\n", " / ") + ")");
+                _way = 26;   // 10 hours and 24 minutes: it is there at the eleventh
+                string full = Text.When(CampaignTime.Now.ToHours + 11), part = GrainHand.Question(_beorn, 10);
+                int n = Asked(Grain("lord_beorn", "10"));
+                _check(part.Contains("It arrives " + full) && Receipt(n).Contains("it arrives " + full) && LieutenantGrain.Words().Contains("there " + full) && _log.Any(l => l.Contains(full)), "every line names the full hour at which it really is there (" + full + " | " + part.Replace("\n", " / ") + " | " + Receipt(n) + " | " + LieutenantGrain.Words() + ")");
+                Anew();
                 string all = GrainHand.Question(_beorn, 180), three = GrainHand.Question(_beorn, 170);
                 _check(all.Contains("your own food lasts 2 days. Beware: that is less than the 3 days") && !three.Contains("Beware") && GrainHand.Yes(_beorn, 200) == null && State() == "0 | 200 to lord_beorn by hand", "I may send all of it, and am warned when less stays than any other giver has to keep (" + all.Replace("\n", " / ") + ")");
             }
