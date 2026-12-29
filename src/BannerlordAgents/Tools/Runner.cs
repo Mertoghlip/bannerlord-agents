@@ -237,6 +237,7 @@ namespace BannerlordAgents.Tools
             CloseTold.Clear();
             FoodFailed.Clear();
             ReceiptNotes.Clear();
+            CampAttacks.Reset();
             Courses.Clear();
             CoursesNoted.Clear();
             EmptiedTold.Clear();
@@ -871,6 +872,7 @@ namespace BannerlordAgents.Tools
                 foreach (Action run in due) run();
             }
             if (agent != null && s.Watched != null && ShutIn.Count > 0) OutOfSiege(WorldFor(s));
+            if (agent != null && s.Watched != null) CampAttacks.Hour(s, () => WorldFor(s));   // whatever orders its lords hold (Dec 30)
             if (agent == null || agent.Tools.Count == 0 || s.Watched == null) return;
             World w = WorldFor(s);
             // where the enemies the realm sees are (0.16): the recruit order's tour passes by stops under threat (RecruitTour, on the game's thread)

@@ -338,3 +338,8 @@
   kind: rule
   says: Grain on its way to a lord in a siege camp counts as his food if it reaches him before what he carries is gone.
   uses: [besiege.food-home, grain.arrives]
+- id: besiege.camp-attacked
+  kind: rule
+  says: When a battle that isn't our own storm begins at a siege camp of ours, the agent is told once and at once, with who attacks and how many men and how much strength both sides have.
+  uses: [game.relief-battle, game.relief-joins-storm]
+  note: "At Nanduhirion the battle went on for three days, and no message said that it had begun. A relief that turns our storm into a battle outside the walls counts as such a battle too. Told also in a camp I lead."

@@ -4299,6 +4299,11 @@
   "on": "2026-12-24",
   "text": "a436b347e5edaef3"
  },
+ "besiege.camp-attacked": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "736940b4bfbd25d3"
+ },
  "besiege.close": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -5694,6 +5699,11 @@
   "on": "2026-12-26",
   "text": "7369b84463121d36"
  },
+ "lieutenant.food-start": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "6589d8c6dad6be0d"
+ },
  "lieutenant.handover": {
   "by": "lieutenant",
   "on": "2026-12-25",
@@ -5719,6 +5729,11 @@
   "on": "2026-12-25",
   "text": "3b5c8b4bf3c16502"
  },
+ "lieutenant.limit-start": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "81c485606296d6ce"
+ },
  "lieutenant.lord-clans": {
   "by": "lieutenant",
   "on": "2026-12-26",
@@ -5733,6 +5748,11 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "af519306b4439729"
+ },
+ "lieutenant.old-sieges": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "95f3df4c31b436de"
  },
  "lieutenant.only-on-word": {
   "by": "lieutenant",
@@ -5783,6 +5803,26 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "516d1ab831db2d1f"
+ },
+ "lieutenant.stand-start": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "d74300a027cf208f"
+ },
+ "lieutenant.starts-said": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "e549f9427aa06bc8"
+ },
+ "lieutenant.starts-unnamed": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "e1085b1fee5a6544"
+ },
+ "lieutenant.starts-whose": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "e8907360a55fdb6a"
  },
  "lieutenant.told-of-load": {
   "by": "lieutenant",
