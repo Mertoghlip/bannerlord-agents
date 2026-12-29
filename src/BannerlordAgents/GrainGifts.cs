@@ -21,8 +21,10 @@ namespace BannerlordAgents
         /// <summary>The two heroes' ids, their names as they were when it was sent, the giver's clan and the realm both served then.</summary>
         public string Giver, Lord, GiverName, LordName, GiverClan, Realm;
         public int Amount;
-        /// <summary>In-game hours: when it was sent, and when it is there; once it has turned round, when it is back.</summary>
-        public double SentAt, ArrivesAt;
+        /// <summary>In-game hours: when it was sent, and to the minute when it falls due: there, or once it has turned round, back.</summary>
+        public double SentAt, DueAt;
+        /// <summary>The full hour at which it really is there, or back (GrainGifts.Hour comes once an hour): the one that is said and read.</summary>
+        public double ArrivesAt => GrainGifts.FullHour(DueAt);
         /// <summary>It turned round, for this reason.</summary>
         public bool Back;
         public string Why;
@@ -48,7 +50,7 @@ namespace BannerlordAgents
         public int Has, CanSend, Coming, LordRoom;
         /// <summary>Days of food: the giver's after it, the lord's now, and the lord's with this much more.</summary>
         public double GiverDays, LordDays, LordDaysAfter;
-        /// <summary>How long it takes, and the in-game hour it is there (NaN: no way was looked for, or none found).</summary>
+        /// <summary>How long the way takes, and the full in-game hour at which it is there (NaN: no way was looked for, or none found).</summary>
         public double Hours = double.NaN, ArrivesAt = double.NaN;
     }
 
@@ -66,6 +68,9 @@ namespace BannerlordAgents
 
         /// <summary>Hours a party of speed 1 needs for a map unit (1.2, game.speed-in-an-hour), without the last digits of a float: a long way would else fall due just after its hour.</summary>
         private static readonly double HoursPerUnit = Math.Round(1.0 / Common.GamePace.UnitsPerSpeedHour, 5);
+
+        /// <summary>The first full hour of the game on or after this one: what is due at 10:24 is given at 11:00.</summary>
+        public static double FullHour(double due) => double.IsNaN(due) ? due : Math.Ceiling(due - 1e-6);
 
         private static readonly List<GrainLoad> Loads = new List<GrainLoad>();
         private static int _last;
@@ -176,7 +181,7 @@ namespace BannerlordAgents
             double way = WayLength(from, to);
             if (double.IsNaN(way) || double.IsInfinity(way) || way < 0) { k.Refusal = "there is no way over land from " + Names.Hero(giver) + " to " + Names.Hero(lord); return k; }
             k.Hours = way / Speed * HoursPerUnit;
-            k.ArrivesAt = CampaignTime.Now.ToHours + k.Hours;
+            k.ArrivesAt = FullHour(CampaignTime.Now.ToHours + k.Hours);
             return k;
         }
 
@@ -197,7 +202,7 @@ namespace BannerlordAgents
             var l = new GrainLoad
             {
                 Id = ++_last, Giver = giver.StringId, Lord = lord.StringId, GiverName = Names.Hero(giver), LordName = Names.Hero(lord), GiverClan = giver.Clan?.StringId, Realm = giver.MapFaction?.StringId,
-                Amount = amount, SentAt = CampaignTime.Now.ToHours, ArrivesAt = k.ArrivesAt, Mine = mine, By = by
+                Amount = amount, SentAt = CampaignTime.Now.ToHours, DueAt = CampaignTime.Now.ToHours + k.Hours, Mine = mine, By = by
             };
             Loads.Add(l);
             Diag.Count("grain:sent");
@@ -264,7 +269,7 @@ namespace BannerlordAgents
             // the way back takes as long as the way there, counted from the hour it was to be there
             l.Back = true;
             l.Why = why;
-            l.ArrivesAt += l.ArrivesAt - l.SentAt;
+            l.DueAt += l.DueAt - l.SentAt;
             Diag.Count("grain:turned round");
             Diag.Event("grain", "turned round", new { id = l.Id, giver = l.Giver, lord = l.Lord, amount = l.Amount, why, back = Text.When(l.ArrivesAt) });
             if (l.Mine) Ui.Say("Your " + Text.N(l.Amount) + " grain could not be given to " + l.LordName + ": " + why + ". It has turned round and is back with you " + Text.When(l.ArrivesAt) + ".", Colors.Red);
@@ -351,8 +356,19 @@ namespace BannerlordAgents
             => new JArray(Loads.Select(l => new JObject
             {
                 ["id"] = l.Id, ["giver"] = l.Giver, ["giver_name"] = l.GiverName, ["clan"] = l.GiverClan, ["lord"] = l.Lord, ["lord_name"] = l.LordName, ["realm"] = l.Realm, ["amount"] = l.Amount,
-                ["sent_at"] = l.SentAt, ["arrives_at"] = l.ArrivesAt, ["back"] = l.Back, ["why"] = l.Why, ["mine"] = l.Mine, ["by"] = l.By
+                ["sent_at"] = l.SentAt, ["due_at"] = l.DueAt, ["back"] = l.Back, ["why"] = l.Why, ["mine"] = l.Mine, ["by"] = l.By
             }));
+
+        /// <summary>
+        /// How much is under way, for the save's note in the history (History.NoteFor): of each realm, and of my own grain. The note is a file of its own, so a load whose orders file is
+        /// missing still knows what is lost with it; the note of a save from before Dec 30 says nothing.
+        /// </summary>
+        public static JObject InSave()
+        {
+            var realms = new JObject();
+            foreach (IGrouping<string, GrainLoad> g in Loads.GroupBy(l => l.Realm ?? "")) realms[g.Key] = g.Sum(l => l.Amount);
+            return new JObject { ["realms"] = realms, ["mine"] = Loads.Where(l => l.Mine).Sum(l => l.Amount) };
+        }
 
         /// <summary>What was under way when the loaded save was made (null: nothing, or a save from before Dec 30).</summary>
         public static void AtLoad(JArray kept)
@@ -366,7 +382,7 @@ namespace BannerlordAgents
                     var l = new GrainLoad
                     {
                         Id = (int)o["id"], Giver = (string)o["giver"], GiverName = (string)o["giver_name"], GiverClan = (string)o["clan"], Lord = (string)o["lord"], LordName = (string)o["lord_name"], Realm = (string)o["realm"],
-                        Amount = (int)o["amount"], SentAt = (double)o["sent_at"], ArrivesAt = (double)o["arrives_at"], Back = (bool?)o["back"] ?? false, Why = (string)o["why"], Mine = (bool?)o["mine"] ?? false, By = (string)o["by"]
+                        Amount = (int)o["amount"], SentAt = (double)o["sent_at"], DueAt = (double)o["due_at"], Back = (bool?)o["back"] ?? false, Why = (string)o["why"], Mine = (bool?)o["mine"] ?? false, By = (string)o["by"]
                     };
                     if (l.Giver == null || l.Lord == null || l.Amount < 1) throw new FormatException("a gift of grain without its giver, its lord or an amount");
                     Loads.Add(l);

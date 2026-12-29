@@ -162,4 +162,5 @@ The option `help_back_at` on every order, offered and kept like `caution`, with 
 
 **An order given inside a besieged place** (orders.out-of-a-siege, guard.looks-first, guard.inside-already)
 - A lord is inside when his row's `InSettlement` names the holding, and it is besieged when the holding's `BesiegedBy` is set. What an order makes him do is the first move handed to `Runner.MoveSink` in `Runner.Start(id, order)`, which weighs the newest hour there is (`Brain.OnHour` before it).
+- gather with that place as `at`, and follow and reserve of a lord who is inside it (orders.stays-with-him): the move handed over is `enter` that place. In the hour after the siege, or after that lord has gone out, it is the order's own again.
 - The answer to an order takes its line on this from `Runner.TakeReceiptNote(id)`, once, after `Start`. No line (null) where the order keeps him inside. Another note may stand before it in the same text.

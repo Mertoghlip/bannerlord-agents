@@ -24,7 +24,7 @@
 - id: order-any
   what: Danger, food, help for others and volunteers, for a lord under any order.
   owner: campaign agents
-  entries: [orders.out-of-a-siege, orders.shelters, orders.food, orders.helps, orders.helps-enough, orders.volunteers, orders.target-danger, orders.all-help, orders.help-from-camp, orders.one-fight, orders.shelter-where, orders.next-order, orders.over, orders.which-first, orders.army-helps, orders.camp-food, orders.leaves-weak-place, orders.helps-at-camps, orders.attack-together, orders.rulers-waiting, orders.ruler-first, orders.later-word, orders.over-in-siege, orders.camp-leader-stays, orders.sent-are-gone, orders.guard-refused]
+  entries: [orders.out-of-a-siege, orders.stays-with-him, orders.shelters, orders.food, orders.helps, orders.helps-enough, orders.volunteers, orders.target-danger, orders.all-help, orders.help-from-camp, orders.one-fight, orders.shelter-where, orders.next-order, orders.over, orders.which-first, orders.army-helps, orders.camp-food, orders.leaves-weak-place, orders.helps-at-camps, orders.attack-together, orders.rulers-waiting, orders.ruler-first, orders.later-word, orders.over-in-siege, orders.camp-leader-stays, orders.sent-are-gone, orders.guard-refused]
   outputs: [src/BannerlordAgents/Tools/Runner.cs#any-order]
   tests: [tests/SmokeTest/OrderAny.cs]
   references: [docs/TOOLS.md (Three rules every order carries)]
@@ -356,7 +356,7 @@
 - id: grain-gifts
   what: Grain goes from a giver's inventory to a lord of the same realm and is there after the time the way takes; and the agents' order for it.
   owner: campaign agents
-  entries: [grain.who-gives, grain.any-lord, grain.to-whom, grain.not-out-of-a-siege, grain.at-once, grain.speed, grain.time, grain.no-way, grain.not-smaller, grain.keep-days, grain.keeps-food, grain.arrives, grain.turns-back, grain.back-waits, grain.brings-nothing, grain.room, grain.inventory-open, grain.with-the-save, grain.i-am-told, grain.agent-told, grain.seen]
+  entries: [grain.who-gives, grain.any-lord, grain.to-whom, grain.not-out-of-a-siege, grain.at-once, grain.speed, grain.time, grain.no-way, grain.not-smaller, grain.keep-days, grain.keeps-food, grain.arrives, grain.full-hour, grain.turns-back, grain.back-waits, grain.brings-nothing, grain.room, grain.inventory-open, grain.with-the-save, grain.file-missing, grain.i-am-told, grain.agent-told, grain.instructions, grain.seen]
   outputs: [src/BannerlordAgents/GrainGifts.cs, src/BannerlordAgents/GrainOrder.cs]
   tests: [tests/SmokeTest/GrainGiftsUnit.cs]
   references: [ontology/contracts/grain-gifts.md]

@@ -56,7 +56,11 @@
   kind: rule
   says: At its hour the grain is in the lord's inventory, wherever he is by then, if he still belongs to the realm it was sent in and could still be given it. What has become of the giver doesn't matter.
   uses: [grain.to-whom, grain.time]
-  note: At the first full hour of the game on or after the hour it was given.
+- id: grain.full-hour
+  kind: rule
+  says: Whatever tells of a gift of grain names the full hour at which it really is there, or back, not the minute it falls due.
+  example: "Due at 10:24, it is given at 11:00, and 11:00 is what is said."
+  uses: [grain.arrives, grain.turns-back]
 - id: grain.turns-back
   kind: rule
   says: "If he can't be given it at that hour, the grain turns round: it is back in the giver's inventory after the same time once more, counted from the hour it was due."
@@ -80,7 +84,12 @@
 - id: grain.with-the-save
   kind: rule
   says: Grain on its way belongs to the save. A load carries on what was on its way when that save was made, with the same hours, and nothing that was sent in another game.
-  note: Kept in the file of orders beside the save, never in the save itself. If that file is missing, the grain is lost, and what I am told of the missing file says so.
+  note: Kept in the file of orders beside the save, never in the save itself, with every save, also when no agent is switched on.
+- id: grain.file-missing
+  kind: rule
+  says: "If the file that holds the grain on its way is missing or unusable at a load, that grain is lost. I'm told how much of mine, also when no agent is switched on, and each agent how much of its realm's. Of a save from before this rule nothing is said."
+  uses: [grain.with-the-save]
+  note: "How much it was stands in the note every save leaves in saves.jsonl, a file of its own. If that is missing too, nothing is known of any grain, and nothing is said of it."
 - id: grain.i-am-told
   kind: rule
   says: "Of my own grain I'm told in the game's message log: what was sent to whom and when it arrives, that it arrived, that it turned back and why, and that it is back or lost. The realm's history has the same lines, so my lieutenant reads them too."
@@ -88,6 +97,13 @@
   kind: rule
   says: The answer to an agent's order says how much grain goes and when it arrives. That it arrived stands in the realm's history. That it turned back, is back or is lost comes with the agent's next message. None of this wakes it.
   uses: [grain.arrives, grain.turns-back, wakes.listed]
+  note: The agent of the realm the grain was sent in is told, also when the giver serves another realm by then. The new one hears nothing of it.
+- id: grain.instructions
+  kind: rule
+  says: The rivals' instructions and their list of orders name the order for a gift of grain, with its parts. The instructions of the agent that leads my realm in test runs stay as they are.
+  uses: [grain.agent-told]
+  note: They come out of the same templates here, so its folder is left out when the rivals' are written anew.
 - id: grain.seen
   kind: rule
   says: An agent reads how much grain each of its lords carries, and what others have sent him, with the hour it arrives. His own grain on its way back isn't counted there. It learns nothing of another realm's grain.
+  note: "That holds for every lord it commands, also one who marches in another lord's army: he has a page, and his leader's page names him."

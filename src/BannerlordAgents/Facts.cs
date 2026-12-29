@@ -283,6 +283,22 @@ namespace BannerlordAgents
             => (r.Grain >= 0 ? " (" + Text.N(r.Grain) + " grain)" : "")
                + (r.GrainComing != null && r.GrainComing.Count > 0 ? ", on its way to him " + Text.List(r.GrainComing.Select(g => Text.N(g.Amount) + " grain, there " + Text.When(g.ArrivesAt)).ToList()) : "");
 
+        /// <summary>
+        /// A lord of the realm who marches in another lord's army (Dec 30, grain.seen): he had no page of his own, so nothing said what he carries. His leader's page names him too (InHisArmy).
+        /// </summary>
+        internal static string MarchingPage(World w, PartyRow r)
+            => (r.Name ?? r.Id) + " [" + r.Leader + "]: " + Text.N(r.Men) + " men, marches in " + w.Name(r.ArmyLeader) + "'s army" + (w.Party(r.ArmyLeader)?.Leader is string lead ? " [" + lead + "]" : "")
+               + (r.SizeLimit > 0 ? ", ranks " + Math.Round(100.0 * r.Men / r.SizeLimit) + "%" : "") + (r.FoodDays >= 0 ? ", food for " + r.FoodDays + " days" : "") + GrainText(r) + ". As of " + Text.When(w.Hours) + ".\n";
+
+        /// <summary>The lords of the realm who march in this lord's army, each with his food and grain; null for none.</summary>
+        internal static string InHisArmy(World w, PartyRow r)
+        {
+            List<PartyRow> with = Marching(w).Where(x => x.ArmyLeader == r.Id).OrderByDescending(x => x.Men).ToList();
+            return with.Count == 0 ? null : "In his army: " + string.Join("; ", with.Select(x => (x.Name ?? x.Id) + " [" + x.Leader + "] " + Text.N(x.Men) + " men" + (x.FoodDays >= 0 ? ", food for " + x.FoodDays + " days" : "") + GrainText(x))) + ".";
+        }
+
+        private static IEnumerable<PartyRow> Marching(World w) => w.S.Parties.Where(r => r.Faction == w.Realm && r.Kind == "lord" && r.Attached && r.Leader != null && r.Id != w.S.PlayerParty);
+
         private static string LordLine(World w, Lord l, string place)
             => l.Name + " [" + l.Tag + "] (strength " + Text.N((int)l.Strength) + ", " + HFor(w, l.Row, Hours(w, l.Row, place)) + ", " + l.Order + ")";
 
@@ -447,6 +463,8 @@ namespace BannerlordAgents
                 foreach (UnledRow u in w.S.Unled)
                     if (u?.Hero != null && !files.ContainsKey(u.Hero)) files[u.Hero] = UnledPage(w, u);
 
+            foreach (PartyRow r in Marching(w)) files[r.Leader] = MarchingPage(w, r);
+
             foreach (Lord l in lords)
             {
                 PartyRow r = l.Row;
@@ -459,6 +477,7 @@ namespace BannerlordAgents
                 string purse = PurseView.LordLine(r);
                 if (purse != null)
                     sb.AppendLine((PurseView.ClanLine(w.S, r) is string clan ? "Clan: " + clan + "." + Environment.NewLine : "") + "Purse: " + purse + "." + (!double.IsNaN(r.SaleHours) && r.SaleText != null ? " Last sale, " + Math.Round(w.Hours - r.SaleHours) + " hours ago: " + r.SaleText + "." : ""));
+                if (InHisArmy(w, r) is string army) sb.AppendLine(army);
                 sb.AppendLine("Hours to your holdings, nearest first:");
                 foreach (SettlementRow h in NearestHoldings(w, r, own, 15)) sb.AppendLine("- " + h.Name + " [" + h.Id + "]: " + HFor(w, r, Hours(w, r, h.Id)));
                 List<PartyRow> foes = w.EnemiesNear(r.Id, 60);

@@ -204,14 +204,15 @@ namespace BannerlordAgents
                 // Dec 23 (KNOWN-FAULTS 78): said plainly to me and to every agent. Until now a file of another hour was one line in the log, a missing one nothing at all, and the agents
                 // went on as if the orders they remember giving stood
                 // with no agent switched on there is no order of theirs to miss (a save made without this module, played without agents): the log only
-                if (why != null && !Bridge.Configs.Any(c => c.On)) { Log.Line("orders: the save " + save + ": " + why + "; no agent is switched on, so nothing is carried on"); why = null; }
+                if (why != null && !Bridge.Configs.Any(c => c.On)) { Log.Line("orders: the save " + save + ": " + why + "; no agent is switched on, so nothing is carried on"); if (GrainAtSave() > 0) Tell("grain_not_carried", save, why, GrainLost(save, why, GrainAtSave()), null); why = null; }
                 if (why != null) TellNoFile(save, why);
                 List<string> realms = why == null ? new List<string>() : Bridge.Configs.Select(c => c.Realm).Where(r => r != null).Distinct().ToList();
+                Dictionary<string, int> grain = realms.ToDictionary(r => r, r => GrainAtSave(r));
                 Background.Post("orders carried on", () =>
                 {
                     Told.Clear();
                     Watches.SetPending(null);
-                    foreach (string realm in realms) Told[realm] = " " + NoFileForAgent(why);
+                    foreach (string realm in realms) Told[realm] = " " + NoFileForAgent(why, grain.TryGetValue(realm, out int g) ? g : 0);
                 });
                 return;
             }
@@ -277,17 +278,25 @@ namespace BannerlordAgents
         private static int _onTheMapFrames;
 
         /// <summary>What every agent is told: what is not in force, as a fact. why: the file's part of it.</summary>
-        internal static string NoFileForAgent(string why)
-            => "The game was loaded from a save, and " + why + ". So no order, wage cap or watch of yours from before this load is in force, whatever you remember giving. Grain that was on its way then is lost.";
+        internal static string NoFileForAgent(string why, int grain = 0)
+            => "The game was loaded from a save, and " + why + ". So no order, wage cap or watch of yours from before this load is in force, whatever you remember giving." + (grain > 0 ? " " + Text.N(grain) + " grain that was on its way then is lost." : "");
 
-        /// <summary>What I am told.</summary>
-        internal static string NoFileForRuler(string save, string why)
-            => "The save " + save + " was loaded, but " + why + ". So none of the agents' orders, wage caps and watches from before are in force: their lords decide for themselves until new orders are given. Grain that was on its way then is lost. The agents are told.";
+        /// <summary>What I am told. grain: how much of mine was on its way when it was saved.</summary>
+        internal static string NoFileForRuler(string save, string why, int grain = 0)
+            => "The save " + save + " was loaded, but " + why + ". So none of the agents' orders, wage caps and watches from before are in force: their lords decide for themselves until new orders are given. " + (grain > 0 ? Text.N(grain) + " of your grain that was on its way then is lost. " : "") + "The agents are told.";
 
         private static void TellNoFile(string save, string why)
         {
-            Tell("orders_not_carried", save, why, NoFileForRuler(save, why), Bridge.Configs.Any(c => c.IsLieutenant) ? NoFileForAgent(why) : null);
+            Tell("orders_not_carried", save, why, NoFileForRuler(save, why, GrainAtSave()), Bridge.Configs.FirstOrDefault(c => c.IsLieutenant) is AgentConfig l ? NoFileForAgent(why, GrainAtSave(l.Realm)) : null);
         }
+
+        /// <summary>How much grain was on its way when the loaded save was made (Dec 30, grain.with-the-save): a realm's, or with none named my own. By the save's note, which is a file of its own.</summary>
+        private static int GrainAtSave(string realm = null)
+            => (int?)(realm == null ? Bridge.History?.Grain?["mine"] : (Bridge.History?.Grain?["realms"] as JObject)?[realm]) ?? 0;
+
+        /// <summary>What I am told when no agent is switched on, and only my grain is lost.</summary>
+        internal static string GrainLost(string save, string why, int grain)
+            => "The save " + save + " was loaded, but " + why + ". So " + Text.N(grain) + " of your grain that was on its way then is lost.";
 
         /// <summary>A loss at a load, said to me in the window and on screen (with any other of this load), and to the lieutenant with my next words (null: nothing for it).</summary>
         private static void Tell(string code, string save, string why, string ruler, string lieutenant)
@@ -569,8 +578,9 @@ namespace BannerlordAgents
         public History History;
         /// <summary>The orders and wage caps in force, as rows for the save's file (null: could not be listed).</summary>
         public List<JObject> Orders, Wages;
-        /// <summary>The gifts of grain under way (Dec 30).</summary>
+        /// <summary>The gifts of grain under way (Dec 30), and how much that is, for the save's note (GrainGifts.InSave).</summary>
         public JArray Grain;
+        public JObject GrainSum;
 
         /// <summary>Game's thread, before the lords are handed back; null when the bridge serves no campaign.</summary>
         public static SaveMoment Take()
@@ -582,7 +592,7 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Error("listing the orders for a save", e); }
             try { m.Wages = BannerlordAgents.Wages.KeepForSave(); }
             catch (Exception e) { Diag.Error("listing the wage caps for a save", e); }
-            try { m.Grain = GrainGifts.KeepForSave(); }
+            try { m.Grain = GrainGifts.KeepForSave(); m.GrainSum = GrainGifts.InSave(); }
             catch (Exception e) { Diag.Error("listing the gifts of grain for a save", e); }
             return m;
         }
