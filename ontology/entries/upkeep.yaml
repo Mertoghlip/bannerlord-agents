@@ -17,6 +17,11 @@
 - id: recruit.passes-by
   kind: rule
   says: He passes by a place where the enemies seen near it are too strong for him, and goes where another of our lords is riding to recruit only when nothing else is left.
+- id: recruit.in-a-siege
+  kind: rule
+  says: When the castle or town where a recruiting lord is comes under siege, or is besieged as he gets the order to recruit there, he stays inside until the siege is over, and then rides on to the next place.
+  uses: [recruit.fills]
+  note: "Dec 30, 2026: found while looking for the guards' fault in the other orders. He would have ridden out into the camp."
 - id: recruit.max-days
   kind: setting
   says: The longest he recruits.
