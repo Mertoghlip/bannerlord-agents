@@ -289,8 +289,10 @@ namespace BannerlordAgents
         // its reasons that are no "done" (lieutenant.news-grave): he is beaten or taken, the place is lost or shut in, or it ended undone
         private static readonly Regex WhyBeaten = Rule(@"taken prisoner|\bdied\b|\bbeaten\b|party is gone"), WhyLost = Rule(@" fell to | is no longer yours or an ally's| is under siege"),
                                       WhyFailed = Rule(@"\bcould not\b|\bcannot\b|the lord is no longer in |joined another lord's army|can no longer give recruits|no food to spare|is no castle or town|\brefused\b|\bfailed\b"),
-                                      // the only reasons that say it was done, or that I or my lieutenant wanted something else: any other left it undone (too little gold for the recruits, say)
-                                      WhyDone = Rule(@"^(?:called to|joined|handed over|released by|replaced by|the ranks are full|three days at|nothing left to recruit|the target is) |\bneeds no food\b| was taken\b| has been looted\b| is no longer an enemy|\bled by the game\b|\bis done\b");
+                                      // the end of a recruiting round is never grave, whatever ended it: a place besieged or a lord beaten is news of its own
+                                      Recruits = Rule(@"\b(?:recruits?|fills the ranks)\b"),
+                                      // the only reasons that say it was done, or that I or my lieutenant wanted something else: any other left it undone
+                                      WhyDone = Rule(@"^(?:called to|joined|handed over|released by|replaced by|the ranks are full|three days at|the target is)[ ,]|\bneeds no food\b| was taken\b| has been looted\b| is no longer an enemy|\bled by the game\b|\bis done\b");
 
         // what an order says of a watch: the parties it names, without their numbers and what they do
         private static readonly Regex Sees = Rule(@"^(?<lord>.+?)(?:, keeping watch at (?<at>.+?)(?:, sees |: )|'s screen near (?<at>.+?) sees )(?<seen>.+)$");
@@ -396,11 +398,11 @@ namespace BannerlordAgents
             {
                 Match order = OrderWords.Match(end.Groups["order"].Value);
                 string lord = l.Lord ?? Named(order, "lord"), what = order.Success ? Named(order, "what") : Without(end.Groups["order"].Value, l.Lord);
-                return new Reading { About = Why(l, end.Groups["why"].Value), Lord = lord, Key = "ended|" + what + "|" + Bare(Without(end.Groups["why"].Value, lord)) };
+                return new Reading { About = Recruits.IsMatch(Regex.Split(end.Groups["order"].Value, ", then ")[0]) ? Topic.Rest : Why(l, end.Groups["why"].Value), Lord = lord, Key = "ended|" + what + "|" + Bare(Without(end.Groups["why"].Value, lord)) };
             }
             Match over = Over.Match(text);
             if (over.Success)
-                return new Reading { About = Why(l, over.Groups["why"].Value), Lord = Named(over, "lord"), Key = "over|" + over.Groups["tool"].Value + "|" + l.Place + "|" + Bare(Without(over.Groups["why"].Value, Named(over, "lord"))) };
+                return new Reading { About = Recruits.IsMatch(over.Groups["tool"].Value) ? Topic.Rest : Why(l, over.Groups["why"].Value), Lord = Named(over, "lord"), Key = "over|" + over.Groups["tool"].Value + "|" + l.Place + "|" + Bare(Without(over.Groups["why"].Value, Named(over, "lord"))) };
             foreach (Sentence s in Sentences)
             {
                 Match m = s.In(text);
@@ -469,7 +471,8 @@ namespace BannerlordAgents
             foreach (Line l in same)
             {
                 string name = l.Party != null && names.TryGetValue(l.Party, out string n) ? n : l.Lord ?? ReadingOf(l).Lord;
-                if ((l.Party ?? name) is string who && seen.Add(who)) lords.Add(name ?? IdOf(l.Party));
+                // one lord by his name: news of him while he led no party has no party with it. The party tells one from another only where nothing names him
+                if ((name ?? l.Party) is string who && seen.Add(who)) lords.Add(name ?? IdOf(l.Party));
             }
             string text = newest.Text.Trim(), named = string.Join(", ", lords.Take(MostNames)) + (lords.Count > MostNames ? " and " + (lords.Count - MostNames) + " others" : "");
             string tail = lords.Count > 1 ? " (the same" + (same.Count > lords.Count ? " " + same.Count + " times," : "") + " for " + lords.Count + " lords: " + named + ")"

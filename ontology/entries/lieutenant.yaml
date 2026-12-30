@@ -259,7 +259,7 @@
   kind: rule
   says: "Grave is news of these, the gravest first: a relief for a place we besiege or a fight at our camp, a storm held back or waiting for a decision, a place of ours besieged or lost, a lord or an army attacked, beaten or taken, an order that failed."
   uses: [lieutenant.news]
-  note: "An order that ended because it was done is no failed one. That a lord goes on as ordered, waits, rests or has long stayed inside isn't grave. A lord who rides to relieve another in a fight, or turns back from it, is news of a lord attacked. News of two kinds counts as the graver one. An order that ended undone has failed; a lord without food alone isn't grave."
+  note: "An order that ended because it was done is no failed one. That a lord goes on as ordered, waits, rests or has long stayed inside isn't grave. A lord who rides to relieve another in a fight, or turns back from it, is news of a lord attacked. News of two kinds counts as the graver one. An order that ended undone has failed, for whatever reason. The end of a recruiting round never counts as that; nor does a lord without food alone."
 - id: lieutenant.news-together
   kind: rule
   says: News is one line when it says the same of the same place, the same enemy and the same kind of order, whatever our lords or the numbers in it. It has the newest numbers and hour, and names those lords up to a set number, the others as a count.

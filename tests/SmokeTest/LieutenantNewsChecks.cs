@@ -104,9 +104,14 @@ namespace SmokeTest
                 (false, "The order \"Imák recruits from Erebor onward, place by place, to 80% of the ranks and then the clan's own troop lines\" ended: the ranks are full (120 men), all of the clan's own troop lines."),
                 (false, "The order \"Imák supply Erebor (days 10)\" ended: handed over 40 food at Erebor; it now has 300 of 400, about 12 days under siege; its next order starts."),
                 (true, "The order \"Imák defend Erebor\" ended: the lord joined another lord's army."),
-                (true, "The order \"Imák recruits\" ended: volunteers are within reach, but he has too little gold: 3,075 and the cheapest of them costs 90; the game keeps a lord above 3,050."),
-                (true, "The order \"Imák recruits\" ended: volunteers are within reach, but his wages are at their cap: 900 a day of the 900 his clan lets him pay (the game sets it)."),
+                (false, "The order \"Imák recruits\" ended: volunteers are within reach, but he has too little gold: 3,075 and the cheapest of them costs 90; the game keeps a lord above 3,050."),
+                (false, "The order \"Imák recruits\" ended: volunteers are within reach, but his wages are at their cap: 900 a day of the 900 his clan lets him pay (the game sets it)."),
                 (true, "Imák's supply order is over: he reached Erebor with no food to spare; it has 30 of 400, about a day under siege."),
+                (true, "The order \"Imák watches the ford\" ended: something nobody has listed."),
+                (false, "The order \"Imák recruits from Erebor onward, place by place, to 80% of the ranks\" ended: Erebor can no longer give recruits."),
+                (false, "Imák's recruit order is over: something nobody has listed."),
+                (false, "The order \"Galadriel, Lady of Lothlórien recruits\" ended: something nobody has listed."),
+                (true, "The order \"Imák watches the ford, then recruits from Erebor onward\" ended: something nobody has listed."),
                 (false, "The order \"Imák recruits\" ended: nothing left to recruit within reach, ranks at 71%; its next order starts."),
                 (false, "The order \"Imák supply Erebor\" ended: Erebor needs no food: it has 390 of 400, about 12 days under siege; its next order starts."),
                 (false, "The order \"Imák defend Erebor\" ended: called to your army."),
@@ -213,6 +218,10 @@ namespace SmokeTest
             List<string> sorted = OrderNews.Together(sorts.Select((x, i) => Said(x, "a", "x", 200 - i))).Select(g => g.Newest).ToList();
             Check(sorted.SequenceEqual(new[] { 4, 7, 3, 2, 1, 0, 5, 6 }.Select(i => sorts[i])), "lieutenant.news-grave: the gravest first, in the order of the entry, then the newest: " + string.Join(" / ", sorted));
             // an army taken with its lords
+            // news of a lord while he led no party comes without one
+            string[] eight = { "Higisil", "Hodemor", "Radbug", "Girda", "Lek", "Nali", "Orvar", "Tyaska" };
+            OrderNews.Group refused = OrderNews.Together(Enumerable.Range(0, 19).Select(i => { OrderNews.Line l = Said(eight[i % 8] + "'s next order was refused: Tugabag is no longer an enemy's.", "p" + i % 8, "town_x"); if (i < 2) l.Party = null; return l; })).Single();
+            Check(refused.Count == 19 && refused.Lords.Count == 8 && refused.Tail.Contains("19 times, for 8 lords") && refused.Tail.Contains("and 2 others"), "lieutenant.news-together: a lord whose news once came without a party is one lord (" + refused.Tail + ")");
             List<OrderNews.Group> taken = OrderNews.Together(Enumerable.Range(0, 17).Select(i => Said("The order \"" + (i % 2 == 0 ? "Lord " : "Hûn, of the ") + (char)('A' + i) + "un besiege Nanduhirion (muster_hours " + i + ")\" ended: the lord was taken prisoner.", "p" + i, null, 200, "order_ended")));
             Check(taken.Count == 1 && taken[0].Count == 17 && taken[0].Grave && taken[0].Lords.Contains("Lord Aun") && taken[0].Lords.Contains("Hûn, of the Bun"), "lieutenant.news-together: seventeen lords of one siege, taken, are one grave line: " + string.Join(" | ", taken.Take(3).Select(g => g.Text)));
             // sentences of its own orders
