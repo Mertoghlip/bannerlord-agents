@@ -238,9 +238,9 @@ namespace BannerlordAgents
             {
                 bool named = Written(o, name).Any();
                 if (!named && usual == null) return;
-                double? odds = Number(o, name) ?? usual;
-                if (!(odds <= _limit)) Put(o, name, _limit);
-                else if (named && Number(o, name) == null) Put(o, name, odds.Value);   // a word where a number belongs
+                double? odds = Number(o, name) is double d && d > 0 ? d : (double?)null;
+                // a word, 0 or less where the odds belong count as none named
+                if (named && odds == null || !((odds ?? usual) <= _limit)) Put(o, name, Math.Min(odds ?? usual ?? _limit, _limit));
             }
 
             private static double? Stricter(double? a, double? b) => !(a > 0) ? (b > 0 ? b : null) : !(b > 0) ? a : Math.Min(a.Value, b.Value);
