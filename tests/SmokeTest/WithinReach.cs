@@ -169,7 +169,7 @@ namespace SmokeTest
             foreach (string file in new[] { "warroom-continuous.template.md", "warroom-files.template.md", System.IO.Path.Combine("facts-only", "warroom-system.template.md") })
             {
                 string path = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "agent", file)), line = System.IO.File.Exists(path) ? System.IO.File.ReadAllLines(path).FirstOrDefault(l => l.StartsWith("- your watches:")) : null;
-                Check(line != null && line.Contains("hasn't begun comes with your next wake") && line.Contains("within 6 hours"), file + " says so where it lists what wakes the agent (" + (line ?? "no such line") + ")");
+                Check(line != null && line.Contains("not yet begun rides with your next wake") && line.Contains("within 6 hours"), file + " says so where it lists what wakes the agent (" + (line ?? "no such line") + ")");
             }
         }
 
