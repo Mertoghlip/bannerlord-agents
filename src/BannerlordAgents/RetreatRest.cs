@@ -114,14 +114,17 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// For the realm's agent, with the report of the battle: until when its older orders rest, in the date and hour it reads everywhere; null when none of its lords' does now. me: my name.
+        /// For the realm's agent, with the report of the battle: until when its older orders rest, in the date and hour it reads everywhere; null when none of its lords' does now. me: my name. storms: the
+        /// places I am in that one of these lords besieges, by name (Orders.RestSentence finds them).
         /// </summary>
-        internal static string Sentence(string realm, string me, double now)
+        internal static string Sentence(string realm, string me, double now, IEnumerable<string> storms = null)
         {
             double until = double.NaN;
             if (_any && realm != null) lock (Rows) foreach (Row r in Rows.Values) if (r.Realm == realm && r.Until > now && !(r.Until <= until)) until = r.Until;
-            return double.IsNaN(until) ? null
-                 : "Your orders against " + me + "'s party rest until " + Text.When(until) + " for the lords who retreated with that army; an order you give from now on goes at once.";
+            if (double.IsNaN(until)) return null;
+            string at = string.Join(" and ", (storms ?? new string[0]).Where(x => !string.IsNullOrEmpty(x)).Distinct());
+            return "Your orders against " + me + "'s party rest until " + Text.When(until) + " for the lords who retreated with that army; an attack you order anew goes at once, also the same order again (adjust doesn't lift this)."
+                   + (at.Length > 0 ? " A storm on " + at + " waits as long." : "");
         }
     }
 }

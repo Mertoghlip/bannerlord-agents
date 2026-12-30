@@ -1227,6 +1227,18 @@ namespace BannerlordAgents
             return s != null && MobileParty.MainParty is MobileParty me && (me.CurrentSettlement == s || me.Army?.Parties.Any(p => p.CurrentSettlement == s) == true);
         }
 
+        /// <summary>
+        /// Game's thread: what the agent of a realm reads of its lords who retreated from me: until when its orders against me rest, and which storm waits as long; null when none do (RetreatRest.Sentence).
+        /// After RetreatMade.
+        /// </summary>
+        internal static string RestSentence(string realm)
+        {
+            var storms = new List<string>();
+            foreach (MobileParty p in (IEnumerable<MobileParty>)MobileParty.MainParty?.Army?.Parties ?? new[] { MobileParty.MainParty })
+                if (p?.CurrentSettlement?.SiegeEvent?.BesiegerCamp is TaleWorlds.CampaignSystem.Siege.BesiegerCamp camp && camp.LeaderParty?.MapFaction?.StringId == realm && KeepsFromStorm(camp)) storms.Add(Names.Settlement(p.CurrentSettlement));
+            return RetreatRest.Sentence(realm, Names.Hero(Hero.MainHero), CampaignTime.Now.ToHours, storms);
+        }
+
         // said once a load that a realm's message number can't be had
         private static volatile bool _unnumbered;
 
