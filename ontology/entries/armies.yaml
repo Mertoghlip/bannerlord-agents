@@ -54,7 +54,7 @@
   unit: of the gathering's strength
   uses: [orders.limit-met, orders.reach-ours]
   because: [decision.same-for-all]
-  note: The order's option pull_back.
+  note: "The order's option pull_back. While none of ours could be at the meeting place within the same hours, the limit waits: a single small enemy lord would else break off every gathering whose lords are still a day away."
 - id: gather.breaks-off
   kind: rule
   says: When a gathering's limit for pulling back is met, it is given up and its lords go home. The agent is told, with the numbers.
