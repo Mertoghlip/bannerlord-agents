@@ -72,10 +72,11 @@ namespace BannerlordAgents
             // the agents' orders and acts still waiting for the clock (Dec 23): carried out after this moment or never, so not in the save; a load of it tells each agent
             JObject agents = WaitingNow();
             JArray grain = at.Grain;
+            JObject front = at.Front;
             // the urgent lane, as each hour's tool steps are: the tools are written as they stood at the hour the save was made in
             // whether garrison plans stood then: their own file is beside this one, and a load without it can tell a loss from none set (Dec 23)
             bool plans = !Garrisons.GarrisonKeeper.Book.Empty;
-            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats, grain));
+            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats, grain, front));
         }
 
         // module 0.27.8: the save's own writes (its orders file here, its history note in BridgeBehavior) not done yet
@@ -145,7 +146,7 @@ namespace BannerlordAgents
             }
         }
 
-        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null, JArray grain = null)
+        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null, JArray grain = null, JObject front = null)
         {
             var orders = new JArray();
             foreach (JObject h in held)
@@ -177,6 +178,7 @@ namespace BannerlordAgents
             if (garrisonPlans != null) o["garrison_plans"] = garrisonPlans.Value;
             // the gifts of grain under way (Dec 30, GrainGifts): out of their givers' inventories in the save, so what is not written here is lost at a load of it
             if (grain != null && grain.Count > 0) o["grain"] = grain;
+            if (front != null) o["front"] = front;   // a front in my lieutenant's hands (Dec 30, FrontTalk)
             if (!Files.Overwrite(file, o.ToString(Formatting.None), patient: true))
             {
                 Diag.Alarm("orders_file_not_written", "The orders file of the save " + save + " could not be written (" + file + "), so a load of that save carries no order on.", true, new { save, file });
@@ -196,6 +198,7 @@ namespace BannerlordAgents
             _onTheMap = _lieutenantNote = null;
             JObject o = Read(save, loadedAt, out string why);
             GrainGifts.AtLoad(o?["grain"] as JArray);
+            FrontTalk.AtLoad(o?["front"] as JObject);
             _ownFile = o != null;
             _plansAtSave = (bool?)o?["garrison_plans"];
             SetSaveMark(o);
@@ -581,6 +584,8 @@ namespace BannerlordAgents
         /// <summary>The gifts of grain under way (Dec 30), and how much that is, for the save's note (GrainGifts.InSave).</summary>
         public JArray Grain;
         public JObject GrainSum;
+        /// <summary>The front in my lieutenant's hands (Dec 30, FrontTalk); null for none.</summary>
+        public JObject Front;
 
         /// <summary>Game's thread, before the lords are handed back; null when the bridge serves no campaign.</summary>
         public static SaveMoment Take()
@@ -594,6 +599,8 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Error("listing the wage caps for a save", e); }
             try { m.Grain = GrainGifts.KeepForSave(); m.GrainSum = GrainGifts.InSave(); }
             catch (Exception e) { Diag.Error("listing the gifts of grain for a save", e); }
+            try { m.Front = FrontTalk.KeepForSave(); }
+            catch (Exception e) { Diag.Error("the front in the lieutenant's hands, for a save", e); }
             return m;
         }
     }

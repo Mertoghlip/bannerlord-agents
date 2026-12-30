@@ -65,6 +65,8 @@ namespace BannerlordAgents
             public string ByItself;
             /// <summary>The next order of one that is over (then), or the guard its lord goes on: it starts even when it is the very order he still holds.</summary>
             public bool Follows;
+            /// <summary>An order out of a front in my lieutenant's hands (Dec 30, FrontTalk): it is answered in that front's own receipts.</summary>
+            public bool Front;
             /// <summary>The agent's own tool the order names, from its answer or its realm's library (0.13, OwnTools); null for ours.</summary>
             public Tools.ToolDef Tool;
             /// <summary>Why it can't be read (Dec 26, orders.read-alone): it is refused as its answer is taken; null for one that can.</summary>
@@ -126,7 +128,7 @@ namespace BannerlordAgents
             _fallback = new Timer(_ =>
             {
                 if (!On || !Live.CampaignRunning) return;
-                foreach (Channel c in All)
+                foreach (Channel c in All.Concat(FrontTalk.Channels))
                 {
                     c.EnsureWatcher();
                     c.RequestScan();
@@ -169,7 +171,7 @@ namespace BannerlordAgents
         public static double WaitingSeconds => All.Max(c => c.WaitingSeconds);
 
         /// <summary>Any thread: asks the worker to look at every orders folder.</summary>
-        public static void RequestScan() { foreach (Channel c in All) c.RequestScan(); }
+        public static void RequestScan() { foreach (Channel c in All.Concat(FrontTalk.Channels)) c.RequestScan(); }
 
         /// <summary>Worker: the player's own battle has begun, so the game's clock stands still for minutes: each realm agent's war room may sit an extra council (0.15.1).</summary>
         public static void PlayerBattle(double hours)
@@ -179,10 +181,10 @@ namespace BannerlordAgents
         }
 
         /// <summary>Worker: looks at every orders folder now.</summary>
-        public static void Scan() { foreach (Channel c in All) c.Scan(); }
+        public static void Scan() { foreach (Channel c in All.Concat(FrontTalk.Channels)) c.Scan(); }
 
         /// <summary>The answer to one order, in the channel it came by.</summary>
-        public static void Receipt(AgentOrder a, string status, string reason, double hours) => For(a?.Realm).Receipt(a, status, reason, hours);
+        public static void Receipt(AgentOrder a, string status, string reason, double hours) => (a != null && a.Front ? FrontTalk.Channel : For(a?.Realm)).Receipt(a, status, reason, hours);
 
         /// <summary>What became of a diplomatic act (0.13), in the channel it came by.</summary>
         public static void DiploReceipt(DiploAct a, string status, string reason, double hours) => For(a?.Realm).DiploReceipt(a, status, reason, hours);
@@ -1287,7 +1289,7 @@ namespace BannerlordAgents
                     // reading it that breaks off isn't tried again (Dec 26, lieutenant.answer-broken): nothing of it has reached the game, since it is handed over in the last step
                     string chatError, sayAgain = "";
                     bool taken;
-                    try { AgentChannel.Answering?.Invoke(f); taken = Lieutenant.ReadAnswer(f, Realm, out chatError); }
+                    try { AgentChannel.Answering?.Invoke(f); taken = FrontTalk.Owns(this) ? FrontTalk.ReadAnswer(f, Realm, out chatError) : Lieutenant.ReadAnswer(f, Realm, out chatError); }
                     catch (Exception e)
                     {
                         Diag.Error("reading the lieutenant's answer", e);

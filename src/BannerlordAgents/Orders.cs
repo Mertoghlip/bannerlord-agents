@@ -1158,6 +1158,7 @@ namespace BannerlordAgents
             a.ByItself = byItself;
             a.Follows = true;
             a.Realm = realm?.StringId;
+            a.Front = source == "agent" && FrontTalk.IsIts(lord.StringId);   // Dec 30: the next order of one out of a front in my lieutenant's hands is that front's too
             string status = "refused";
             string reason;
             try { reason = realm == null ? "no realm is under watch" : Issue(a, realm, source, true, ref status); }
@@ -1801,6 +1802,7 @@ namespace BannerlordAgents
             End(o, why, "taken back");
             Active.Remove(o);
             Changed();
+            FrontTalk.Mine(o.Lord?.StringId, why);   // Dec 30: a lord of a front in my lieutenant's hands whom I order or let go myself leaves it
         }
 
         /// <summary>A talk with a lord is over: what the ruler told him holds from now on, not from the next hour.</summary>

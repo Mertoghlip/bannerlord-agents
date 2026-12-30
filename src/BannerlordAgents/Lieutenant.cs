@@ -44,7 +44,7 @@ namespace BannerlordAgents
     internal static partial class Lieutenant
     {
         public const string Name = "Lieutenant";
-        private const uint Voice = 0xFFE6C36Au, You = 0xFFC8C8C8u, Aside = 0xFF8FB3D9u, Refused = 0xFFD98F8Fu, Post = 0xFFB8D98Fu, Alarm = 0xFFEFA25Au;
+        private const uint Voice = 0xFFE6C36Au, You = 0xFFC8C8C8u, Aside = 0xFF8FB3D9u, Refused = 0xFFD98F8Fu, Post = 0xFFB8D98Fu, Alarm = 0xFFEFA25Au, Front = 0xFF9AD0C2u;
 
         internal sealed class Proposal
         {
@@ -198,6 +198,7 @@ namespace BannerlordAgents
             _newsBefore = _graveBefore = 0;
             LieutenantWindow.Reset();
             LieutenantBattle.Reset();
+            FrontTalk.Reset();
         }
 
         /// <summary>
@@ -247,6 +248,7 @@ namespace BannerlordAgents
             SentNow.Add(n);
             LieutenantGold.Book.Sent(n, _lastAnswered, fromFile);   // what I had read by then, and what of my gold still waited (Dec 24)
             LieutenantGrain.Book.Sent(n, _lastAnswered, fromFile);   // and of my grain (Dec 30)
+            FrontTalk.Sends(n, Math.Max(_lastAnswered, _firstHere - 1), !fromFile);   // for my yes to a front's card (Dec 30): what stood in the window at the load I could read as well
         }
 
         /// <summary>The messages sent in this load.</summary>
@@ -371,6 +373,7 @@ namespace BannerlordAgents
             int read = Thread.FindLastIndex(l => (string)l["k"] == "lt");
             foreach (JObject l in Thread.Skip(read + 1).Where(l => (string)l["k"] == "letter")) Mail.Add(new WatchNote { Text = (string)l["t"] });
             foreach (JObject l in Thread.Skip(read + 1).Where(l => (string)l["k"] == "battle")) Battles.Add(new WatchNote { Text = (string)l["t"] });   // and a battle's report (Dec 25)
+            foreach (JObject l in Thread.Skip(read + 1).Where(IsFront)) FrontTalk.NotHeard((string)l["t"], (double?)l["h"] ?? 0);   // and what a front in its hands reported (Dec 30)
             foreach (JObject l in Thread.Skip(read + 1).Where(IsOrderNews)) { _newsBefore++; if (OrderNews.Grave(NewsOf(l))) _graveBefore++; }
             // a proposal is still waiting when nothing answered it before the save
             int last = Thread.FindLastIndex(l => (string)l["k"] == "proposal");
@@ -477,7 +480,7 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Error("sending the words left for the lieutenant at this load", e); }
         }
         /// <summary>One line of the conversation, kept for this save (and the window's own line, shown by the caller).</summary>
-        private static void Keep(string kind, string text, int n = -1, JArray orders = null, string say = null, Proposal whole = null, JObject gold = null, JObject grain = null)
+        internal static void Keep(string kind, string text, int n = -1, JArray orders = null, string say = null, Proposal whole = null, JObject gold = null, JObject grain = null)
         {
             if (_chatFile == null || Campaign.Current == null) return;
             var l = new JObject
@@ -522,6 +525,10 @@ namespace BannerlordAgents
                 case "battle": return l["say"] != null ? new KeyValuePair<string, uint>((string)l["say"], Aside) : (KeyValuePair<string, uint>?)null;   // Dec 25: the report itself is the lieutenant's
                 // 0.31.0: what its watches turned up, and the watches it set or ended
                 case "watch": return new KeyValuePair<string, uint>(t, Alarm);
+                // Dec 30: a front in its hands: its reports, its cards and its end
+                case "front":
+                case "front_card": return new KeyValuePair<string, uint>(t, Front);
+                case "front_ended": return new KeyValuePair<string, uint>("(" + t + ")", Aside);
                 case "watch_set": return new KeyValuePair<string, uint>("(" + t + ")", (string)l["say"] == "refused" ? Refused : Aside);
                 default: return null;
             }
@@ -550,6 +557,9 @@ namespace BannerlordAgents
                 case "letter": return date + " · " + t;
                 case "battle": return date + " · (what you were told of a battle: " + (whole || t.Length <= 500 ? t : t.Substring(0, 500) + " [cut; the rest is in conversation.txt]") + ")";
                 case "watch": return date + " · (your watches: " + t + ")";
+                case "front": return date + " · (the front in your hands reported: " + (whole || t.Length <= 500 ? t : t.Substring(0, 500) + " [cut; the rest is in conversation.txt]") + ")";
+                case "front_card": return date + " · (" + ((string)l["say"] == "runs" ? "the card of the front in your hands, as it holds since" : "the card of a front, shown to the ruler for a yes") + ": " + t.Replace("\n", "; ") + ")";
+                case "front_ended": return date + " · (" + t + ")";
                 case "watch_set": return "  (" + t + ")";
                 default: return null;
             }
@@ -594,7 +604,8 @@ namespace BannerlordAgents
             if (_unansweredFrom >= 0) cut = Math.Min(cut, _unansweredFrom);
             if (_newsFrom >= 0) cut = Math.Min(cut, _newsFrom);
             // order news isn't among them (Dec 30): it comes by itself, and in a war it had pushed my own words out of the last 60 lines
-            List<string> before = Thread.Take(cut).Where(l => !IsOrderNews(l)).Select(l => ForLieutenant(l, false)).Where(x => x != null).ToList();
+            // nor is what a front reported: that comes with my words until one is answered (FrontTalk.NotesFor)
+            List<string> before = Thread.Take(cut).Where(l => !IsOrderNews(l) && (string)l["k"] != "front").Select(l => ForLieutenant(l, false)).Where(x => x != null).ToList();
             JObject[] whole = Thread.ToArray();   // put into words on the helper's thread: at high speed it grows by hundreds of lines a day
             foreach (OpenNews x in NewsOpen) if (x.Chat < 0) x.Chat = n;
             List<OrderNews.Line> since = NewsSince();
@@ -627,7 +638,9 @@ namespace BannerlordAgents
                 // 0.31.0: who wrote it (words: the ruler; watch: its watches alone, the ruler said nothing) and its watches' news not yet answered
                 InBattle = BattleWords.Keys.Any(k => k > _lastAnswered) ? true : (bool?)null, Kind = fromWatch ? "watch" : "words", WatchNews = news, Refused = refusals.Count > 0 ? refusals : null,
                 // Dec 30: what the game said of orders since the last message it answered, drawn together, the gravest first (OrderNews.ForLieutenant)
-                OrderNews = orderNews
+                OrderNews = orderNews,
+                // Dec 30: a front in its hands, or a card that waits for my yes: how it stands and all it did, reported and asked since the last message it answered (FrontTalk)
+                Front = FrontTalk.NotesFor(n) is List<string> front && front.Count > 0 ? front : null
             };
             Thinking = true;
             Sent(n, fromFile || inBattle);
@@ -975,7 +988,7 @@ namespace BannerlordAgents
             bool late = n < _lastAnswered;   // the answer to later words of his was taken before this one: a file held for a moment (a second answer to a message comes no further than AnsweredNow)
             // 0.31.0: still thinking while a newer message waits for its answer (a watch's news can go in while the ruler's words are answered, and the other way round)
             _lastAnswered = Math.Max(_lastAnswered, n);
-            if ((bool?)a["failed"] != true) { LoadTold(n); Mail.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); Battles.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); RefusalNews.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); NewsOpen.RemoveAll(x => x.Chat >= 0 && x.Chat <= n); }   // a call that failed read nothing
+            if ((bool?)a["failed"] != true) { LoadTold(n); Mail.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); Battles.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); RefusalNews.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); NewsOpen.RemoveAll(x => x.Chat >= 0 && x.Chat <= n); FrontTalk.Read(n); }   // a call that failed read nothing
             Thinking = !Idle;
             if (!string.IsNullOrWhiteSpace(say))
             {
@@ -991,6 +1004,7 @@ namespace BannerlordAgents
                 }
             }
             if (!string.IsNullOrWhiteSpace(detail)) { LieutenantWindow.Add(detail.Trim(), Voice, false); Keep("detail", detail.Trim(), n); }
+            FrontTalk.FromAnswer(a["task"], n, !fromWatch);   // Dec 30: a front it takes over, changes or gives back, before its orders, which may be for that front's lords
             double now = Campaign.Current != null ? CampaignTime.Now.ToHours : 0;
             // an answer to my words on a proposal I could not be shown: whatever it would give is shown anew and waits for my yes, for I hadn't seen what I was agreeing to (Dec 25)
             if (carry && _pending?.Unshown != null && answered == _pending.Chat)
@@ -1241,6 +1255,7 @@ namespace BannerlordAgents
                 {
                     LieutenantGold.Over(order);
                     LieutenantGrain.Over(order);
+                    if (status == "applied" || status == "posted") FrontTalk.MyOrder(order, chat);   // Dec 30: a lord of a front I order myself leaves it
                     if (status == "refused") Say("(" + (reason ?? "an order for " + lord + " was refused") + ")", Refused, !LieutenantGold.Changed(order) && !LieutenantGrain.Changed(order), about);
                     else if (status == "applied" && reason != null && reason.Contains(Garrisons.Projects.NoGold)) Say("(" + reason + ")", Refused, !LieutenantGold.Changed(order), about);
                     // gold of mine: kept in the call that paid it, so that no save falls between the two
@@ -1499,6 +1514,19 @@ namespace BannerlordAgents
             }
             Background.Post("lieutenant conversation", () => { foreach (string json in lines) Files.Append(file, json); });
         }
+
+        /// <summary>Is a kept line about a front in its hands (FrontTalk)?</summary>
+        private static bool IsFront(JObject l) => (string)l["k"] is string k && (k == "front" || k == "front_ended");
+
+        /// <summary>The front that was in its hands when the loaded save was made, by its name; null for none.</summary>
+        internal static string FrontAtSave()
+        {
+            int card = Thread.FindLastIndex(l => (string)l["k"] == "front_card" && (string)l["say"] == "runs"), over = Thread.FindLastIndex(l => (string)l["k"] == "front_ended");
+            return card > over ? "\"" + ((string)Thread[card]["t"] ?? "").Split('\n')[0] + "\"" : null;
+        }
+
+        /// <summary>What of a front in its answer didn't go, told as the game's refusals are: with its next message, or (wakes) once this answer is taken, so that it can put it right.</summary>
+        internal static void TellOfFront(string text, bool wakes) => RefusalNews.Add(new WatchNote { Text = text, Wakes = wakes });
 
         /// <summary>Is a kept line order news? Since Dec 30 it says so; before, it was a line of what was heard that belongs to no answer.</summary>
         internal static bool IsOrderNews(JObject l) => (string)l["k"] == "heard" && (l["news"] != null || (l["n"] == null && l["g"] == null));

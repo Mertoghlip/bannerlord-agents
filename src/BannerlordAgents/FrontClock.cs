@@ -83,6 +83,9 @@ namespace BannerlordAgents
 
         private static List<FrontNews> Sorted(IEnumerable<FrontNews> news) => news.OrderBy(n => n.Danger ? 0 : 1).ToList();
 
+        /// <summary>The news no look has taken yet, that of a look given up included: for what a save keeps, and for what has changed since a message was written (FrontTalk).</summary>
+        public IEnumerable<FrontNews> Waiting => _left.Concat(_news);
+
         /// <summary>A look is out: from now on it waits for its answer, which counts among those of the hour whether it comes or not.</summary>
         public void Looked(double hours, DateTime real)
         {
