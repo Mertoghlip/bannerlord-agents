@@ -46,6 +46,7 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--order-starts") return OrderStartsAlone(args);   // the numbers my lieutenant's orders start with, their checks alone
             if (args.Length > 0 && args[0] == "--orders-begun") return OrdersBegunAlone(args);   // orders that haven't begun and lords who can't come, their checks alone
             if (args.Length > 0 && args[0] == "--front-card") return FrontCardAlone(args);   // the card of a front handed to my lieutenant, its checks alone
+            if (args.Length > 0 && args[0] == "--front-wakes") return FrontWakesAlone(args);   // what wakes a front I handed to my lieutenant, its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
             if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);
             if (args.Length > 1 && args[0] == "--front") return FrontReadingTime(args);   // what an hour's look at a front costs, on the dashboard's saved pictures
@@ -338,6 +339,7 @@ namespace SmokeTest
             OrderStartsTests(root);   // Dec 30: the numbers my lieutenant's orders start with where they name none
             OrdersBegunTests(root);   // Dec 30: an order, a gathering or a storm that hasn't begun, and a lord who can't come any more
             FrontCardTests(root);   // Dec 30: the card of a front handed to my lieutenant: how it begins, changes and ends, and which orders it lets through
+            FrontWakesTests(root);   // Dec 30: what wakes a front I handed to my lieutenant, how many answers it may use, and the game slowing down for a danger
             LieutenantAnswersTests(root);   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
             OneOrderEndsUnitTests(root);   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
             LineAskedUnitTests(root);
