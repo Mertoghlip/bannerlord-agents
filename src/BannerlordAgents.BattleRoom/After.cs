@@ -32,6 +32,7 @@ namespace BannerlordAgents.BattleRoom
             string result = b.Ended(over);
             sb.Append("\nHOW IT ENDED\n").Append(result ?? "not known").Append(double.IsNaN(t) ? "" : ", " + Js.N(t) + " s into the battle").Append(".\n");
             if (Js.Str(over["retreat"]) is string ran && ran.Trim().Length > 0) sb.Append(ran.Trim()).Append('\n');
+            if (Js.Str(over["saved"]) is string left && left.Trim().Length > 0) sb.Append(left.Trim()).Append('\n');
 
             // the orders and what became of them: what each answer said, and what the next wake reported of it
             sb.Append("\nYOUR ORDERS AND WHAT BECAME OF THEM\n");

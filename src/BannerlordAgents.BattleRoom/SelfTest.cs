@@ -874,6 +874,7 @@ namespace BannerlordAgents.BattleRoom
             Check(Role.Enemy.Instructions("English", Of("defender", true)) == garrison && Role.Enemy.Instructions("English", Of("attacker", true)) == text && Role.Enemy.Instructions("English", Of("defender", false)) == open && Role.Enemy.Instructions("English", Of("attacker", false)) == open
                 && LieutenantRole.One.Instructions("English", Of("defender", true)) == LieutenantRole.One.Instructions("English"), "each reads what holds in its battle, and my lieutenant what he always did");
             Retreats();
+            LeftOnTheMap();
             // written in a battle: into the folder only when it is over
             string root = NewRoot("written"), battle = "20260112-000000";
             Room room = NewRoom(root, out _);
@@ -917,6 +918,54 @@ namespace BannerlordAgents.BattleRoom
             Disk.Replace(Path.Combine(root, "over.json"), "{\"t\": 794.3, \"result\": \"they won\", \"recording\": null, \"retreat\": \"Your whole army was on a retreat from 741 s on.\"}");
             string back = After.Compose(new List<Battle> { new Battle(root) { About = b.About } }, null, null, false);
             Check(back.Contains("they won, 794 s into the battle.\nYour whole army was on a retreat from 741 s on.\n") && back.Contains(all), "the look back has it under how it ended");
+        }
+
+        /// <summary>What is left on the map of an army that retreated from me in the open (contract battle-retreat, section 5).</summary>
+        private static void LeftOnTheMap()
+        {
+            // whether one was made: the first reason that holds
+            Check(BattleSaved.NotMade(null, false, true, true, true) == null, "a full retreat that stood when the battle was declared won for me, in the open, is made");
+            Check(BattleSaved.NotMade("why", true, false, false, false) == "a storm called off is the game's own" && BattleSaved.NotMade(BattleRetreat.InTheOpen, false, false, false, false) == BattleRetreat.InTheOpen
+                && BattleSaved.NotMade(null, false, false, false, false) == "I left before it was decided" && BattleSaved.NotMade(null, false, false, true, false) == "the battle wasn't won for me"
+                && BattleSaved.NotMade(null, false, false, true, true) == "no full retreat stood", "else the first reason in their order is given");
+
+            // one party: its lord well, down, dead; nobody healthy
+            var well = new SavedParty { Name = "Zaya", Fit = 300, Down = 40, HurtBefore = 12, HasLord = true };
+            Check(!BattleSaved.Beaten(well) && BattleSaved.Prisoners(well) == 40 && BattleSaved.LordStays(well) && BattleSaved.Stay(well) == 312, "who was hurt before stays, who was knocked down is a prisoner, and a healthy lord is among the healthy");
+            var down = new SavedParty { Name = "Temun", Fit = 1, Down = 5, HurtBefore = 3, HasLord = true, LordDown = true };
+            Check(BattleSaved.LordStays(down) && BattleSaved.Stay(down) == 5 && BattleSaved.Prisoners(down) == 5, "a lord who is down stays as long as one man is healthy");
+            var beaten = new SavedParty { Name = "Rhia", Down = 7, HurtBefore = 4, HasLord = true, LordDown = true };
+            Check(BattleSaved.Beaten(beaten) && !BattleSaved.LordStays(beaten) && BattleSaved.Stay(beaten) == 0 && BattleSaved.Prisoners(beaten) == 11, "with nobody healthy left he and all of his go the way of the beaten");
+            var dead = new SavedParty { Name = "Grisha", Fit = 90, Down = 2, HurtBefore = 6, HasLord = true, LordDead = true };
+            Check(BattleSaved.BreaksUp(dead) && !BattleSaved.LordStays(dead) && BattleSaved.Stay(dead) == 0 && BattleSaved.Prisoners(dead) == 2, "a dead lord's party breaks up, and only those knocked down are caught");
+            var heir = new SavedParty { Name = "Grasha", Fit = 50, Down = 1, HurtBefore = 4, HasLord = true, LordDead = true, TakesOver = true, LedArmy = true };
+            Check(!BattleSaved.BreaksUp(heir) && !BattleSaved.LordStays(heir) && BattleSaved.Stay(heir) == 54, "unless another leads it on");
+            var both = new SavedParty { Name = "Sevin", HasLord = true, LordDead = true, Down = 3 };
+            Check(BattleSaved.Beaten(both) && !BattleSaved.BreaksUp(both) && BattleSaved.Prisoners(both) == 3, "a beaten one doesn't break up as well");
+            var band = new SavedParty { Name = "Looters", Fit = 8, Down = 2 };
+            Check(!BattleSaved.LordStays(band) && BattleSaved.Stay(band) == 8 && !BattleSaved.BreaksUp(band), "a band without a lord goes on without one");
+
+            // what is told
+            Check(BattleSaved.Told(new[] { well }) == "Your army is left on the map: 312 men in 1 party. 40 of its men are prisoners.", "one party: " + BattleSaved.Told(new[] { well }));
+            Check(BattleSaved.Told(new[] { new SavedParty { Name = "Zaya", Fit = 20, HasLord = true }, new SavedParty { Name = "Gara", Fit = 10, Down = 1, HasLord = true } }) == "Your army is left on the map: 30 men in 2 parties. 1 of its men is a prisoner.", "a single prisoner");
+            string all = BattleSaved.Told(new[] { well, down, beaten, dead, heir, both });
+            Check(all == "Your army is left on the map: 371 men in 3 parties. 62 of its men are prisoners. Nothing is left of the parties of Rhia and Sevin. The party of Grisha breaks up, for its lord is dead. "
+                + "Grasha is dead, and somebody else leads that party now. The army breaks up, for its leader is dead.", "all six sentences, in their order: " + all);
+            dead.LedArmy = true;
+            var third = new SavedParty { Name = "Temun", Fit = 3, HasLord = true, LordDead = true };
+            Check(BattleSaved.Told(new[] { beaten, both, down, dead, third, new SavedParty { Name = "Uta" } }) == "Your army is left on the map: 5 men in 1 party. 21 of its men are prisoners. Nothing is left of the parties of Rhia, Sevin and Uta. "
+                + "The parties of Grisha and Temun break up, for their lords are dead. The army breaks up, for its leader is dead.", "three beaten ones, and two that break up");
+            Check(BattleSaved.Told(new[] { new SavedParty { Name = "Rhia" } }) == "Nothing is left of your army on the map. Nothing is left of the party of Rhia." && BattleSaved.Told(null) == "Nothing is left of your army on the map.", "nobody left");
+
+            // the look back has it after the retreat, and only when there is one
+            string root = NewRoot("left"), ran = "Your whole army was on a retreat from 741 s on.", left = "Your army is left on the map: 312 men in 1 party.";
+            var about = new JObject { ["kind"] = BattleKinds.Field, ["side"] = "attacker", ["siege"] = false };
+            string Back(string saved)
+            {
+                Disk.Replace(Path.Combine(root, "over.json"), new JObject { ["t"] = 794.3, ["result"] = "they won", ["retreat"] = ran, ["saved"] = saved }.ToString());
+                return After.Compose(new List<Battle> { new Battle(root) { About = about } }, null, null, false);
+            }
+            Check(Back(left).Contains("they won, 794 s into the battle.\n" + ran + "\n" + left + "\n") && Back(null).Contains(ran + "\n\nYOUR ORDERS"), "the look back has what is left of the army under how it ended");
         }
 
         /// <summary>The same room for my lieutenant: a folder of its own, no session after a battle, and an order it wrote stays only when I said so.</summary>
