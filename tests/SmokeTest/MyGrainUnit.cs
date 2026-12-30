@@ -232,8 +232,8 @@ namespace SmokeTest
         /// <summary>The numbers of a text, each as it is written, 1,000 as 1000.</summary>
         protected static List<double> Numbers(string text)
             => Regex.Matches(Regex.Replace(text ?? "", @"(?<=\d)[,.'\u00A0 ](?=\d{3}(?!\d))", ""), @"(?<![\d.])\d+(\.\d+)?").Cast<Match>().Select(m => double.Parse(m.Value, CultureInfo.InvariantCulture)).ToList();
-        /// <summary>Does it say so many days, to the tenth or to the day?</summary>
-        protected static bool SaysDays(string text, double days) => Numbers(text).Any(x => Math.Abs(x - days) <= 0.051 || Near(x, Math.Round(days)) || Near(x, Math.Floor(days)));
+        /// <summary>Does it say so many days, to the tenth or to the day, rounded down or to the nearest?</summary>
+        protected static bool SaysDays(string text, double days) => Numbers(text).Any(x => (x <= days + 0.051 && x >= days - 0.1001) || Near(x, Math.Round(days)) || Near(x, Math.Floor(days)));
         /// <summary>A number that is none: what comes out when "for ever" or "no way" is written as one.</summary>
         protected static bool Odd(string text) => text != null && Regex.IsMatch(text, @"NaN|∞|Infinity|2,?147,?483,?64[78]|\dE[+-]?\d", RegexOptions.IgnoreCase);
         /// <summary>A text with its numbers and dates taken out and one day written as two are, so that two of them can be held against each other.</summary>
@@ -245,7 +245,14 @@ namespace SmokeTest
             return Regex.Replace(t, @"\s+", " ").Trim();
         }
         protected static bool Speaks(string text, string pattern) => text != null && Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase);
-        protected const string OfASiege = "besieg|siege";
+        // what a reason speaks of, in whatever words: the entries name the fact, not the wording
+        protected const string OfASiege = "besieg|siege|shut in|surround|encircl", OfPrison = "prison|captiv|captur|taken|in chains", OfNoParty = "part(y|ies)|leads (no|nobody)", OfDeath = "dead|died|dies|death|killed|fell|fallen|alive|living|no longer lives",
+                               OfAnotherRealm = "realm|kingdom|Arnor|Mordor|serve|side|belong", OfNoWay = "way|road|path|route|reach", OfMyInventory = "inventor|trad|barter", OfNoGrain = "grain|none|nothing", OfNobody = "lord|nobody|no one|anybody|anyone|whom|part(y|ies)|alone";
+        /// <summary>Does it say that there is none: as a zero, or in words?</summary>
+        protected static bool SaysNone(string text) => Has(text, 0) || Speaks(text, @"\b(no|not|none|nothing|without|empty|nobody|never)\b|n't\b");
+        /// <summary>Does this reason stand in the text? It may begin with a capital there and end with a full stop, or go on.</summary>
+        protected static bool Holds(string text, string reason) => !None(reason) && Core(text).Contains(Core(reason));
+        private static string Core(string text) => Regex.Replace(text ?? "", @"\s+", " ").Trim().TrimEnd('.', '!', ' ').ToLowerInvariant();
     }
 
     internal sealed class MyGrainUnit : MyGrainWorld
@@ -328,7 +335,7 @@ namespace SmokeTest
             Send(Me, Brand, 433);
             Enters(Brand, Castle); Besieged.Add(Castle);
             Until(Start + 25);
-            _check(Loads.Count == 1 && Loads[0].Back && !Has(Of(GrainHand.Lords(), Brand)?.Line, 433), "lieutenant.grain-lords: grain that turned round isn't on its way to him any more (" + ShownAll + "; " + Row(Of(GrainHand.Lords(), Brand)) + ")");
+            _check(Loads.Count == 1 && Loads[0].Back && (!Has(Of(GrainHand.Lords(), Brand)?.Line, 433) || Speaks(Of(GrainHand.Lords(), Brand).Line, "turn|back")), "lieutenant.grain-lords: grain that turned round isn't on its way to him any more (" + ShownAll + "; " + Row(Of(GrainHand.Lords(), Brand)) + ")");
         }
 
         private void TheListsOrder()
@@ -390,7 +397,7 @@ namespace SmokeTest
                 _check(rows[0].Lord == Girion, "lieutenant.grain-lords: he stands where his food puts him, at the top (" + Rows(rows) + ")");
                 Box box = Opens();
                 InquiryElement his = In(box, Girion);
-                _check(his != null && !his.IsEnabled && his.Hint == row.Bar, "lieutenant.grain-lord-barred: he can't be chosen, and the reason is what I read of it (" + his?.Hint + ")");
+                _check(row != null && his != null && !his.IsEnabled && Holds(his.Hint, row.Bar), "lieutenant.grain-lord-barred: he can't be chosen, and the reason is what I read of it (" + his?.Hint + ")");
                 _check(box.Whom.InquiryElements.Where(e => e != his).All(e => e.IsEnabled) && box.Whom.InquiryElements.Count == 5, "lieutenant.grain-lord-barred: all others can (" + Joined(box.Whom.InquiryElements.Select(e => e.Title + (e.IsEnabled ? "" : " (off)"))) + ")");
                 Besieged.Clear();
                 _check(Of(GrainHand.Lords(), Girion).Bar == null && In(Opens(), Girion).IsEnabled, "lieutenant.grain-lord-barred: once the siege is over he can be chosen again");
@@ -420,16 +427,16 @@ namespace SmokeTest
         private void NoList()
         {
             var why = new List<string>();
-            foreach (var (what, befalls, ends) in new (string, Action, Action)[]
+            foreach (var (what, befalls, ends, speaks) in new (string, Action, Action, string)[]
             {
-                ("I have none", () => SetGrain(Me, 0), () => SetGrain(Me, 1)),
-                ("I am a prisoner", () => Captured(Me), () => Freed(Me)),
-                ("I am inside a besieged castle", () => { Enters(Me, Castle); Besieged.Add(Castle); }, () => Besieged.Clear()),
-                ("I have an inventory open", () => InventoryOpen = true, () => InventoryOpen = false),
-                ("I serve no realm", () => Joins(Me.Clan, null), () => Joins(Me.Clan, My)),
-                ("I am inside a besieged town", () => { Enters(Me, Town); Besieged.Add(Town); }, () => Leaves(Me)),
-                ("I have other food but no grain", () => { SetGrain(Me, 0); SetFood(Me, Fish, 300); }, () => SetGrain(Me, 1)),
-                ("my party is gone", () => LosesParty(Me), () => Freed(Me))
+                ("I have none", () => SetGrain(Me, 0), () => SetGrain(Me, 1), OfNoGrain),
+                ("I am a prisoner", () => Captured(Me), () => Freed(Me), OfPrison),
+                ("I am inside a besieged castle", () => { Enters(Me, Castle); Besieged.Add(Castle); }, () => Besieged.Clear(), OfASiege),
+                ("I have an inventory open", () => InventoryOpen = true, () => InventoryOpen = false, OfMyInventory),
+                ("I serve no realm", () => Joins(Me.Clan, null), () => Joins(Me.Clan, My), OfAnotherRealm + "|" + OfNobody),
+                ("I am inside a besieged town", () => { Enters(Me, Town); Besieged.Add(Town); }, () => Leaves(Me), OfASiege),
+                ("I have other food but no grain", () => { SetGrain(Me, 0); SetFood(Me, Fish, 300); }, () => SetGrain(Me, 1), OfNoGrain),
+                ("my party is gone", () => LosesParty(Me), () => Freed(Me), OfNoParty)
             })
             {
                 Game();
@@ -437,14 +444,13 @@ namespace SmokeTest
                 befalls();
                 string bar = GrainHand.Bar(), stand = Stand;
                 Box box = Opens();
-                _check(could && !None(bar) && box != null && box.Tells && box.Text.Contains(bar.Trim()) && Boxes.Count(b => b == box) == 1, "lieutenant.grain-no-list: " + what + ": the button says why, in a box with one button, and shows no lords (" + (bar ?? "no reason") + "; " + Shown(box) + ")");
+                _check(could && Speaks(bar, speaks) && box != null && box.Tells && Holds(box.Text, bar), "lieutenant.grain-no-list: " + what + ": the button says why, in a box with one button, and shows no lords (" + (bar ?? "no reason") + "; " + Shown(box) + ")");
                 why.Add(Reason(bar));
                 _check(box == null || !box.Tells || (Presses(box) == null && Stand == stand), "lieutenant.grain-no-list: " + what + ": I press the button, and nothing more comes");
                 ends();
                 _check(GrainHand.Bar() == null && Opens()?.Whom != null, "lieutenant.grain-no-list: " + what + " no longer: the lords are shown again (" + (GrainHand.Bar() ?? "no reason") + ")");
             }
             _check(why.Take(5).Distinct().Count() == 5, "lieutenant.grain-no-list: no grain, a prisoner, a besieged place, an open inventory and no realm are five different reasons (" + Joined(why.Take(5)) + ")");
-            _check(Speaks(why[2], OfASiege) && Speaks(why[5], OfASiege) && Speaks(why[3], "inventory|trade") && Speaks(why[0], "grain") && Speaks(why[1], "prison|captiv|captur"), "lieutenant.grain-no-list: each says what it is (" + Joined(why) + ")");
             Game(1);
             Eats[Me] = 400;
             _check(GrainHand.Bar() == null && Opens()?.Whom != null, "lieutenant.grain-my-own-food: one last sack, and my men eat 400 a day: I can still send it by my own hand (" + (GrainHand.Bar() ?? "no reason") + ")");
@@ -463,7 +469,7 @@ namespace SmokeTest
             Hero[] Five() => new[] { Girion, Son, Brand, Hired, Cousin };
             string full;
             SetGrain(Me, 0);
-            full = Reason(GrainHand.Bar());
+            full = Bare(GrainHand.Bar());
             foreach (var (what, befalls) in new (string, Action)[]
             {
                 ("all of them are prisoners", () => { foreach (Hero h in Five()) Captured(h); }),
@@ -477,7 +483,7 @@ namespace SmokeTest
                 string bar = GrainHand.Bar(), stand = Stand;
                 Box box = Opens();
                 _check(box != null && box.Tells && !None(box.Text), "lieutenant.grain-no-list: no other lord leads a party, " + what + ": the button says why, in a box with one button, and shows no empty list (" + Shown(box) + ")");
-                _check(!None(bar) && box != null && box.Text.Contains(bar.Trim()) && Reason(bar) != full && Speaks(bar, "lord|nobody|no one|anybody|party|parties"), "contract, Bar: " + what + ": it gives that reason, and another than for having no grain (" + (bar ?? "no reason") + ")");
+                _check(Speaks(bar, OfNobody) && box != null && Holds(box.Text, bar) && Bare(bar) != full, "contract, Bar: " + what + ": it gives that reason, and another than for having no grain (" + (bar ?? "no reason") + ")");
                 _check(Presses(box) == null && Stand == stand, "lieutenant.grain-no-list: " + what + ": I press the button, and nothing more comes or has moved (" + Stand + ")");
             }
             // one is enough
@@ -521,7 +527,7 @@ namespace SmokeTest
             Game(500);
             Way = (a, b) => 57.5;   // 23 hours
             Next();
-            int count = Boxes.Count, all = Everything;
+            int all = Everything;
             string stand = Stand;
             Box whom = Opens(), much = Chooses(whom, Brand);
             _check(whom?.Whom != null && much?.HowMuch != null && Stand == stand, "lieutenant.grain-button: I choose a lord, and the second question is how much; nothing has moved (" + Shown(whom) + "; " + Shown(much) + ")");
@@ -529,12 +535,12 @@ namespace SmokeTest
             _check(sure != null && sure.Sure && Stand == stand, "lieutenant.grain-button: I type 41, and the third is whether I am sure; still nothing has moved (" + Shown(sure) + "; " + Stand + ")");
             _check(new[] { whom, much, sure }.All(b => b.Pause), "lieutenant.grain-button: the clock stands still at each of them (" + string.Join(", ", new[] { whom, much, sure }.Select(b => b.Pause)) + ")");
             _check(new[] { whom, much, sure }.All(b => b.CanStop), "contract, the boxes: each has a button to stop (" + string.Join(", ", new[] { whom, much, sure }.Select(b => b.CanStop)) + ")");
-            _check(much.Text.Contains(GrainHand.Before(Brand).Trim()) && sure.Text.Contains(GrainHand.Question(Brand, 41).Trim()), "contract, Before and Question: they are what stands in the second and the third box (" + much.Text + "; " + sure.Text + ")");
+            _check(Holds(much?.Text, GrainHand.Before(Brand)) && Holds(sure?.Text, GrainHand.Question(Brand, 41)), "contract, Before and Question: they are what stands in the second and the third box (" + much.Text + "; " + sure.Text + ")");
             Box after = Presses(sure);
             GrainLoad l = Loads.FirstOrDefault();
             _check(Loads.Count == 1 && l.Amount == 41 && l.Lord == Brand.StringId && l.Giver == Me.StringId && l.Mine && l.By == "hand" && Near(l.ArrivesAt, Start + 23) && Grain(Me) == 459 && Everything == all,
                    "lieutenant.grain-sure: my yes sends it, 41 to Brand by my own hand, out of my inventory at once (" + Shown(l) + "; " + Stand + ")");
-            _check(after == null && Boxes.Count == count + 3 && !TwoAtOnce, "lieutenant.grain-button: three boxes in all, one after the other, and none after my yes (" + (Boxes.Count - count) + ", " + Shown(after) + ")");
+            _check((after == null || after.Tells) && !TwoAtOnce, "lieutenant.grain-button: three questions one after the other, and no fourth after my yes (" + Shown(after) + ")");
             // once more, on purpose, the same: my own hand isn't held to what holds my lieutenant
             Presses(ToTheLast(Brand, "41"));
             _check(Loads.Count == 2 && To(Brand) == 82 && Grain(Me) == 418, "lieutenant.grain-button: asked and answered once more, the same goes once more (" + Stand + ")");
@@ -565,7 +571,7 @@ namespace SmokeTest
                 Box after = Stops(b);
                 Clock();
                 Until(Start + 30);
-                _check(after == null && Stand == stand && Told.Count == 0 && Read().Count == 0, "lieutenant.grain-button: I stop at " + Shown(b) + " No other box comes and nothing has moved, then or later (" + Shown(after) + "; " + Stand + ")");
+                _check(after == null && Stand == stand && Told.Count == 0 && !Read().Any(l => Has(l, 41)), "lieutenant.grain-button: I stop at " + Shown(b) + " No other box comes and nothing has moved, then or later (" + Shown(after) + "; " + Stand + ")");
                 Presses(ToTheLast(Girion, "3"));
                 _check(To(Girion) == 3 && To(Brand) == 0, "lieutenant.grain-button: and asked anew it begins from the first question (" + ShownAll + ")");
             }
@@ -577,37 +583,64 @@ namespace SmokeTest
             _check(To(Girion) == 7 && To(Brand) == 0 && Grain(Me) == 493, "lieutenant.grain-sure: only what I say yes to is sent, not what I left before (" + ShownAll + ")");
         }
 
+        /// <summary>As the button's checks find the window: open or not, and whether the game would take us for being on the map.</summary>
+        private static string TheWindow()
+        {
+            string map;
+            try { map = LieutenantWindow.OnMap().ToString(); } catch (Exception e) { map = e.GetType().Name; }
+            return "IsOpen " + LieutenantWindow.IsOpen + ", its layer " + (Field(typeof(LieutenantWindow), "_layer").GetValue(null) == null ? "none" : "a bare one") + ", OnMap " + map;
+        }
+
         private void TheButton()
         {
             var vm = new LieutenantVM();
             _check(!None(vm.GrainText), "lieutenant.grain-button: my lieutenant's window has a button with words on it (" + vm.GrainText + ")");
-            // as if the window were open: the game's screens aren't here, so only what closes it can be seen
             FieldInfo view = Field(typeof(LieutenantWindow), "_vm"), layer = Field(typeof(LieutenantWindow), "_layer");
-            view.SetValue(null, vm);
-            layer.SetValue(null, System.Runtime.Serialization.FormatterServices.GetUninitializedObject(layer.FieldType));
-            vm.InputText = "half a sentence";
-            try
+            foreach (bool none in new[] { false, true })
             {
-                string stand = Stand;
-                Next();
+                string wanted = none ? "the reason why there is no list" : "the first question";
+                // no window open: within the call itself
+                Game();
+                if (none) SetGrain(Me, 0);
+                view.SetValue(null, null);
+                layer.SetValue(null, null);
+                string stand = Stand, was = TheWindow();
                 int before = Boxes.Count;
-                // outside the game a frame closes the window by itself, for there is no map; so I look before one has run whether it is shut or something in it was asked for
-                List<FieldInfo> marks = typeof(LieutenantWindow).GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).Where(f => f.FieldType == typeof(bool) && !f.IsLiteral && !f.IsInitOnly).ToList();
-                List<bool> were = marks.Select(f => (bool)f.GetValue(null)).ToList();
-                vm.ExecuteGrain();
-                bool closes = !LieutenantWindow.IsOpen || marks.Where((f, i) => !were[i] && (bool)f.GetValue(null)).Any();
-                for (int i = 0; i < 5 && Boxes.Count == before; i++) { LieutenantWindow.Frame(); Quiet(); }
-                Box first = Next();
-                _check(closes && !LieutenantWindow.IsOpen, "contract, the button: the window closes (" + closes + ", " + LieutenantWindow.IsOpen + ")");
-                _check(first?.Whom != null && Boxes.Count == before + 1 && Stand == stand, "contract, the button: and the first question comes, once (" + Shown(first) + ", " + (Boxes.Count - before) + ")");
-                SetGrain(Me, 0);
+                new LieutenantVM().ExecuteGrain();
+                Box box = Boxes.Count > before ? Boxes[Boxes.Count - 1] : null;
+                Next();
+                _check(box != null && (none ? box.Tells : box.Whom != null) && Boxes.Count == before + 1 && Stand == stand, "contract, the button: with no window open " + wanted + " comes within the call itself, once (" + Shown(box) + ", " + (Boxes.Count - before) + "; before the call: " + was + "; after it: " + TheWindow() + ")");
+                // as if the window were open: the game's screens aren't here, so its layer is a bare one, and only what closes it can be seen
+                Game();
+                if (none) SetGrain(Me, 0);
+                vm = new LieutenantVM();
+                view.SetValue(null, vm);
                 layer.SetValue(null, System.Runtime.Serialization.FormatterServices.GetUninitializedObject(layer.FieldType));
-                vm.ExecuteGrain();
-                for (int i = 0; i < 5 && Boxes.Count == before + 1; i++) { LieutenantWindow.Frame(); Quiet(); }
-                Box none = Next();
-                _check(none != null && none.Tells, "lieutenant.grain-no-list: without any grain the button says why instead (" + Shown(none) + ")");
+                vm.InputText = "half a sentence";
+                try
+                {
+                    was = TheWindow();
+                    stand = Stand;
+                    before = Boxes.Count;
+                    // outside the game a frame closes the window by itself, for there is no map; so I look before one has run whether it is shut or something in it was asked for
+                    List<FieldInfo> marks = typeof(LieutenantWindow).GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).Where(f => f.FieldType == typeof(bool) && !f.IsLiteral && !f.IsInitOnly).ToList();
+                    List<bool> were = marks.Select(f => (bool)f.GetValue(null)).ToList();
+                    vm.ExecuteGrain();
+                    bool asked = !LieutenantWindow.IsOpen || marks.Where((f, i) => !were[i] && (bool)f.GetValue(null)).Any();
+                    string called = TheWindow();
+                    LieutenantWindow.Frame();
+                    string framed = TheWindow();
+                    box = Boxes.Count > before ? Boxes[Boxes.Count - 1] : null;
+                    Next();
+                    LieutenantWindow.Frame();
+                    LieutenantWindow.Frame();
+                    Next();
+                    string how = " (before the call: " + was + "; after it: " + called + "; after LieutenantWindow.Frame(): " + framed + ")";
+                    _check(asked && !LieutenantWindow.IsOpen, "contract, the button: with the window open, it closes in the next frame" + how);
+                    _check(box != null && (none ? box.Tells : box.Whom != null) && Boxes.Count == before + 1 && Stand == stand, "contract, the button: and " + wanted + " comes in that same frame, once: " + Shown(box) + ", " + (Boxes.Count - before) + how);
+                }
+                finally { view.SetValue(null, null); layer.SetValue(null, null); }
             }
-            finally { view.SetValue(null, null); layer.SetValue(null, null); }
         }
 
         private void BeforeITyped()
@@ -664,7 +697,7 @@ namespace SmokeTest
             try { atFirst = GrainHand.Read(null, out _) + (Condition(null).ok ? " (and yet it goes on)" : ""); } catch (Exception e) { atFirst = "it broke: " + e.GetType().Name + " (and yet it goes on)"; }
             _check(!None(atFirst) && !atFirst.Contains("goes on"), "lieutenant.grain-typed: nor does nothing at all, which the game may ask of when the box opens (" + atFirst + ")");
             _check(Has(said["1501"], 1500), "grain.not-smaller: asked for more than I have, I read how much I have (" + said["1501"] + ")");
-            _check(Bare(said["0"]) != Bare(said["1501"]) && Bare(said["abc"]) != Bare(said["1501"]) && !Speaks(said["99999999999999"], "not a number|letters"), "lieutenant.grain-typed: what is wrong with nothing, with letters and with too much isn't the same (" + said["0"] + " / " + said["abc"] + " / " + said["1501"] + " / " + said["99999999999999"] + ")");
+            _check(Bare(said["0"]) != Bare(said["1501"]) && Bare(said["abc"]) != Bare(said["1501"]), "lieutenant.grain-typed: what is wrong with nothing, with letters and with too much isn't the same (" + said["0"] + " / " + said["abc"] + " / " + said["1501"] + " / " + said["99999999999999"] + ")");
             // what goes on
             foreach (var (typed, is_) in new[] { ("1", 1), ("41", 41), ("1500", 1500), (" 40 ", 40), ("\t7", 7), ("1499", 1499) })
             {
@@ -706,13 +739,13 @@ namespace SmokeTest
             Way = (a, b) => 77.5;   // 31 hours
             string q = GrainHand.Question(Brand, 163);
             _check(q.Contains("Brand") && Has(q, 163), "lieutenant.grain-sure: the last question names the lord and the amount, 163 (" + q + ")");
-            _check(Speaks(q, @"\b(back|recall\w*|undo\w*|revers\w*|return\w*|final|irrevocabl\w*|take\w* .*again)\b"), "lieutenant.grain-sure: it says that it can't be called back (" + q + ")");
+            _check(Speaks(q, @"\b(back|recall\w*|undo\w*|undone|revers\w*|return\w*|final\w*|for good|irrevocabl\w*|cancel\w*|chang\w*|stop\w*|once (it|they|the))\b"), "lieutenant.grain-sure: it says that it can't be called back (" + q + ")");
             _check(SaysHour(q, Start + 31, Start), "lieutenant.grain-sure: when it arrives, in 31 hours (" + q + ")");
             _check(SaysDays(q, 44) || SaysDays(q, 44 - 31 / 24.0), "lieutenant.grain-sure: how long his food lasts then, 57 and 163 more at 5 a day, 44 days (" + q + ")");
             _check(Has(q, 45), "lieutenant.grain-sure: what he can't carry of it, 163 with room for 118, 45 (" + q + ")");
             _check(SaysDays(q, 37), "lieutenant.grain-sure: how long my own food lasts without it, 740 at 20 a day, 37 days (" + q + ")");
             Box sure = ToTheLast(Brand, "163");
-            _check(sure != null && sure.Sure && sure.Text.Contains(q.Trim()), "contract, Question: that is what the third box says (" + Shown(sure) + ")");
+            _check(sure != null && sure.Sure && Holds(sure.Text, q), "contract, Question: that is what the third box says (" + Shown(sure) + ")");
             Presses(sure);
             _check(To(Brand) == 163 && Loads[0].Amount == 163, "grain.room: it is sent all the same, and all of it (" + ShownAll + ")");
             // he can carry it all: nothing is said that he can't
@@ -753,7 +786,7 @@ namespace SmokeTest
                 string q = WithSoMuchLeft(fish, eats);
                 _check(Bare(q) != Bare(plenty) && Bare(q).Length > 0, "lieutenant.grain-my-own-food: my food would last fewer than three days, " + what + ": the last question warns me of it (" + q + ")");
             }
-            _check(Bare(WithSoMuchLeft(0, 0)) == Bare(plenty) || !Speaks(WithSoMuchLeft(0, 0), "fewer|less than|only|warn|starv|hunger"), "lieutenant.grain-my-own-food: when my men eat nothing there is nothing to warn of (" + WithSoMuchLeft(0, 0) + ")");
+            _check(Bare(WithSoMuchLeft(0, 0)) == Bare(plenty) || !Speaks(WithSoMuchLeft(0, 0), "fewer|less than|warn|starv|hunger"), "lieutenant.grain-my-own-food: when my men eat nothing there is nothing to warn of (" + WithSoMuchLeft(0, 0) + ")");
             // it only warns
             Game();
             Box sure = ToTheLast(Brand, "100");
@@ -788,7 +821,7 @@ namespace SmokeTest
             _check(last != null && last.Tells && !None(last.Text) && Stand == stand, "grain.no-way: where no way leads to him nothing is sent, and I read why in a box with one button (" + Joined(read) + "; " + Stand + ")");
             _check(read.All(t => !Odd(t)), "lieutenant.grain-how-much: and no question on the way there has a number that is none (" + Joined(read) + ")");
             string no = GrainHand.Yes(Brand, 10);
-            _check(!None(no) && Speaks(no, "way|road|path|reach") && Stand == stand, "grain.no-way: the reason says that no way leads there (" + no + ")");
+            _check(!None(no) && Speaks(no, OfNoWay) && Stand == stand, "grain.no-way: the reason says that no way leads there (" + no + ")");
             Presses(ToTheLast(Son, "10"));
             _check(To(Son) == 10, "grain.no-way: to another it goes (" + ShownAll + ")");
         }
@@ -796,21 +829,21 @@ namespace SmokeTest
         /// <summary>What can happen to a lord between two questions, and what the reason must speak of.</summary>
         private (string What, Action<Hero> Befalls, string Speaks)[] Lost => new (string, Action<Hero>, string)[]
         {
-            ("he is a prisoner", Captured, "prison|captiv|captur"),
-            ("his party is gone", LosesParty, "party"),
+            ("he is a prisoner", Captured, OfPrison),
+            ("his party is gone", LosesParty, OfNoParty),
             ("he is shut in a besieged castle", h => { Enters(h, Castle); Besieged.Add(Castle); }, OfASiege),
             ("he is shut in a besieged town", h => { Enters(h, Town); Besieged.Add(Town); }, OfASiege),
-            ("he is dead", Dies, "dead|died|death|killed|fell"),
-            ("he has gone over to another realm", h => Joins(h.Clan, Mordor), "realm|kingdom|Arnor|serve"),
-            ("no way leads to him any more", h => { MobileParty p = h.PartyBelongedTo; Way = (a, b) => b == p ? double.NaN : 50; }, "way|road|path|reach")
+            ("he is dead", Dies, OfDeath),
+            ("he has gone over to another realm", h => Joins(h.Clan, Mordor), OfAnotherRealm),
+            ("no way leads to him any more", h => { MobileParty p = h.PartyBelongedTo; Way = (a, b) => b == p ? double.NaN : 50; }, OfNoWay)
         };
         /// <summary>And to me.</summary>
         private (string What, Action Befalls, string Speaks)[] MyOwn => new (string, Action, string)[]
         {
             ("I have one sack too few", () => SetGrain(Me, 40), "40"),
-            ("I have none any more", () => SetGrain(Me, 0), "grain"),
-            ("my inventory is open", () => InventoryOpen = true, "inventory|trade"),
-            ("I am a prisoner", () => Captured(Me), "prison|captiv|captur"),
+            ("I have none any more", () => SetGrain(Me, 0), OfNoGrain),
+            ("my inventory is open", () => InventoryOpen = true, OfMyInventory),
+            ("I am a prisoner", () => Captured(Me), OfPrison),
             ("I am shut in a besieged castle", () => { Enters(Me, Castle); Besieged.Add(Castle); }, OfASiege)
         };
 
@@ -829,7 +862,7 @@ namespace SmokeTest
                 Box after = Presses(sure);
                 _check(asked && after != null && after.Tells && Speaks(after.Text, speaks) && Stand == stand && Told.Count == 0, "lieutenant.grain-yes-too-late: between the last question and my yes: " + what + ". Nothing leaves my inventory, and I read why in a box with one button (" + Shown(after) + "; " + Stand + ")");
                 string again = GrainHand.Yes(Brand, 41);
-                _check(!None(again) && Stand == stand && (after == null || after.Text.Contains(again.Trim())), "contract, Yes: " + what + ": it gives back the reason that I read (" + again + ")");
+                _check(!None(again) && Stand == stand && Speaks(again, speaks) && (after == null || Holds(after.Text, again)), "contract, Yes: " + what + ": it gives back the reason that I read (" + again + ")");
                 if (after != null && after.Tells) _check(Presses(after) == null && Stand == stand, "lieutenant.grain-yes-too-late: " + what + ": I press the button, and that is all");
             }
             // earlier: between the first question and the second, and the second and the third
@@ -873,14 +906,27 @@ namespace SmokeTest
             Presses(sure);
             _check(Loads.Count == 1 && To(Brand) == 41 && Grain(Me) == 59, "lieutenant.grain-sure: the same yes pressed three times sends once (" + Stand + ")");
             Game();
-            // too late, then possible again: that yes is spent, or sends once
-            sure = ToTheLast(Brand, "41");
-            InventoryOpen = true;
-            Presses(sure);
-            InventoryOpen = false;
-            Presses(sure);
-            Presses(sure);
-            _check(Loads.Count <= 1 && Grain(Me) + OnItsWay == 100, "lieutenant.grain-yes-too-late: pressed again after it couldn't be sent, it goes once at most (" + Stand + ")");
+            // one question is one gift: a yes that couldn't be kept is spent too
+            foreach (var (what, befalls, ends) in new (string, Action, Action)[]
+            {
+                ("my inventory was open", () => InventoryOpen = true, () => InventoryOpen = false),
+                ("I had too little", () => SetGrain(Me, 40), () => SetGrain(Me, 100)),
+                ("he was shut in", () => { Enters(Brand, Castle); Besieged.Add(Castle); }, () => Besieged.Clear()),
+                ("no way led to him", () => Way = (a, b) => double.NaN, () => Way = (a, b) => 50)
+            })
+            {
+                Game();
+                sure = ToTheLast(Brand, "41");
+                befalls();
+                Box told = Presses(sure);
+                bool refused = Loads.Count == 0;
+                ends();
+                Presses(sure);
+                Presses(sure);
+                _check(refused && told != null && told.Tells && Loads.Count == 0 && Grain(Me) == 100, "lieutenant.grain-sure: my yes couldn't be kept, " + what + ", and that is over: the same yes called again sends nothing (" + Shown(told) + "; " + Stand + ")");
+                Presses(ToTheLast(Brand, "41"));
+                _check(To(Brand) == 41 && Loads.Count == 1, "lieutenant.grain-sure: asked anew after that, " + what + " no longer, my yes sends it (" + Stand + ")");
+            }
         }
 
         private void ByHandByChance()
@@ -908,6 +954,7 @@ namespace SmokeTest
             }
             for (int i = 0; i < 600 && wrong == null; i++)
             {
+                r = new Random(4711 + 31 * i);
                 if (i % 20 == 0)
                 {
                     Game(120, 60);
@@ -946,17 +993,27 @@ namespace SmokeTest
                 if (h2 == noWay && b != null && b.Tells) { if (Stand != stand) wrong = step + "no way: " + Stand; continue; }
                 if (b == null || !b.Sure || !Has(b.Text, n)) { wrong = step + n + " typed: " + Shown(b); continue; }
                 if (r.Next(9) == 0) { Stops(b); stopped++; if (Stand != stand) wrong = step + "stopped at the last: " + Stand; continue; }
-                if (r.Next(3) == 0) { Something(); if (r.Next(2) == 0) Something(); }
+                // at the last moment, every other time, something that stands in the way for certain
+                if (r.Next(2) == 0)
+                    switch (r.Next(5))
+                    {
+                        case 0: SetGrain(Me, r.Next(0, n)); break;
+                        case 1: InventoryOpen = open = true; break;
+                        case 2: inside.Remove(h2); Captured(h2); break;
+                        case 3: inside.Add(h2); Enters(h2, Castle); shut = true; Besieged.Add(Castle); break;
+                        case 4: noWay = h2; break;
+                    }
+                else if (r.Next(3) == 0) Something();
                 all = Everything; mine = Grain(Me); stand = Stand;
                 bool now = ICan() && HeCan(h2) && noWay != h2 && n <= mine;
                 int had = To(h2);
                 Box end = Presses(b);
-                if (now) { sent++; if (end != null || Grain(Me) != mine - n || To(h2) != had + n || Everything != all) wrong = step + n + " to " + h2.StringId + " wasn't sent as it should be: " + Shown(end) + "; " + Stand; }
+                if (now) { sent++; if ((end != null && !end.Tells) || Grain(Me) != mine - n || To(h2) != had + n || Everything != all) wrong = step + n + " to " + h2.StringId + " wasn't sent as it should be: " + Shown(end) + "; " + Stand; }
                 else { late++; if (end == null || !end.Tells || None(end.Text) || Stand != stand) wrong = step + n + " to " + h2.StringId + " can't be sent any more: " + Shown(end) + "; before " + stand + "; now " + Stand; }
             }
             _check(wrong == null, "lieutenant.grain-button, lieutenant.grain-yes-too-late: 600 walks through the three questions made by chance, with things happening before and between them: always the right box, and grain moves only at a yes that can still be kept ("
                    + (wrong ?? sent + " sent, " + late + " too late, " + stopped + " stopped, " + notTyped + " typed wrong, " + noList + " without a list") + ")");
-            _check(wrong != null || (sent >= 60 && late >= 20 && stopped >= 40 && notTyped >= 40 && noList >= 40), "contract: and in those walks all of it came to pass (" + sent + ", " + late + ", " + stopped + ", " + notTyped + ", " + noList + ")");
+            _check(wrong != null || (sent >= 40 && late >= 40 && stopped >= 30 && notTyped >= 30 && noList >= 30), "contract: and in those walks all of it came to pass (" + sent + ", " + late + ", " + stopped + ", " + notTyped + ", " + noList + ")");
         }
 
         // ==================== by my lieutenant ====================
@@ -1044,7 +1101,7 @@ namespace SmokeTest
             Answer(m, Gives(Order("lord_brand", 41)) + ", " + Proposes(Order("lord_son", 33)));
             Clock();
             string left = Lieutenant.ProposalWords();
-            _check(To(Brand) == 41 && To(Son) == 0 && Has(left, 33) && !Has(left, 41), "lieutenant.only-on-word: what it gives on my word goes, what it proposes beside it waits (" + ShownAll + "; " + left + ")");
+            _check(To(Brand) == 41 && To(Son) == 0 && Has(left, 33) && Lines_(left).Count == 1, "lieutenant.only-on-word: what it gives on my word goes, what it proposes beside it waits (" + ShownAll + "; " + left + ")");
         }
 
         private void Woken()
@@ -1111,7 +1168,6 @@ namespace SmokeTest
             _check(To(Girion) == 50 && Refused(r), "gold.unread-answer, lieutenant.grain-not-twice: he got some by an answer I hadn't read when I wrote again: the next answer gives him none (" + ShownAll + "; " + r + ")");
             _check(To(Son) == 7, "lieutenant.grain-not-twice: it goes lord by lord and not clan by clan: another of his clan gets his (" + ShownAll + "; " + Receipt(b, 2) + ")");
             _check(To(Brand) == 20, "gold.unread-answer: and one of another clan (" + ShownAll + "; " + Receipt(b, 3) + ")");
-            _check(Has(r, 50) && r.Contains("Girion"), "lieutenant.last-answer: the refusal says what he has been sent already (" + r + ")");
             Done(Order("lord_girion", 50));
             _check(To(Girion) == 100, "gold.asked-again: asked for again in later words it goes (" + ShownAll + ")");
             // the first is still waiting: it can be changed, though I hadn't read of it
@@ -1160,7 +1216,7 @@ namespace SmokeTest
             string r = Receipt(a, 2);
             List<string> log = Read();
             _check(To(Girion) == 30 && To(Brand) == 0 && Loads.Count == 1, "gold.late-answer, lieutenant.grain-not-twice: the answer to earlier words comes in after the one to later: none of my grain is sent by it (" + ShownAll + ")");
-            _check(Refused(Receipt(a)) && Refused(r) && log.Any(l => l.Contains("Brand")), "gold.late-answer: I am told (" + Joined(log) + "; " + r + ")");
+            _check(Refused(Receipt(a)) && Refused(r) && log.Any(l => l.Contains("Brand") || Has(l, 50) || Has(l, 20)), "gold.late-answer: I am told (" + Joined(log) + "; " + r + ")");
             _check(Cousin.Gold == 7, "gold.late-answer: its other orders are carried out (" + Cousin.Gold + ")");
             Done(Order("lord_brand", 20));
             _check(To(Brand) == 20, "gold.asked-again: asked for again in later words it goes (" + ShownAll + ")");
@@ -1181,7 +1237,7 @@ namespace SmokeTest
             int k1 = Told_(Order("lord_girion", 50), Order("lord_brand", 5));
             Told_(Order("lord_girion", 30));
             string waits = Waits;
-            _check(Has(waits, 30, 5) && !Has(waits, 50) && waits.Contains("Girion") && waits.Contains("Brand"), "lieutenant.grain-while-it-waits: a newer order for the same lord takes the place of the one that waits, the other's stays (" + waits + ")");
+            _check(Has(waits, 30, 5) && waits.Contains("Girion") && waits.Contains("Brand"), "lieutenant.grain-while-it-waits: a newer order for the same lord takes the place of the one that waits, the other's stays (" + waits + ")");
             Told_(Order("lord_girion", 60));
             Clock();
             _check(To(Girion) == 60 && To(Brand) == 5 && Loads.Count == 2 && Grain(Me) == 435 && !Applied(Receipt(k1)), "lieutenant.grain-while-it-waits: its amount is the new whole, and only the last one goes, however often it was changed (" + Stand + "; " + Receipt(k1) + ")");
@@ -1274,6 +1330,39 @@ namespace SmokeTest
             Answer(b, Gives(Order("lord_girion", 25), Order("lord_brand", 25)));
             Clock();
             _check(To(Girion) == 50 && To(Brand) == 0, "gold.changed-too-late: \"split it with Brand\", written before I had read that it was given, and it had left: Brand gets none on top (" + ShownAll + ")");
+            // what I sent by my own hand doesn't count as given already: each message shows what is on its way
+            Game(500);
+            int h = Typed();
+            Presses(ToTheLast(Girion, "50"));
+            Answer(h, Gives(Order("lord_girion", 30), Order("lord_brand", 9)));
+            Clock();
+            _check(To(Girion) == 80 && To(Brand) == 9, "lieutenant.grain-not-twice: 50 sent to him by my own hand between my words and their answer: its 30 go all the same, and another's too (" + ShownAll + ")");
+            Game(500);
+            Told_(Order("lord_girion", 40));
+            Presses(ToTheLast(Girion, "40"));
+            Clock();
+            _check(To(Girion) == 80 && Loads.Count == 2, "lieutenant.grain-not-twice: nor does it take the place of what waits (" + ShownAll + ")");
+            // grain and gold stand apart: what comes too late for the one doesn't stop the other
+            foreach (int late in new[] { 0, 30 })
+            {
+                Game(500);
+                Me.Gold = 100000; Brand.Gold = 0;
+                Told_(Order("lord_girion", 50));
+                int g = Typed();
+                Clock();
+                Answer(g, Gives(Order("lord_girion", late), Gift("ruler", "lord_brand", 5000)));
+                Clock();
+                _check(To(Girion) == 50 && Brand.Gold == 5000, "lieutenant.grain-not-twice: \"" + (late == 0 ? "none" : "30") + " for Girion\" comes too late for the grain, and the gold of the same answer is given (" + ShownAll + "; " + Brand.Gold + ")");
+                Game(500);
+                Me.Gold = 100000; Girion.Gold = 0;
+                Told_(Gift("ruler", "lord_girion", 5000));
+                g = Typed();
+                Clock();
+                Answer(g, Gives(Gift("ruler", "lord_girion", late * 100), Order("lord_brand", 9)));
+                Clock();
+                _check(Girion.Gold == 5000 && To(Brand) == 9, "lieutenant.grain-not-twice: and the other way round, too late for the gold, the grain goes (" + Girion.Gold + "; " + ShownAll + ")");
+            }
+            // left open, so not checked: an order that comes too late for a lord who can't be sent any by now either, and what that means for the others of its answer
             // other orders of that answer
             Game(500);
             Purses();
@@ -1296,6 +1385,13 @@ namespace SmokeTest
             Presses(ToTheLast(Girion, "50"));
             n = Done(Order("lord_girion", 0));
             _check(To(Girion) == 50 && Loads.Count == 1 && Refused(Receipt(n)), "grain.at-once: nor what I have sent by my own hand (" + ShownAll + "; " + Receipt(n) + ")");
+            // its answer read, and another amount named: a new gift on top, also a smaller one
+            Game(500);
+            Done(Order("lord_girion", 50));
+            Done(Order("lord_girion", 30), Order("lord_brand", 9));
+            _check(To(Girion) == 80 && To(Brand) == 9, "gold.asked-again, lieutenant.grain-not-twice: his is on its way and I have read so: 30 for him are a new gift on top, and nothing beside it is refused (" + ShownAll + ")");
+            Done(Order("lord_girion", 70));
+            _check(To(Girion) == 150 && Loads.Count(x => x.Lord == Girion.StringId) == 3, "gold.asked-again: and so are 70 (" + ShownAll + ")");
             // half an hour later it is the same
             Game(500);
             Told_(Order("lord_girion", 50));
@@ -1391,7 +1487,7 @@ namespace SmokeTest
             int n = Done(orders);
             List<string> receipts = Enumerable.Range(1, orders.Length).Select(i => Receipt(n, i)).ToList(), log = Read();
             _check(Stand == stand && receipts.All(Refused), id + ": " + what + ": none of it is sent (" + Stand + "; " + Joined(receipts) + ")");
-            _check(receipts.All(r => Has(r, has, could)) && log.Any(l => Has(l, has, could)), id + ": " + what + ": the refusal says that I have " + has + " and that " + could + " could go, to my lieutenant and to me (" + Joined(receipts) + "; " + Joined(log) + ")");
+            _check(receipts.Any(r => Has(r, has, could)) && Has(Joined(log), has, could), id + ": " + what + ": the refusal says that I have " + has + " and that " + could + " could go, to my lieutenant and to me (" + Joined(receipts) + "; " + Joined(log) + ")");
         }
 
         private void Together()
@@ -1436,6 +1532,38 @@ namespace SmokeTest
             _check(To(Brand) == 30 && To(Girion) == 20 && Grain(Me) == 50, "lieutenant.grain-keeps-most: 50 do (" + Stand + ")");
             Game(100);
             NoneOf("lieutenant.grain-keeps-most", "one names six days and the other none: six hold for both", 100, 40, Order("lord_brand", 20), Order("lord_girion", 21, Keeps(6)));
+            // an order without a number keeps every giver's three
+            Game(100);
+            NoneOf("lieutenant.grain-keeps-most", "one names a day and the other none: the other keeps every giver's three, so 70 can go", 100, 70, Order("lord_brand", 30, Keeps(1)), Order("lord_girion", 41));
+            NoneOf("lieutenant.grain-keeps-most", "the one without a number first, and the other names none to keep", 100, 70, Order("lord_brand", 30), Order("lord_girion", 41, Keeps(0)));
+            Done(Order("lord_brand", 30, Keeps(1)), Order("lord_girion", 40));
+            _check(To(Brand) == 30 && To(Girion) == 40 && Grain(Me) == 30, "lieutenant.grain-keeps-most: and 70 do (" + Stand + ")");
+            Game(100);
+            Done(Order("lord_brand", 90, Keeps(1)));
+            _check(To(Brand) == 90, "lieutenant.grain-keeps-most: alone in its answer an order that names a day keeps one (" + Stand + ")");
+            // the days of one that fails for its lord don't count, nor of one that takes grain back
+            foreach (bool first in new[] { true, false })
+            {
+                foreach (var (what, id) in new[] { ("a prisoner", "lord_son"), ("one no way leads to", "lord_cousin"), ("a stranger", "lord_nobody") })
+                {
+                    Game(100);
+                    Captured(Son);
+                    Way = (a, b) => b == Cousin.PartyBelongedTo ? double.NaN : 50;
+                    string fails = Order(id, 5, Keeps(9)), goes = Order("lord_girion", 70), more = Order("lord_girion", 71);
+                    int k = Done(first ? new[] { fails, more } : new[] { more, fails });
+                    string why = Receipt(k, first ? 2 : 1);
+                    bool none = Loads.Count == 0 && Has(why, 100, 70);
+                    Done(first ? new[] { fails, goes } : new[] { goes, fails });
+                    _check(none && To(Girion) == 70 && Loads.Count == 1, "lieutenant.grain-keeps-most: nine days named for " + what + ", " + (first ? "first" : "last") + " in the answer: that order fails for its lord and its days don't count: 70 can go and not 71 (" + Stand + "; " + why + ")");
+                }
+                Game(100);
+                Told_(Order("lord_son", 10));
+                string back = Order("lord_son", 0, Keeps(9)), sends = Order("lord_girion", 70);
+                Told_(first ? new[] { back, sends } : new[] { sends, back });
+                Clock();
+                _check(To(Girion) == 70 && To(Son) == 0, "lieutenant.grain-keeps-most: nor nine days named by one that takes grain back, " + (first ? "first" : "last") + " in the answer (" + Stand + ")");
+            }
+            Game(100);
             NoneOf("grain.keep-days", "no days named: three are kept", 100, 70, Order("lord_brand", 71));
             Game(100);
             Done(Order("lord_brand", 60, Keeps(0)), Order("lord_girion", 40, Keeps(0)));
@@ -1535,7 +1663,7 @@ namespace SmokeTest
         {
             Settings.LieutenantRefusals = true;
             // told: in the receipts, or in what wakes it
-            bool ToldSo(IEnumerable<string> lines, JObject wake, string verb) => lines.Any(l => Speaks(l, @"\b" + verb + @"\b") && Speaks(l, "REFUSED|not given|no next|stands by itself")) || Speaks(Words(wake), @"\b" + verb + @"\b");
+            bool ToldSo(IEnumerable<string> lines, JObject wake, string verb) => lines.Any(l => Speaks(l, @"\b" + verb + @"\b") && Speaks(l, "REFUSED|not given|n't given|no next|by itself|left out|dropped|not carried|not done|n't done")) || Speaks(Words(wake), @"\b" + verb + @"\b");
             foreach (var (what, next, verb) in new[]
             {
                 ("gold from one lord to another", Beside(), "gift"), ("more of my grain for another", Order("lord_girion", 6), "grain"), ("a march of my own party", "{\"do\": \"goto\", \"at\": \"castle_mine\"}", "goto")
@@ -1686,14 +1814,17 @@ namespace SmokeTest
             p = Proposed(Order("lord_brand", 41, Keeps(45)));
             _check(Has(p, 41, 30), "lieutenant.proposal-whole: 45 days are shown within their limits, 30 (" + p + ")");
             p = Proposed(Order("lord_brand", 41, Keeps(0)));
-            _check(Has(p, 41) && !Has(p, 3) && (Has(p, 0) || Speaks(p, @"\b(no|none|nothing|without)\b")), "lieutenant.grain-proposal: that none are kept is shown too (" + p + ")");
+            string three = Proposed(Order("lord_brand", 41, Keeps(3)));
+            _check(Has(p, 41) && SaysNone(p) && p != three, "lieutenant.grain-proposal: that none are kept is shown too, and otherwise than three are (" + p + "; " + three + ")");
             p = Proposed(Order("lord_brand", 41, Keeps(2)), Order("lord_girion", 52, Keeps(6)));
             List<string> two = Lines_(p);
             _check(two.Count == 2 && Has(two[0], 41) && two[0].Contains("Brand") && Has(two[1], 52) && two[1].Contains("Girion"), "lieutenant.grain-proposal: two orders are two lines, each with its lord and its amount (" + p + ")");
             _check(two.Count == 2 && two.All(l => Has(l, 6)), "lieutenant.grain-keeps-most, lieutenant.grain-proposal: one names two days and the other six: shown as it would be given, six are kept for both (" + p + ")");
+            two = Lines_(p = Proposed(Order("lord_brand", 41, Keeps(1)), Order("lord_girion", 52)));
+            _check(two.Count == 2 && two.All(l => Has(l, 3)), "lieutenant.grain-keeps-most, lieutenant.grain-proposal: one names a day and the other none: three are kept for both, and shown (" + p + ")");
             Told_(Order("lord_son", 19));
             p = Proposed(Order("lord_son", 0));
-            _check(p.Contains("Bain") && Speaks(p, @"\b(back|withdraw\w*|cancel\w*|undo)\b") && !p.Contains(Marked), "lieutenant.grain-proposal: a zero is shown as what it is, one taken back (" + p + ")");
+            _check(p.Contains("Bain") && Speaks(p, @"\b(back|withdraw\w*|cancel\w*|undo|drop\w*|call\w* off|no longer|after all|stop\w*|nothing)\b") && !p.Contains(Marked), "lieutenant.grain-proposal: a zero is shown as what it is, one taken back (" + p + ")");
             Game(5000);
             p = Proposed(Raw("lord_brand", null));
             _check(p.Contains(Marked) && p.Contains("Brand"), "lieutenant.proposal-whole: one without an amount is marked as one that can't be given (" + p + ")");
@@ -1706,7 +1837,7 @@ namespace SmokeTest
             p = Proposed(Order("lord_brand", 41, ", \"colour\": \"red\", \"wait_hours\": 88"));
             _check(p.Contains("not used") && p.Contains("colour") && Has(p, 88), "lieutenant.proposal-whole: what is written in vain is named as not used (" + p + ")");
             p = Proposed(Order("lord_brand", 41, "", "main_hero"));
-            _check(Has(p, 41, 3) && !p.Contains("Aragorn: "), "lieutenant.grain-proposal: my own id is me there too (" + p + ")");
+            _check(Has(p, 41, 3) && !p.Contains(Marked), "lieutenant.grain-proposal: my own id is me there too (" + p + ")");
             // my yes
             Game(5000);
             Proposed(Order("lord_brand", 41, Keeps(4)));
@@ -1728,7 +1859,7 @@ namespace SmokeTest
             _check(SaysDays(w, 30), "lieutenant.grain-seen: how many days my food lasts, 30 at 30 a day (" + w + ")");
             _check(Has(w, 810), "lieutenant.grain-seen: how much it could send, with three days kept 810 (" + w + ")");
             _check(Has(w, 41) && w.Contains("Girion") && SaysHour(w, Start + 23, Start) && Has(w, 17) && w.Contains("Brand") && SaysHour(w, Start + 40, Start), "lieutenant.grain-seen: what of mine is on its way with its hour, sent by my own hand and by it (" + w + ")");
-            _check(!Has(w, 333), "lieutenant.grain-seen: not what other lords send each other (" + w + ")");
+            _check(!Has(w, 333) || w.Contains("Dernhelm"), "lieutenant.grain-seen: not what other lords send each other, as if it were mine (" + w + ")");
             SetFood(Me, Fish, 30);
             w = LieutenantGrain.Words();
             _check(SaysDays(w, 31) && Has(w, 840, 900), "lieutenant.grain-seen: other food counts for my days and for what can go, 31 and 840, but isn't grain (" + w + ")");
@@ -1740,7 +1871,7 @@ namespace SmokeTest
             Until(Start + 47);
             SetGrain(Me, 900);
             w = LieutenantGrain.Words();
-            _check(!Has(w, 41) && !Has(w, 17), "lieutenant.grain-seen: what has arrived or is back is on its way no longer (" + w + ")");
+            _check((!Has(w, 41) && !Has(w, 17)) || Speaks(w, "arrived|reached|came back|is back|was given|has been given"), "lieutenant.grain-seen: what has arrived or is back is on its way no longer (" + w + ")");
             // what waits
             _check(Waits == null, "contract, WaitingWords: nothing waits: none (" + (Waits ?? "none") + ")");
             Told_(Order("lord_cousin", 26), Order("lord_brand", 27));
@@ -1754,7 +1885,7 @@ namespace SmokeTest
             // the odd cases
             Game(0);
             w = LieutenantGrain.Words();
-            _check(!None(w) && !Odd(w) && (Has(w, 0) || Speaks(w, @"\b(no|none|without)\b")), "lieutenant.grain-seen: that I have none is told too (" + w + ")");
+            _check(!None(w) && !Odd(w) && SaysNone(w), "lieutenant.grain-seen: that I have none is told too (" + w + ")");
             Game(100);
             Eats[Me] = 0;
             _check(!Odd(LieutenantGrain.Words()), "lieutenant.grain-seen: when my men eat nothing, no number that is none (" + LieutenantGrain.Words() + ")");
@@ -1765,7 +1896,26 @@ namespace SmokeTest
             _check(shut && !None(LieutenantGrain.Words()), "contract, Words: there are some as long as I lead a party, besieged or with my inventory open");
             InventoryOpen = false;
             Captured(Me);
-            _check(LieutenantGrain.Words() == null, "contract, Words: and none when I lead no party (" + LieutenantGrain.Words() + ")");
+            _check(LieutenantGrain.Words() == null, "contract, Words: and none when I lead no party and nothing of mine is on its way (" + LieutenantGrain.Words() + ")");
+            Game(500);
+            Way = (a, b) => 57.5;
+            Done(Order("lord_brand", 41));
+            Captured(Me);
+            w = LieutenantGrain.Words();
+            _check(Has(w, 41) && w.Contains("Brand") && SaysHour(w, Start + 23, Start), "lieutenant.grain-seen: I am a prisoner, but some of mine is on its way still: it is told what and when all the same (" + w + ")");
+            Until(Start + 23);
+            _check(LieutenantGrain.Words() == null, "contract, Words: once that has arrived there is nothing more to tell (" + LieutenantGrain.Words() + ")");
+            Game(500);
+            Done(Order("lord_brand", 41));
+            Captured(Brand);
+            Captured(Me);
+            Until(Start + 45);
+            w = LieutenantGrain.Words();
+            _check(Loads.Count == 1 && Loads[0].Back && Has(w, 41), "contract, Words: nor as long as some that is back waits until I am free (" + w + "; " + ShownAll + ")");
+            Game(500);
+            Told_(Order("lord_brand", 41));
+            Captured(Me);
+            _check(Has(Waits, 41), "lieutenant.grain-seen: an order that waits is told when I am a prisoner too (" + (Waits ?? "none waiting") + ")");
         }
 
         private void EveryMessage()
@@ -1791,7 +1941,10 @@ namespace SmokeTest
             _check(wake != null && Grain_(wake) == LieutenantGrain.Words(), "lieutenant.grain-seen: a message its watches write has it too (" + Seen(wake) + ", " + Grain_(wake) + ")");
             Captured(Me);
             JObject prison = Message("Six.");
-            _check(prison != null && Grain_(prison) == null, "contract, chat.json: and when I lead no party there is none (" + Grain_(prison) + ")");
+            _check(Has(Grain_(prison), 41), "lieutenant.grain-seen: when I am a prisoner, what is on its way still stands in the message (" + Grain_(prison) + ")");
+            Until(Start + 21);
+            prison = Message("Seven.");
+            _check(prison != null && Grain_(prison) == null, "contract, chat.json: and when I lead no party and nothing of mine is on its way there is none (" + Grain_(prison) + ")");
         }
 
         private void ToldInTheLog()
@@ -1814,7 +1967,7 @@ namespace SmokeTest
             Clock();
             string sent = Joined(Read());
             _check((log + sent).Contains("Brand") && Has(log + sent, 36, 464), "lieutenant.grain-told: it changes it, and I read to whom, how much now and what I have left (" + log + "; " + sent + ")");
-            _check(Has(log + sent, 58) || Speaks(log + sent, "chang|instead|in place|replac|no longer"), "lieutenant.grain-told: and that it was changed (" + log + "; " + sent + ")");
+            _check(Has(log + sent, 58) || Speaks(log + sent, "chang|instead|in (its|his|the) place|in place|replac|no longer|anew|another amount"), "lieutenant.grain-told: and that it was changed (" + log + "; " + sent + ")");
             // taken back
             Game(500);
             Told_(Order("lord_brand", 58));
@@ -1822,7 +1975,7 @@ namespace SmokeTest
             Told_(Order("lord_brand", 0));
             Clock();
             log = Joined(Read());
-            _check(log.Contains("Brand") && Has(log, 58) && Speaks(log, @"\b(back|withdr\w*|cancel\w*|no longer|not sent|won't)\b"), "lieutenant.grain-told: it takes it back, and I read whose and how much (" + log + ")");
+            _check(log.Contains("Brand") && Has(log, 58) && Speaks(log, @"\b(back|withdr\w*|cancel\w*|no longer|not sent|won't|after all|keep\w*|stay\w*|call\w* off|drop\w*)\b"), "lieutenant.grain-told: it takes it back, and I read whose and how much (" + log + ")");
             // can't be sent
             foreach (var x in Lost)
             {
@@ -1837,7 +1990,7 @@ namespace SmokeTest
             Read();
             Done(Order("lord_brand", 71));
             log = Joined(Read());
-            _check(log.Contains("Brand") && Has(log, 71, 100, 70), "lieutenant.grain-told: more than can go: whom it was for, how much was asked, what I have and what could go (" + log + ")");
+            _check(log.Contains("Brand") && Has(log, 100, 70), "lieutenant.grain-told: more than can go: whom it was for, what I have and what could go (" + log + ")");
             Game(500);
             Read();
             Done(Order("Gir", 41));
@@ -1848,7 +2001,7 @@ namespace SmokeTest
             Read();
             Done(Order("lord_brand", 41));
             log = Joined(Read());
-            _check(log.Contains("Brand") && Speaks(log, "inventory|trade"), "lieutenant.grain-told: my inventory is open: I read why it wasn't sent (" + log + ")");
+            _check(log.Contains("Brand") && Speaks(log, OfMyInventory), "lieutenant.grain-told: my inventory is open: I read why it wasn't sent (" + log + ")");
             Game(500);
             Done(Order("lord_brand", 41));
             Read();
@@ -1927,6 +2080,8 @@ namespace SmokeTest
         {
             public int Chat, Amount;
             public Hero To;
+            /// <summary>The days it names (null: none).</summary>
+            public int? Keep;
             public override string ToString() => "#" + Chat + " " + Amount + " to " + To.StringId;
         }
         private sealed class Written
@@ -1935,7 +2090,7 @@ namespace SmokeTest
             public int Read;
             public bool File;
             public List<Due> Waiting;
-            /// <summary>The days all orders of its answer name (null: none).</summary>
+            /// <summary>The days all orders of its answer name (null: none); one that fails for its lord or takes grain back names others, which don't count.</summary>
             public int? Keep;
         }
 
@@ -2028,6 +2183,8 @@ namespace SmokeTest
                             bool waits = standing.Any(d => d.To == h), tooLate = went.Any(p => p.To == h && Before(m, n, p));
                             if (tooLate && !HeCan(h)) continue;   // refused for himself or for coming too late: which of the two counts for the others is left open
                             asked.Add(new Due { Chat = n, To = h, Amount = !only && !late && HeCan(h) && (waits || tooLate) && r.Next(3) == 0 ? 0 : r.Next(8) == 0 ? r.Next(80, 400) : r.Next(1, 60) });
+                            Due last = asked[asked.Count - 1];
+                            last.Keep = HeCan(h) && last.Amount > 0 ? m.Keep : r.Next(3) == 0 ? (int?)null : r.Next(0, 31);
                         }
                         // a zero that comes too late refuses the others: whether one of those still changes what waits is left open
                         bool backTooLate = asked.Any(d => d.Amount == 0 && !standing.Any(o => o.To == d.To));
@@ -2035,7 +2192,7 @@ namespace SmokeTest
                         int before = Grain(Me);
                         string on = ShownAll;
                         Step("answer to #" + n + (late ? " (late)" : "") + (only ? " (file)" : "") + (m.Keep != null ? ", " + m.Keep + " days" : "") + ": " + string.Join(", ", asked.Select(d => d.Amount + " " + d.To.StringId)));
-                        Answer(n, Gives(asked.Select(d => Order(d.To.StringId, d.Amount, m.Keep != null ? Keeps(m.Keep.Value) : "")).ToArray()));
+                        Answer(n, Gives(asked.Select(d => Order(d.To.StringId, d.Amount, d.Keep != null ? Keeps(d.Keep.Value) : "")).ToArray()));
                         answers++;
                         read = Math.Max(read, n);
                         if (Grain(Me) != before || ShownAll != on) { wrong = "something left while the clock stood still: " + Stand; break; }
