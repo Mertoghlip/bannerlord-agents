@@ -59,16 +59,27 @@ namespace BannerlordAgents.WarRoom
                 Tell(b);
                 Check(!none.Contains(head) && !b.Answer(talk).Contains(head), "without order news there is no such heading");
 
+                // a message written before the last answer was taken: what that one told isn't told again, but a line that only counts can stand for other pieces now
+                const string counts = "3 more lines are not shown, older than these and none of them grave: 3 on food. All of it stands word for word in conversation.txt.";
+                b = new OverlapBench(root, "news-counts");
+                b.Write(1, "How do we stand?");
+                Tell(b, relief, counts);
+                string toldFirst = b.Answer(talk);
+                b.Write(2, "And now?", taken: 0);
+                Tell(b, relief, waited, counts);
+                string toldThen = b.Answer(talk);
+                Check(toldFirst.Contains(relief) && toldFirst.Contains(counts) && toldThen.Contains("TO MESSAGE #1, STANDS") && !toldThen.Contains(relief) && toldThen.Contains(waited) && toldThen.Contains(counts), "what was told isn't told twice, but the line that counts the rest always is");
+
                 // lieutenant.old-sieges
                 b = new OverlapBench(root, "news-sieges");
                 b.Write(1, "How do we stand?");
                 string chatFile = Path.Combine(b.Channel, "chat.json");
                 var withSieges = (JsonObject)JsonNode.Parse(File.ReadAllText(chatFile));
-                withSieges["sieges_without_limit"] = new JsonArray("Harl [lord_harl]: Stonewall [castle_stonewall] (withdraw_on_relief 1.2)");
+                withSieges["sieges_without_limit"] = new JsonArray("Stonewall [castle_stonewall]: Harl [lord_harl], Brenna [lord_brenna]");
                 File.WriteAllText(chatFile, withSieges.ToJsonString());
                 string sieges = b.Answer(talk);
                 b.Write(2, "And now?");
-                Check(sieges.Contains("\nSIEGES UNDER WAY WITHOUT A LIMIT") && sieges.Contains("\n- Harl [lord_harl]: Stonewall") && sieges.Contains("Nothing changes without their word") && !b.Answer(talk).Contains("SIEGES UNDER WAY"), "sieges a loaded save holds without a limit are named, and only in a message that has them");
+                Check(sieges.Contains("\nSIEGES UNDER WAY WITHOUT A LIMIT") && sieges.Contains("\n- Stonewall [castle_stonewall]: Harl") && sieges.Contains("Nothing changes without their word") && !b.Answer(talk).Contains("SIEGES UNDER WAY"), "sieges a loaded save holds without a limit are named, and only in a message that has them");
 
                 // the receipts: hundreds of lines of orders speaking between them
                 string log = Path.Combine(b.Channel, "receipts.log");

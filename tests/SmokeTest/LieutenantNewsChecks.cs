@@ -112,6 +112,10 @@ namespace SmokeTest
                 (false, "Imák's recruit order is over: something nobody has listed."),
                 (false, "The order \"Galadriel, Lady of Lothlórien recruits\" ended: something nobody has listed."),
                 (true, "The order \"Imák watches the ford, then recruits from Erebor onward\" ended: something nobody has listed."),
+                (true, "The order \"Imák recruits from Erebor onward, place by place, to 80% of the ranks\" ended: the lord was taken prisoner."),
+                (true, "Imák's recruit order is over: the lord's party is gone."),
+                (true, "The order \"Imák recruits from Erebor onward, place by place, to 80% of the ranks, then defend Dale\" ended: the ranks are full (120 men), so its next order does not start."),
+                (true, "The order \"Imák recruits from Erebor onward, place by place, to 80% of the ranks, then besiege Dale\" ended: its next order was refused: Dale is not an enemy castle or town."),
                 (false, "The order \"Imák recruits\" ended: nothing left to recruit within reach, ranks at 71%; its next order starts."),
                 (false, "The order \"Imák supply Erebor\" ended: Erebor needs no food: it has 390 of 400, about 12 days under siege; its next order starts."),
                 (false, "The order \"Imák defend Erebor\" ended: called to your army."),
@@ -369,11 +373,22 @@ namespace SmokeTest
             {
                 var old = (List<string>)Field(typeof(CarryOn), "OldSieges").GetValue(null);
                 string In(JObject chat) => string.Join(" / ", (chat?["sieges_without_limit"] as JArray ?? new JArray()).Select(x => (string)x));
-                old.Add("Galenor [lord_M4_1]: Nanduhirion [town_MM3] (withdraw_on_relief 1.2)");
+                old.Add("Nanduhirion [town_MM3]: Galenor [lord_M4_1], Táli [lord_E4_4]");
                 JObject first = Sent("How do we stand?"), second = Sent("Well?");
                 _check(In(first).Contains("Nanduhirion") && In(second).Contains("Nanduhirion"), "lieutenant.old-sieges: my next words name the sieges without a limit, and later ones too until an answer is there (" + In(first) + " | " + In(second) + ")");
                 Answer(Number(second));
                 JObject third = Sent("Good.");
+                // which they are, out of a save's runs
+                JObject Run(string lord, string at, string state, string settings, string tool = "besiege", string realm = "mine") => JObject.Parse("{\"def\":{\"name\":\"" + tool + "\"},\"realm\":\"" + realm + "\",\"state\":\"" + state
+                    + "\",\"order\":{\"lord\":\"" + lord + "\",\"lord_name\":\"" + lord.ToUpperInvariant() + "\",\"at\":\"" + at + "\"},\"settings\":{" + settings + "}}");
+                JObject[] runs =
+                {
+                    Run("a", "x", "siege", ""), Run("b", "x", "march", "\"withdraw_on_relief\":0"), Run("c", "y", "siege", "\"withdraw_on_relief\":1.5"), Run("d", "z", "march", "\"wait_hours\":36"), Run("e", "v", "siege", "\"pull_back\":0.75"),
+                    Run("f", "u", "withdraw", ""), Run("g", "t", "siege", "", "defend"), Run("h", "s", "siege", "", "besiege", "theirs")
+                };
+                List<string> named = CarryOn.WithoutLimit(new JObject(), runs, r => r == "mine", id => id.ToUpperInvariant() + "burg");
+                _check(string.Join(" / ", named) == "Xburg [x]: A [a], B [b] / Zburg [z]: D [d]", "lieutenant.old-sieges: a siege without any limit, one still on the march and one with a 0 written out too, each place once; none that has a limit (" + string.Join(" / ", named) + ")");
+                _check(CarryOn.WithoutLimit(new JObject { ["sieges_told"] = true }, runs, r => true, id => id).Count == 0, "lieutenant.old-sieges: and none once it was told");
                 _check(CarryOn.SiegesWithoutLimit().Count == 0 && In(third) == "", "lieutenant.old-sieges: then no more (" + In(third) + ")");
                 Answer(Number(third));
             }
@@ -385,6 +400,15 @@ namespace SmokeTest
                 JObject chat = Sent("And?");
                 _check(Told(chat).StartsWith("GRAVE, ") && Told(chat).Contains("nobody has sorted"), "news of an attacked camp is grave by its kind, whatever its words (" + Told(chat) + ")");
                 Answer(Number(chat));
+                Bridge.History = new History { Load = Bridge.LoadId };
+                try
+                {
+                    Hear(new Trigger { Hours = 111999.5, Kind = "tool", Text = "Something else nobody has sorted.", Party = "p_girion", Place = "castle_mine", News = "camp_attacked" });
+                    LoadSave(112000, DateTime.Now);
+                    OrderNews.Line back = Lieutenant.NewsSince().SingleOrDefault(l => l.Text.Contains("Something else"));
+                    _check(back?.News == "camp_attacked" && OrderNews.Grave(back), "and it is as grave after a load: its kind is kept with it (" + (back == null ? "it is gone" : back.News) + ")");
+                }
+                finally { Bridge.History = null; }
             }
 
             /// <summary>The save made at this hour of the game that is played (until; at: when, by the clock on the wall) is loaded.</summary>
