@@ -624,8 +624,9 @@ namespace SmokeTest
                     _check(line != null && line.Contains("lord_girion") && line.Contains("goto"), "contract: receipts.log says that it was refused (" + (lines.Count > 0 ? string.Join(" / ", lines) : "no line") + ")");
                     Lieutenant.OnPlayerSays("And now?");
                     JObject next = Letter();
-                    List<string> history = (next?["history"] as JArray ?? new JArray()).Select(x => (string)x).Where(x => x.Contains("(what became of an order: ")).ToList();
-                    _check(history.Count == 1 && history[0].Contains("Girion") && history[0].Contains("refused"), "lieutenant.refused-next: my next words bring it, once, as what became of an order (" + (history.Count > 0 ? string.Join(" / ", history) : "nothing of it") + ")");
+                    // among the order news since Dec 30 (contract order-news); until then a line of the conversation, "(what became of an order: ...)"
+                    List<string> told = new[] { "history", "order_news" }.SelectMany(k => (next?[k] as JArray ?? new JArray()).Select(x => (string)x)).Where(x => x.Contains("Girion") && x.Contains("refused")).ToList();
+                    _check(told.Count == 1, "lieutenant.refused-next: my next words bring it, once, as what became of an order (" + (told.Count > 0 ? string.Join(" / ", told) : "nothing of it") + ")");
                 }
                 finally { Runner.NextSink = kept; }
             }

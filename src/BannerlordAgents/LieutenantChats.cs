@@ -20,6 +20,9 @@ namespace BannerlordAgents
     /// behind it): each campaign's chat.jsonl is read once, not once a save; a save's lines are worked out only from the steps of its history whose sessions
     /// said something, once for every save with the same such steps; saves that hold the very same conversation share one file and one line of the index
     /// (it names them all); and the work goes in small steps (Steps), so the helper's other work goes on between them.
+    ///
+    /// Order news isn't in these files, and each says so (Dec 30, when all of it began to be kept, hundreds of lines a day): they are for what was said, and with it hardly two saves would
+    /// hold the same conversation any more, each a file of many thousand lines.
     /// </summary>
     internal static class LieutenantChats
     {
@@ -130,7 +133,7 @@ namespace BannerlordAgents
                 t.File = Folder + "/" + name;
                 Files.Overwrite(Path.Combine(folder, name), "THE CONVERSATION WITH YOUR RULER IN THE SAVE '" + t.Save + "'" + (t.Campaign != campaign ? " OF ANOTHER CAMPAIGN" : "")
                                                          + (t.Also.Count > 0 ? " (AND " + t.Also.Count + " OTHER SAVE" + (t.Also.Count == 1 ? "" : "S") + " HOLDING THE VERY SAME, LISTED IN index.txt)" : "")
-                                                         + ", AS IT WAS WHEN LAST SAVED (" + (t.Date ?? "?") + "; oldest first)\n" + t.Text + "\n");
+                                                         + ", AS IT WAS WHEN LAST SAVED (" + (t.Date ?? "?") + "; oldest first; without the order news of those days)\n" + t.Text + "\n");
                 if (++n % FilesAStep == 0) yield return null;
             }
             var sb = new StringBuilder();
@@ -155,7 +158,10 @@ namespace BannerlordAgents
             done?.Invoke(talks);
         }
 
-        /// <summary>Every line of a chat.jsonl, as written (Json.Raw, 0.21.5); a line half-written when the game closed is passed by.</summary>
+        /// <summary>How a line of order news is told from the rest before it is read (Lieutenant.KeepNews writes it; within a text the quotation marks would stand behind a backslash).</summary>
+        private const string NewsMark = ",\"news\":{\"h\":";
+
+        /// <summary>Every line of a chat.jsonl but its order news, as written (Json.Raw, 0.21.5); a line half-written when the game closed is passed by.</summary>
         private static List<JObject> ReadAll(string file)
         {
             var list = new List<JObject>();
@@ -167,7 +173,7 @@ namespace BannerlordAgents
                     string line;
                     while ((line = sr.ReadLine()) != null)
                     {
-                        if (line.Trim().Length == 0) continue;
+                        if (line.Trim().Length == 0 || line.IndexOf(NewsMark, StringComparison.Ordinal) >= 0) continue;
                         try { list.Add(Json.Raw(line)); }
                         catch (Newtonsoft.Json.JsonException) { }
                     }

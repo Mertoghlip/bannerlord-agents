@@ -196,6 +196,7 @@ namespace BannerlordAgents.WarRoom
             MyGrainTests(root);
             LieutenantWakeTests(root);
             LieutenantCampaignTests(root);
+            LieutenantNewsTests(root);
             WakeShortChecks(root);
             ReviewFateTests(root);
             FilesTests(root);
