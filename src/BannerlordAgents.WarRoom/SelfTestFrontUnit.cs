@@ -250,6 +250,8 @@ namespace BannerlordAgents.WarRoom
                 public (string load, double until)[] History;
                 /// <summary>The message of mine that gave the task, or changed it last.</summary>
                 public int Given = 5;
+                /// <summary>The hour the task was handed over: it stays when the card changes, and another task has another.</summary>
+                public double Since = 95;
 
                 public Bench(FrontUnit u, bool continuous = true, bool instructions = true, bool plain = false)
                 {
@@ -384,13 +386,13 @@ namespace BannerlordAgents.WarRoom
                         ["name"] = "Nanduhirion " + S("cardname", 1, true), ["goal"] = "Keep the valley, " + S("cardgoal", 1, true), ["hold"] = new JsonArray("town_" + S("cardhold", 1, true), "castle_" + S("cardhold", 2, true)),
                         ["take"] = new JsonArray("town_" + S("cardtake", 1, true)), ["places"] = new JsonArray("village_" + S("cardplace", 1, true)), ["lords"] = new JsonArray("lord_" + S("cardlord", 1, true), "lord_" + S("cardlord", 2, true)),
                         ["clan_lords"] = false, ["pull_back"] = 0.73, ["stay"] = 17, ["report_days"] = 29, ["ends_when"] = "The valley is ours, " + S("cardends", 1, true),
-                        ["given"] = Given, ["since"] = 95
+                        ["given"] = Given, ["since"] = Since
                     };
                     var mine = new JsonArray();
                     for (int i = 1; i <= words; i++) { string w = "Hold on there, " + S("word", i, true) + ", and tell me of Balin."; k.Words.Add(w); mine.Add((JsonNode)w); }
                     k.Chat = new JsonObject
                     {
-                        ["number"] = n, ["kind"] = kind, ["date"] = "Summer 4, 1089, 09:00", ["hours"] = Hours, ["campaign"] = Campaign, ["load_id"] = Load, ["loaded_at"] = LoadedAt,
+                        ["number"] = n, ["kind"] = kind, ["date"] = "Summer 4, 1089, 09:00", ["hours"] = Hours, ["campaign"] = Campaign, ["realm"] = "player", ["load_id"] = Load, ["loaded_at"] = LoadedAt,
                         ["save_history"] = new JsonObject { ["before"] = new JsonArray((History ?? new (string, double)[] { (null, LoadedAt) }).Select(h => (JsonNode)new JsonObject { ["load"] = h.load, ["until"] = h.until }).ToArray()) },
                         ["card"] = card, ["card_words"] = new JsonArray(S("cardline", 1, true) + " what I read of it", S("cardline", 2, true) + " and more"),
                         ["news"] = List("news", news, " Thorin was attacked before Caradhras."), ["words"] = mine, ["lords"] = List("lord", lords, " stands before Nanduhirion, 212 men, order: defend."),
@@ -555,6 +557,7 @@ namespace BannerlordAgents.WarRoom
                 string hisFirst = b.Of(false).LastOrDefault()?.First;
                 Check(his.Count > 0 && !his.Intersect(herFirst).Any(), "contract 4: the first line of my lieutenant's message doesn't pass for a task's (\"" + Cut(hisFirst) + "\")");
                 Check(b.Of(true).Count >= 2 && b.Of(true).All(c => SaysTask(c.First)), "contract 4: the first line says it in every message of the task, not only in the first (" + string.Join(" | ", b.Of(true).Select(c => Cut(c.First, 70))) + ")");
+                b.Ask(b.New(3));   // once more, now that my lieutenant's conversation is under way too
                 List<string> talks = b.Of(true).Select(c => c.Session).Distinct().ToList();
                 Check(talks.Count == 1, "lieutenant.task-own-talk: the task's looks are one conversation (" + talks.Count + " sessions in " + b.Of(true).Count + " calls)");
                 Check(talks[0] != null && !b.Of(false).Select(c => c.Session).Contains(talks[0]), "lieutenant.task-own-talk: ... which isn't the one I have with my lieutenant");
@@ -658,6 +661,8 @@ namespace BannerlordAgents.WarRoom
                 more.Chat["a_new_thing"] = "a text, " + Unknown(5) + "\nin two lines, " + Unknown(6);
                 more.Chat["another"] = new JsonObject { ["deep"] = new JsonObject { ["er"] = Unknown(7) } };
                 more.Chat["how_many"] = 8264;
+                more.Chat["proposals"] = new JsonArray(new JsonObject { ["number"] = 4127, ["text"] = Unknown(8) }, new JsonObject { ["number"] = 4128, ["text"] = Unknown(9) });
+                more.Signs.RemoveAll(s => s.Contains("xproposal"));
                 more.Chat["nothing_of_this"] = new JsonArray();
                 more.Chat["nor_of_that"] = "";
                 more.Chat["nor_this_one"] = null;
@@ -665,6 +670,7 @@ namespace BannerlordAgents.WarRoom
                 string withMore = b.PromptOf(more) ?? "", moreLost = NotEcho(moreAnswer, true, b, more.Serial) ?? Lost(b, more, withMore);
                 Check(moreLost == null, "lieutenant.task-gets: a field of chat.json the war room doesn't know reaches the task too, whole: lists, objects within objects, texts (" + (moreLost ?? "all of it") + ")");
                 Check(Regex.IsMatch(withMore, @"(?<!\d)3[., ]?719(?!\d)") && Regex.IsMatch(withMore, @"(?<!\d)8[., ]?264(?!\d)") && Regex.IsMatch(withMore, @"(?<!\d)6[.,]5(?!\d)"), "lieutenant.task-gets: ... and its numbers (a strength of 3719, 6.5 hours, 8264)");
+                Check(Regex.IsMatch(withMore, @"(?<!\d)4[., ]?127(?!\d)") && Regex.IsMatch(withMore, @"(?<!\d)4[., ]?128(?!\d)"), "contract 3: its proposals that wait come with their numbers (4127 and 4128)");
                 Check(new[] { "ARRIVALS", "A NEW THING", "ANOTHER", "HOW MANY", "ON THE WAY" }.FirstOrDefault(h => !withMore.Contains(h)) is var head && head == null, "contract 3: ... each under its own name in capitals, with spaces (" + (head == null ? "all of them" : "no " + head) + ")");
                 Check(new[] { "NOTHING OF THIS", "NOR OF THAT", "NOR THIS ONE" }.FirstOrDefault(h => withMore.Contains(h, StringComparison.Ordinal)) is var bare && bare == null, "contract 3: ... and one that is empty not at all (" + (bare ?? "none of them") + ")");
                 // my words, in all the ways I type
@@ -770,8 +776,9 @@ namespace BannerlordAgents.WarRoom
                     Thread.Sleep(300);
                     go.Set();
                     Until(() => b.TaskOnDisk(anew.N) != null);
+                    JsonObject given = b.Take(anew.N);   // at once, as the game does: whatever stands under that number first is what it gets
                     Thread.Sleep(300);
-                    JsonObject given = b.Take(anew.N), late = b.Take(slow.N);
+                    JsonObject late = b.Take(slow.N);
                     string trouble = NotEcho(given, true, b, anew.Serial) ?? Lost(b, anew, b.PromptOf(anew));
                     Check(asked && trouble == null && b.Of(true, anew.Serial).Count == 1, "lieutenant.task-no-answer: a look the game writes while an answer still takes its time is answered next, once, with all of it (" + (trouble ?? b.Of(true, anew.Serial).Count + " calls") + ")");
                     Check(late == null || NotEcho(late, true, b, slow.Serial) == null, "lieutenant.task-no-answer: ... and the late answer never stands under the new number, nor the new one under the old (#" + slow.N + ": " + (late == null ? "none" : NotEcho(late, true, b, slow.Serial) ?? "its own") + ")");
@@ -960,6 +967,50 @@ namespace BannerlordAgents.WarRoom
                     if (n == 1) Check(b.Of(true, k.Serial).Count == 1, "contract 4: an answer that can be read is asked for once (" + b.Of(true, k.Serial).Count + " calls)");
                     if (n == 2) Check(b.Of(true, k.Serial).Count == 1, "contract 3: ... also one with nothing to report (" + b.Of(true, k.Serial).Count + " calls)");
                 }
+                // one order for several lords
+                string Of(string lord, string rest) => "{\"do\": \"defend\", \"lord\": \"" + lord + "\", " + rest + "}";
+                const string at = "\"at\": \"town_R1\", \"pull_back\": 0.75, \"then\": [{\"do\": \"free\"}]", raid = "{\"do\": \"raid\", \"lord\": \"lord_7\", \"at\": \"village_7\"}";
+                foreach ((string what, string each, string[] orders) in new[]
+                {
+                    ("three", "{\"do\": \"defend\", \"each\": [\"lord_1\", \"lord_2\", \"lord_3\"], " + at + "}", new[] { Of("lord_1", at), Of("lord_2", at), Of("lord_3", at) }),
+                    ("one", "{\"do\": \"defend\", \"each\": [\"lord_1\"], " + at + "}", new[] { Of("lord_1", at) }), ("none", "{\"do\": \"defend\", \"each\": [], " + at + "}", new string[0]),
+                    ("sixty", "{\"do\": \"defend\", \"each\": [" + string.Join(", ", Enumerable.Range(1, 60).Select(i => "\"lord_" + i + "\"")) + "], " + at + "}", Enumerable.Range(1, 60).Select(i => Of("lord_" + i, at)).ToArray())
+                })
+                    foreach (string list in new[] { "orders", "propose" })
+                    {
+                        Look k = b.New(++n);
+                        JsonObject a = b.Ask(k, c => Says("{\"say\": \"Given.\", \"" + list + "\": [" + raid + ", " + each + ", " + raid.Replace("7", "8") + "]}"));
+                        JsonNode want = JsonNode.Parse("[" + string.Join(", ", new[] { raid }.Concat(orders).Append(raid.Replace("7", "8"))) + "]");
+                        Check(a != null && !Yes(a["failed"]) && Same(want, a[list]), "contract 4: one order written once for " + what + " lords (each), in \"" + list + "\", is one order for each of them in the file, in its place among the others and with all it says (" + Show(a?[list]) + ")");
+                    }
+                // a name twice, and a lord beside the list: who gets the order is sure, how often a name counts isn't said
+                foreach ((string what, string once, string[] sure, string[] may) in new[]
+                {
+                    ("a name twice in the list", "{\"do\": \"defend\", \"each\": [\"lord_1\", \"lord_2\", \"lord_1\"], " + at + "}", new[] { "lord_1", "lord_2" }, new string[0]),
+                    ("a lord beside the list", "{\"do\": \"defend\", \"lord\": \"lord_5\", \"each\": [\"lord_1\", \"lord_2\"], " + at + "}", new[] { "lord_1", "lord_2" }, new[] { "lord_5" }),
+                    ("a lord beside the list who stands in it too", "{\"do\": \"defend\", \"lord\": \"lord_1\", \"each\": [\"lord_1\", \"lord_2\"], " + at + "}", new[] { "lord_1", "lord_2" }, new string[0])
+                })
+                {
+                    Look k = b.New(++n);
+                    JsonObject a = b.Ask(k, c => Says("{\"say\": \"Given.\", \"orders\": [" + once + "]}"));
+                    List<JsonObject> got = (a?["orders"] as JsonArray)?.OfType<JsonObject>().ToList() ?? new List<JsonObject>();
+                    List<string> lords = got.Select(o => Text(o["lord"])).ToList();
+                    bool right = NotFailed(a) == null || sure.All(lords.Contains) && lords.All(l => sure.Contains(l) || may.Contains(l)) && got.All(o => !o.ContainsKey("each") && Same(JsonNode.Parse(Of(Text(o["lord"]), at)), o));
+                    Check(right, "contract 4: " + what + ": the lords of the list get the order, each with all it says, and nobody else (" + (NotFailed(a) == null ? "not read at all" : string.Join(", ", lords.Select(l => l ?? "nobody"))) + ")");
+                }
+                // every field is there, whatever the answer had; and a field named twice makes it unreadable
+                foreach ((string what, string said, bool reads) in new[]
+                {
+                    ("an answer with a word only", "{\"say\": \"All quiet.\"}", true), ("an answer with orders only", "{\"say\": null, \"orders\": [" + order + "]}", true), ("an answer that can't be read", "I would hold.", false),
+                    ("an answer that names \"orders\" twice", "{\"say\": \"Given.\", \"orders\": [" + order + "], \"orders\": [" + raid + "]}", false), ("an answer that names \"say\" twice", "{\"say\": \"Given.\", \"orders\": [" + order + "], \"say\": \"Not given.\"}", false)
+                })
+                {
+                    Look k = b.New(++n);
+                    JsonObject a = b.Ask(k, c => Says(said));
+                    string[] gone = new[] { "chat", "say", "detail", "orders", "propose", "ask", "ended", "failed" }.Where(f => a?.ContainsKey(f) != true).ToArray();
+                    Check(gone.Length == 0, "contract 4: the file of " + what + " has all its fields (" + (a == null ? "there is no file" : gone.Length == 0 ? "all eight" : "missing: " + string.Join(", ", gone)) + ")");
+                    Check(reads ? a != null && !Yes(a["failed"]) : NotFailed(a) == null, "contract 4: ... and \"failed\" is " + (reads ? "false" : "true, with no order in it") + " (" + Show(a) + ")");
+                }
                 const string more = "{\"say\": \"Done.\", \"orders\": [" + order + "], \"carry_out\": true, \"drop\": true, \"diplomacy\": [{\"act\": \"propose_peace\", \"with\": \"gondor\"}], \"letters\": [{\"to\": \"rohan\", \"text\": \"x\"}], \"tools\": [{\"name\": \"t\"}], \"watch\": [{\"name\": \"w\"}], \"task\": {\"do\": \"begin\"}}";
                 Look extra = b.New(++n);
                 JsonObject given = b.Ask(extra, c => Says(more));
@@ -972,14 +1023,17 @@ namespace BannerlordAgents.WarRoom
                 b.Plan[(true, whole.Serial)] = c => Says(big);
                 string file = Path.Combine(b.Front, "orders", "chat-" + whole.N + ".json"), half = null;
                 b.Put(whole);
-                bool came = false;
-                for (var sw = Stopwatch.StartNew(); !came && sw.ElapsedMilliseconds < Patience;)
+                // how long it is the moment it can be seen, and how long in the end: reading it whole takes longer than writing it, so a half would hardly ever be caught that way
+                long seen = -1;
+                for (var sw = Stopwatch.StartNew(); seen < 0 && sw.ElapsedMilliseconds < Patience;)
                 {
-                    string t = Room.ReadShared(file);   // looked at without a pause: half of it is there for some thousandths of a second only
-                    if (t == null) continue;
-                    try { came = JsonNode.Parse(t) != null; }
-                    catch (JsonException) { half ??= t.Length.ToString("N0", CultureInfo.InvariantCulture) + " letters of it"; }
+                    if (!File.Exists(file)) continue;
+                    try { using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); seen = fs.Length; }
+                    catch (Exception e) when (Disk.Refused(e)) { }
                 }
+                bool came = Until(() => b.TaskOnDisk(whole.N) != null);
+                long full = came ? new FileInfo(file).Length : 0;
+                if (seen < full) half = seen.ToString("N0", CultureInfo.InvariantCulture) + " of its " + full.ToString("N0", CultureInfo.InvariantCulture) + " bytes";
                 Check(came && half == null, "contract 4: the game never finds an answer half written (" + (half != null ? "it found " + half : came ? "it came whole" : "none came") + ")");
                 Check(Differs(big, b.TaskOnDisk(whole.N)) == null, "contract 3: 40,000 orders in one answer reach the game (" + (Differs(big, b.TaskOnDisk(whole.N)) ?? "all") + ")");
                 b.Kill();
@@ -1250,14 +1304,20 @@ namespace BannerlordAgents.WarRoom
 
                 // the task ends, and I hand over another one in the same campaign
                 b.Given = 11;
-                Look k6 = b.New(4), k7 = b.New(5, "begin");
+                Look k6 = b.New(4);
+                b.Hours = 64;
+                b.Since = 63;
+                Look k7 = b.New(5, "begin");
                 trouble = Try(k6, c => Says("{\"say\": \"The front " + b.Tag + "/" + c.Serial + " is ours.\", \"ended\": \"the goal is reached\"}"));
                 ((JsonObject)k7.Chat["card"])["name"] = "Caradhras " + SignOf(true, b.Tag, k7.Serial, "cardname", 1);
                 trouble ??= Try(k7) ?? NewTalk(b, k7, Session(k6));
                 Check(trouble == null, "lieutenant.task: a second task in the same campaign begins a new conversation, with not a word of the first (" + (trouble ?? "so it is") + ")");
                 // and one that I took back, so that no answer ever said it was over
                 b.Given = 15;
-                Look k8 = b.New(6), k9 = b.New(7, "begin");
+                Look k8 = b.New(6);
+                b.Hours = 67;
+                b.Since = 66;
+                Look k9 = b.New(7, "begin");
                 ((JsonObject)k9.Chat["card"])["name"] = "Torndal " + SignOf(true, b.Tag, k9.Serial, "cardname", 1);
                 trouble = Try(k8) ?? (Session(k8) != Session(k7) ? "its second look began another conversation" : null) ?? Try(k9) ?? NewTalk(b, k9, Session(k8));
                 Check(trouble == null, "lieutenant.task: ... also after one that I took back (" + (trouble ?? "so it is") + ")");
@@ -1296,6 +1356,8 @@ namespace BannerlordAgents.WarRoom
                     ":next", "if [%1]==[] goto done", "if \"%~1\"==\"--resume\" set RES=%~2", "if \"%~1\"==\"--resume-session-at\" set AT=%~2", "if \"%~1\"==\"--session-id\" set SID=%~2", "shift /1", "goto next", ":done",
                     "more > \"%D%in-%U%.txt\"", "set S=%SID%", "if \"%S%\"==\"\" set S=%RES%", "if not \"%S%\"==\"\" >>\"" + kept + "\\%S%.jsonl\" echo {\"type\":\"assistant\"}",
                     ">>\"%D%calls.txt\" echo %U%;%RES%;%AT%;%SID%;%LINE%", ":hold", "if exist \"%D%hold.txt\" (", "  ping -n 2 127.0.0.1 >nul", "  goto hold", ")",
+                    // hold-one.txt: only the call that finds it first never answers
+                    "if exist \"%D%hold-one.txt\" move \"%D%hold-one.txt\" \"%D%held-%U%.txt\" >nul", ":held", "if exist \"%D%held-%U%.txt\" (", "  ping -n 2 127.0.0.1 >nul", "  goto held", ")",
                     "echo {\"type\":\"assistant\",\"uuid\":\"%U%\",\"message\":{\"usage\":{\"input_tokens\":9,\"output_tokens\":9},\"content\":[{\"type\":\"text\",\"text\":\"x\"}]}}", "type \"%D%answer.jsonl\"", ""
                 }));
                 File.WriteAllText(Path.Combine(b.Dir, "agent.txt"), "kind = lieutenant\r\n");
@@ -1412,18 +1474,28 @@ namespace BannerlordAgents.WarRoom
                     Expect("a load while an answer is being written: neither that look nor its answer is in it", k13, new[] { k1, k9, k10 }, new[] { k11, k12, k8 }, true);
                     Thread.Sleep(200);
                     b.Take(5);
+                    // a call that never ends, and a new look after it: the game no longer waits for the first, so it is stopped
+                    File.WriteAllText(Path.Combine(b.Dir, "hold-one.txt"), "");
+                    Look endless = At(213, 5);
+                    b.Put(endless);
+                    Until(() => Directory.GetFiles(b.Dir, "held-*.txt").Length > 0);
+                    Look after = At(214, 6, "again");
+                    JsonObject freed = b.Ask(after);
+                    Check(freed != null && !Yes(freed["failed"]), "contract 4: a call the game no longer waits for is stopped: the look written after it is answered though the first never ends (" + Show(freed) + ")");
+                    foreach (string f in Directory.GetFiles(b.Dir, "held-*.txt")) File.Delete(f);
+                    b.Take(5);
                     // the war room started anew, and a save of the game I had left long before: later by its hour, but none of what came since happened in it
                     b.Kill();
                     b.Start();
                     Load("L10", 380, ("L1", 380));
                     Look k14 = At(381, 4);
-                    Expect("a save of a game I had left, later by its hour than anything since, with the war room started anew: nothing of the other game is in it", k14, new[] { k1 }, new[] { k5, k6, k7, k8, k9, k10, k11, k12, k13 }, null);
+                    Expect("a save of a game I had left, later by its hour than anything since, with the war room started anew: nothing of the other game is in it", k14, new[] { k1 }, new[] { k5, k6, k7, k8, k9, k10, k11, k12, k13, endless, after }, null);
                     // older than the conversation
                     Load("L11", 50);
                     b.History = new[] { ((string)null, 50.0) };
-                    Look k15 = At(51, 1, "begin");
-                    Look[] all = { k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14 };
-                    Expect("a save older than the conversation begins a new one", k15, new Look[0], all, null);
+                    Look k15 = At(51, 1);
+                    Look[] all = { k1, k2, k3, k4, k5, k6, k7, k8, k9, k10, k11, k12, k13, k14, endless, after };
+                    Expect("a save older than the conversation begins a new one, though nothing calls it a new task", k15, new Look[0], all, null);
                     Holds(b, k15, out string full);
                     Check(Lost(b, k15, full) == null, "lieutenant.task-gets: ... with a full first look (" + (Lost(b, k15, full) ?? "all of it") + ")");
                     b.Kill();
@@ -1491,7 +1563,7 @@ namespace BannerlordAgents.WarRoom
                     var rows = new List<(string what, string task)>
                     {
                         ("a card to show", "{\"do\": \"card\", \"card\": {\"name\": \"orc front\", \"goal\": \"hold Moria\", \"hold\": [\"town_R1\"], \"take\": [\"town_MM3\"], \"places\": [], \"lords\": [\"lord_E3_4\"], \"clan_lords\": false, \"pull_back\": 0.75, \"stay\": 3, \"report_days\": 3, \"ends_when\": \"the orcs make peace\"}}"),
-                        ("begin", "{\"do\": \"begin\"}"), ("a change", "{\"do\": \"change\", \"card\": {\"stay\": 5}}"), ("taken back", "{\"do\": \"take_back\", \"lords\": \"guard\"}"), ("my words for it", "{\"do\": \"tell\", \"words\": \"Şimdi \\\"çekilin\\\", } or { \\\\ no\\nmore\"}"),
+                        ("begin", "{\"do\": \"begin\"}"), ("a change", "{\"do\": \"change\", \"card\": {\"stay\": 5}}"), ("taken back", "{\"do\": \"take_back\", \"lords\": \"guard\"}"), ("my yes to its proposals", "{\"do\": \"agree\", \"proposals\": [2, 3]}"), ("my words for it", "{\"do\": \"tell\", \"words\": \"Şimdi \\\"çekilin\\\", } or { \\\\ no\\nmore\"}"),
                     };
                     if (continuous) rows.AddRange(new[]
                     {
@@ -1529,6 +1601,16 @@ namespace BannerlordAgents.WarRoom
                     // a message from his watches, and words from a battle: the game judges what may come of them
                     JsonObject watch = b.Tell(++n, c => Says(whole), with: (JsonObject)JsonNode.Parse("{\"kind\": \"watch\", \"watch_news\": [\"lord_1 is attacked\"]}"));
                     Check(Same(watch?["task"], JsonNode.Parse("{\"do\": \"begin\"}")), "contract 4: ... also in an answer to his watches: what may come of it is the game's to judge" + mode + " (" + Show(watch) + ")");
+                    // what he is told of the task: the lines of "front" in his own chat.json, in every kind of message
+                    foreach ((string what, string kind) in new[] { ("my words", "{}"), ("his watches", "{\"kind\": \"watch\", \"watch_news\": [\"lord_1 is attacked\"]}") })
+                    {
+                        var with = (JsonObject)JsonNode.Parse(kind);
+                        string first = SignOf(false, b.Tag, 0, "told", ++n), second = SignOf(false, b.Tag, 0, "told", 1000 + n);
+                        with["front"] = new JsonArray("Nanduhirion holds, " + first, "It asks whether it may storm, " + second);
+                        b.Tell(n, null, "", with);
+                        string heard = b.Of(false).LastOrDefault()?.Prompt ?? "";
+                        Check(heard.Contains(first) && heard.Contains(second), "contract 3: what my lieutenant is told of the task (\"front\" in his chat.json) is in his message, with " + what + mode + " (" + (heard.Contains(first) && heard.Contains(second) ? "both lines" : "it isn't") + ")");
+                    }
                     JsonObject lastly = b.Tell(++n);
                     Check(b.NotMine(lastly) == null, "lieutenant.task-own-talk: after all of these he answers me as ever" + mode + " (" + Show(lastly) + ")");
                     b.Kill();
@@ -1565,6 +1647,10 @@ namespace BannerlordAgents.WarRoom
                     Until(() => b.TaskOnDisk(1) != null, 6000);
                     JsonObject a = b.TaskOnDisk(1);
                     JsonObject three = b.Tell(3);
+                    Check(Nothing(one?["task"]) || Text((one["task"] as JsonObject)?["do"]) != "begin" && (one["task"] as JsonObject)?["card"] == null, "contract 4: without warroom-front.md \"begin\" is left out of my lieutenant's answer" + mode + " (" + Show(one?["task"]) + ")");
+                    JsonObject shown = b.Tell(4, c => Says(begins.Replace("\"begin\"", "\"card\""))), back = b.Tell(5, c => Says("{\"say\": \"Taken back.\", \"task\": {\"do\": \"take_back\", \"lords\": \"guard\"}}"));
+                    Check(shown != null && (Nothing(shown["task"]) || Text((shown["task"] as JsonObject)?["do"]) != "card" && (shown["task"] as JsonObject)?["card"] == null), "contract 4: ... and so is \"card\"" + mode + " (" + Show(shown?["task"]) + ")");
+                    Check(back != null && Same(back["task"], JsonNode.Parse("{\"do\": \"take_back\", \"lords\": \"guard\"}")), "contract 4: ... but a task that runs can still be taken back" + mode + " (" + Show(back?["task"]) + ")");
                     Check(b.Of(true).Count == 0 && (a == null || NotFailed(a) == null || Yes(a["ended"]) && Count(a["orders"]) == 0), "contract 4: without warroom-front.md no task begins: Claude isn't asked, no order comes" + mode + " (" + b.Of(true).Count + " calls; " + Show(a) + ")");
                     // he hears something he wouldn't with the file there, and it has to do with a file or instructions that aren't there
                     List<string> with = Heard(continuous);
@@ -1676,6 +1762,7 @@ namespace BannerlordAgents.WarRoom
                     })
                         Fact("lieutenant.task-never: a task never touches " + thing + "; what it thinks right there it proposes", pattern, never, offers);
                     Fact("lieutenant.task-alone: inside its card it gives orders without asking me", @"\borders?\b", @"\bcard\b", @"\bwithout\b|\b(don't|do not|not|needn't|no)( need)?( to)? (ask|wait|yes)|\b(by yourself|on your own|of your own|your own|yours|you decide|you run|at once|by itself)\b");
+                    Fact("contract 4: one order for several lords is written once, with \"each\"", Field("each"), @"\blords?\b");
                     foreach (string field in new[] { "say", "detail", "orders", "propose", "ask", "ended" }) Check(Regex.IsMatch(text, Field(field)), "contract 3: its instructions name the answer's field \"" + field + "\"");
                 }
                 string sys = File.Exists(TemplatePath("lieutenant-system.template.md")) ? File.ReadAllText(TemplatePath("lieutenant-system.template.md")).Replace("\r", "") : "", over = File.Exists(TemplatePath("lieutenant-continuous.template.md")) ? File.ReadAllText(TemplatePath("lieutenant-continuous.template.md")).Replace("\r", "") : "";
@@ -1685,6 +1772,7 @@ namespace BannerlordAgents.WarRoom
                 foreach (string field in new[] { "name", "goal", "hold", "take", "places", "lords", "clan_lords", "pull_back", "stay", "report_days", "ends_when" }) His("contract 1: ... and the card's field \"" + field + "\"", Field("task"), Field(field));
                 His("lieutenant.task-asked: ... and when to show a card: when I ask him to take over a front or a piece of work", @"\bcard\b", @"\b(fronts?|pieces? of work|tasks?)\b", @"\b(take|takes|taken|taking|hand|hands|handed|handing|give|gives|given|control|run|runs|look after|manage)\b", @"\b(show|shows|shown|offer|offers|write|put|propose|lay|draw)\b");
                 His("lieutenant.task-begins: ... and that a task begins only when I have agreed to the card I could read", @"\bcard\b", @"\b(begin|begins|begun|starts?)\b", @"\b(yes|agree|agrees|agreed|consent|approve|approves|confirm|confirms|say so|word)\b", @"\b(only|never|until|not before|unless|without|waits?|first)\b");
+                His("contract 3: ... and how my yes to what the task proposed is written: agree, with the numbers", Field("agree"), Field("proposals"));
                 His("contract 3: ... and what becomes of its lords when I take it back: guard, keep or free", @"\btake_back\b", @"\bguard\b", @"\bkeep\b", @"\bfree\b");
                 string scripts = null;
                 for (DirectoryInfo d = new DirectoryInfo(AppContext.BaseDirectory); d != null && scripts == null; d = d.Parent) if (Directory.Exists(Path.Combine(d.FullName, "scripts"))) scripts = Path.Combine(d.FullName, "scripts");
