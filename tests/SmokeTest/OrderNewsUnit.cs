@@ -1272,6 +1272,16 @@ namespace SmokeTest
             news = Enumerable.Range(0, 35).Select(i => NewsTexts.Line(_now, NewsTexts.Relief("Tabadab"), NewsTexts.Lord(i), "Tabadab")).ToList();
             Hear(news);
             _check(Since(news) == null, "lieutenant.news-none-lost: the same warning from 35 lords is 35 pieces of news (" + (Since(news) ?? "just those") + ")");
+            // the long ones too, word for word
+            var longOnes = new[] { NewsTexts.Relief("Tabadab"), NewsTexts.Decide("Tabadab"), NewsTexts.DecideOthers("Tabadab") };
+            Hear(longOnes.Skip(1).Select(t => NewsTexts.Line(_now, t, NewsTexts.Lord(1), "Tabadab")));
+            chat = Write("What of the relief?");
+            whole = Whole();
+            kept = Kept().Where(l => (string)l["k"] == "heard").Select(l => (string)l["t"] ?? "").ToList();
+            int inWhole = longOnes.Count(t => NewsTexts.Has(whole, t)), inSave = longOnes.Count(t => kept.Any(k => NewsTexts.Has(k, t)));
+            _check(inWhole == 3 && inSave == 3, "contract On the way: news of 700 letters and more stands whole in conversation.txt and in the save's conversation (" + inWhole + " and " + inSave + " of 3)");
+            Answer(Number(chat));
+            Hear(news);
             // what is no order news; news with no words, no lord, no place
             At(_now + 1);
             Background.Ask(() =>
