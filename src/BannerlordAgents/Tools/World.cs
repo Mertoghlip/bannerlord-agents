@@ -881,6 +881,43 @@ namespace BannerlordAgents.Tools
             return r != null && (r.ArmyLeader == pp || Lead(r)?.Id == pp);
         }
 
+        // ---------- the human player as an army that has retreated from him keeps away from him (Dec 30, contract retreat-rest) ----------
+
+        private HashSet<string> _his, _hisSide;
+
+        /// <summary>He himself: his own party, and every party of an army he rides in (battle-retreat.rest-whom). Empty when no human plays.</summary>
+        private HashSet<string> His()
+        {
+            if (_his != null) return _his;
+            _his = new HashSet<string>(StringComparer.Ordinal);
+            string pp = S.HumanPlays ? S.PlayerParty : null;
+            if (pp == null) return _his;
+            _his.Add(pp);
+            if (Party(pp)?.ArmyLeader is string army) foreach (PartyRow r in S.Parties) if (r.ArmyLeader == army) _his.Add(r.Id);
+            return _his;
+        }
+
+        /// <summary>
+        /// Whoever is attacked together with him: he himself (His), the whole camp at a place he besieges himself, one of his parties standing in it, and everybody on his side of a battle one of them is
+        /// in. Worked out once for this hour's world, and only when an order rests.
+        /// </summary>
+        public HashSet<string> HisSide()
+        {
+            if (_hisSide != null) return _hisSide;
+            HashSet<string> his = His(), side = new HashSet<string>(his, StringComparer.Ordinal), camps = new HashSet<string>(his.Select(id => Party(id)?.Besieging).Where(x => x != null), StringComparer.Ordinal);
+            if (camps.Count > 0) foreach (PartyRow r in S.Parties) if (r.Besieging != null && camps.Contains(r.Besieging)) side.Add(r.Id);
+            foreach (BattleRow b in S.Battles ?? new List<BattleRow>())
+                foreach (BattleSideRow one in new[] { b.Attackers, b.Defenders })
+                    if (one.Parties.Any(his.Contains)) side.UnionWith(one.Parties);
+            return _hisSide = side;
+        }
+
+        /// <summary>Does he besiege this place himself?</summary>
+        public bool HeBesieges(string place) => place != null && His().Any(id => Party(id)?.Besieging == place);
+
+        /// <summary>Is he inside this place?</summary>
+        public bool HeIsIn(string place) => place != null && His().Any(id => Party(id)?.InSettlement == place);
+
         /// <summary>Our side of a battle with the human player begun where this lord stands (0.17.3): he and the lords of ours and our allies' in view within the ring of him.</summary>
         public double RingSide(PartyRow me)
         {
