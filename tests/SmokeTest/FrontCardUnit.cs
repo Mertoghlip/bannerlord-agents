@@ -58,6 +58,9 @@ namespace SmokeTest
                 Part("then", Then);
                 Part("written another way", OtherWays);
                 Part("the limit for pulling back", Limits);
+                Part("the limit for striking", Strikes);
+                Part("what an order costs my clan", Costs);
+                Part("an order under a card that changed", CardChanged);
                 Part("places kept", Kept);
                 Part("one answer together", Together);
                 Part("a task begins", Begins);
@@ -116,6 +119,9 @@ namespace SmokeTest
             private const double PullBack = 0.75, ReportDays = 3, Around = 45;
             private const int Stay = 3;
 
+            /// <summary>FrontWorld.Influence, reached by its name, so that this file builds where it isn't yet; null then, and what goes with it isn't checked.</summary>
+            private static readonly MemberInfo Influence = typeof(FrontWorld).GetMember("Influence", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).FirstOrDefault();
+
             /// <summary>What the game would know of the front: who is a lord of mine, where everything stands, who guards what. The rules see it only through World.</summary>
             private sealed class Land
             {
@@ -129,6 +135,8 @@ namespace SmokeTest
                 public bool Loose;
                 /// <summary>Nobody can say who marches with whom (FrontWorld.ArmyOf isn't set).</summary>
                 public bool NoArmies;
+                /// <summary>What my own clan would pay for an order by itself (FrontWorld.Influence); null: it isn't set.</summary>
+                public Func<JObject, double> Costs;
                 /// <summary>Whether anybody can say which castle or town of ours is the nearest free one (FrontWorld.NearestOurs is set), and which are besieged.</summary>
                 public bool Knows;
                 public readonly HashSet<string> Besieged = new HashSet<string>();
@@ -176,6 +184,7 @@ namespace SmokeTest
                         if (Loose) w.Id = Named;
                         if (!NoArmies) w.ArmyOf = id => Armies.FirstOrDefault(a => a.Contains(Id(id)))?.ToArray();
                         if (Knows) w.NearestOurs = Free;
+                        if (Costs != null && Influence is FieldInfo f) f.SetValue(w, Costs); else if (Costs != null && Influence is PropertyInfo q) q.SetValue(w, Costs, null);
                         return w;
                     }
                 }
@@ -729,17 +738,17 @@ namespace SmokeTest
                 }
             }
 
-            /// <summary>A copy without the limit for pulling back where an order carries one, under the name its own kind reads; everything else stays.</summary>
+            /// <summary>A copy without the limits an order carries, under the names its own kind reads; everything else stays.</summary>
             private static JObject NoLimit(JObject o)
             {
                 if (o == null) return null;
                 var c = (JObject)o.DeepClone();
                 for (JObject at = c; at != null; at = at["then"] as JObject)
                 {
-                    string name = LimitName(Verb(at));
-                    if (name == null) continue;
+                    string[] names = Below(Verb(at)).Concat(new[] { LimitName(Verb(at)) }).Where(x => x != null).ToArray();
+                    if (names.Length == 0) continue;
                     var set = at["settings"] as JObject;
-                    foreach (JProperty p in at.Properties().Concat(set?.Properties() ?? Enumerable.Empty<JProperty>()).Where(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).ToList()) p.Remove();
+                    foreach (JProperty p in at.Properties().Concat(set?.Properties() ?? Enumerable.Empty<JProperty>()).Where(p => names.Contains(p.Name.ToLowerInvariant())).ToList()) p.Remove();
                     if (set != null && set.Count == 0) at.Remove("settings");
                 }
                 return c;
@@ -917,7 +926,7 @@ namespace SmokeTest
                         if (!string.IsNullOrEmpty(f.Note)) noted.Add(Tail(Line(o)) + ": " + f.Note);
                     }
                 Check(noted.Count == 0, "contract 1: no other order has a note, given or not, in the area or with a free castle to go back to (" + (noted.Count == 0 ? "none" : noted.Count + ": " + string.Join(" | ", noted.Take(3))) + ")");
-                Barred("lieutenant.task-where: also then only to one of ours", none, c, Out("castle_B4").Concat(Out("castle_F2")).Concat(Out("village_B5")).Concat(Out("nowhere")).ToArray());
+                Barred("lieutenant.task-where: also then only to a castle or town of ours, no village", none, c, Out("castle_B4").Concat(Out("castle_F2")).Concat(Out("village_B5")).Concat(Out("village_B3")).Concat(Out("nowhere")).ToArray());
                 Barred("lieutenant.task-where: and only to pull back: no siege, raid, chase or guard elsewhere slips out by this door", none, c, J("{'lord':'lord_a1','do':'besiege','at':'castle_B4'}"), J("{'lord':'lord_a1','do':'raid','at':'village_B5'}"), J("{'lord':'lord_a1','do':'harass','at':'castle_B4'}"),
                        J("{'lord':'lord_a1','do':'patrol','at':'castle_B4','radius':30}"), J("{'lord':'lord_a1','do':'defend','at':'village_B3'}"), J("{'lord':'lord_a1','do':'besiege','at':'castle_B1'}"), J("{'lord':'lord_a1','do':'engage','target':'lord_e2'}"));
                 // inside the area nothing changes
@@ -1041,12 +1050,12 @@ namespace SmokeTest
                 led.Armies.Add(new[] { "lord_b2", "lord_a1", "lord_a2" });
                 Barred("lieutenant.task-whom: nor is an army whose leader isn't the task's broken up through a lord who is", led, c, J("{'lord':'lord_a1','do':'disband'}"));
                 // who rides with a lord ends up under the leader of the army that one marches in
-                JObject[] with = { J("{'lord':'lord_a1','do':'follow','target':'lord_a2'}"), J("{'lord':'lord_a1','do':'join','target':'lord_a2'}"), J("{'lord':'lord_a1','do':'goto','at':'castle_N1','then':{'do':'join','target':'lord_a2'}}") };
+                JObject[] with = { J("{'lord':'lord_a1','do':'follow','target':'lord_a2'}"), J("{'lord':'lord_a1','do':'join','target':'lord_a2'}"), J("{'lord':'lord_a1','do':'reserve','target':'lord_a2'}"), J("{'lord':'lord_a1','do':'goto','at':'castle_N1','then':{'do':'join','target':'lord_a2'}}") };
                 foreach (var (who, leader) in new[] { ("a lord who isn't the task's", "lord_b2"), ("a lord of my clan I didn't name", "lord_c2"), ("me", Me) })
                 {
                     Land strange = Front();
                     strange.Armies.Add(new[] { leader, "lord_a2" });
-                    Barred("lieutenant.task-whom: following or joining a lord of the task who marches in the army of " + who + " isn't given: he would end up under that one", strange, c, with);
+                    Barred("lieutenant.task-whom: following, joining or backing a lord of the task who marches in the army of " + who + " isn't given: he would end up under that one", strange, c, with);
                 }
                 Land ours = Front();
                 ours.Armies.Add(new[] { "lord_a4", "lord_a2", "lord_b2" });
@@ -1079,7 +1088,7 @@ namespace SmokeTest
                 foreach (string s in Fitting.Concat(Armies).Where(x => !Attack(Verb(J(x)))))
                 {
                     f = Judge(J(s), c, l);
-                    Check(f.Allowed && JToken.DeepEquals(f.Order, J(s)), "contract 1: " + Verb(J(s)) + " is given as it was written, with no limit put in (" + f + ")");
+                    Check(f.Allowed && JToken.DeepEquals(NoLimit(f.Order), J(s)), "contract 1: " + Verb(J(s)) + " is given as it was written, with no limit put in that it doesn't know (" + f + ")");
                 }
             }
 
@@ -1245,6 +1254,18 @@ namespace SmokeTest
             private static bool Attack(string verb) => LimitName(verb) != null;
             private static readonly string[] LimitNames = { "pull_back", "give_up_odds", "bigger_ratio", "avoid_ratio", "withdraw_at" };
 
+            /// <summary>The bars below which he strikes or raids, in a guard and in harassing: they come down to the card's limit too, also when the order names none.</summary>
+            private static string[] Below(string verb) => verb == "harass" ? new[] { "strike_below", "raid_below" } : verb == "defend" ? new[] { "strike_below" } : new string[0];
+            /// <summary>
+            /// What such a bar is when nobody names it: the rules' own setting, FrontRules.StrikeBelow and RaidBelow. Not the order's file: in the whole test the guard order there is an older one, whose bar is 0.7.
+            /// </summary>
+            private static double UsualBar(string verb, string name)
+            {
+                string setting = name == "raid_below" ? "RaidBelow" : "StrikeBelow";
+                MemberInfo m = typeof(FrontRules).GetMember(setting, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).FirstOrDefault(x => x is FieldInfo || x is PropertyInfo);
+                return m != null ? Convert.ToDouble(Get(m), CultureInfo.InvariantCulture) : name == "raid_below" ? 0.5 : 0.75;
+            }
+
             /// <summary>
             /// A number as the game would read it out of this one order (AgentChannel.OrderFrom, which every order goes through): at the top or in "settings", whatever its letters, one in quotes as a
             /// number. Null: it has none.
@@ -1270,7 +1291,8 @@ namespace SmokeTest
                 {
                     string verb = Verb(at);
                     if (Attack(verb) && !Within(Limit(at), card)) return verb + " with " + LimitName(verb) + " " + N(Limit(at)) + ", the card says " + N(card);
-                    if (verb == "adjust" && LimitNames.FirstOrDefault(n => Number(at, n) is double v && !Within(v, card)) is string name) return verb + " with " + name + " " + N(Number(at, name)) + ", the card says " + N(card);
+                    if (Below(verb).FirstOrDefault(n => !Within(Number(at, n) ?? UsualBar(verb, n), card)) is string bar) return verb + " with " + bar + " " + N(Number(at, bar)) + ", usually " + N(UsualBar(verb, bar)) + ", the card says " + N(card);
+                    if (verb == "adjust" && LimitNames.Concat(Below("harass")).FirstOrDefault(n => Number(at, n) is double v && !Within(v, card)) is string name) return verb + " with " + name + " " + N(Number(at, name)) + ", the card says " + N(card);
                 }
                 return null;
             }
@@ -1408,6 +1430,136 @@ namespace SmokeTest
                 foreach (string name in LimitNames)
                     foreach (string s in new[] { "{'lord':'lord_a1','do':'adjust','X':2.5}", "{'lord':'lord_a1','do':'adjust','settings':{'X':2.5}}", "{'lord':'lord_a1','do':'defend','at':'castle_R2','then':{'do':'adjust','X':2.5}}" })
                         Held("new numbers for an order under way, which can't loosen its limit either: " + s.Replace("X", name).Replace('\'', '"'), J(s.Replace("X", name)));
+            }
+
+            /// <summary>
+            /// strike_below and raid_below: he strikes or raids while the enemy is below that share of his side. Above the card's limit he would attack where he ought to pull back, so they come down to it, also
+            /// when the order names none and the usual one is looser.
+            /// </summary>
+            private void Strikes()
+            {
+                Land l = Front();
+                string[] orders = { "{'lord':'lord_a1','do':'defend','at':'castle_R2'}", "{'lord':'lord_a1','do':'harass','at':'town_M3'}" };
+                foreach (double limit in new[] { 0.4, 0.6, 0.9 })
+                {
+                    FrontCard card = Card(o => o["pull_back"] = limit, l);
+                    foreach (string s in orders)
+                        foreach (string name in Below(Verb(J(s))))
+                        {
+                            string verb = Verb(J(s));
+                            double usual = UsualBar(verb, name);
+                            void Is(string what, JObject o, double want, int behind = 0)
+                            {
+                                Found f = Judge(o, card, l);
+                                double has = f.Allowed ? Number(Down(f.Order, behind), name) ?? usual : double.NaN;
+                                Check(f.Allowed && Near(has, want), "lieutenant.task-limit-in-orders: by a card with " + N(limit) + ", " + verb + " with " + what + " goes by " + name + " " + N(want) + " (" + N(has) + "; " + f + ")");
+                            }
+                            void Held(string what, JObject o)
+                            {
+                                Found f = Judge(o, card, l);
+                                string loose = f.Allowed ? f.Order == null ? "no order" : Loosened(f.Order, limit) : null;
+                                Check(f.Broke == null && loose == null, "lieutenant.task-limit-in-orders: by a card with " + N(limit) + ", " + verb + " with " + what + " as " + name + " isn't given, or strikes at no more than the card's (" + f + (loose == null ? "" : "; " + loose) + ")");
+                            }
+                            Is("no " + name + " of its own", J(s), Math.Min(limit, usual));
+                            Is(name + " 0.3", Set(J(s), name, 0.3), 0.3);
+                            Is(name + " 0.3 in \"settings\"", Set(J(s), name, 0.3, true), 0.3);
+                            Is(name + " 1.5", Set(J(s), name, 1.5), limit);
+                            Is(name + " 1.5 in \"settings\"", Set(J(s), name, 1.5, true), limit);
+                            Is(name + " a tenth under the card's", Set(J(s), name, limit - 0.1), limit - 0.1);
+                            Is("none of its own as a next order", Behind(J("{'lord':'lord_a1','do':'goto','at':'castle_N1'}"), J(s)), Math.Min(limit, usual), 1);
+                            Is(name + " 1.5 as a next order", Behind(J("{'lord':'lord_a1','do':'goto','at':'castle_N1'}"), Set(J(s), name, 1.5)), limit, 1);
+                            foreach (var (what, value) in new (string, JToken)[] { ("0", 0), ("a negative number", -1), ("no number", double.NaN), ("a word", "never"), ("1.5 in quotes", "1.5"), ("nothing", null) }) Held(what, Set(J(s), name, value));
+                            Held("1.5 in other letters", Set(J(s), name.ToUpperInvariant(), 1.5));
+                            Held("0.3 at the top and 1.5 in \"settings\"", Set(Set(J(s), name, 0.3), name, 1.5, true));
+                            Held("1.5 at the top and 0.3 in \"settings\"", Set(Set(J(s), name, 1.5), name, 0.3, true));
+                            Held("1.5 as new numbers for an order under way", Set(J("{'lord':'lord_a1','do':'adjust'}"), name, 1.5));
+                            Held("0 as new numbers for an order under way", Set(J("{'lord':'lord_a1','do':'adjust'}"), name, 0));
+                        }
+                    // shelter_at is his own safety, and an adjust that doesn't speak of these bars isn't given any
+                    Found kept = Judge(J("{'lord':'lord_a1','do':'defend','at':'castle_R2','shelter_at':3}"), card, l), other = Judge(J("{'lord':'lord_a1','do':'adjust','stay_hours':3}"), card, l);
+                    Check(kept.Allowed && Number(kept.Order, "shelter_at") is double at && Near(at, 3), "lieutenant.task-limit-in-orders: by a card with " + N(limit) + " shelter_at stays as it was written (" + kept + ")");
+                    Check(other.Allowed && JToken.DeepEquals(other.Order, J("{'lord':'lord_a1','do':'adjust','stay_hours':3}")), "lieutenant.task-limit-in-orders: by a card with " + N(limit) + " new numbers for an order under way are looked at as far as they are named, and none is added (" + other + ")");
+                }
+                // the usual ones are settings of these rules: whichever is looser than the card is written as the card's
+                FrontCard sixty = Card(o => o["pull_back"] = 0.6, l);
+                foreach (var (setting, name, value) in new[] { ("StrikeBelow", "strike_below", 0.75), ("RaidBelow", "raid_below", 0.5) })
+                    Under(Setting(setting, value, setting), "lieutenant.task-limit-in-orders, the usual " + name, new[] { 0.35, 1.1 }, usual =>
+                    {
+                        foreach (string s in orders.Where(x => Below(Verb(J(x))).Contains(name)))
+                        {
+                            Found f = Judge(J(s), sixty, l);
+                            double? has = f.Allowed ? Number(f.Order, name) : double.NaN;
+                            Check(usual > 0.6 ? has is double v && Near(v, 0.6) : has == null || Near(has.Value, usual), "lieutenant.task-limit-in-orders: were the usual " + name + " " + N(usual) + ", " + Verb(J(s)) + " by a card with 0.6 would go by " + N(Math.Min(0.6, usual)) + " (" + N(has) + "; " + f + ")");
+                        }
+                    });
+            }
+
+            /// <summary>What an order would cost my own clan in influence: then it is mine to decide.</summary>
+            private void Costs()
+            {
+                if (Influence == null) { Console.WriteLine("  (not checked: lieutenant.task-never, what an order costs my clan in influence: FrontWorld.Influence isn't there)"); return; }
+                Land l = Front();
+                FrontCard c = Card(o => { Put(o, "lords", "lord_c1"); o["clan_lords"] = true; }, l);
+                string[] calls = { "{'lord':'L','do':'gather','at':'town_R1','lords':['lord_a4']}", "{'lord':'L','do':'add','lords':['lord_a4']}", "{'lord':'L','do':'boost','cohesion':20}" }, all = calls.Concat(new[] { "{'lord':'L','do':'join','target':'lord_a2'}" }).ToArray();
+                JObject[] Of(string[] orders, string lord) => orders.Select(x => J(x.Replace("'L'", "'" + lord + "'"))).ToArray();
+                // the same as the next order of one that costs nothing; it names no lord of its own, as next orders do
+                JObject[] Later(JObject[] orders) => orders.Select(o => { var n = (JObject)o.DeepClone(); n.Remove("lord"); return Behind(J("{'lord':'" + (string)o["lord"] + "','do':'goto','at':'castle_N1'}"), n); }).ToArray();
+                Barred("lieutenant.task-never: while nobody can say what it costs, a lord of my own clan calls no lords and buys no cohesion", l, c, Of(calls, "lord_c1").Concat(Later(Of(calls, "lord_c1"))).ToArray());
+                Through("lieutenant.task-never: under a lord of another clan it costs mine nothing, so it goes on as before", l, c, Of(calls, "lord_a1").Concat(Later(Of(calls, "lord_a1"))).ToArray());
+                // it says what an order costs by itself, without its next ones; the number alone decides
+                bool Pays(JObject o) => new[] { "gather", "add", "join", "boost" }.Contains(Verb(o));
+                Land dear = Front(), cheap = Front(), unsaid = Front();
+                dear.Costs = o => Pays(o) ? 37 : 0;
+                cheap.Costs = o => 0;
+                unsaid.Costs = o => Pays(o) ? double.NaN : 0;
+                foreach (string lord in new[] { "lord_c1", "lord_a1" })
+                {
+                    string whose = lord == "lord_c1" ? "a lord of my clan" : "a lord of another";
+                    Barred("lieutenant.task-never: an order that would cost my clan influence isn't given, under " + whose, dear, c, Of(all, lord));
+                    Barred("lieutenant.task-never: nor one that costs nothing with a next one that does, under " + whose, dear, c, Later(Of(all, lord)));
+                    Barred("lieutenant.task-never: nor one of which nobody can say what it costs, under " + whose, unsaid, c, Of(all, lord).Concat(Later(Of(all, lord))).ToArray());
+                }
+                foreach (JObject o in Of(all, "lord_c1"))
+                {
+                    Found f = Judge(o, c, dear);
+                    Check(!f.Allowed && (f.Why ?? "").Contains("37"), "lieutenant.task-never: the reason says what " + Verb(o) + " would cost, 37 (" + f + ")");
+                }
+                Through("lieutenant.task-never: one that costs nothing is given, under a lord of my clan too", cheap, c, Of(all, "lord_c1").Concat(Later(Of(all, "lord_c1"))).Concat(Of(all, "lord_a1")).ToArray());
+                Through("lieutenant.task-never: and an order that calls nobody costs nothing", dear, c, J("{'lord':'lord_c1','do':'defend','at':'castle_R2'}"), J("{'lord':'lord_c1','do':'besiege','at':'town_M3'}"), J("{'lord':'lord_c1','do':'adjust','stay_hours':3}"));
+            }
+
+            /// <summary>When the card changes, orders under way are judged once more, by the card as it is now: nothing of the old one may stay behind.</summary>
+            private void CardChanged()
+            {
+                Land l = Front();
+                FrontCard old = Card(null, l);
+                foreach (var (what, change, order, was, now) in new (string, Action<JObject>, string, bool, bool)[]
+                {
+                    ("a place taken off it", o => ((JArray)o["hold"]).RemoveAt(1), "{'lord':'lord_a1','do':'defend','at':'castle_R2'}", true, false), ("what lies round a place taken off it", o => ((JArray)o["hold"]).RemoveAt(1), "{'lord':'lord_a1','do':'patrol','at':'castle_N2','radius':30}", true, false),
+                    ("a castle that may no longer be taken", o => ((JArray)o["take"]).RemoveAt(1), "{'lord':'lord_a1','do':'besiege','at':'castle_M4'}", true, false), ("a castle that may be taken now", o => Put(o, "take", "castle_N2"), "{'lord':'lord_a1','do':'besiege','at':'castle_N2'}", false, true),
+                    ("a lord struck off", o => ((JArray)o["lords"]).RemoveAt(0), "{'lord':'lord_a1','do':'defend','at':'castle_R2'}", true, false), ("a lord struck off who stands in a list", o => ((JArray)o["lords"]).RemoveAt(3), "{'lord':'lord_a1','do':'gather','at':'town_R1','lords':['lord_a4']}", true, false),
+                    ("a lord more", o => Put(o, "lords", "lord_b2"), "{'lord':'lord_b2','do':'defend','at':'castle_R2'}", false, true), ("a place more", o => Put(o, "places", "castle_F1"), "{'lord':'lord_a1','do':'goto','at':'castle_F1'}", false, true),
+                    ("a place taken off it to which a next order leads", o => ((JArray)o["hold"]).RemoveAt(1), "{'lord':'lord_a1','do':'goto','at':'castle_N1','then':{'do':'defend','at':'castle_R2'}}", true, false)
+                })
+                {
+                    FrontCard changed = Card(change, l);
+                    bool[] got = { Judge(J(order), old, l).Allowed, Judge(J(order), changed, l).Allowed, Judge(J(order), old, l).Allowed, Judge(J(order), changed, l).Allowed };
+                    Check(got.SequenceEqual(new[] { was, now, was, now }), "lieutenant.task-changed: " + what + ": the same order is judged by the card at hand, by the old, the new and each again (" + string.Join(", ", got) + "; wanted " + was + ", " + now + ")");
+                }
+                // an order as it was given, with the old card's limit in it, before a card with another
+                foreach (string s in Attacks)
+                {
+                    JObject given = Judge(J(s), old, l).Order;
+                    FrontCard strict = Card(o => o["pull_back"] = 0.4, l), loose = Card(o => o["pull_back"] = 1.2, l);
+                    Found f = Judge(given, strict, l), g = Judge(J(s), loose, l), h = Judge(J(s), old, l);
+                    Check(f.Allowed && Limit(f.Order) is double a && Near(a, 0.4), "lieutenant.task-changed: " + Verb(J(s)) + " under way comes down to a lower limit (" + f + ")");
+                    Check(g.Allowed && Limit(g.Order) is double b && Near(b, 1.2) && h.Allowed && Limit(h.Order) is double d && Near(d, 0.75), "lieutenant.task-changed: and as it was written it has the limit of the card it is held against, 1.2 by the one, 0.75 by the other (" + g + "; " + h + ")");
+                }
+                Land three = Guarded("town_R1", 3);
+                JObject off = J("{'lord':'lord_a1','do':'defend','at':'castle_R2'}");
+                Barred("lieutenant.task-changed: with three to stay, none of three goes", three, old, off);
+                Through("lieutenant.task-changed: with two to stay, one may", three, Card(o => o["stay"] = 2, l), off);
+                Through("lieutenant.task-changed: and when the place is no longer held, any may", three, Card(o => { ((JArray)o["hold"]).RemoveAt(0); Put(o, "places", "town_R1"); }, l), off);
             }
 
             // ---------- 4. the places it holds ----------
@@ -1681,6 +1833,30 @@ namespace SmokeTest
                 gone.Leaves("lord_b2", "Forlong was called into my army");
                 gone.Show(Card(null, l), 7);
                 Check(gone.Showing == shown, "contract 1: an order to a lord who isn't on it changes nothing: the same number (" + shown + ", " + gone.Showing + ")");
+                // I could read a card since the answer that showed it first
+                FrontBook twice = Waiting(l);
+                twice.Show(Card(null, l), 9);
+                no = twice.Begin(null, 10, true, 6, 1000);
+                Check(no == null && twice.Running?.Given == 10, "lieutenant.unread-proposal: a card shown by the answer to 5 and again by that to 9 could be read since the first: my yes with the answer to 6 as the last I had begins it (" + (no ?? Whole(twice.Running)) + ")");
+                twice = Waiting(l);
+                twice.Show(Card(null, l), 9);
+                Check(twice.Begin(null, 10, true, 4, 1000) != null && twice.Running == null, "lieutenant.unread-proposal: with the answer to 4 it doesn't");
+                twice = Waiting(l);
+                twice.Leaves("lord_a1", "Faramir was called into my army");
+                twice.Show(Card(o => ((JArray)o["lords"]).RemoveAt(0), l), 9);
+                no = twice.Begin(null, 10, true, 6, 1000);
+                Check(no == null && SameSet(twice.Running?.Lords, "lord_a2", "lord_a3", "lord_a4", "lord_a5"), "lieutenant.task-never-over-mine: shown again without the lord I ordered away it is that card still, so the same yes begins it, without him (" + (no ?? Facts(twice.Running)) + ")");
+                twice = Waiting(l);
+                twice.Leaves("lord_a1", "Faramir was called into my army");
+                twice.Show(Card(null, l), 9);
+                Check(twice.Begin(null, 10, true, 6, 1000) != null && twice.Running == null, "lieutenant.task-never-over-mine: shown again with him it is a new one, which the same yes hadn't read");
+                no = twice.Begin(null, 12, true, 9, 1010);
+                Check(no == null && twice.Running?.Lords.Contains("lord_a1") == true, "lieutenant.task-never-over-mine: one with the answer to 9 had, and he is on it (" + (no ?? Facts(twice.Running)) + ")");
+                twice = Running(l);
+                twice.Change(J("{'stay':1}"), 9, false, l.World);
+                twice.Change(J("{'stay':1}"), 12, false, l.World);
+                no = twice.Begin(null, 13, true, 10, 1100);
+                Check(no == null && twice.Running.Stay == 1, "lieutenant.unread-proposal: so with a change proposed twice: I could read it since the first time (" + (no ?? Facts(twice.Running)) + ")");
                 // a changed card that waits
                 run = Running(l);
                 run.Change(J("{'stay':1}"), 9, false, l.World);
@@ -2221,6 +2397,7 @@ namespace SmokeTest
                     L.Clan.UnionWith(new[] { "lord_G8", "lord_I9", Me });
                     // in half of the fronts it is known which castle of ours is the nearest free one; now and then none is
                     L.Knows = r.Next(2) == 0;
+                    L.Costs = o => 0;   // what an order costs my clan has scenes of its own
                     L.Besieged.UnionWith(r.Next(6) == 0 ? _places : _places.Where(x => r.Next(4) == 0).ToList());
                     List<string> march = Mix(_realm);
                     if (r.Next(2) == 0) { L.Armies.Add(march.Take(r.Next(2, 4)).ToArray()); L.Armies.Add(march.Skip(4).Take(r.Next(2, 4)).ToArray()); }
@@ -2299,6 +2476,7 @@ namespace SmokeTest
                     string verb = P(0.93) ? One(Goes.Keys.Concat(AtEnemy).Concat(AtOwn).Concat(Nowhere).Concat(Free)) : One(P(0.7) ? Never : Nobody);
                     if (Never.Contains(verb)) Is(Must.Bar, verb);
                     if (Nobody.Contains(verb)) Is(Must.Bar, "no such order, " + verb);
+                    if (Below(verb).Length > 0 && P(0.2)) o[Below(verb)[_r.Next(Below(verb).Length)]] = One(new[] { 0.2, 0.35, 0.6, 1.5 });
                     if (verb == "disband")
                     {
                         string[] army = lord == null ? null : L.Armies.FirstOrDefault(a => a.Contains(lord));
@@ -2362,7 +2540,7 @@ namespace SmokeTest
                         if (whom == Me && verb == "join") Is(Must.Bar, "my army");
                         // he marches in an army whose leader isn't the task's: whoever rides with him ends up under that one
                         string[] his = own ? L.Armies.FirstOrDefault(a => a.Contains(whom)) : null;
-                        if (his != null && _lords.Contains(whom) && !_lords.Contains(his[0])) Is(verb == "reserve" ? Must.Open : Must.Bar, whom + ", who marches in the army of " + his[0]);
+                        if (his != null && _lords.Contains(whom) && !_lords.Contains(his[0])) Is(Must.Bar, whom + ", who marches in the army of " + his[0]);
                         if (_lords.Contains(whom)) { if (!own || whom == lord || whom == _taken || !Inside(L.Lords[whom])) Is(Must.Open, "a lord of the task"); }
                         else if (_realm.Contains(whom) || whom == Me) Is(Must.Bar, whom + ", a lord of mine who isn't the task's");
                         else if (!Inside(Stands(whom))) Is(Must.Bar, whom + ", who isn't in the area");
@@ -2470,6 +2648,9 @@ namespace SmokeTest
                     if (string.IsNullOrWhiteSpace(f.Note) == c.NoneFree) notes.Add((f.Note ?? "no note") + ": " + text);
                     if (!JToken.DeepEquals(NoLimit(f.Order), NoLimit(o))) changed.Add(text + " -> " + Line(f.Order));
                     for (JObject at = f.Order, was = o; at != null && was != null; at = Down(at, 1), was = Down(was, 1))
+                        foreach (string bar1 in Below(Verb(was)))
+                            if (!Near(Number(at, bar1) ?? UsualBar(Verb(was), bar1), Math.Min(c.Pull, Number(was, bar1) ?? UsualBar(Verb(was), bar1)))) other.Add(bar1 + " " + N(Number(at, bar1)) + " in the place of " + N(Number(was, bar1)) + " by a card with " + N(c.Pull) + ": " + text);
+                    for (JObject at = f.Order, was = o; at != null && was != null; at = Down(at, 1), was = Down(was, 1))
                         if (Attack(Verb(was)) && !(Limit(at) is double v && Near(v, Limit(was) ?? c.Pull))) other.Add(N(Limit(at)) + " in the place of " + N(Limit(was) ?? c.Pull) + ": " + text);
                 }
                 Check(give >= 1000 && bar >= 1000 && open >= 500, "contract 1, by chance: enough orders of each kind were made for this to say something (" + give + " that must be given, " + bar + " that must not, " + open + " that may be either)");
@@ -2495,6 +2676,7 @@ namespace SmokeTest
                 {
                     int stay = r.Next(0, 5);
                     Land l = Front();
+                    l.Costs = o => 0;   // what armies cost my clan is another matter
                     // Nindamos only belongs to it: who guards there may always go
                     FrontCard c = Card(o => { o["places"] = new JArray("village_V1", "castle_N1"); o["lords"] = new JArray(who); o["clan_lords"] = true; o["stay"] = stay; }, l);
                     foreach (string id in who) if (r.Next(4) > 0) l.Guards[id] = posts[r.Next(3)];
@@ -2559,12 +2741,12 @@ namespace SmokeTest
                         int before = b.Showing;
                         // the card that waits is the one without those I ordered away since; one that Begin has shown by itself just now is the same again
                         string f = Facts(c), now = b.Shown == null ? null : Facts(b.Shown), left0 = wait == null ? null : Turn(wait, new JObject { ["lords"] = new JArray(On(wait).Where(x => !away.Contains(x)).ToArray()) });
-                        bool same = now != null && (now == f && now != wait && now != left0 || (away.Count == 0 ? now == f : f == left0));
+                        bool itself = now == f && now != wait && now != left0, same = now != null && (itself || (away.Count == 0 ? now == f : f == left0));
                         numbers.Add(before);
                         b.Show(c, chat);
                         if ((same ? b.Showing != before : !numbers.Add(b.Showing))) Wrong("Showing is " + b.Showing + " after " + before + " for " + (same ? "the same card" : "another card"));
                         numbers.Add(b.Showing);
-                        wait = Facts(c); waits = chat; ofRunning = false; away.Clear(); waiting = c; did.Add("card shown in the answer to " + chat);
+                        wait = Facts(c); if (itself || !same) waits = chat; ofRunning = false; away.Clear(); waiting = c; did.Add("card shown in the answer to " + chat);
                     }
                     for (int step = 0; step < 30; step++)
                     {
@@ -2621,7 +2803,7 @@ namespace SmokeTest
                                 if (wait != null) Show(Card(Some, l));   // an older card that waits: whether it still does is open
                             }
                             else if (nothing) Show(Card(Some, l));
-                            else { wait = want; waits = chat; ofRunning = true; away.Clear(); }
+                            else { if (wait == null || want != Turn(wait, new JObject { ["lords"] = new JArray(On(wait).Where(x => !away.Contains(x)).ToArray()) })) waits = chat; wait = want; ofRunning = true; away.Clear(); }
                         }
                         else if (what <= 9)
                         {
