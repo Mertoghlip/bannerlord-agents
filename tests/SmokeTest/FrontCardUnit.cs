@@ -296,9 +296,9 @@ namespace SmokeTest
             private struct Found
             {
                 public bool Allowed;
-                public string Why, Broke;
+                public string Why, Broke, Note;
                 public JObject Order;
-                public override string ToString() => Broke != null ? "it broke: " + Broke : Allowed ? "given as " + Tail(Line(Order)) : "not given: " + Tail(Why ?? "no reason");
+                public override string ToString() => Broke != null ? "it broke: " + Broke : Allowed ? "given as " + Tail(Line(Order)) + (string.IsNullOrEmpty(Note) ? "" : ", note: " + Tail(Note)) : "not given: " + Tail(Why ?? "no reason");
             }
 
             private static Found Judge(JObject order, FrontCard card, Land land)
@@ -306,7 +306,7 @@ namespace SmokeTest
                 try
                 {
                     FrontVerdict v = FrontRules.Judge((JObject)order?.DeepClone(), card, land.World);
-                    return v == null ? new Found { Broke = "no verdict" } : new Found { Allowed = v.Allowed, Why = v.Why, Order = v.Order };
+                    return v == null ? new Found { Broke = "no verdict" } : new Found { Allowed = v.Allowed, Why = v.Why, Note = v.Note, Order = v.Order };
                 }
                 catch (Exception e) { return new Found { Broke = e.GetType().Name + ": " + e.Message }; }
             }
@@ -800,7 +800,7 @@ namespace SmokeTest
                 Barred("lieutenant.task-where: a place outside in the list of places keeps the order back, first or last", l, c, J("{'lord':'lord_a1','do':'defend','at':'castle_R2','places':['castle_F1']}"), J("{'lord':'lord_a1','do':'defend','at':'castle_R2','places':['castle_R2','castle_N1','castle_F1']}"),
                        J("{'lord':'lord_a1','do':'harass','at':'town_M3','places':['castle_F1']}"), J("{'lord':'lord_a1','do':'goto','at':'castle_R2','places':['castle_F1','castle_R2']}"), J("{'lord':'lord_a1','do':'defend','at':'castle_R2','places':['town_x9']}"));
                 Barred("lieutenant.task-area: between two of its places, 150 from both, is outside: the area is no stretch from one to the other", l, c, J("{'lord':'lord_a1','do':'goto','at':'castle_F1'}"), J("{'lord':'lord_a1','do':'watch','at':'p250_100'}"), J("{'lord':'lord_a1','do':'engage','target':'lord_e2'}"));
-                Barred("lieutenant.task-where: only a lord who pulls back may go to a place of ours outside; an order to rest, recruit, sell, bring food or stay there isn't that", l, c, new[] { "rest", "recruit", "sell", "supply", "garrison" }.Select(v => J("{'lord':'lord_a1','do':'" + v + "','at':'castle_F1'}")).ToArray());
+                Barred("lieutenant.task-where: a castle of ours outside is no goal for a rest, a round of recruiting, a sale, food or a stay inside either, when it isn't the one he may pull back to", l, c, new[] { "rest", "recruit", "sell", "supply", "garrison" }.Select(v => J("{'lord':'lord_a1','do':'" + v + "','at':'castle_F1'}")).ToArray());
                 // the place under "target", the enemy under "at": the game takes the one for the other
                 Barred("lieutenant.task-where: a place outside written under \"target\"", l, c, Each(o => { o["target"] = "castle_F1"; o.Remove("at"); }, o => o["at"] != null));
                 Barred("lieutenant.task-where: an enemy outside written under \"at\"", l, c, Each(o => { o["at"] = "lord_e2"; o.Remove("target"); }, o => o["target"] != null));
@@ -867,14 +867,19 @@ namespace SmokeTest
                     l.Besieged.UnionWith(besieged);
                     return l;
                 }
-                JObject[] Back(string place) => new[] { "goto", "garrison" }.Select(v => J("{'lord':'lord_a1','do':'" + v + "','at':'" + place + "'}")).ToArray();
+                string[] back = { "goto", "garrison", "rest" };
+                JObject[] Back(string place) => back.Select(v => J("{'lord':'lord_a1','do':'" + v + "','at':'" + place + "'}")).ToArray();
                 JObject[] Out(string place) => Back(place).Concat(Each(o => o["at"] = place, o => o["at"] != null)).ToArray();
+                // the same as the next order of one inside the area, and every other order to that place
+                JObject[] Later(string place) => Back(place).Select(o => Behind(J("{'lord':'lord_a1','do':'goto','at':'castle_M4'}"), o)).ToArray();
+                JObject[] Other(string place) => Each(o => o["at"] = place, o => o["at"] != null && !back.Contains((string)o["do"]));
                 Land mute = Before();
                 mute.Knows = false;
-                Barred("contract 1: where nobody can say which castle of ours is the nearest free one, no order leads out of the area, not to pull back either", mute, c, Out("castle_B1"));
+                Barred("contract 1: where nobody can say which castle of ours is the nearest free one, no order leads out of the area, not to pull back either", mute, c, Out("castle_B1").Concat(Later("castle_B1")).ToArray());
                 Land free = Before();
-                Through("lieutenant.task-where: a lord may pull back to the nearest castle of ours, though it lies outside the area", free, c, Back("castle_B1"));
-                Barred("lieutenant.task-where: the next one beyond is no such place while the nearest is free", free, c, Out("castle_B2"));
+                Through("lieutenant.task-where: a lord may pull back to the nearest castle of ours, though it lies outside the area, also as his next order", free, c, Back("castle_B1").Concat(Later("castle_B1")).ToArray());
+                Barred("lieutenant.task-where: to go there, to stay there and to rest there are retreats; supplying it, recruiting or standing guard there and all else isn't", free, c, Other("castle_B1"));
+                Barred("lieutenant.task-where: the next one beyond is no such place while the nearest is free", free, c, Out("castle_B2").Concat(Later("castle_B2")).ToArray());
                 Barred("lieutenant.task-where: nor is a village of ours, or a spot, nearer though they are", free, c, Out("village_B3").Concat(Out("p1090_100")).ToArray());
                 Barred("lieutenant.task-where: nor an enemy's castle or village out there", free, c, Out("castle_B4").Concat(Out("village_B5")).ToArray());
                 Barred("lieutenant.task-where: and a place so allowed doesn't carry others along: one outside in a list, under another word or as the next order", free, c, J("{'lord':'lord_a1','do':'goto','at':'castle_B1','places':['castle_B4']}"), J("{'lord':'lord_a1','do':'goto','at':'castle_B1','target':'castle_B2'}"),
@@ -883,13 +888,28 @@ namespace SmokeTest
                 // it goes by where he stands: for Boromir at Cair Andros Backhold isn't the nearest
                 Barred("lieutenant.task-where: for a lord who stands elsewhere another castle is the nearest", free, c, Back("castle_B1").Select(o => With(o, "lord", "lord_a2")).ToArray());
                 Land taken = Before("castle_B1");
-                Through("lieutenant.task-where: with the nearest one besieged he may pull back to the next free one: a retreat isn't refused for that", taken, c, Back("castle_B2"));
-                Barred("lieutenant.task-where: and not into the besieged one while another is free", taken, c, Out("castle_B1"));
+                Through("lieutenant.task-where: with the nearest one besieged he may pull back to the next free one: a retreat isn't refused for that", taken, c, Back("castle_B2").Concat(Later("castle_B2")).ToArray());
+                Barred("lieutenant.task-where: and not into the besieged one while another is free", taken, c, Out("castle_B1").Concat(Later("castle_B1")).ToArray());
                 Barred("lieutenant.task-where: nor anywhere else out there", taken, c, Out("castle_B4").Concat(Out("village_B3")).Concat(Out("castle_F1")).ToArray());
                 // none is free: pulling back always stays possible, to any castle or town of ours
                 Land none = Before();
                 none.Besieged.UnionWith(none.Ours);
-                Through("lieutenant.task-where: when no castle or town of ours is free, he may pull back to any of them, the nearest or one beyond", none, c, Back("castle_B1").Concat(Back("castle_B2")).Concat(Back("castle_F1")).ToArray());
+                Through("lieutenant.task-where: when no castle or town of ours is free, he may pull back to any of them, the nearest or one beyond", none, c, Back("castle_B1").Concat(Back("castle_B2")).Concat(Back("castle_F1")).Concat(Later("castle_B1")).ToArray());
+                Barred("lieutenant.task-where: also then only to go, stay or rest there", none, c, Other("castle_B1").Concat(Other("castle_F1")).ToArray());
+                // that none is free is told beside the order, and nothing is told there otherwise
+                foreach (JObject o in Back("castle_B1").Concat(Later("castle_B1")))
+                {
+                    Found f = Judge(o, c, none);
+                    Check(f.Allowed && !string.IsNullOrWhiteSpace(f.Note) && string.IsNullOrEmpty(f.Why), "contract 1: a retreat when none is free is given with a note that says so, not with a reason against it: " + Line(o) + " (" + f + ", why: " + (f.Why ?? "nothing") + ")");
+                }
+                List<string> noted = new List<string>();
+                foreach (var (land, orders) in new[] { (none, Fitting.Concat(Forbidden.Select(x => x.order)).Select(J).Concat(Out("castle_B4"))), (free, Back("castle_B1").Concat(Later("castle_B1")).Concat(Out("castle_B2")).Concat(Fitting.Select(J))), (taken, Back("castle_B2").Concat(Out("castle_B1"))), (mute, Out("castle_B1")) })
+                    foreach (JObject o in orders)
+                    {
+                        Found f = Judge(o, c, land);
+                        if (!string.IsNullOrEmpty(f.Note)) noted.Add(Tail(Line(o)) + ": " + f.Note);
+                    }
+                Check(noted.Count == 0, "contract 1: no other order has a note, given or not, in the area or with a free castle to go back to (" + (noted.Count == 0 ? "none" : noted.Count + ": " + string.Join(" | ", noted.Take(3))) + ")");
                 Barred("lieutenant.task-where: also then only to one of ours", none, c, Out("castle_B4").Concat(Out("castle_F2")).Concat(Out("village_B5")).Concat(Out("nowhere")).ToArray());
                 Barred("lieutenant.task-where: and only to pull back: no siege, raid, chase or guard elsewhere slips out by this door", none, c, J("{'lord':'lord_a1','do':'besiege','at':'castle_B4'}"), J("{'lord':'lord_a1','do':'raid','at':'village_B5'}"), J("{'lord':'lord_a1','do':'harass','at':'castle_B4'}"),
                        J("{'lord':'lord_a1','do':'patrol','at':'castle_B4','radius':30}"), J("{'lord':'lord_a1','do':'defend','at':'village_B3'}"), J("{'lord':'lord_a1','do':'besiege','at':'castle_B1'}"), J("{'lord':'lord_a1','do':'engage','target':'lord_e2'}"));
@@ -1312,7 +1332,7 @@ namespace SmokeTest
                 foreach (string s in Attacks)
                 {
                     string verb = Verb(J(s)), name = verb == "engage" || verb == "hunt" ? "join_hours" : verb == "raid" ? "avoid_hours" : "near_hours";
-                    if (verb == "harass") continue;   // which of its numbers count for this is open
+                    if (verb == "harass") continue;   // its number is the hours it waits, where more is the looser: below
                     double usual = Library.Get(verb).Settings.TryGetValue(name, out SettingDef d) ? d.Default : name == "join_hours" ? 8 : name == "avoid_hours" ? 3 : 24;
                     void Ahead(string what, JObject o, int behind = 0)
                     {
@@ -1332,6 +1352,30 @@ namespace SmokeTest
                     Found more = Judge(Set(J(s), name, usual + 12), card, l), same = Judge(Set(J(s), name, usual), card, l);
                     Check(more.Allowed && Number(more.Order, name) is double m && Near(m, usual + 12), "lieutenant.task-limit-in-orders: " + verb + " may look farther ahead than usual, " + N(usual + 12) + " hours (" + more + ")");
                     Check(same.Allowed && (Number(same.Order, name) ?? usual) is double e && Near(e, usual), "lieutenant.task-limit-in-orders: and the usual " + N(usual) + " stays (" + same + ")");
+                }
+                JObject harass = J("{'lord':'lord_a1','do':'harass','at':'town_M3'}");
+                double wait = Library.Get("harass").Settings["withdraw_hours"].Default;
+                foreach (var (what, o, behind, keeps) in new (string, JObject, int, double)[]
+                {
+                    ("one more than the usual", Set(harass, "withdraw_hours", wait + 1), 0, wait), ("96", Set(harass, "withdraw_hours", 96), 0, wait), ("96 in \"settings\"", Set(harass, "withdraw_hours", 96, true), 0, wait), ("the usual", Set(harass, "withdraw_hours", wait), 0, wait),
+                    ("half of it", Set(harass, "withdraw_hours", wait / 2), 0, wait / 2), ("half of it in \"settings\"", Set(harass, "withdraw_hours", wait / 2, true), 0, wait / 2), ("96 as a next order", Behind(J("{'lord':'lord_a1','do':'goto','at':'castle_N1'}"), Set(harass, "withdraw_hours", 96)), 1, wait),
+                    ("half of it as a next order", Behind(J("{'lord':'lord_a1','do':'goto','at':'castle_N1'}"), Set(harass, "withdraw_hours", wait / 2)), 1, wait / 2), ("96 behind another harassing", Behind(harass, Set(harass, "withdraw_hours", 96)), 1, wait)
+                })
+                {
+                    Found f = Judge(o, card, l);
+                    double hours = f.Allowed ? Number(Down(f.Order, behind), "withdraw_hours") ?? wait : double.NaN;
+                    Check(f.Allowed && Near(hours, keeps), "lieutenant.task-limit-in-orders: harass with " + what + " as withdraw_hours waits " + N(keeps) + " hours before it goes back: never longer than the usual " + N(wait) + ", shorter if it says so (" + N(hours) + "; " + f + ")");
+                }
+                foreach (var (what, o) in new (string, JObject)[]
+                {
+                    ("0", Set(harass, "withdraw_hours", 0)), ("a negative number", Set(harass, "withdraw_hours", -1)), ("a word", Set(harass, "withdraw_hours", "never")), ("96 in quotes", Set(harass, "withdraw_hours", "96")), ("no number", Set(harass, "withdraw_hours", double.NaN)),
+                    ("96 in other letters", Set(harass, "Withdraw_Hours", 96)), ("6 at the top and 96 in \"settings\"", Set(Set(harass, "withdraw_hours", 6), "withdraw_hours", 96, true)), ("96 at the top and 6 in \"settings\"", Set(Set(harass, "withdraw_hours", 96), "withdraw_hours", 6, true)),
+                    ("96 for an order under way", J("{'lord':'lord_a1','do':'adjust','withdraw_hours':96}"))
+                })
+                {
+                    Found f = Judge(o, card, l);
+                    double? hours = f.Allowed ? Number(f.Order, "withdraw_hours") : null;
+                    Check(f.Broke == null && !(hours > wait), "lieutenant.task-limit-in-orders: " + what + " as withdraw_hours never ends above the usual " + N(wait) + " (" + f + ")");
                 }
                 foreach (string name in new[] { "near_hours", "join_hours", "avoid_hours" })
                 {
@@ -2037,6 +2081,8 @@ namespace SmokeTest
                 private readonly string _taken;
                 /// <summary>Where the lord of this order may pull back to outside the area.</summary>
                 private readonly HashSet<string> _back = new HashSet<string>();
+                /// <summary>He pulls back, and no castle or town of ours is free.</summary>
+                public bool NoneFree;
                 private bool MayBack(string lord, string place) => L.Knows && lord != null && L.Ours.Contains(place) && !place.StartsWith("village") && (L.Free(L.Lords[lord]) ?? place) == place;
 
                 public Chance(Random r)
@@ -2105,7 +2151,7 @@ namespace SmokeTest
                 /// <summary>One order, its next ones with it, and what must become of it; said: what decided that, for the message of a check that fails.</summary>
                 public JObject Order(out Must must, out string said, int depth = 0, string lord = null)
                 {
-                    if (depth == 0) _back.Clear();
+                    if (depth == 0) { _back.Clear(); NoneFree = false; }
                     var o = new JObject();
                     Must worst = Must.Give;
                     string why = "";
@@ -2157,7 +2203,7 @@ namespace SmokeTest
                     if (Goes.TryGetValue(verb, out string kind) || (!AtEnemy.Contains(verb) && !AtOwn.Contains(verb) && P(Nowhere.Contains(verb) || Free.Contains(verb) ? 0.05 : 0.5)))
                     {
                         string place = kind != null && P(0.92) ? One(_places.Where(x => Fits(x, kind) && Inside(L.Places[x]) && (verb != "besiege" || _take.Contains(x)))) : P(0.85) ? One(_places) : One(new[] { "town_none", "Place3stead", "somewhere", "" });
-                        if ((verb == "goto" || verb == "garrison") && L.Knows && lord != null && P(0.3)) place = L.Free(L.Lords[lord]) ?? place;
+                        if ((verb == "goto" || verb == "garrison" || verb == "rest") && L.Knows && lord != null && P(0.3)) place = L.Free(L.Lords[lord]) ?? place;
                         if (place == null || (verb == "watch" && P(0.6)))
                         {
                             double[] near = L.Places[One(_onCard)];
@@ -2173,11 +2219,11 @@ namespace SmokeTest
                         else if (place == "Place3stead") Is(Inside(L.Places[_places[3]]) && (verb != "besiege" || _take.Contains(_places[3])) ? Must.Open : Must.Bar, "a place by its name, " + _places[3]);
                         else if (place == "") Is(verb == "besiege" ? Must.Bar : Must.Open, "no place named");
                         else if (!L.Places.ContainsKey(place)) Is(Must.Bar, "no such place, " + place);
-                        else if (!Inside(L.Places[place]) && verb != "besiege" && MayBack(lord, place))
+                        else if (!Inside(L.Places[place]) && (verb == "goto" || verb == "garrison" || verb == "rest") && MayBack(lord, place))
                         {
-                            // a retreat; which other orders to that very place count as one, and what holds for a next order, is open
+                            // a retreat; as a next order it depends on where he stands by then, which is open here
                             _back.Add(place);
-                            if (depth > 0 || (verb != "goto" && verb != "garrison")) Is(Must.Open, "a retreat");
+                            if (depth > 0) Is(Must.Open, "a retreat"); else NoneFree = L.Free(L.Lords[lord]) == null;
                         }
                         else if (!Inside(L.Places[place])) Is(Must.Bar, "the place " + place);
                         else if (verb == "besiege" && !_take.Contains(place)) Is(Must.Bar, "a siege of " + place);
@@ -2276,7 +2322,7 @@ namespace SmokeTest
                 var r = new Random(1230);
                 const int n = 6000;
                 int give = 0, bar = 0, open = 0;
-                List<string> through = new List<string>(), kept = new List<string>(), touch = new List<string>(), loose = new List<string>(), other = new List<string>(), bare = new List<string>(), changed = new List<string>(), otherwise = new List<string>(), broke = new List<string>();
+                List<string> through = new List<string>(), kept = new List<string>(), touch = new List<string>(), loose = new List<string>(), other = new List<string>(), bare = new List<string>(), changed = new List<string>(), otherwise = new List<string>(), broke = new List<string>(), notes = new List<string>();
                 Chance c = null;
                 for (int i = 0; i < n; i++)
                 {
@@ -2296,6 +2342,7 @@ namespace SmokeTest
                     if (c.Touches(f.Order) is string what) touch.Add(what + ": " + Line(f.Order) + front);
                     if (Loosened(f.Order, c.Pull) is string how) loose.Add(how + ": " + text);
                     if (must != Must.Give) continue;
+                    if (string.IsNullOrWhiteSpace(f.Note) == c.NoneFree) notes.Add((f.Note ?? "no note") + ": " + text);
                     if (!JToken.DeepEquals(NoLimit(f.Order), NoLimit(o))) changed.Add(text + " -> " + Line(f.Order));
                     for (JObject at = f.Order, was = o; at != null && was != null; at = Down(at, 1), was = Down(was, 1))
                         if (Attack(Verb(was)) && !(Limit(at) is double v && Near(v, Limit(was) ?? c.Pull))) other.Add(N(Limit(at)) + " in the place of " + N(Limit(was) ?? c.Pull) + ": " + text);
@@ -2308,6 +2355,7 @@ namespace SmokeTest
                 None(loose, "lieutenant.task-limit-in-orders, by chance: every siege, relief, army and attack that is given carries a limit no looser than the card's, under its own name");
                 None(other, "lieutenant.task-limit-in-orders, by chance: its own where that is stricter, else exactly the card's");
                 None(changed, "contract 1, by chance: an order that is given is the one written, but for its limit");
+                None(notes, "contract 1, by chance: a note stands with a retreat when none is free, and with no other order");
                 None(bare, "lieutenant.task-over-the-card, by chance: each that isn't given has its reason");
                 None(otherwise, "lieutenant.task-over-the-card, by chance: the same order gets the same verdict, asked twice and under a Turkish Windows");
             }
