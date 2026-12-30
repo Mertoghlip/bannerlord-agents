@@ -119,12 +119,27 @@ namespace SmokeTest
             at => "Your siege camp at " + at + " is attacked: the defenders of " + at + " have come out with Bolga and 12 more. Theirs 19,156, yours 18,225. Nobody leaves this battle until it is over.",
             at => "Your siege camp at " + at + " is attacked: a relief has turned the storm into a battle outside the walls: Bolga and 12 more fight there. Theirs 19,156, yours 18,225. Nobody leaves this battle until it is over."
         };
+        private const string Round = " recruits from Dale onward, place by place, to 80% of the ranks and then the clan's own troop lines";
         /// <summary>A recruiting round that ended, and why: as the game tells it while the order's own words stand in it, and as the order tells it itself.</summary>
         public static string[] RoundEnded(string lord, string why) => new[]
         {
-            "The order \"" + lord + " recruits\" ended: " + why + ".", "The order \"" + lord + " recruits from Dale onward, place by place, to 80% of the ranks and then the clan's own troop lines\" ended: " + why + ".",
-            "The order \"" + lord + " recruits from Dale onward, place by place, to 80% of the ranks and then the clan's own troop lines, then defend Dale\" ended: " + why + ", so its next order does not start.",
-            lord + "'s recruit order is over: " + why + "." + Guards(lord), lord + "'s recruit order is over: " + why + ". Its next order does not start." + Guards(lord)
+            "The order \"" + lord + " recruits\" ended: " + why + ".", "The order \"" + lord + Round + "\" ended: " + why + ".", "The order \"" + lord + Round + ", then defend Dale\" ended: " + why + "; its next order starts.",
+            lord + "'s recruit order is over: " + why + "." + Guards(lord)
+        };
+        /// <summary>The same where an order was to come next and doesn't start: that is an order of ours that failed.</summary>
+        public static string[] RoundEndedNoNext(string lord, string why) => new[]
+        {
+            "The order \"" + lord + Round + ", then defend Dale\" ended: " + why + ", so its next order does not start.", lord + "'s recruit order is over: " + why + ". Its next order does not start." + Guards(lord)
+        };
+        /// <summary>Why a recruiting round ends, as the game and the older checks have it, and for a reason nobody has listed.</summary>
+        public static readonly string[] RoundReasons =
+        {
+            "the ranks are full (240 men), all of the clan's own troop lines", "volunteers are within reach, but he has too little gold",
+            "volunteers are within reach, but he has too little gold: 3,075, and the cheapest of them costs 96; the game keeps a lord from recruiting when paying would leave him below 3,000, ranks at 64%",
+            "volunteers are within reach, but his wages are at their cap: 1,240 a day of the 1,250 he may pay (the cap you set), ranks at 71%",
+            "volunteers are within reach, but his wages are at their cap: 1,240 a day of the 1,250 his clan lets him pay (the game sets that cap each day from the gold of his clan's leader), ranks at 71%",
+            "volunteers are within reach, but his clan's purse is too low: 0, and the game keeps its lords from recruiting below 50, ranks at 40%", "nothing left to recruit within reach, ranks at 88%",
+            "Dale can no longer give recruits", "three days at Dale, ranks at 71%", "the road was washed away"
         };
         public static string Fallen(string at, string lord) => at + " has fallen, so " + lord + "'s guard of it is over." + Guards(lord);
         public static string NextRefused(string lord, string at) => lord + "'s next order was refused: " + at + " is no longer an enemy's.";
@@ -409,6 +424,15 @@ namespace SmokeTest
         {
             foreach ((string why, string kind, string text) in GraveOnes)
                 _check(OrderNews.Grave(new OrderNews.Line { Hours = Start, Kind = kind, Text = text, Party = "lord_x_party_1", Place = "town_x" }), "lieutenant.news-grave: grave is " + why + " (" + NewsTexts.Short(text, 130) + ")");
+            // a round that ends with its lord is the news of a lord taken or beaten
+            foreach (string why in new[] { "the lord was taken prisoner", "the lord's party is gone", "the lord died" })
+            {
+                List<string> small = NewsTexts.RoundEnded("Radbug", why).Concat(NewsTexts.RoundEndedNoNext("Radbug", why)).Where(t => !OrderNews.Grave(new OrderNews.Line { Hours = Start, Kind = t[0] == 'T' ? "order_ended" : "tool", Text = t, Party = "lord_r_party_1" })).ToList();
+                _check(small.Count == 0, "lieutenant.news-grave: a recruiting round that ends because " + why + " is grave, as the news of a lord taken or beaten (" + (small.Count == 0 ? "in all six wordings" : NewsTexts.Few(small)) + ")");
+            }
+            // one line with two kinds of news in it is as grave as the graver: the round's end isn't, but an order that was to follow and doesn't start has failed
+            List<string> skipped = NewsTexts.RoundReasons.SelectMany(why => NewsTexts.RoundEndedNoNext("Radbug", why)).Where(t => !OrderNews.Grave(new OrderNews.Line { Hours = Start, Kind = t[0] == 'T' ? "order_ended" : "tool", Text = t, Party = "lord_r_party_1" })).ToList();
+            _check(skipped.Count == 0, "lieutenant.news-grave: a recruiting round that ends, and whose next order does not start, is grave whatever ended it: an order of ours failed (" + (skipped.Count == 0 ? "ten reasons in two wordings" : skipped.Count + " of 20 aren't: " + NewsTexts.Few(skipped, 2)) + ")");
             List<string> without = GraveOnes.Where(g => OrderNews.Grave(new OrderNews.Line { Hours = Start, Kind = g.kind, Text = g.text }) != OrderNews.Grave(new OrderNews.Line { Hours = Start, Kind = g.kind, Text = g.text, Party = "lord_x_party_1", Place = "town_x" })).Select(g => g.why).ToList();
             _check(without.Count == 0, "contract OrderNews.Line: news is as grave without a party and a place, which may both be null (" + (without.Count == 0 ? "all of it" : string.Join("; ", without)) + ")");
             // whose name it is and what numbers it has makes no difference
@@ -424,19 +448,11 @@ namespace SmokeTest
         {
             foreach ((string why, string kind, string text) in SmallOnes)
                 _check(!OrderNews.Grave(new OrderNews.Line { Hours = Start, Kind = kind, Text = text, Party = "lord_x_party_1", Place = "town_x" }), "lieutenant.news-grave: not grave is " + why + " (" + NewsTexts.Short(text, 130) + ")");
-            // a recruiting round does what it can: no end of one is grave, whatever the reason, also one nobody has listed
-            foreach (string why in new[]
-            {
-                "the ranks are full (240 men), all of the clan's own troop lines", "volunteers are within reach, but he has too little gold",
-                "volunteers are within reach, but he has too little gold: 3,075, and the cheapest of them costs 96; the game keeps a lord from recruiting when paying would leave him below 3,000, ranks at 64%",
-                "volunteers are within reach, but his wages are at their cap: 1,240 a day of the 1,250 he may pay (the cap you set), ranks at 71%",
-                "volunteers are within reach, but his wages are at their cap: 1,240 a day of the 1,250 his clan lets him pay (the game sets that cap each day from the gold of his clan's leader), ranks at 71%",
-                "volunteers are within reach, but his clan's purse is too low: 0, and the game keeps its lords from recruiting below 50, ranks at 40%", "nothing left to recruit within reach, ranks at 88%",
-                "Dale can no longer give recruits", "three days at Dale, ranks at 71%", "the road was washed away"
-            })
+            // a recruiting round does what it can: no end of one is grave, whatever the reason, also one nobody has listed; but for its lord's own fate (WhatIsGrave)
+            foreach (string why in NewsTexts.RoundReasons)
             {
                 List<string> grave = NewsTexts.RoundEnded("Radbug", why).Where(t => OrderNews.Grave(new OrderNews.Line { Hours = Start, Kind = t[0] == 'T' ? "order_ended" : "tool", Text = t, Party = "lord_r_party_1" })).ToList();
-                _check(grave.Count == 0, "lieutenant.news-grave: no end of a recruiting round is grave: \"" + NewsTexts.Short(why, 90) + "\" (" + (grave.Count == 0 ? "in all five wordings" : NewsTexts.Few(grave)) + ")");
+                _check(grave.Count == 0, "lieutenant.news-grave: no end of a recruiting round is grave: \"" + NewsTexts.Short(why, 90) + "\" (" + (grave.Count == 0 ? "in all four wordings" : NewsTexts.Few(grave)) + ")");
             }
             // it ends as its place comes under siege: that is news of its own
             var dale = new[] { L(Start, "The order \"" + H(1) + " recruits from " + T(1) + " onward, place by place, to 80% of the ranks and then the clan's own troop lines\" ended: " + T(1) + " can no longer give recruits.", H(1), null, "order_ended"), L(Start, NewsTexts.Besieged(T(1), H(2)), H(2), T(1)) };
@@ -611,6 +627,7 @@ namespace SmokeTest
             ("a storm to decide on", 2, (h, t, z) => NewsTexts.Decide(t), "tool"), ("a place besieged", 3, (h, t, z) => NewsTexts.Besieged(t, h), "tool"), ("a place lost", 3, (h, t, z) => NewsTexts.Fallen(t, h), "tool"),
             ("a lost place its lord was to relieve", 3, (h, t, z) => t + " has fallen: it is no longer ours. " + h + "'s order to relieve it is over." + NewsTexts.Guards(h), "tool"),
             ("a lord attacked", 4, (h, t, z) => NewsTexts.Rides(h, z), "tool"), ("a lord taken", 4, (h, t, z) => NewsTexts.Taken(h, t), "order_ended"),
+            ("a lord taken on his recruiting round", 4, (h, t, z) => "The order \"" + h + " recruits from " + t + " onward, place by place, to 80% of the ranks and then the clan's own troop lines\" ended: the lord was taken prisoner.", "order_ended"),
             ("an order refused", 5, (h, t, z) => NewsTexts.NextRefused(h, t), "order_ended")
         };
 
@@ -1670,8 +1687,7 @@ namespace SmokeTest
                 bool again = News(after).Count > 0 && NewsTexts.Has(News(after)[0], camp);
                 _check(leads, "lieutenant.news-grave: a camp of ours attacked, " + how + ": the first line of the message, before a storm held and places besieged, which are newer (" + NewsTexts.Short(News(chat).FirstOrDefault()) + ")");
                 _check(seen, "lieutenant.news-for-me: " + how + ": the first line of what I see (" + NewsTexts.Few(window, 3) + ")");
-                // words nobody knows are known by the mark alone, and nothing says that a save keeps it
-                if (text.StartsWith("Your siege camp", StringComparison.Ordinal)) _check(again, "lieutenant.news-answered: " + how + ": and not answered, it leads the first message after a load too (" + NewsTexts.Short(News(after).FirstOrDefault()) + ")");
+                _check(again, "lieutenant.news-answered: " + how + ": and not answered, it leads the first message after a load too (" + NewsTexts.Short(News(after).FirstOrDefault()) + ")");
                 _check(woken == null, "lieutenant.news-no-new-right: " + how + ": order news alone wakes nobody (" + Seen(woken) + ")");
             }
             string[] wordings = { "struck", "the defenders come out", "the storm turned into a battle" };
@@ -1685,14 +1701,15 @@ namespace SmokeTest
 
         /// <summary>
         /// Which of the other kinds the game's side marks (Trigger.News) are grave: a siege or a gathering given up by its limit, a relief that asks, a storm that hasn't begun, a lord who left a
-        /// camp for hunger. An order that hasn't begun and an army that went home after standing ready aren't. Told in words that say nothing of it, so the mark alone decides; where there is no such
+        /// camp for hunger, a lord lost. An order that hasn't begun, an army that went home after standing ready and a storm that has begun aren't. Told in words that say nothing of it, so the mark alone decides; where there is no such
         /// field, there is nothing to ask.
         /// </summary>
         private void MarkedKinds()
         {
             FieldInfo mark = typeof(Trigger).GetField("News", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             if (mark == null) return;
-            foreach ((string kind, bool grave) in new[] { ("pulled_back", true), ("gather_broken_off", true), ("relief_asks", true), ("storm_not_begun", true), ("hungry_home", true), ("not_begun", false), ("went_home", false) })
+            foreach ((string kind, bool grave) in new[] { ("pulled_back", true), ("gather_broken_off", true), ("relief_asks", true), ("storm_not_begun", true), ("hungry_home", true), ("lord_lost", true),
+                                                                 ("not_begun", false), ("went_home", false), ("storm_begun", false) })
             {
                 NewGame();
                 At(_now + 1);
@@ -1707,6 +1724,11 @@ namespace SmokeTest
                 bool seen = window.Any(l => NewsTexts.Has(l, place)), leads = lines.Count > 0 && NewsTexts.Has(lines[0], place), there = lines.Any(l => NewsTexts.Has(l, place));
                 _check(there && (grave ? seen && leads : !seen && !leads), "lieutenant.news-grave: marked " + kind + " it is " + (grave ? "grave: I see it, and it leads four newer small things in the message" : "not grave: I don't see it, and it stands behind four newer small things") + " ("
                        + (seen ? "seen" : "not seen") + ", " + (leads ? "first" : there ? "not first" : "not there at all") + " of " + lines.Count + ")");
+                // news is as grave after a load as before it
+                Load(Save());
+                lines = News(Write("And now?"));
+                leads = lines.Count > 0 && NewsTexts.Has(lines[0], place);
+                _check(lines.Any(l => NewsTexts.Has(l, place)) && leads == grave, "lieutenant.news-answered: marked " + kind + " and not answered, it is as " + (grave ? "grave" : "small") + " after a load as before (" + (leads ? "first" : "not first") + " of " + lines.Count + ")");
             }
         }
 

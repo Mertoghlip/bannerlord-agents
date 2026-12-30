@@ -45,8 +45,8 @@ namespace BannerlordAgents.WarRoom
 
         private const string NewsHeading = "ORDER NEWS SINCE YOUR LAST ANSWER", ReceiptsHeading = "WHAT BECAME OF ORDERS";
 
-        /// <summary>The game writes a message (chat.json) with this order news; refused: what the game refused, for a message without words of mine.</summary>
-        private static JsonObject NewsChat(OverlapBench b, int n, string said, string[] news, string[] refused = null)
+        /// <summary>The game writes a message (chat.json) with this order news; refused: what the game refused, for a message without words of mine; taken: the last answer the game had taken by then.</summary>
+        private static JsonObject NewsChat(OverlapBench b, int n, string said, string[] news, string[] refused = null, int? taken = null)
         {
             JsonNode[] All(string[] of) => of.Select(x => (JsonNode)x).ToArray();
             var chat = new JsonObject
@@ -56,6 +56,7 @@ namespace BannerlordAgents.WarRoom
                 ["kind"] = refused == null ? "words" : "watch", ["pending"] = null, ["order_news"] = news == null ? null : new JsonArray(All(news))
             };
             if (refused != null) chat["refused"] = new JsonArray(All(refused));
+            if (taken != null) chat["answer_taken"] = taken.Value;
             File.WriteAllText(Path.Combine(b.Channel, "chat.json"), chat.ToJsonString());
             return chat;
         }
@@ -147,7 +148,10 @@ namespace BannerlordAgents.WarRoom
             Check(NewsWrong(later, more) == null && NewsWrong(wake, most) == null, "lieutenant.news-beyond: in a later message and in a wake as well (" + (NewsWrong(later, more) ?? NewsWrong(wake, most) ?? "all") + ")");
         }
 
-        /// <summary>The game may write a message before the last answer has reached it, so with news that answer has already told: the war room leaves that out, and nothing else.</summary>
+        /// <summary>
+        /// The game may write a message before the last answer has reached it (answer_taken in chat.json, the last answer it had taken, is below that one), so with news that answer has already
+        /// told: the war room leaves that out, and nothing else. News in a message written after the answer was taken is there because the game sends it, and is told.
+        /// </summary>
         private static void NewsToldOnce(string root)
         {
             string[] ten = Enumerable.Range(1, 10).Select(i => "Summer 6, 1" + i % 10 + ":00: Place" + i + "x is besieged by strength " + (1000 + i) + ", too strong for Lek to break.").ToArray(), three = ten.Take(3).ToArray(), seven = ten.Skip(3).ToArray();
@@ -158,10 +162,17 @@ namespace BannerlordAgents.WarRoom
                 var b = new OverlapBench(root, "news-once-" + continuous, continuous);
                 NewsChat(b, 1, "How do we stand?", three);
                 b.Answer(OverlapTalk);
-                NewsChat(b, 2, "And now?", ten);
+                NewsChat(b, 2, "And now?", ten, taken: 0);
                 string next = b.Answer(OverlapTalk);
-                Check(Again(next, three) == null, "lieutenant.news-answered: a line whose message was answered isn't told a second time" + how + " (" + (Again(next, three) ?? "none of the three") + ")");
+                Check(Again(next, three) == null, "lieutenant.news-answered: a line whose message was answered isn't told a second time in a message written before that answer had come" + how + " (" + (Again(next, three) ?? "none of the three") + ")");
                 Check(NewsWrong(next, seven) == null, "lieutenant.news-none-lost: of ten lines three were answered: the seven others all come, whole and in their order" + how + " (" + (NewsWrong(next, seven) ?? "all seven") + ")");
+                // the game had taken that answer and sends the lines all the same: it has its reason
+                b = new OverlapBench(root, "news-sent-again-" + continuous, continuous);
+                NewsChat(b, 1, "How do we stand?", three);
+                b.Answer(OverlapTalk);
+                NewsChat(b, 2, "And now?", ten, taken: 1);
+                next = b.Answer(OverlapTalk);
+                Check(NewsWrong(next, ten) == null, "contract On the way: news the game sends after it took the answer is told, also the lines that answer had" + how + " (" + (NewsWrong(next, ten) ?? "all ten") + ")");
                 // nobody answered: a call that failed, and an answer that couldn't be read
                 b = new OverlapBench(root, "news-failed-" + continuous, continuous);
                 Func<string, string, CallResult> answers = Claude.Fake;
@@ -169,17 +180,17 @@ namespace BannerlordAgents.WarRoom
                 NewsChat(b, 1, "How do we stand?", three);
                 b.Room.Answer(LieutenantRoom.ReadChat(b.Channel));
                 Claude.Fake = answers;
-                NewsChat(b, 2, "And now?", ten);
+                NewsChat(b, 2, "And now?", ten, taken: 0);
                 int asked = b.Prompts.Count;
                 b.Answer("no JSON here");
                 next = b.Prompts[asked];   // the message itself; after it the war room asks once more for an answer it can read
                 Check(NewsWrong(next, ten) == null, "lieutenant.news-answered: a line whose message got no answer is told again" + how + " (" + (NewsWrong(next, ten) ?? "all ten") + ")");
-                NewsChat(b, 3, "Well?", ten);
+                NewsChat(b, 3, "Well?", ten, taken: 0);
                 next = b.Answer(OverlapTalk);
                 Check(NewsWrong(next, ten) == null, "lieutenant.news-answered: and so is one whose message's answer couldn't be read" + how + " (" + (NewsWrong(next, ten) ?? "all ten") + ")");
-                NewsChat(b, 4, "Good.", ten);
+                NewsChat(b, 4, "Good.", ten, taken: 2);
                 next = b.Answer(OverlapTalk);
-                Check(Again(next, ten) == null, "lieutenant.news-answered: answered at last, it isn't told again" + how + " (" + (Again(next, ten) ?? "none of the ten") + ")");
+                Check(Again(next, ten) == null, "lieutenant.news-answered: answered at last, it isn't told again in a message written before that answer had come" + how + " (" + (Again(next, ten) ?? "none of the ten") + ")");
             }
         }
 
@@ -200,10 +211,29 @@ namespace BannerlordAgents.WarRoom
                     var b = new OverlapBench(root, "news-alike-" + continuous + "-" + what.Replace(' ', '-').Replace("'", ""), continuous);
                     NewsChat(b, 1, "How do we stand?", new[] { relief, waited, rest });
                     b.Answer(OverlapTalk);
-                    NewsChat(b, 2, "And now?", new[] { line });
+                    NewsChat(b, 2, "And now?", new[] { line }, taken: 0);
                     string next = b.Answer(OverlapTalk);
                     Check(NewsWrong(next, new[] { line }) == null, "lieutenant.news-none-lost: the same words with " + what + " are new, so they are told" + (continuous ? "" : ", without one conversation") + " (" + (NewsWrong(next, new[] { line }) ?? "told") + ")");
                 }
+            // the line that counts what isn't shown can be worded alike with other news behind it: it is told every time, letter for letter the same or not; so is the one on the watches' news
+            const string watches = "Your watches: And 7 more since Summer 5, 01:00: 7 of lords rested. All of them stand word for word in the conversation's file (conversation.txt).";
+            foreach (bool continuous in new[] { true, false })
+            {
+                string how = continuous ? "" : ", without one conversation";
+                var b = new OverlapBench(root, "news-counts-" + continuous, continuous);
+                string Ask(int n, string line, string watched)
+                {
+                    JsonObject chat = NewsChat(b, n, "And now?", new[] { line, rest }, taken: 0);
+                    chat["watch_news"] = new JsonArray(watched, watches);
+                    File.WriteAllText(Path.Combine(b.Channel, "chat.json"), chat.ToJsonString());
+                    return b.Answer(OverlapTalk);
+                }
+                string other = waited.Replace("Nanduhirion", "Torndal"), first = Ask(1, waited, "Your watch \"east\": Lek waited 36 hours near Dale."), second = Ask(2, other, "Your watch \"east\": Lek waited 36 hours near Westoft.");
+                Check(NewsWrong(first, new[] { waited, rest }) == null && NewsWrong(second, new[] { other, rest }) == null, "lieutenant.news-none-lost: two messages in a row with the very same count and other news before it: the count is told in both" + how + " ("
+                      + (NewsWrong(first, new[] { waited, rest }) ?? NewsWrong(second, new[] { other, rest }) ?? "both") + ")");
+                Check(first.Contains(watches, StringComparison.Ordinal) && second.Contains(watches, StringComparison.Ordinal) && second.Contains("near Westoft", StringComparison.Ordinal), "lieutenant.news-watched: and so is the count of the watches' news" + how
+                      + " (" + (first.Contains(watches, StringComparison.Ordinal) ? "" : "not in the first") + (second.Contains(watches, StringComparison.Ordinal) ? "in the second" : "not in the second") + ")");
+            }
         }
 
         // ---------- receipts.log: the game's receipts and, between them, the words of the order tools ----------
