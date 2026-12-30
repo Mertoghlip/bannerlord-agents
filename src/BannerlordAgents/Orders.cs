@@ -1158,14 +1158,18 @@ namespace BannerlordAgents
         {
             // the agent's next order was named before the ruler gave this lord one by hand, or called him to an army: that is the later word, and it isn't laid over
             if ((byItself != null || CalledByRuler(lord.PartyBelongedTo) || (realm != null && RulersOrder(lord, realm) != null)) && GivesWay(lord, realm, source, poke, byItself)) return;
+            // the next order of one out of a front in my lieutenant's hands is that front's too, and its card is asked again at this hour (Dec 30, lieutenant.task-changed)
+            bool front = source == "agent" && FrontTalk.IsIts(lord.StringId);
+            string no = null;
+            bool fits = !front || byItself != null || FrontTalk.NextFits(lord.StringId, then, out no);
             var a = AgentChannel.OrderFrom(then, lord.StringId, poke, "then");
             a.ByItself = byItself;
             a.Follows = true;
             a.Realm = realm?.StringId;
-            a.Front = source == "agent" && FrontTalk.IsIts(lord.StringId);   // Dec 30: the next order of one out of a front in my lieutenant's hands is that front's too
+            a.Front = front;
             string status = "refused";
             string reason;
-            try { reason = realm == null ? "no realm is under watch" : Issue(a, realm, source, true, ref status); }
+            try { reason = !fits ? no : realm == null ? "no realm is under watch" : Issue(a, realm, source, true, ref status); }
             catch (Exception e) { reason = "it could not be carried out (" + e.Message + ")"; Diag.Error("starting a next order", e); }
             if (status != "applied" && status != "posted") refused(reason);
             double hours = CampaignTime.Now.ToHours;
@@ -1719,6 +1723,33 @@ namespace BannerlordAgents
         /// <summary>The influence the far lords would cost if called now; less once they are closer (the game prices distance).</summary>
         private static int CostNow(MobileParty leader, List<MobileParty> far)
             => far.Sum(m => Campaign.Current.Models.ArmyManagementCalculationModel.CalculatePartyInfluenceCost(leader, m));
+
+        /// <summary>
+        /// What the ruler's own clan would pay for an order that calls lords to an army (gather, add, join) or buys one cohesion (boost), at the game's prices now, for a front in the lieutenant's hands
+        /// (Dec 30, lieutenant.task-never): those who are still too far to be called are counted too, since the same clan pays for them on arrival. 0 when another clan leads the army.
+        /// </summary>
+        internal static double MyInfluence(Kingdom realm, JObject o)
+        {
+            string verb = (LieutenantWords.VerbOf(o) ?? "").Trim().ToLowerInvariant();
+            MobileParty Of(string word) => LordFor(realm, word)?.PartyBelongedTo;
+            MobileParty his = Of((string)o["lord"]), leader = his;
+            if (verb == "join")
+            {
+                MobileParty to = Of(FrontCard.Listed(o["target"]).FirstOrDefault());
+                leader = to?.Army?.LeaderParty ?? to;
+            }
+            if (leader?.LeaderHero == null || leader.LeaderHero.Clan != Clan.PlayerClan) return 0;
+            var model = Campaign.Current.Models.ArmyManagementCalculationModel;
+            if (verb == "boost")
+            {
+                if (leader.Army == null || leader.Army.LeaderParty != leader) return 0;
+                int room = (int)Math.Floor(100f - leader.Army.Cohesion);
+                double want = FrontCard.Number(o["cohesion"] ?? (o["settings"] as JObject)?["cohesion"]) ?? room;
+                return room < 1 ? 0 : model.CalculateTotalInfluenceCost(leader.Army, Math.Max(1, Math.Min(room, (int)Math.Round(want))));
+            }
+            IEnumerable<MobileParty> called = verb == "join" ? new[] { his } : FrontCard.Listed(o["lords"]).Select(Of);
+            return called.Where(m => m != null && m != leader && (m.Army == null || m.Army != leader.Army)).Distinct().Sum(m => model.CalculatePartyInfluenceCost(leader, m));
+        }
 
         /// <summary>
         /// A join order's lord, every hour and when its move is made: joins the target's army once the game would let it be

@@ -55,6 +55,8 @@ namespace BannerlordAgents
         /// <summary>How many orders or lords a line names before it only counts them.</summary>
         internal const int MostNamed = 6;
         internal const int MostPlaces = 40, MostEnemies = 40;
+        /// <summary>How many pieces of news stand under a report of the game's side.</summary>
+        internal const int MostRest = 10;
         /// <summary>How many of those on the way to a place a line names before it only counts them.</summary>
         internal const int MostComing = 8;
 
@@ -104,10 +106,20 @@ namespace BannerlordAgents
             return lines;
         }
 
-        /// <summary>The report the game's side makes itself when one was due and the answer says nothing: the news, word for word, the gravest first.</summary>
+        /// <summary>All that has happened, the gravest first: dangers, what is told at once, the rest. A quiet look by itself is nothing that has happened.</summary>
+        private static List<FrontNews> Gravest(IEnumerable<FrontNews> news) => news.Where(n => n != null && n.Kind != "quiet").OrderBy(n => n.Danger ? 0 : AtOnce(n) ? 1 : 2).ToList();
+
+        /// <summary>What stands under that report: the news its first line only counts.</summary>
+        internal static string Rest(IEnumerable<FrontNews> news)
+        {
+            List<string> rest = Gravest(news).Skip(1).Select(n => Text.When(n.Hours) + ": " + Cut(n.Text, 300)).ToList();
+            return rest.Count == 0 ? null : string.Join("\n", rest.Take(MostRest)) + (rest.Count > MostRest ? "\nAnd " + Count(rest.Count - MostRest, "more piece") + "." : "");
+        }
+
+        /// <summary>The report the game's side makes itself when one was due and the answer says nothing, out of all that has happened since the last one: the news, word for word, the gravest first.</summary>
         internal static string Own(IEnumerable<FrontNews> news, int lords, int men)
         {
-            List<FrontNews> all = news.Where(AtOnce).OrderByDescending(n => n.Danger).ToList();
+            List<FrontNews> all = Gravest(news);
             if (all.Count == 0) return "nothing new; " + Count(lords, "lord") + " with " + Text.N(men) + " men go on by their orders.";
             return Cut(all[0].Text, 300) + (all.Count > 1 ? " (and " + Count(all.Count - 1, "more piece") + " of news)" : "");
         }

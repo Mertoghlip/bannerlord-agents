@@ -399,6 +399,16 @@ namespace SmokeTest
             Check(Of(two) == null && Of(two["then"]) == 0.8 && Of(two["then"]["then"], "give_up_odds") == 0.8 && Of(proposed) == 0.8 && Of(FrontJudged("{\"do\": \"defend\", \"lord\": \"lord_1\", \"at\": \"town_R1\"}").Order) == null, "front limit: in the next orders too, and in one that is only proposed; none where nobody attacks");
             JObject New(string set1) => FrontJudged("{\"do\": \"adjust\", \"lord\": \"lord_1\", " + set1 + "}").Order;
             Check(Of(New("\"pull_back\": 3")) == 0.8 && Of(New("\"settings\": {\"give_up_odds\": 10}"), "give_up_odds") == 0.8 && Of(New("\"pull_back\": 0.6")) == 0.6 && New("\"storm\": 2").Count == 3, "front limit: new numbers for an order under way can't loosen it");
+            // the odds at which a guard or a harasser strikes or raids out of his order: named, or the usual ones where the card is stricter
+            FrontCard strict = FrontOf(FrontWritten.Replace("\"pull_back\": 0.8", "\"pull_back\": 0.4"));
+            JObject Strikes(string verb, string more = "", FrontCard c = null) => FrontJudged("{\"do\": \"" + verb + "\", \"lord\": \"lord_1\"" + (verb == "adjust" ? "" : ", \"at\": \"" + (verb == "defend" ? "town_R1" : at[verb]) + "\"") + more + "}", c).Order;
+            Check(Of(Strikes("defend", ", \"strike_below\": 2"), "strike_below") == 0.8 && Of(Strikes("harass", ", \"settings\": {\"raid_below\": 1.5}"), "raid_below") == 0.8 && Of(Strikes("adjust", ", \"strike_below\": 1, \"raid_below\": 1"), "raid_below") == 0.8
+                  && Of(Strikes("defend", ", \"strike_below\": 0.3"), "strike_below") == 0.3 && Of(Strikes("defend"), "strike_below") == null && Of(Strikes("harass"), "raid_below") == null && Of(Strikes("defend", ", \"shelter_at\": 3"), "shelter_at") == 3,
+                  "front limit: the odds of a strike or a raid out of another order come down to it; stricter ones and shelter_at stay, and nothing is written where the usual ones are strict enough");
+            Check(Of(Strikes("defend", "", strict), "strike_below") == 0.4 && Of(Strikes("harass", "", strict), "strike_below") == 0.4 && Of(Strikes("harass", "", strict), "raid_below") == 0.4 && Of(Strikes("adjust", ", \"storm\": 2", strict), "strike_below") == null
+                  && Of(Strikes("defend", ", \"strike_below\": \"always\"", strict), "strike_below") == 0.4 && Of(FrontJudged("{\"do\": \"goto\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"then\": {\"do\": \"defend\", \"at\": \"town_R1\"}}", strict).Order["then"], "strike_below") == 0.4,
+                  "front limit: with a card stricter than the usual odds they are written, in a next order too; new numbers for an order under way only where they are named");
+            Check(new[] { "defend", "harass" }.All(v => Library.Get(v).Settings["strike_below"].Default == FrontRules.StrikeBelow) && Library.Get("harass").Settings["raid_below"].Default == FrontRules.RaidBelow, "front limit: the usual odds are those of the order library");
             JObject asked = JObject.Parse("{\"do\": \"besiege\", \"lord\": \"Osven\", \"at\": \"town_MM3\", \"pull_back\": 3}");
             string was = asked.ToString();
             FrontRules.Judge(asked, FrontOf(FrontWritten), FrontMade());
@@ -562,6 +572,22 @@ namespace SmokeTest
             bool Goes(string verb, string whom, FrontCard c) => FrontJudgedKnown("{\"do\": \"" + verb + "\", \"lord\": \"lord_4\", \"target\": \"" + whom + "\"}", c).Allowed;
             Check(new[] { "follow", "join", "reserve" }.All(v => Goes(v, "lord_1", null) && Goes(v, "lord_2", null) && !Goes(v, "lord_9", null) && !Goes(v, "lord_2", two) && !Goes(v, "lord_c", clans) && !Goes(v, "lord_3", null) && !Goes(v, "lord_5", null)),
                   "front armies: he follows, joins and backs only lords of the task who are in its area, and none who marches in an army of another or in mine");
+            // my clan's influence: spent only on my yes, and the price stands in the reason
+            FrontWorld pays = FrontKnown();
+            var priced = new List<JObject>();
+            double price = 0;
+            pays.Influence = o => { priced.Add(o); return price; };
+            string Gathers(string lord, string more = "") => "{\"do\": \"gather\", \"lord\": \"" + lord + "\", \"at\": \"town_R1\", \"lords\": [\"lord_4\"]" + more + "}";
+            Check(FrontJudged(Gathers("lord_1"), null, pays).Allowed && priced.Count == 1 && (string)priced[0]["lord"] == "lord_1" && FrontJudged("{\"do\": \"defend\", \"lord\": \"lord_1\", \"at\": \"town_R1\"}", null, pays).Allowed && priced.Count == 1,
+                  "front influence: an order that costs my clan nothing is given, and only those that can cost any are priced");
+            price = 37.2;
+            FrontVerdict dear = FrontJudged(Gathers("lord_1", ", \"then\": {\"do\": \"besiege\", \"at\": \"town_MM3\"}"), null, pays), far = FrontJudged("{\"do\": \"gather\", \"lord\": \"lord_1\", \"at\": \"town_FAR\", \"lords\": [\"lord_4\"]}", null, pays);
+            Check(!dear.Allowed && dear.Why.Contains("38 influence") && priced.Last()["then"] == null && dear.Order["then"] != null && !far.Allowed && far.Why.Contains("38 influence") && far.Why.Contains("Dale")
+                  && FrontJudged("{\"do\": \"goto\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"then\": " + Gathers("lord_1") + "}", null, pays).Why.Contains("38 influence") && !FrontJudged("{\"do\": \"boost\", \"lord\": \"lord_1\"}", null, pays).Allowed,
+                  "front influence: one that costs some is proposed with the price, beside another reason too, as a next order too (" + dear.Why + " / " + far.Why + ")");
+            price = double.NaN;
+            Check(FrontJudged(Gathers("lord_1"), null, pays).Why.Contains("nobody can say") && FrontJudgedKnown(Gathers("lord_1")).Allowed && FrontJudged(Gathers("lord_c"), clans, FrontMade()).Why.Contains("influence") && FrontJudged("{\"do\": \"boost\", \"lord\": \"lord_c\"}", clans, FrontMade()).Why.Contains("influence"),
+                  "front influence: when nobody can say what it costs it is proposed, and while nobody is asked, whatever calls lords under one of my own clan");
             // an army that leaves takes its guards along
             FrontWorld g = FrontKnown();
             var guards = new HashSet<string> { "lord_3", "lord_4", "lord_2" };

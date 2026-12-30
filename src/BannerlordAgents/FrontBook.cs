@@ -40,15 +40,16 @@ namespace BannerlordAgents
         public Func<string, string> Name = id => id;
 
         /// <summary>
-        /// A card I am shown with the answer to message chat. The same card shown again is one I could read since the first time, unless I have ordered one of its lords away in between: then only this
-        /// one says that he belongs to it all the same.
+        /// A card I am shown with the answer to message chat. The same card shown again is one I could read since the first time, also without the lords I have ordered away in between; with one of them
+        /// on it, only this one says that he belongs to it all the same.
         /// </summary>
         public void Show(FrontCard card, int chat) => Show(card, chat, false);
 
         private void Show(FrontCard card, int chat, bool changes)
         {
             if (card == null) { Unshow(); return; }
-            bool same = card.Same(Shown) && _away.Count == 0;
+            // the card that waits is the one without them: shown so it is known to me, shown with one of them again it isn't
+            bool same = Shown != null && card.Same(Rest());
             if (!same) Showing++;
             _shownAt = same && _shownAt >= 0 ? Math.Min(_shownAt, chat) : chat;
             _away.Clear();

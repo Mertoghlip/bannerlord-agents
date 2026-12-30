@@ -47,6 +47,8 @@ namespace BannerlordAgents
         internal static double PatrolRadius = 40;
         /// <summary>withdraw_hours in harass.json.</summary>
         internal static double WithdrawHours = 12;
+        /// <summary>strike_below in defend.json and harass.json, raid_below in harass.json: the odds at which he strikes or raids when the order says nothing of it.</summary>
+        internal static double StrikeBelow = 0.75, RaidBelow = 0.5;
 
         private const string PullBack = "pull_back", GiveUp = "give_up_odds";
 
@@ -59,6 +61,8 @@ namespace BannerlordAgents
         private static readonly HashSet<string> Still = Set("add", "release", "disband", "free", "boost", "adjust");
         // their lords are ordered too, not only waited for
         private static readonly HashSet<string> Calls = Set("gather", "add", "release");
+        // those the clan of an army's leader pays influence for
+        private static readonly HashSet<string> Paid = Set("gather", "add", "join", "boost");
         // a guard who gets one of these for the place he guards stays there
         private static readonly HashSet<string> Stays = Set("defend", "garrison", "goto", "rest", "sell", "gather", "relieve");
         // how a lord pulls back: he goes inside
@@ -219,11 +223,24 @@ namespace BannerlordAgents
                     else if (verb == "adjust")
                         foreach (string name in LimitIn.Values.Distinct())
                             if (Written(o, name).Any()) Put(o, name, Math.Min(Stricter(Number(o, name), null) ?? _limit, _limit));
+                    // a guard and a harasser strike out of their order: at no worse odds than the card's, whether it says so or not
+                    if (verb == "defend" || verb == "harass" || verb == "adjust") Strikes(o, "strike_below", verb == "adjust" ? (double?)null : StrikeBelow);
+                    if (verb == "harass" || verb == "adjust") Strikes(o, "raid_below", verb == "adjust" ? (double?)null : RaidBelow);
                     Within(o, "near_hours", NearHours, double.MaxValue);
                     Within(o, "avoid_hours", AvoidHours, double.MaxValue);
                     Within(o, "withdraw_hours", 0, WithdrawHours);
                     if (verb == "engage" || verb == "hunt" || verb == "adjust") Within(o, "join_hours", JoinHours, double.MaxValue);
                 }
+            }
+
+            /// <summary>The odds named, or those he has without a word (usual; null: not known, then nothing is written where none stand), brought down to the card's limit when they are looser.</summary>
+            private void Strikes(JObject o, string name, double? usual)
+            {
+                bool named = Written(o, name).Any();
+                if (!named && usual == null) return;
+                double? odds = Number(o, name) is double d && d > 0 ? d : (double?)null;
+                // a word, 0 or less where the odds belong count as none named
+                if (named && odds == null || !((odds ?? usual) <= _limit)) Put(o, name, Math.Min(odds ?? usual ?? _limit, _limit));
             }
 
             private static double? Stricter(double? a, double? b) => !(a > 0) ? (b > 0 ? b : null) : !(b > 0) ? a : Math.Min(a.Value, b.Value);
@@ -256,7 +273,35 @@ namespace BannerlordAgents
                 return null;
             }
 
+            /// <summary>One order by itself. What it would cost my clan stands beside whatever else is in its way, so that I never say yes to it unawares (lieutenant.task-never).</summary>
             private string One(JObject o, ref string lord, List<string> army, ref double[] from)
+            {
+                string why = Fits(o, ref lord, army, ref from), dear = Costs(o, lord);
+                return why == null ? dear : dear == null ? why : why + "; and " + dear;
+            }
+
+            /// <summary>What an order that calls lords to an army or buys one cohesion would cost my own clan, in words; null when it costs my clan nothing, as when the army's leader is of another.</summary>
+            private string Costs(JObject o, string lord)
+            {
+                string verb = Verb(o);
+                if (!Paid.Contains(verb) || lord == null) return null;
+                double cost;
+                if (_w.Influence == null)
+                {
+                    string with = verb == "join" ? _w.IdOf(Named(o["target"]).FirstOrDefault()) : lord;
+                    cost = _w.OfMyClan(_w.ArmyOf?.Invoke(with)?.FirstOrDefault() ?? with) ? double.NaN : 0;
+                }
+                else
+                {
+                    var alone = (JObject)o.DeepClone();
+                    alone.Remove("then");
+                    alone["lord"] = lord;
+                    cost = _w.Influence(alone);
+                }
+                return cost == 0 ? null : cost > 0 ? "it would cost your clan " + Math.Ceiling(cost).ToString("0", Text.Inv) + " influence" : "it would cost your clan influence, and nobody can say how much";
+            }
+
+            private string Fits(JObject o, ref string lord, List<string> army, ref double[] from)
             {
                 string verb = Verb(o);
                 if (verb.Length == 0) return "it doesn't say what to do";
