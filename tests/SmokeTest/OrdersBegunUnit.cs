@@ -496,6 +496,16 @@ namespace SmokeTest
                     List<Said> told = Of(Heard(), NotBegun);
                     Check(told.Count == 0, "orders.not-set-out: " + what + ": in the sixth hour he is farther off than when he got the order, and yet it began long ago: nobody is told (" + Show(told) + ")");
                 }
+                // within the ground he watches, though never close to the place itself
+                foreach (string tool in new[] { "patrol", "screen" })
+                {
+                    Fresh(715, 600);
+                    int id = Give(Order(_me, tool, East));
+                    bool never = true;
+                    Hours(20, h => { _me.X = (float)(700 + 15 * Math.Cos(h * 0.2)); _me.Y = (float)(600 + 15 * Math.Sin(h * 0.2)); never &= Begun.Not(Run(id), Now()) == null; });
+                    List<Said> rides = Of(Heard(), NotBegun);
+                    Check(rides.Count == 0 && never, "orders.not-set-out: a " + tool + ", and he rides around East Keep, 15 from it, within the ground he watches and never closer: he has begun, nobody is told (" + Show(rides) + ")");
+                }
                 // the wrong way: a long ride that brings him no nearer
                 Fresh();
                 Give(Order(_me, "goto", East));
@@ -651,6 +661,21 @@ namespace SmokeTest
                 Hours(20);
                 List<Said> later = Of(Heard(), NotBegun);
                 Check(Run(id)?.Shelter == null && later.Count == 1, "orders.begin-told: the enemy is gone and he has come out, and still he doesn't set out: now it is told, once (" + Show(later) + ")");
+                // a guard and a harasser shelter by their own orders' rules, and the agent was told so
+                foreach (string tool in new[] { "defend", "harass" })
+                {
+                    Fresh(tool == "defend" ? 600 : 560, 600);
+                    PartyRow strong = Enemy("host", "Theoden", tool == "defend" ? 701 : 565, 602, 6000);
+                    if (tool == "defend") { strong.Besieging = East; strong.Doing = "BesiegeSettlement"; _besieged[East] = strong.Id; }
+                    ToolOrder guard = Order(_me, tool, tool == "defend" ? East : Dale);
+                    guard.Places.Add(tool == "defend" ? East : Town);
+                    id = Give(guard);
+                    Hours(20);
+                    List<Said> all = Heard(), again = Of(all, NotBegun);
+                    bool hides = _moves.Any(m => m.Key == id && m.Value.Verb == "enter" && m.Value.Place != East) && all.Any(m => m.News == null);
+                    Check(hides && again.Count == 0, "orders.begin-told: a " + (tool == "defend" ? "guard whose castle is besieged by too strong a camp" : "harasser with too strong an enemy near him") + " goes into shelter elsewhere by his order's own rule, and the agent was told so: that his order hasn't begun isn't said beside it ("
+                          + (hides ? "" : "he doesn't shelter; ") + Show(again.Count > 0 ? again : all) + ")");
+                }
                 // he rides to help, and was told so; held in a raid the game began, and told so: at most the reason itself is given
                 Fresh();
                 id = Give(Order(_me, "goto", East));
