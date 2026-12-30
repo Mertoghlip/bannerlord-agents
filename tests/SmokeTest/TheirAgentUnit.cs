@@ -115,7 +115,10 @@ namespace SmokeTest
                 Set(e, "Channel", new BattleChannel("20261225-150000", "", 15, _room, ""));
                 if (_noProgram != null) o.Room = _noProgram;
                 bool storm = _kindSaid == null ? castle != null : _kindSaid.StartsWith("storm", StringComparison.Ordinal);
-                Set(e, "About", new BattleAbout { Kind = _kindSaid ?? (storm ? "siege" : "field battle"), Siege = storm, Side = _theirs.Side == BattleSideEnum.Attacker ? "attacker" : "defender", Realm = "Mordor" });
+                var about = new BattleAbout { Kind = _kindSaid ?? (storm ? "siege" : "field battle"), Siege = storm, Side = _theirs.Side == BattleSideEnum.Attacker ? "attacker" : "defender", Realm = "Mordor" };
+                Set(about, "OpenRetreat", true);   // as battle.txt has it
+                if (_asksAttack != null) { Type of = typeof(BattleAbout).GetField("Attack", All)?.FieldType ?? typeof(BattleAbout).GetProperty("Attack", All).PropertyType; Set(about, "Attack", of.IsAssignableFrom(typeof(JObject)) ? _asksAttack.DeepClone() : _asksAttack.ToObject(of)); }
+                Set(e, "About", about);
                 _agent = (BattleAgent)Activator.CreateInstance(typeof(BattleAgent), All, null, new[] { e }, null);
                 Set(_agent, "Mission", _m);
                 if (_least != null) { o.WaitLeast = _least.Value; Set(_agent, "_hold", true); Set(_m, "_missionMode", MissionMode.Deployment); Set(_m, "IsDeploymentFinished", false); }
@@ -124,6 +127,7 @@ namespace SmokeTest
             }
 
             private string _kindSaid;                     // what kind of battle the agent is told it is; null: a storm where there is a castle, else a field battle
+            private JObject _asksAttack;                  // the numbers by which it is asked for an attack or a retreat when it stands idle as the attacker; null: it isn't asked
             private string _noProgram;                    // where the battle room's program would lie
             private Action _afterAgent;                   // the game's own parts that run after the agent in the same frame
             private void Beats(int n = 1)
