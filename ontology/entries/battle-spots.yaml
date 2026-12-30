@@ -40,6 +40,11 @@
   kind: rule
   says: "It is also told how many of the men have room there, whether they can get there and how long it takes, and what lies in front: water, a steep slope, a wall."
   note: What lies in front is the battle chat's choice; see the card battle-spots-front.
+- id: battle-spots.width-asked
+  kind: rule
+  says: Where the question names a width, the answer says that this is the width asked for, and how wide the ground is on which men can stand side by side there.
+  uses: [battle-spots.told-ground, battle-spots.question]
+  note: "From the second battle at the bridge, Dec 31, 2026."
 - id: battle-spots.lines-decide
   kind: rule
   says: The map's files only find spots worth a look. Before the answer goes out, real sight lines through the loaded field decide, from several men's places in the block. The agent is told on how many lines each number rests.

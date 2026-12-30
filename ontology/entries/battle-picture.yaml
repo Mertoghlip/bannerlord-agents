@@ -106,6 +106,58 @@
   says: The picture shows height, woods, water, bridges, ground men can't cross and the field's edge, each so that it can't be taken for another.
   uses: [battle-picture.ground-picture, battle-picture.wood-from, battle-picture.height-lines]
   because: [battle-picture.every-tree, battle-picture.painted-trees, battle-picture.walkable]
+- id: battle-picture.crossing
+  kind: term
+  says: "A crossing is a narrow piece of ground that men can walk on, with ground nobody can cross on both sides of it, that joins two wider pieces of the field: a bridge, a ford, a gap between rocks."
+- id: battle-picture.crossing-narrow
+  kind: setting
+  says: How wide such a piece may be at its narrowest to count as a crossing.
+  value: 40
+  min: 5
+  max: 200
+  unit: metres
+- id: battle-picture.crossings-told
+  kind: rule
+  says: "In the field both commanders, the enemy's and my lieutenant, are told of each crossing with their whole picture: where both ends lie, how long it is, and how wide at its narrowest. The enemy's hears it before it places its men."
+  uses: [battle-picture.crossing, battle-picture.crossing-narrow, battle-talk.whole-picture, battle-words.place]
+  because: [battle-picture.walkable]
+  note: "From the second battle at the bridge, Dec 31, 2026. One rule for both sides, on the lieutenant's chat's advice: two that say the same would drift apart."
+- id: battle-picture.crossing-abreast
+  kind: rule
+  says: With the narrowest width they are told how many men fit abreast there, in a line and in a shield wall.
+  uses: [battle-picture.crossings-told]
+- id: battle-picture.crossing-only
+  kind: rule
+  says: They are told whether a crossing is the only way from one army's side of the field to the other's, or which others there are. When there is none at all, they are told that.
+  uses: [battle-picture.crossings-told]
+- id: battle-picture.crossings-most
+  kind: setting
+  says: How many crossings are told at most. Those nearest to the line straight ahead of one's own army as it stood at the start come first, never by where the enemy stands. The others are counted.
+  value: 5
+  min: 1
+  max: 20
+- id: battle-picture.crossing-measured
+  kind: rule
+  says: A crossing is measured on the map's own walking ground, in steps of about a metre, and across the way it runs, also when it lies aslant. No man of mine and no moment of the fight goes into it.
+  uses: [battle-picture.crossing]
+  because: [battle-picture.walkable, battle-picture.map-files]
+- id: battle-picture.crossing-no-kind
+  kind: rule
+  says: "The walking ground doesn't say whether a crossing is a bridge or a ford, so they are told only that men can walk there. Water stays not known."
+  uses: [battle-picture.crossing-measured, battle-picture.not-known]
+- id: battle-picture.crossing-drawn
+  kind: rule
+  says: Each crossing they are told of is marked on the picture with its name, so that ground nobody can cross never seems to run through it.
+  uses: [battle-picture.crossings-told, battle-picture.names-same, battle-picture.field-shows]
+- id: battle-picture.crossing-room
+  kind: rule
+  says: The battle room finds and measures the crossings once, while the battle loads, and hands them to the game. The game never looks for them in its own pictures. If that fails, the text says that crossings are not known.
+  uses: [battle-picture.crossing-measured, battle-picture.not-known]
+- id: battle-picture.crossing-place
+  kind: rule
+  says: The name of a crossing, and of each of its two ends, can stand in an order as a place. The near end is the one on the side where the army of the one who is told stood at the start.
+  uses: [battle-picture.crossings-told, battle-picture.crossing-room, battle-words.place]
+  note: "The ends count: to hold a bridge can mean on it or behind its end, and few have room on it. Words from the lieutenant's chat, Dec 31, 2026."
 - id: battle-picture.siege-shows
   kind: rule
   says: In a siege it also shows the walls with their towers, gates, breaches, ladders, siege towers, the ram, engines and archers' places, each as it stands at that moment.

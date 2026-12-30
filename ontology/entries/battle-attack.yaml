@@ -15,6 +15,10 @@
   says: "As the attacker the agent is told so at the start and in each later conversation: I needn't come to it, waiting takes no field, it attacks or retreats, and what it does before an attack is there to prepare one."
   uses: [battle-attack.or-retreat, battle-retreat.told-at-start]
   note: "Gathering men, falling back and shooting are allowed as preparation. It is told facts and the rule, no advice."
+- id: battle-attack.luring-idle
+  kind: rule
+  says: "As the attacker it is told that pulling back and standing until I come counts as standing idle, not as preparing an attack."
+  uses: [battle-attack.told, battle-attack.idle]
 - id: battle-attack.not-known
   kind: rule
   says: Where the kind of battle or the agent's side in it isn't known, it isn't told that it is the attacker, nothing is asked of it for standing still, and it has no retreat.
