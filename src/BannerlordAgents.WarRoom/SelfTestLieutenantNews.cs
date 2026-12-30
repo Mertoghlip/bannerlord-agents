@@ -59,6 +59,17 @@ namespace BannerlordAgents.WarRoom
                 Tell(b);
                 Check(!none.Contains(head) && !b.Answer(talk).Contains(head), "without order news there is no such heading");
 
+                // lieutenant.old-sieges
+                b = new OverlapBench(root, "news-sieges");
+                b.Write(1, "How do we stand?");
+                string chatFile = Path.Combine(b.Channel, "chat.json");
+                var withSieges = (JsonObject)JsonNode.Parse(File.ReadAllText(chatFile));
+                withSieges["sieges_without_limit"] = new JsonArray("Harl [lord_harl]: Stonewall [castle_stonewall] (withdraw_on_relief 1.2)");
+                File.WriteAllText(chatFile, withSieges.ToJsonString());
+                string sieges = b.Answer(talk);
+                b.Write(2, "And now?");
+                Check(sieges.Contains("\nSIEGES UNDER WAY WITHOUT A LIMIT") && sieges.Contains("\n- Harl [lord_harl]: Stonewall") && sieges.Contains("Nothing changes without their word") && !b.Answer(talk).Contains("SIEGES UNDER WAY"), "sieges a loaded save holds without a limit are named, and only in a message that has them");
+
                 // the receipts: hundreds of lines of orders speaking between them
                 string log = Path.Combine(b.Channel, "receipts.log");
                 void Speaks(int many) => File.AppendAllText(log, string.Concat(Enumerable.Range(0, many).Select(i => "09:00:0" + i % 10 + (i % 3 == 0 ? "  order ended: Imák's rest ended: Besieging now.\n" : "  tool: Imák waited " + i + " hours near Nanduhirion; 5 of 6 lords came. Besieging now.\n"))));

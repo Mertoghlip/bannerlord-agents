@@ -158,6 +158,7 @@ namespace BannerlordAgents
             _dir = Paths.Data(campaign);
             MarkLoad(loadedAt, agents);
             Tools.Runner.Reset();
+            HostBook.Reset();
             WakeRules.Reset();
             Writes.Reset();
             Outcomes.Reset();
@@ -215,11 +216,11 @@ namespace BannerlordAgents
         public static Snapshot LatestFor(string realm) => Agents.Of(realm)?.Latest ?? Latest;
 
         /// <summary>A tool's call-back (worker): a notice for its realm, so it reaches the agent with this hour's poke.</summary>
-        public static void ToolNotice(string text, string party, double hours, string place = null, string realm = null)
+        public static void ToolNotice(string text, string party, double hours, string place = null, string realm = null, string news = null, string reason = null)
         {
             string fid = realm ?? Latest?.Watched;
             if (fid == null) return;
-            OnNotice(new Notice { Id = NoticeIds.Next(), Hours = hours, Kind = "tool", Text = text, Factions = { fid }, Party = party, Place = place });
+            OnNotice(new Notice { Id = NoticeIds.Next(), Hours = hours, Kind = "tool", Text = text, Factions = { fid }, Party = party, Place = place, News = news, Reason = reason });
         }
 
         /// <summary>Every id the agent may legitimately be shown this hour beyond the report's own lists (for the fog check).</summary>
@@ -409,6 +410,8 @@ namespace BannerlordAgents
                 // the tools first: their call-backs of this hour go out with the next poke
                 Timed(ms, "orders", () => Tools.Runner.OnHour(v, ag));
                 Timed(ms, "look", () => Observe(v, v.Watched, v.WatchedSees, v.HostileToWatched, false));
+                // the enemy hosts it sees, for their numbers and their growth (Dec 30): every hour, also those no report is written in. No wake comes of it (reports.host-whose)
+                Guarded("the enemy hosts of the hour", () => Timed(ms, "hosts", () => HostBook.Note(Tools.Runner.WorldFor(v))));
                 // the realm's numbers at each day's start, for the episode index (0.13, C4)
                 if (ag.On && !ag.Config.IsLieutenant) Episodes.MaybeDay(v);
             }
@@ -1274,7 +1277,7 @@ namespace BannerlordAgents
 
         private static Trigger LineOf(Notice n) => new Trigger
         {
-            Hours = n.Hours, Kind = n.Kind, Text = n.Text, Party = n.Party, Place = n.Place, Notice = n.Id, Facts = n.Urgent ? new LineFacts { Urgent = true } : null
+            Hours = n.Hours, Kind = n.Kind, Text = n.Text, Party = n.Party, Place = n.Place, Notice = n.Id, Facts = n.Urgent ? new LineFacts { Urgent = true } : null, News = n.News, Reason = n.Reason
         };
 
         /// <summary>A poke the war room has not answered holds back the next for at most this many in-game hours (a call that failed never answers).</summary>

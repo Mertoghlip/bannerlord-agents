@@ -48,7 +48,9 @@ namespace SmokeTest
             var unnamed = new List<string>();
             int all = 0;
             // grave though the order goes on, or not grave though nothing of the order says so: sorted by hand
-            var goesOn = new Regex(@"^(A relief |Decide on the storm|\S+ (holds off besieging|storms|lifts the siege|lifted the siege|holds the storm|is (still|now|strong)))|is besieged by|, besieged by|is now under siege");
+            var goesOn = new Regex(@"^(A relief |Decide on the storm|\S+ (holds off besieging|storms|lifts the siege|lifted the siege|holds the storm|is (still|now|strong)|pulls back from the siege|leaves the siege of \S+ for want of food))|is besieged by|, besieged by|is now under siege|^The limit at which ");
+            // the order ends there, and he is safely home: what brought him there was told already
+            var home = new Regex(@"^\S+ is inside \S+, home from the siege of ");
             System.Reflection.Assembly mod = typeof(OrderNews).Assembly;
             foreach (string file in mod.GetManifestResourceNames().Where(n => n.Contains(".Library.") && n.EndsWith(".json")))
             {
@@ -66,7 +68,7 @@ namespace SmokeTest
                     OrderNews.Reading read = OrderNews.ReadingOf(Said(text, "p1", "the place of his order"));
                     if ((poke.Contains("{me}") && read.Lord != "Imák") || (Regex.IsMatch(poke, @"\{(at|target|haven|idle_at|refuge)\}") && !read.Key.Contains("Nanduhirion") && !read.Key.Contains("Kargoth"))) unnamed.Add(read.Lord + " / " + read.Key + " / " + text);
                     bool grave = OrderNews.Grave(Said(text));
-                    if (grave != (end == "fail" || end == "stop" || goesOn.IsMatch(text))) wrong.Add((grave ? "GRAVE " : "not grave ") + "(end " + (end ?? "none") + ") " + text);
+                    if (grave != ((end == "fail" || end == "stop" || goesOn.IsMatch(text)) && !home.IsMatch(text))) wrong.Add((grave ? "GRAVE " : "not grave ") + "(end " + (end ?? "none") + ") " + text);
                 }
             }
             Check(all > 150 && unsorted.Count == 0, "lieutenant.news-grave: each of the " + all + " sentences in the order library is sorted by itself, none by its words alone: " + string.Join(" / ", unsorted.Take(5)));
@@ -102,6 +104,19 @@ namespace SmokeTest
                 (false, "The order \"Imák recruits from Erebor onward, place by place, to 80% of the ranks and then the clan's own troop lines\" ended: the ranks are full (120 men), all of the clan's own troop lines."),
                 (false, "The order \"Imák supply Erebor (days 10)\" ended: handed over 40 food at Erebor; it now has 300 of 400, about 12 days under siege; its next order starts."),
                 (true, "The order \"Imák defend Erebor\" ended: the lord joined another lord's army."),
+                (false, "The order \"Imák recruits\" ended: volunteers are within reach, but he has too little gold: 3,075 and the cheapest of them costs 90; the game keeps a lord above 3,050."),
+                (false, "The order \"Imák recruits\" ended: volunteers are within reach, but his wages are at their cap: 900 a day of the 900 his clan lets him pay (the game sets it)."),
+                (true, "Imák's supply order is over: he reached Erebor with no food to spare; it has 30 of 400, about a day under siege."),
+                (true, "The order \"Imák watches the ford\" ended: something nobody has listed."),
+                (false, "The order \"Imák recruits from Erebor onward, place by place, to 80% of the ranks\" ended: Erebor can no longer give recruits."),
+                (false, "Imák's recruit order is over: something nobody has listed."),
+                (false, "The order \"Galadriel, Lady of Lothlórien recruits\" ended: something nobody has listed."),
+                (true, "The order \"Imák watches the ford, then recruits from Erebor onward\" ended: something nobody has listed."),
+                (false, "The order \"Imák recruits\" ended: nothing left to recruit within reach, ranks at 71%; its next order starts."),
+                (false, "The order \"Imák supply Erebor\" ended: Erebor needs no food: it has 390 of 400, about 12 days under siege; its next order starts."),
+                (false, "The order \"Imák defend Erebor\" ended: called to your army."),
+                (false, "The order \"Imák raids Fiskvik\" ended: Fiskvik has been looted."),
+                (true, "Your siege camp at Nanduhirion is attacked: Bolga and 12 more struck. Theirs 13 lords, strength 19,949, yours 35 lords, strength 16,815. Nobody leaves this battle until it is over."),
                 (false, "The order \"Imák defend Erebor\" ended: replaced by a Party AI Controls order of the lieutenant's."),
                 (false, "Imák's recruit order is over: nothing left to recruit within reach, ranks at 71%. Imák goes on guard at Erebor [town_E1] (a defend order with its usual numbers) until you give him another order."),
                 (false, "Imák does not go on guard after all: he marches in Táli's army."),
@@ -203,6 +218,10 @@ namespace SmokeTest
             List<string> sorted = OrderNews.Together(sorts.Select((x, i) => Said(x, "a", "x", 200 - i))).Select(g => g.Newest).ToList();
             Check(sorted.SequenceEqual(new[] { 4, 7, 3, 2, 1, 0, 5, 6 }.Select(i => sorts[i])), "lieutenant.news-grave: the gravest first, in the order of the entry, then the newest: " + string.Join(" / ", sorted));
             // an army taken with its lords
+            // news of a lord while he led no party comes without one
+            string[] eight = { "Higisil", "Hodemor", "Radbug", "Girda", "Lek", "Nali", "Orvar", "Tyaska" };
+            OrderNews.Group refused = OrderNews.Together(Enumerable.Range(0, 19).Select(i => { OrderNews.Line l = Said(eight[i % 8] + "'s next order was refused: Tugabag is no longer an enemy's.", "p" + i % 8, "town_x"); if (i < 2) l.Party = null; return l; })).Single();
+            Check(refused.Count == 19 && refused.Lords.Count == 8 && refused.Tail.Contains("19 times, for 8 lords") && refused.Tail.Contains("and 2 others"), "lieutenant.news-together: a lord whose news once came without a party is one lord (" + refused.Tail + ")");
             List<OrderNews.Group> taken = OrderNews.Together(Enumerable.Range(0, 17).Select(i => Said("The order \"" + (i % 2 == 0 ? "Lord " : "Hûn, of the ") + (char)('A' + i) + "un besiege Nanduhirion (muster_hours " + i + ")\" ended: the lord was taken prisoner.", "p" + i, null, 200, "order_ended")));
             Check(taken.Count == 1 && taken[0].Count == 17 && taken[0].Grave && taken[0].Lords.Contains("Lord Aun") && taken[0].Lords.Contains("Hûn, of the Bun"), "lieutenant.news-together: seventeen lords of one siege, taken, are one grave line: " + string.Join(" | ", taken.Take(3).Select(g => g.Text)));
             // sentences of its own orders
@@ -333,6 +352,31 @@ namespace SmokeTest
                 Part(ForMyEyes);
                 Part(OfFollowedLords);
                 Part(FollowedOverALoad);
+                Part(SiegesOfBefore);
+                Part(ByItsKind);
+            }
+
+            /// <summary>lieutenant.old-sieges: named with my next words after the load, until an answer to them is taken.</summary>
+            private void SiegesOfBefore()
+            {
+                var old = (List<string>)Field(typeof(CarryOn), "OldSieges").GetValue(null);
+                string In(JObject chat) => string.Join(" / ", (chat?["sieges_without_limit"] as JArray ?? new JArray()).Select(x => (string)x));
+                old.Add("Galenor [lord_M4_1]: Nanduhirion [town_MM3] (withdraw_on_relief 1.2)");
+                JObject first = Sent("How do we stand?"), second = Sent("Well?");
+                _check(In(first).Contains("Nanduhirion") && In(second).Contains("Nanduhirion"), "lieutenant.old-sieges: my next words name the sieges without a limit, and later ones too until an answer is there (" + In(first) + " | " + In(second) + ")");
+                Answer(Number(second));
+                JObject third = Sent("Good.");
+                _check(CarryOn.SiegesWithoutLimit().Count == 0 && In(third) == "", "lieutenant.old-sieges: then no more (" + In(third) + ")");
+                Answer(Number(third));
+            }
+
+            /// <summary>News that says its own kind goes by that and not by its words (contract safer-orders, Trigger.News).</summary>
+            private void ByItsKind()
+            {
+                Hear(new Trigger { Hours = 112100, Kind = "tool", Text = "Something nobody has sorted at Nanduhirion.", Party = "p_girion", Place = "castle_mine", News = "camp_attacked" });
+                JObject chat = Sent("And?");
+                _check(Told(chat).StartsWith("GRAVE, ") && Told(chat).Contains("nobody has sorted"), "news of an attacked camp is grave by its kind, whatever its words (" + Told(chat) + ")");
+                Answer(Number(chat));
             }
 
             /// <summary>The save made at this hour of the game that is played (until; at: when, by the clock on the wall) is loaded.</summary>

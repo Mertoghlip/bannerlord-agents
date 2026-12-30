@@ -1073,7 +1073,7 @@ namespace SmokeTest
             at = 700;
             Lines("who, where, with whom, the numbers and all that comes after it, or why that can't be",
                 ("{\"lord\": \"lord_girion\", \"do\": \"gather\", \"at\": \"castle_mine\", \"lords\": [\"lord_son\", \"lord_brand\"], \"wait_hours\": 72, \"settings\": {\"caution\": 0.5}, \"why\": \"a secret\", \"then\": {\"do\": \"besiege\", \"at\": \"castle_two\", \"then\": {\"lord\": \"lord_son\", \"do\": \"rest\", \"at\": \"castle_mine\"}}}",
-                 "lord_girion: gather castle_mine, with lord_son, lord_brand (caution 0.5, wait hours 72); then besiege castle_two; then lord_son: rest castle_mine"),
+                 "lord_girion: gather castle_mine, with lord_son, lord_brand (caution 0.5, wait hours 72); then besiege castle_two (started with the ruler's values: pull back 0.75, food home 1; 0 switches one off); then lord_son: rest castle_mine"),
                 ("{\"lord\": \"lord_girion\", \"do\": \"gift\", \"target\": \"lord_brand\", \"amount\": 50000}", "lord_girion: gift lord_brand (amount 50,000, keep 10,000)"),
                 ("{\"do\": \"my_army\", \"lords\": [\"lord_son\"], \"at\": \"castle_mine\"}", "Your army (gathering at castle_mine): call lord_son"),
                 ("{\"lord\": \"lord_brand\", \"do\": \"release\", \"lords\": [\"lord_son\"]}", "lord_brand: release lord_son"),

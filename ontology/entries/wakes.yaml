@@ -21,3 +21,16 @@
   kind: rule
   says: The list in an agent's instructions names everything that wakes it by itself. For all else it sets watches of its own.
   note: "Dec 25, 2026: five things were missing from it."
+- id: wakes.pulled-back
+  kind: rule
+  says: A siege or a gathering given up by its limit for pulling back wakes the agent at once.
+  uses: [besiege.pulls-back, gather.breaks-off]
+  note: A realm's agent, not my lieutenant (lieutenant.what-wakes).
+- id: wakes.asked
+  kind: rule
+  says: A relief that asks, a lord who can't come any more, an army that went home and a lord who left a camp for hunger wait for the agent like other news that isn't urgent.
+  uses: [wakes.gathered, relieve.asks, relieve.out-of-reach, orders.named-lost, gather.stands-end, besiege.hungry-goes]
+- id: wakes.not-begun
+  kind: rule
+  says: That an order or a storm hasn't begun wakes no agent. It reads of that with its next message.
+  uses: [orders.begin-told]

@@ -44,6 +44,8 @@ namespace BannerlordAgents.Tools
         public readonly Dictionary<string, double> Settings = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         public JObject Then;
         public int Poke = -1;
+        /// <summary>The options my starting values put in (Dec 30, OrderStarts): only orders out of my lieutenant's answers have any.</summary>
+        public readonly List<string> Starts = new List<string>();
         /// <summary>
         /// The tool itself (0.13): ours from the library, or the agent's own (kept or one-off), the very version the order was given
         /// with, so an order keeps its version when the tool is changed later. Null: the library's tool by name.
@@ -168,6 +170,8 @@ namespace BannerlordAgents.Tools
         /// <summary>His step's own move while a siege keeps him inside instead (Dec 30, StayInSiege); none when he makes it.</summary>
         public Move Kept;
         public bool HasKept;
+        /// <summary>The sort of news, and the word for why, of the rule that ends the order now (Finish says it with where its lord goes).</summary>
+        public string EndNews, EndReason;
         /// <summary>The siege of ours whose camp he left to ride to a fight, until he is back in it with no fight to ride to: he counts as gone from it (orders.help-from-camp).</summary>
         public string FromCamp;
         /// <summary>The order he was handed on to (Left), for a save made before the game's side has started it: it starts at his first hour after the load.</summary>
@@ -175,6 +179,26 @@ namespace BannerlordAgents.Tools
         /// <summary>He goes on guard at his next hour (GoOnGuard), with this said first: an order that ended where the realm's picture was not at hand.</summary>
         public string GuardDue;
         public readonly List<string> Held = new List<string>();
+        /// <summary>
+        /// The limit for pulling back as this hour's look found it (Dec 30, Runner.NoteLimit; null: it doesn't count now), and for how many hourly looks running each of its two counts has
+        /// met it, the last of them when and against which limit.
+        /// </summary>
+        public PullBack Limit;
+        public int NearRun, ReliefRun;
+        public double LimitAt = double.NaN, LimitWas = double.NaN;
+        /// <summary>Since when he stays in the camp for its storm although his limit is met (besiege.storms-instead; NaN: he doesn't).</summary>
+        public double StormFrom = double.NaN;
+    }
+
+    /// <summary>A lord's limit for pulling back as his order's last hourly look found it (Dec 30, orders.limit-met).</summary>
+    internal sealed class PullBack
+    {
+        /// <summary>The limit, and what is held against it now: the higher of the enemies within reach and the relief's odds, each as a share of our side.</summary>
+        public double Limit, Share;
+        /// <summary>For how many hourly looks running it has been met (0: it isn't).</summary>
+        public int Hours;
+        public World.Reach Reach;
+        public string Place;
     }
 
     /// <summary>
@@ -235,6 +259,7 @@ namespace BannerlordAgents.Tools
             CloseTold.Clear();
             FoodFailed.Clear();
             ReceiptNotes.Clear();
+            CampAttacks.Reset();
             Courses.Clear();
             CoursesNoted.Clear();
             EmptiedTold.Clear();
@@ -345,6 +370,7 @@ namespace BannerlordAgents.Tools
                 w.FirstLook = true;
                 Step(t, w);
                 if (OutOfSiege(t, w) is string leaves) NoteForReceipt(id, TakeReceiptNote(id) is string before ? before + ". " + leaves : leaves);
+                if (LimitNow(t, w) is string within) NoteForReceipt(id, TakeReceiptNote(id) is string said ? said + ". " + within : within);
             }
         }
 
@@ -449,7 +475,7 @@ namespace BannerlordAgents.Tools
                 ["order"] = new JObject
                 {
                     ["tool"] = o.Tool, ["lord"] = o.Lord, ["lord_name"] = o.LordName, ["party"] = o.Party, ["at"] = o.At, ["target"] = o.Target, ["why"] = o.Why, ["source"] = o.Source,
-                    ["words"] = o.Words, ["by_itself"] = o.ByItself, ["realm"] = o.Realm, ["lords"] = new JArray(o.Lords), ["places"] = new JArray(o.Places), ["settings"] = settings, ["then"] = o.Then, ["poke"] = o.Poke
+                    ["words"] = o.Words, ["by_itself"] = o.ByItself, ["realm"] = o.Realm, ["lords"] = new JArray(o.Lords), ["places"] = new JArray(o.Places), ["settings"] = settings, ["starts"] = new JArray(o.Starts), ["then"] = o.Then, ["poke"] = o.Poke
                 },
                 ["settings"] = live, ["memory"] = ToJson(new Dictionary<string, object>(t.Memory, StringComparer.OrdinalIgnoreCase)),
                 ["finished"] = t.Finished, ["stand"] = t.HasStand ? MoveJson(t.Stand) : null, ["going_back"] = t.GoingBack, ["guard_due"] = t.GuardDue,
@@ -465,7 +491,8 @@ namespace BannerlordAgents.Tools
                 ["steps"] = t.Steps, ["last_step"] = t.LastStep, ["still_x"] = t.StillX, ["still_y"] = t.StillY, ["still_since"] = Num(t.StillSince), ["stall_told"] = Num(t.StallTold),
                 ["call_back_day"] = t.CallBackDay, ["day_call_backs"] = t.DayCallBacks, ["slow_hours"] = t.SlowHours, ["held"] = new JArray(t.Held),
                 ["idle_at"] = t.IdleAt, ["idle_since"] = Num(t.IdleSince),
-                ["food_start_items"] = t.FoodStartItems, ["food_start_days"] = t.FoodStartDays, ["camp_food_told"] = t.CampFoodTold
+                ["food_start_items"] = t.FoodStartItems, ["food_start_days"] = t.FoodStartDays, ["camp_food_told"] = t.CampFoodTold,
+                ["limit"] = double.IsNaN(t.LimitAt) ? null : new JObject { ["near"] = t.NearRun, ["relief"] = t.ReliefRun, ["at"] = t.LimitAt, ["was"] = Num(t.LimitWas), ["storm_from"] = Num(t.StormFrom) }
             };
         }
 
@@ -510,6 +537,7 @@ namespace BannerlordAgents.Tools
             };
             foreach (JToken x in oj["lords"] as JArray ?? new JArray()) o.Lords.Add((string)x);
             foreach (JToken x in oj["places"] as JArray ?? new JArray()) o.Places.Add((string)x);
+            foreach (JToken x in oj["starts"] as JArray ?? new JArray()) o.Starts.Add((string)x);
             if (oj["settings"] is JObject os) foreach (JProperty p in os.Properties()) o.Settings[p.Name] = (double)p.Value;
             RealmAgent owner = o.Realm == null ? Agents.For(null) : Agents.Serving(o.Realm);
             if (owner == null) return "no agent serves the realm";
@@ -554,6 +582,14 @@ namespace BannerlordAgents.Tools
             t.CloseOn = (string)j["close_on"];
             t.Struck = (string)j["struck"];
             t.CloseSince = Dbl(j["close_since"]);
+            if (j["limit"] is JObject lim)
+            {
+                t.NearRun = (int?)lim["near"] ?? 0;
+                t.ReliefRun = (int?)lim["relief"] ?? 0;
+                t.LimitAt = Dbl(lim["at"]);
+                t.LimitWas = Dbl(lim["was"]);
+                t.StormFrom = Dbl(lim["storm_from"]);
+            }
             if (MoveOf(j["stand"]) is Move stand) { t.Stand = stand; t.HasStand = true; }
             // (one sheltering, buying food or riding to help keeps that move: afterwards he gets the first step's anyway)
             t.StartOver = LastResumeUpgraded && !t.Finished && !string.Equals((string)j["state"], t.State, StringComparison.OrdinalIgnoreCase) && t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null;
@@ -773,8 +809,15 @@ namespace BannerlordAgents.Tools
         /// <summary>Our siege order (0.17.5; not an agent's own tool of that kind).</summary>
         private static bool OurSiege(ToolInstance t) => t.Def.Author == "ours" && string.Equals(t.Def.Name, "besiege", StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>Has our siege order lifted its siege by its withdraw bar: on his way into the refuge, or stopped there?</summary>
+        /// <summary>Has our siege order lifted its siege by a bar of its own: on his way into the refuge, or stopped there?</summary>
         private static bool Lifted(ToolInstance t) => OurSiege(t) && (new[] { "withdraw", "elsewhere", "stranded", "out" }.Contains(t.State, StringComparer.OrdinalIgnoreCase));
+
+        /// <summary>By which one, for a receipt: the limit for pulling back and the want of food are its own since Dec 30.</summary>
+        private static string LiftedBy(ToolInstance t)
+        {
+            double by = t.Memory.TryGetValue("lifted_by", out object v) ? Expr.Number(v) : 0;
+            return by == 1 ? "by its limit for pulling back" : by == 2 ? "for want of food" : "by its withdraw bar";
+        }
 
         /// <summary>
         /// A siege order given again for the place the run already besieges or marches on (0.17.5, Orders.Issue): the run keeps its state and
@@ -798,6 +841,7 @@ namespace BannerlordAgents.Tools
             {
                 string was = t.State;
                 bool lifted = Lifted(t);
+                string by = LiftedBy(t);
                 var before = new Dictionary<string, double>(t.Settings, StringComparer.OrdinalIgnoreCase);
                 // the order door leaves the realm to a run's start, and an order with none would run on the first agent listed
                 o.Realm = o.Realm ?? t.Order.Realm;
@@ -807,7 +851,7 @@ namespace BannerlordAgents.Tools
                 Diag.Event("tool", "given again", new { id, tool = t.Def.Name, lord = o.Lord, state = was, started_again = true, in_camp = o.InCamp });
                 Start(id, o);
                 string more = TakeReceiptNote(id);
-                NoteForReceipt(id, who + (lifted ? " had lifted that siege by its withdraw bar" : "'s siege order from before was over") + ", so the order starts again from its beginning" + NowDoing(id) + WentBack(before, id, o) + (more != null ? ". " + more : ""));
+                NoteForReceipt(id, who + (lifted ? " had lifted that siege " + by : "'s siege order from before was over") + ", so the order starts again from its beginning" + NowDoing(id) + WentBack(before, id, o) + (more != null ? ". " + more : ""));
                 return;
             }
             if (o.Signature() == t.Order.Signature())
@@ -819,8 +863,18 @@ namespace BannerlordAgents.Tools
                 return;
             }
             var had = new Dictionary<string, double>(t.Settings, StringComparer.OrdinalIgnoreCase);
+            // Dec 30 (orders.older-version, lieutenant.old-sieges): a run from an older save has kept the rules it was given by. The new numbers go by today's, or a limit for pulling back
+            // named now would count for nothing; its first hour gives it what the new rules remember beside what it remembers already
+            if (Library.Get(t.Def.Name) is ToolDef today && today.Json != t.Def.Json && t.State != null && today.States.ContainsKey(t.State))
+            {
+                Diag.Event("tool", "given again by today's rules", new { id, tool = t.Def.Name, lord = t.Order.Lord, state = t.State });
+                t.Def = today;
+                t.FillInit = true;
+            }
             t.Order.Settings.Clear();
             foreach (KeyValuePair<string, double> kv in o.Settings) t.Order.Settings[kv.Key] = kv.Value;
+            t.Order.Starts.Clear();
+            t.Order.Starts.AddRange(o.Starts);
             foreach (SettingDef sd in t.Def.Settings.Values)
                 t.Settings[sd.Name] = o.Settings.TryGetValue(sd.Name, out double v) ? Math.Max(sd.Min, Math.Min(sd.Max, v)) : sd.Default;
             if (t.Settings.Any(kv => OfTheStorm(kv.Key) && (!had.TryGetValue(kv.Key, out double old) || Math.Abs(old - kv.Value) > 1e-9))) t.Memory[ChangedKey] = Diag.Hours;
@@ -832,7 +886,8 @@ namespace BannerlordAgents.Tools
             t.Order.Why = o.Why;
             t.Order.Poke = o.Poke;
             Diag.Event("tool", "given again", new { id, tool = t.Def.Name, lord = t.Order.Lord, state = t.State, lords = t.Order.Lords, settings = new Dictionary<string, double>(t.Settings) });
-            NoteForReceipt(id, "that siege order goes on where it stands, not started over" + NowDoing(id) + WentBack(had, id, o));
+            string limit = (t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm)) is Snapshot s0 && s0.Watched != null ? LimitNow(t, WorldFor(s0, t)) : null;
+            NoteForReceipt(id, "that siege order goes on where it stands, not started over" + NowDoing(id) + WentBack(had, id, o) + (limit != null ? ". " + limit : ""));
             StormRuleNow(t);
         }
 
@@ -872,6 +927,7 @@ namespace BannerlordAgents.Tools
                 foreach (Action run in due) run();
             }
             if (agent != null && s.Watched != null && ShutIn.Count > 0) OutOfSiege(WorldFor(s));
+            if (agent != null && s.Watched != null) CampAttacks.Hour(s, () => WorldFor(s));   // whatever orders its lords hold (Dec 30)
             if (agent == null || agent.Tools.Count == 0 || s.Watched == null) return;
             World w = WorldFor(s);
             // where the enemies the realm sees are (0.16): the recruit order's tour passes by stops under threat (RecruitTour, on the game's thread)
@@ -978,6 +1034,7 @@ namespace BannerlordAgents.Tools
             NoteAside(t, w);
             NoteSight(t, w);
             KnowsUnled(t, w);
+            NoteLimit(t, me, w, scope, behind);
             t.AskedAt = w.Hours;
             // the rules run in the hour a tool starts too, so a first step that decides at once (go in, or stop close) does;
             // riding to relieve a lord in a fight comes before both (0.13.15)
@@ -1045,9 +1102,139 @@ namespace BannerlordAgents.Tools
             return s.PartyById.TryGetValue(h.Besieger, out PartyRow lead) && lead.Faction == realm ? lead.Id : null;
         }
 
+        /// <summary>The parties whose orders take them to a place, or to a party (Dec 30, orders.reach-ours): the lords of every order in force there, and those it names.</summary>
+        internal static HashSet<string> BoundFor(World w, string place, string party)
+        {
+            var set = new HashSet<string>(StringComparer.Ordinal);
+            foreach (ToolInstance t in InForceOf(w))
+            {
+                if (t.Finished || !(place != null && t.Order.At == place || party != null && (t.Order.Party == party || t.Order.Target == party))) continue;
+                set.Add(t.Order.Party);
+                foreach (string lord in t.Order.Lords) set.Add(lord);
+            }
+            return set;
+        }
+
         /// <summary>A realm's siege orders whose lords besiege a place now.</summary>
         private static IEnumerable<ToolInstance> SiegesAt(string realm, string place)
             => (Agents.Serving(realm)?.Tools.Values ?? Enumerable.Empty<ToolInstance>()).Where(t => t.Order.At == place && t.Settings.ContainsKey("storm") && Besieges(t));
+
+        // ---------- the limit for pulling back (Dec 30, orders.limit-met, besiege.pull*) ----------
+
+        /// <summary>
+        /// A siege order's hourly look at its limit for pulling back, before its own rules are asked: the enemies within reach (World.WithinADay), and beside them the relief's odds as the older bar
+        /// weighs them (besiege.pull-back-relief), each with a run of its own of hours in which it has met the limit. It counts only while his camp stands, by the measure the older bar goes by
+        /// (besiege.not-too-early). What the rules go by stands in the order's memory: limit_near and limit_relief, the hours running once there are enough of them, and limit_storm while the camp is
+        /// to storm instead. An order with no limit has nothing reckoned and nothing changed.
+        /// </summary>
+        private static void NoteLimit(ToolInstance t, PartyRow me, World w, Scope scope, bool behind)
+        {
+            if (!OurSiege(t) || !t.Settings.TryGetValue("pull_back", out double limit) || (!(limit > 0) && t.Limit == null && double.IsNaN(t.LimitAt))) return;
+            string at = t.Order.At;
+            bool counts = limit > 0 && !behind && at != null && me.Besieging == at && Besieges(t) && CampStands(t, w, scope);
+            if (!counts)
+            {
+                t.Limit = null;
+                t.NearRun = t.ReliefRun = 0;
+                t.LimitAt = t.LimitWas = t.StormFrom = double.NaN;
+            }
+            else
+            {
+                World.Reach r = w.WithinADay(at, t.Settings.TryGetValue("near_hours", out double hours) ? hours : double.NaN);
+                double odds = Expr.Number(scope.Call("fight_odds", new object[] { at }));
+                if (double.IsNaN(odds)) odds = 0;
+                if (limit > t.LimitWas) t.NearRun = t.ReliefRun = 0;   // raised since: what met the lower one says nothing of it
+                int look = t.LimitAt == w.Hours ? 0 : 1;   // a second look at the same hour is none of its own
+                t.NearRun = r.Share >= limit - 1e-9 ? Math.Max(1, t.NearRun + look) : 0;
+                t.ReliefRun = odds >= limit - 1e-9 ? Math.Max(1, t.ReliefRun + look) : 0;
+                t.LimitAt = w.Hours;
+                t.LimitWas = limit;
+                t.Limit = new PullBack { Limit = limit, Share = Math.Max(r.Share, odds), Hours = Math.Max(t.NearRun, t.ReliefRun), Reach = r, Place = at };
+            }
+            int near = t.NearRun >= Safer.LimitHours ? t.NearRun : 0, relief = t.ReliefRun >= Safer.LimitHours ? t.ReliefRun : 0;
+            bool storms = near + relief > 0 && StormsInstead(w, at);
+            if (!storms) t.StormFrom = double.NaN;
+            else if (double.IsNaN(t.StormFrom)) t.StormFrom = w.Hours;
+            t.Memory["limit_near"] = (double)near;
+            t.Memory["limit_relief"] = (double)relief;
+            t.Memory["limit_storm"] = storms && w.Hours < t.StormFrom + Safer.BeginHours - 1e-6 ? 1.0 : 0.0;
+        }
+
+        /// <summary>Has his camp stood for 2 hours, or does it hold half of our side there, as the older bar for withdrawing asks (besiege.not-too-early)? One first seen this hour stands since now.</summary>
+        private static bool CampStands(ToolInstance t, World w, Scope scope)
+        {
+            double since = t.Memory.TryGetValue("camp_at", out object v) ? Expr.Number(v) : double.NaN;
+            if (since >= 0 && w.Hours >= since + 2) return true;
+            double camp = Expr.Number(scope.Call("camp_strength", new object[] { t.Order.At }));
+            return camp * 2 >= Math.Max(camp, Expr.Number(scope.Call("mates_strength", new object[] { t.Order.At, 6.0 })));
+        }
+
+        /// <summary>
+        /// Does our camp at a place storm rather than pull back (besiege.storms-instead)? The storm guard of its leader's order finds a storm safe this hour, that order's own rule for it is met, and
+        /// it doesn't wait for the answer to the question about whole realms. With the guard switched off, or a leader without a siege order, nothing finds it safe.
+        /// </summary>
+        private static bool StormsInstead(World w, string place)
+        {
+            ToolInstance lead = ForParty(Decider(w.S, w.Realm, place));
+            SiegeRow g = w.Siege(place);
+            if (lead == null || g == null || !lead.Settings.TryGetValue("storm_guard", out double guard) || !(guard > 0) || !(StormRuleOf(lead) is StormRule rule)) return false;
+            bool trust = w.TrustLastPace;
+            World.StormCheckResult c;
+            try
+            {
+                w.TrustLastPace = lead.Settings.TryGetValue("unseen_floor", out double floor) && floor <= 0;   // as his own hour weighs it
+                c = w.StormCheck(place);
+            }
+            finally { w.TrustLastPace = trust; }
+            if (c == null || !c.Clear(guard)) return false;
+            if (lead.Settings.TryGetValue("storm_whole_realm", out double whole) && whole < 2 && ((whole <= 0 && c.WholeRealm) || c.Others.Count > 0)) return false;
+            return RuleMet(rule, DrillRuleOf(lead), g, w);
+        }
+
+        /// <summary>
+        /// Is a siege order's own rule for the storm met now, whatever holds the storm: what the game's side asks (StormGate.Decide), read from the hour's copy of the siege. Left to the game's
+        /// commander it is met once he could choose to storm.
+        /// </summary>
+        private static bool RuleMet(StormRule r, DrillRule drill, SiegeRow g, World w)
+        {
+            if (!(w.PrepHours(g.Settlement) <= 0.05)) return false;   // no camp storms before its preparations are done
+            if (r.Now) return true;
+            bool Works(EngineRow e) => e?.Type != null && !e.Reserve && e.Progress >= 1f && e.Redeploy >= 1f;
+            switch (r.Mode)
+            {
+                case 1: return g.Engines.Count(Works) >= r.Engines && (r.Ratio <= 0 || g.Defenders <= 0 || g.Attackers / g.Defenders >= r.Ratio);
+                case 2: return false;
+                case 3:
+                    return SiegeDrill.Storms(drill, g.WallsDown || (g.WallSections.Count > 0 && g.WallSections.All(x => x <= 1e-4f)), g.PlayerInside, g.DefEngines.Count(e => Works(e) && SiegeDrill.IsRanged(e.Type)),
+                                             g.Engines.Count(e => Works(e) && e.Type == SiegeDrill.FireOnager), g.Engines.Count(e => Works(e) && e.Type == SiegeDrill.Tower), g.Engines.Any(e => Works(e) && SiegeDrill.IsRam(e.Type)), out _);
+                default: return Forecast.Siege(g, w.Hours).FirstChanceAt <= w.Hours + 0.2;
+            }
+        }
+
+        /// <summary>
+        /// A lord's limit for pulling back, as his order's last hourly look found it; null when he holds no order with one that counts now: none was named, his camp doesn't stand yet, or the human
+        /// player leads it, where nobody leaves by himself (besiege.my-camp). Nothing is reckoned here.
+        /// </summary>
+        public static PullBack PullBackOf(string party)
+            => ForParty(party) is ToolInstance t && t.Limit != null && Besieges(t) && !MyCamp((t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm)), t.Limit.Place) ? t.Limit : null;
+
+        /// <summary>Does the human player lead the siege camp at a place?</summary>
+        private static bool MyCamp(Snapshot s, string place)
+            => s?.PlayerParty != null && place != null && s.SettlementById.TryGetValue(place, out SettlementRow h) && h.Besieger == s.PlayerParty;
+
+        /// <summary>
+        /// What the answer to a siege order with a limit for pulling back says of those within reach now (besiege.pulls-back); null without one. In enemy land somebody is nearly always within a day,
+        /// so the limit keeps nobody from laying the siege: the agent reads here how near it is already.
+        /// </summary>
+        private static string LimitNow(ToolInstance t, World w)
+        {
+            if (!OurSiege(t) || t.Finished || t.Order.At == null || !t.Settings.TryGetValue("pull_back", out double limit) || !(limit > 0)) return null;
+            double hours = t.Settings.TryGetValue("near_hours", out double n) ? n : Safer.ReachHours;
+            World.Reach r = w.WithinADay(t.Order.At, hours);
+            return "Within " + ToolDef.Num(hours) + " hours of march of " + w.Name(t.Order.At) + " now: " + w.ReachText(t.Order.At, hours)
+                   + (r.Lords == 0 ? "" : r.Ours > 0 ? "; that is " + Math.Round(100 * r.Share) + "% of your side's " + Text.N((int)Math.Round(r.Ours)) + " (your lords there, and this siege's who could be there as soon)" : "; none of your side could be there as soon")
+                   + ". He pulls back once it has been " + Math.Round(100 * limit) + "% at " + ToolDef.Num(Safer.LimitHours) + " hourly looks running while his camp stands (pull_back " + ToolDef.Num(limit) + ")";
+        }
 
         private const string UnledKey = "unled_told";
         private static bool ToldUnled(ToolInstance t) => t.Memory.TryGetValue(UnledKey, out object told) && Expr.Number(told) > 0;
@@ -1347,7 +1534,9 @@ namespace BannerlordAgents.Tools
                 // what a rule says as it ends the order goes out with where its lord goes from there (Finish), in one message
                 string says = fired.Poke != null ? Template.Fill(fired.Poke, scope, v => Show(v, w)) : null;
                 bool ends = t.Def.States.TryGetValue(fired.Go, out StateDef last) && last.End != null && !string.Equals(fired.Go, t.State, StringComparison.OrdinalIgnoreCase);
-                if (says != null && !ends) Poke(t, says, w);
+                if (says != null && !ends) Poke(t, says, w, fired.News, fired.Reason);
+                t.EndNews = ends ? fired.News : null;
+                t.EndReason = ends ? fired.Reason : null;
                 string from = t.State;
                 if (string.Equals(fired.Go, from, StringComparison.OrdinalIgnoreCase))
                 {
@@ -1760,14 +1949,14 @@ namespace BannerlordAgents.Tools
             bool failed = end == "fail" || end == "stop";
             if (!failed && t.Order.Then != null)
             {
-                if (says != null) Poke(t, says, w);
+                if (says != null) Poke(t, says, w, t.EndNews, t.EndReason);
                 Diag.Event("tool", "then", new { id = t.Id, tool = t.Def.Name, lord = t.Order.Lord, next = t.Order.Then.ToString(Newtonsoft.Json.Formatting.None) });
                 HandOn(t, t.Order.Then, guard: false);
                 return;
             }
             if (end == "hold")
             {
-                if (says != null) Poke(t, says, w);
+                if (says != null) Poke(t, says, w, t.EndNews, t.EndReason);
                 t.Pending = new Move { Verb = "hold" };
                 t.HasPending = true;
                 return;
@@ -1812,7 +2001,7 @@ namespace BannerlordAgents.Tools
                 // out of a besieged place he would ride into the camp, and the defenders would lose him (orders.over-in-siege)
                 string stays = lord + " stays inside " + w.Name(shut.Id) + " while it is besieged, and goes on guard once the siege is over";
                 if (where != null) where.Add(stays);
-                else if (!told) Tell(t, says + " " + stays + ".", w);
+                else if (!told) Tell(t, says + " " + stays + ".", w, t.EndNews, t.EndReason);
                 t.GuardDue = "";
                 t.Pending = new Move { Verb = "hold" };
                 t.HasPending = true;
@@ -1828,11 +2017,11 @@ namespace BannerlordAgents.Tools
                 t.HasPending = true;
                 if (where != null) where.Add(lord + " holds where he is (no holding of yours is fit for him to guard now)");
                 else if (told) Tell(t, lord + " cannot go on guard and holds where he is: no holding of yours is fit for him to guard now.", w);
-                else Tell(t, says + " " + lord + " holds where he is: no holding of yours is fit for him to guard now (each is under siege, just given up by him, out of his reach, or would not hold against an enemy marching on it).", w);
+                else Tell(t, says + " " + lord + " holds where he is: no holding of yours is fit for him to guard now (each is under siege, just given up by him, out of his reach, or would not hold against an enemy marching on it).", w, t.EndNews, t.EndReason);
                 return;
             }
             if (where != null) where.Add(lord + " goes on guard at " + w.Name(h.Id) + " [" + h.Id + "]");
-            else if (!told) Tell(t, says + " " + lord + " goes on guard at " + w.Name(h.Id) + " [" + h.Id + "] (a defend order with its usual numbers) until you give him another order.", w);
+            else if (!told) Tell(t, says + " " + lord + " goes on guard at " + w.Name(h.Id) + " [" + h.Id + "] (a defend order with its usual numbers) until you give him another order.", w, t.EndNews, t.EndReason);
             HandOn(t, GuardOrder(h), guard: true);
         }
 
@@ -3996,7 +4185,7 @@ namespace BannerlordAgents.Tools
 
         // ---------- what the agent hears ----------
 
-        private static void Poke(ToolInstance t, string text, World w)
+        private static void Poke(ToolInstance t, string text, World w, string news = null, string reason = null)
         {
             if (t.Tried) return;
             // an agent's own tool calls back at most CallBacksPerDay times an in-game day; the rest are held, and summed when the day is out (0.13, A5)
@@ -4017,16 +4206,16 @@ namespace BannerlordAgents.Tools
                     return;
                 }
             }
-            Tell(t, text, w);
+            Tell(t, text, w, news, reason);
         }
 
-        private static void Tell(ToolInstance t, string text, World w)
+        private static void Tell(ToolInstance t, string text, World w, string news = null, string reason = null)
         {
             if (t.Tried) return;
             // 0.25.0 (item 26): an hour count with no road behind it is never said (129 notices read "about none hours to reach it")
             if (text != null && text.IndexOf("none hours", StringComparison.Ordinal) >= 0) text = text.Replace("about none hours", "no road known").Replace("none hours", "no road known");
             Diag.Count("tool:call-backs");
-            Brain.ToolNotice(text, t.Order.Party, w.Hours, t.Order.At, t.Owner?.Realm ?? t.Order.Realm ?? w.Realm);
+            Brain.ToolNotice(text, t.Order.Party, w.Hours, t.Order.At, t.Owner?.Realm ?? t.Order.Realm ?? w.Realm, news, reason);
             (t.Owner?.Channel ?? AgentChannel.For(w.Realm)).Event("tool: " + text);
             Outcomes.CallBack(t, text, w.Hours);
         }
@@ -4108,7 +4297,8 @@ namespace BannerlordAgents.Tools
             if (t.Order.At != null) what.Append(" " + w.Name(t.Order.At) + " [" + t.Order.At + "]");
             if (t.Order.Target != null) what.Append(" " + PartyText(t.Order.Target, w));
             if (t.Order.Lords.Count > 0) what.Append(" with " + string.Join(", ", t.Order.Lords.Select(p => PartyText(p, w))));
-            List<string> changed = t.Settings.Where(kv => t.Def.Settings.TryGetValue(kv.Key, out SettingDef sd) && Math.Abs(sd.Default - kv.Value) > 1e-9)
+            // a number named for a limit, for food or for standing ready is said at its default too: a zero there is my word that he stays (Dec 30, OrderStarts)
+            List<string> changed = t.Settings.Where(kv => t.Def.Settings.TryGetValue(kv.Key, out SettingDef sd) && (Math.Abs(sd.Default - kv.Value) > 1e-9 || OrderStarts.SaidAtDefault(t, kv.Key)))
                                              .Select(kv => kv.Key + " " + ToolDef.Num(kv.Value)).ToList();
             PartyRow me = w.Party(t.Order.Party);
             string army = me != null && me.ArmyLeader == me.Id
@@ -4116,6 +4306,7 @@ namespace BannerlordAgents.Tools
                 : "";
             return t.Order.LordName + " [" + t.Order.Lord + "]: " + what + (t.Order.ByItself != null ? " (not an order of yours: he " + (t.Def.Name == "hold" ? "holds" : "went on guard") + " by himself " + t.Order.ByItself + ")" : "") + ". Now " + doing + "; since " + Text.When(t.StateSince) + army
                    + (changed.Count > 0 ? "; settings " + string.Join(", ", changed) : "")
+                   + (t.Order.Starts.Count > 0 ? " (" + OrderStarts.Said(t.Order.Starts, t.Order.Settings) + ")" : "")
                    + (t.Order.Then != null ? "; then " + ThenText(t.Order.Then, w) : "") + ".";
         }
 
@@ -4124,7 +4315,7 @@ namespace BannerlordAgents.Tools
             string id = AgentChannel.Str(then["at"]) ?? AgentChannel.Str(then["target"]);
             // 0.25.0 (item 29): a party by its name, never its code alone
             string shown = id == null ? "" : w.Holding(id) != null ? " " + w.Name(id) + " [" + id + "]" : w.Party(id) != null || NamesSeen.ContainsKey(id) ? " " + PartyText(id, w) : " " + id;
-            return ((string)then["do"] ?? "?") + shown;
+            return ((string)then["do"] ?? "?") + shown + OrderStarts.SaidOf(then);
         }
 
         /// <summary>Every id the orders in force name, so the fog check knows the agent was shown them.</summary>
@@ -5476,6 +5667,12 @@ namespace BannerlordAgents.Tools
                     case "relief_of": return _w.ReliefText(Id(a[0]), Expr.Number(a[1]));
                     // the relief due within so many hours (by the game's marching rules), the hours until a camp may storm, and that in words (0.7.4)
                     case "relief_within": return _w.ReliefWithin(Id(a[0]), Expr.Number(a[1]), Expr.Number(a[2]));
+                    // Dec 30 (safer orders): the enemies who could be at a place or a party within so many hours, wherever they are now, and ours held against them
+                    case "reach_strength": return _w.WithinADay(Id(a[0]), Expr.Number(a[1])).Strength;
+                    case "reach_men": return (double)_w.WithinADay(Id(a[0]), Expr.Number(a[1])).Men;
+                    case "reach_count": return (double)_w.WithinADay(Id(a[0]), Expr.Number(a[1])).Lords;
+                    case "reach_side": return _w.WithinADay(Id(a[0]), Expr.Number(a[1])).Ours;
+                    case "reach_text": return _w.ReachText(Id(a[0]), Expr.Number(a[1]));
                     case "prep_hours": return Nan(_w.PrepHours(Id(a[0])));
                     case "storm_text": return _w.StormText(Id(a[0]));
                     // what a lord's last sale brought, if he made it while this order ran (0.9.4, the sell order's call-back)
@@ -5491,7 +5688,10 @@ namespace BannerlordAgents.Tools
                     case "seen_ago": return SeenLater(_t, _w, Id(a[0])) is Dictionary<string, object> seen ? _w.Hours - Expr.Number(seen["at"]) : _w.SeenAgo(Id(a[0]));
                     case "gone": return _w.Gone(Id(a[0])) || NoEnemyNow(Id(a[0]));
                     case "nearest_fort": return _w.NearestFort(_t.Order.Party)?.Id;
-                    case "nearest_own_fort": return _w.NearestFort(_t.Order.Party, h => h.Faction == _w.Realm)?.Id;
+                    case "nearest_own_fort": return OwnFort()?.Id;
+                    // Dec 30 (safer orders): how long his food lasts beyond the way there, and whether the human player leads the siege camp at a place
+                    case "food_past_home": return Nan(FoodPastHome());
+                    case "my_camp": return MyCamp(_w.S, H(a[0])?.Id ?? _w.Party(Id(a[0]))?.Besieging);
                     case "engines_fight": { bool? f = _w.EnginesFight(Id(a[0])); return f.HasValue ? (object)f.Value : null; }
                     case "hours_unchanged": return _w.Hours - (_t.Memory.TryGetValue(ChangedKey, out object at) && at is double when ? when : _t.Started);
                     case "nearest_supply": return _w.NearestSupply(_t.Order.Party)?.Id;
@@ -5729,6 +5929,27 @@ namespace BannerlordAgents.Tools
                         }
                 }
                 throw new InvalidOperationException("no function " + fn);
+            }
+
+            /// <summary>Our own nearest castle or town that isn't besieged: where he withdraws to.</summary>
+            private SettlementRow OwnFort() => _w.NearestFort(_t.Order.Party, h => h.Faction == _w.Realm);
+
+            /// <summary>
+            /// The days of food he has left once he has marched to OwnFort (besiege.food-home): what he carries himself, for in a siege camp each lord's men eat only that, and the grain on its way that
+            /// reaches him before it is gone (besiege.hungry-grain). NaN when his food isn't known, or there is no such place or no way to it.
+            /// </summary>
+            private double FoodPastHome()
+            {
+                PartyRow me = Me;
+                if (me == null || (me.FoodDays < 0 && me.FoodItems < 0)) return double.NaN;
+                double way = OwnFort() is SettlementRow home ? _w.HoursFor(me, home.Id) : double.NaN;
+                if (double.IsNaN(way)) return double.NaN;
+                // the game counts whole days; by the items and what is eaten the hours are known too. Where neither says what his men eat, the game's rule does: one item a day for 20 men
+                double eats = me.FoodEats > 0 ? me.FoodEats : me.FoodItems > 0 && me.FoodDays > 0 ? (double)me.FoodItems / me.FoodDays : Math.Max(1, me.Men + me.Wounded) / 20.0;
+                double days = me.FoodItems >= 0 && me.FoodEats > 0 ? me.FoodItems / me.FoodEats : Math.Max(0, me.FoodDays);
+                foreach (GrainDue g in (me.GrainComing ?? new List<GrainDue>()).OrderBy(g => g.ArrivesAt))
+                    if (g.ArrivesAt <= _w.Hours + days * 24 + 1e-6) days += g.Amount / eats;
+                return days - way / 24;
             }
 
             /// <summary>Does his order's table leave this one alone for now (Dec 25): its entry for it is later than this hour?</summary>
