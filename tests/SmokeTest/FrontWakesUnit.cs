@@ -139,6 +139,13 @@ namespace SmokeTest
                 return c;
             }
 
+            /// <summary>Real time passes. It is asked every half minute, as the game asks in every frame: an hour that goes by isn't a clock that jumps.</summary>
+            private static DateTime Pass(FrontClock c, DateTime from, DateTime to)
+            {
+                for (DateTime t = from.AddSeconds(30); t < to; t = t.AddSeconds(30)) c.Left(t);
+                return to;
+            }
+
             private static bool DangerFirst(List<FrontNews> got) => !got.SkipWhile(n => n.Danger).Any(n => n.Danger);
             private static readonly Regex Mark = new Regex(@"#\d+#", RegexOptions.CultureInvariant);
             /// <summary>The marks of the pieces in these lines, each as often as it stands there: how a line is worded, and whether two pieces are drawn together in one, is free.</summary>
@@ -282,8 +289,10 @@ namespace SmokeTest
                 // I am away: the game stands, the real hours pass
                 k = Running();
                 k.Add(Piece(H + 1));
+                Pass(k, R, R.AddHours(9));
                 Check(k.Due(H + 1, R.AddHours(9)) == null, "lieutenant.task-gathers-news: these are hours of the game: while it stands for nine real hours, other news goes on waiting; found " + Say(k.Due(H + 1, R.AddHours(9))));
                 k = Running();
+                Pass(k, R, R.AddHours(30));
                 Check(k.Due(H + 1, R.AddHours(30)) == null, "lieutenant.task-quiet: and a quiet front isn't looked at because thirty real hours have passed; found " + Say(k.Due(H + 1, R.AddHours(30))));
             }
 
@@ -541,12 +550,15 @@ namespace SmokeTest
                 real = R;
                 bad.Clear();
                 Use(c, ref h, ref real, Most - 1, true, bad);
+                Pass(c, real, R.AddMinutes(60).AddSeconds(-1));
                 left = c.Left(R.AddMinutes(60).AddSeconds(-1));
                 Check(left == 0, "lieutenant.task-answers-an-hour: thirty looks from 14:00:00 to 14:14:30: at 14:59:59 none is left; found " + left);
                 left = c.Left(R.AddMinutes(60).AddSeconds(1));
                 Check(left == 1, "lieutenant.task-answers-an-hour: an hour is the last sixty minutes: at 15:00:01 only the first look is over, so one is left; found " + left);
+                Pass(c, R.AddMinutes(60).AddSeconds(1), R.AddMinutes(67).AddSeconds(10));
                 left = c.Left(R.AddMinutes(67).AddSeconds(10));
                 Check(left == 15, "lieutenant.task-answers-an-hour: at 15:07:10 fifteen are; found " + left);
+                Pass(c, R.AddMinutes(67).AddSeconds(10), R.AddMinutes(75));
                 left = c.Left(R.AddMinutes(75));
                 Check(left == Most, "lieutenant.task-answers-an-hour: and all at 15:15; found " + left);
 
@@ -572,6 +584,7 @@ namespace SmokeTest
                 Look(c, h, real.AddSeconds(5), false);
                 c.Failed(real.AddSeconds(95));
                 due = c.Due(h, real.AddSeconds(96));
+                Pass(c, real.AddSeconds(96), R.AddMinutes(80));
                 string later = c.Due(h, R.AddMinutes(80));
                 wrong = Wrong(Look(c, h, R.AddMinutes(80)), new[] { end });
                 Check(due == null && later != null && wrong == null, "lieutenant.task-used-up: the thirtieth answer fails: it isn't asked once more in that hour, but as soon as there is an answer again, with the same news; found " + Say(due) + ", then " + Say(later) + And(wrong));
@@ -603,13 +616,13 @@ namespace SmokeTest
                         if (c.Due(h, real) != null) bad.Add("time " + round + ": due with nothing left");
                     }
                     Check(bad.Count == 0 && !early && told == 1, "lieutenant.task-used-up: time " + round + " that all answers are used up: I am told once, not before and not in every moment after; told " + told + " times" + (early ? ", and once while ten were left" : "") + Found(bad));
-                    real = real.AddHours(2.5);
+                    real = Pass(c, real, real.AddHours(2.5));
                     Check(!c.UsedUp(real) && c.Left(real) == Most, "lieutenant.task-used-up: when the hour is over there are answers again, and nothing is told; found " + c.Left(real));
                     Check(c.Due(h, real) != null, "lieutenant.task-used-up: a danger that had to wait for answers wakes the task when there are answers again");
                     string wrong = Wrong(Look(c, h, real), waiting);
                     Check(wrong == null, "lieutenant.news-none-lost: what came while the answers were used up is all in that look, the dangers first" + And(wrong));
                     waiting.Clear();
-                    real = real.AddHours(2.5);
+                    real = Pass(c, real, real.AddHours(2.5));
                 }
 
                 // other news alone, held back by the ten that are kept
@@ -622,7 +635,7 @@ namespace SmokeTest
                 foreach (FrontNews n in held) c.Add(n);
                 h += Gathers + 2;
                 bool none = c.Due(h, real.AddMinutes(1)) == null;
-                real = real.AddHours(2.5);
+                real = Pass(c, real, real.AddHours(2.5));
                 bool then = c.Due(h, real) != null;
                 string w = Wrong(Look(c, h, real), held);
                 Check(none && then && w == null, "lieutenant.task-used-up: other news held back at the ten that are kept comes when the hour is over" + (none ? "" : "; it was due before") + (then ? "" : "; it isn't due then") + And(w));
@@ -641,14 +654,11 @@ namespace SmokeTest
                 c.Add(d);
                 DateTime back = real.AddDays(-1);
                 int left = c.Left(back);
-                Check(left >= 0 && left <= Most, "contract 2: the real clock goes back a day: the answers left are a number from 0 to " + Most + "; found " + left);
-                c.Due(h, back);
-                int then = c.Left(back.AddMinutes(125));
-                Check(then == Most, "lieutenant.task-used-up: two hours after the real clock was set back a day all answers are there again, not only when that day is over; found " + then);
-                Check(c.Due(h, back.AddMinutes(125)) != null, "lieutenant.task-used-up: and the danger that waited wakes the task then");
-                string wrong = Wrong(Look(c, h, back.AddMinutes(125)), new[] { d });
+                Check(left == Most, "contract 2: the real clock goes back a day while all answers are used up: they are counted anew from there; found " + left);
+                Check(c.Due(h, back) != null, "lieutenant.task-used-up: and the danger that waited wakes the task at once");
+                string wrong = Wrong(Look(c, h, back), new[] { d });
                 Check(wrong == null, "lieutenant.news-none-lost: the news of before the jump is still there" + And(wrong));
-                left = c.Left(back.AddMinutes(126));
+                left = c.Left(back.AddMinutes(1));
                 Check(left == Most - 1, "lieutenant.task-answers-an-hour: and looks count as before; found " + left + " left after one");
 
                 // an hour back, as in October, with some answers used
@@ -661,52 +671,92 @@ namespace SmokeTest
                     Use(c, ref h, ref real, used, true, bad);
                     back = real.AddHours(-1);
                     left = c.Left(back);
+                    Check(bad.Count == 0 && left == Most, "contract 2: the real clock goes back an hour after " + used + " looks: the answers are counted anew from there; found " + left + Found(bad));
+                    DateTime on = back;
+                    Use(c, ref h, ref on, Most, true, bad);
                     c.Add(Piece(h, true));
-                    string due = c.Due(h, back);
-                    Check(bad.Count == 0 && left >= 0 && left <= Most && (due != null) == (left > 0), "lieutenant.task-when: the real clock goes back an hour after " + used + " looks: a danger wakes the task if answers are left; left " + left + ", due " + Say(due) + Found(bad));
-                    Look(c, h, back);
-                    left = c.Left(back.AddMinutes(125));
-                    Check(left == Most, "lieutenant.task-answers-an-hour: and two hours later all answers are there; found " + left);
+                    string due = c.Due(h, on.AddSeconds(5));
+                    left = c.Left(on.AddSeconds(5));
+                    Check(bad.Count == 0 && left == 0 && due == null, "contract 2: from there it gets thirty, and not one more in that hour; found " + left + " left, then " + Say(due) + Found(bad));
+                    Pass(c, on.AddSeconds(5), on.AddMinutes(60).AddSeconds(1));
+                    left = c.Left(on.AddMinutes(60).AddSeconds(1));
+                    Check(left == Most, "lieutenant.task-answers-an-hour: and an hour after the last of them all are there again; found " + left);
                 }
+
+                // half a minute: a clock that is put right
+                foreach (int seconds in new[] { 5, 30, 50 })
+                {
+                    c = Running();
+                    h = H;
+                    real = R;
+                    bad.Clear();
+                    Use(c, ref h, ref real, Most - Kept - 1, false, bad);
+                    FrontNews waits = Piece(h + 1);
+                    c.Add(waits);
+                    DateTime less = real.AddSeconds(-seconds);
+                    left = c.Left(less);
+                    string due = c.Due(h + Gathers, less);
+                    Check(bad.Count == 0 && left == Kept && due == null, "contract 2: the real clock goes back " + seconds + " seconds: nothing changes, ten are left and other news still has to wait; found " + left + ", due " + Say(due) + Found(bad));
+                    c = new FrontClock();
+                    h = H;
+                    real = R;
+                    Use(c, ref h, ref real, Most, true, bad);
+                    bool first = c.UsedUp(real), again = c.UsedUp(real.AddSeconds(-seconds)) || c.UsedUp(real);
+                    left = c.Left(real);
+                    Check(first && !again && left == 0, "contract 2: nor, with all of them used up, does that give new ones or tell me a second time; found " + left + " left, told first " + first + ", again " + again);
+                }
+                c = Running();
+                h = H;
+                real = R;
+                Use(c, ref h, ref real, 19, true, bad);
+                left = c.Left(real.AddSeconds(-70));
+                Check(left == Most, "contract 2: seventy seconds back are more than a minute: counted anew; found " + left);
+
                 c = new FrontClock();
                 bad.Clear();
                 h = H;
                 real = R;
-                for (int i = 0; i < 60; i++)
+                var looks = new List<DateTime>();
+                for (int i = 0; i < 400; i++)
                 {
-                    real = i % 7 == 3 ? real.AddHours(-1) : i % 7 == 5 ? real.AddHours(1) : real.AddSeconds(30);
+                    if (i % 47 == 33) looks.Clear();
+                    real = i % 47 == 33 ? real.AddHours(-1) : i % 9 == 4 ? real.AddSeconds(-20) : real.AddSeconds(30);
                     h += 1;
                     c.Add(Piece(h, true));
                     left = c.Left(real);
-                    if (left < 0 || left > Most) bad.Add("step " + i + ": " + left + " left");
+                    int want = Most - looks.Count(t => real - t < TimeSpan.FromHours(1));
+                    if (left != want) bad.Add("step " + i + ": " + left + " left, not " + want);
                     if ((c.Due(h, real) != null) != (left > 0)) bad.Add("step " + i + ": " + left + " left, due " + Say(c.Due(h, real)));
-                    if (left > 0) Look(c, h, real);
+                    if (left <= 0) continue;
+                    Look(c, h, real);
+                    looks.Add(real);
                 }
-                Check(bad.Count == 0, "contract 2: the real clock jumps back and forward an hour again and again: the number left stays from 0 to " + Most + ", and a danger wakes exactly when one is left" + Found(bad));
+                Check(bad.Count == 0, "contract 2: the real clock goes back an hour and is put right by twenty seconds, again and again: the answers are counted anew only after an hour back, and a danger wakes exactly when one is left" + Found(bad));
 
-                // the laptop slept
+                // eight real hours
                 c = new FrontClock();
                 h = H;
                 real = R;
                 bad.Clear();
                 Use(c, ref h, ref real, Most, true, bad);
                 c.UsedUp(real);
-                real = real.AddHours(8);
-                Check(c.Left(real) == Most && !c.UsedUp(real), "lieutenant.task-used-up: eight hours later, the laptop slept, all answers are there and nothing is told; found " + c.Left(real));
+                real = Pass(c, real, real.AddHours(8));
+                Check(c.Left(real) == Most && !c.UsedUp(real), "lieutenant.task-used-up: eight hours later all answers are there and nothing is told; found " + c.Left(real));
                 Check(c.Due(h, real) == null, "lieutenant.task-when: and with no news and the game at the same hour nothing is due; found " + Say(c.Due(h, real)));
                 c.Add(Piece(h + 1));
                 Check(c.Due(h + 1, real) == null && c.Due(h + Gathers, real) != null, "lieutenant.task-gathers-news: other news waits its " + Gathers + " hours of the game as always");
 
-                // asleep while an answer was awaited
+                // hours while an answer was awaited
                 c = Running();
                 FrontNews before = Piece(H + 1, true), after = Piece(H + 1);
                 c.Add(before);
                 Look(c, H + 1, R.AddMinutes(1), false);
                 c.Add(after);
+                Pass(c, R.AddMinutes(1), R.AddHours(9));
                 c.Failed(R.AddHours(9));
                 FrontNews fresh = Piece(H + 2, true);
                 c.Add(fresh);
-                Check(c.Due(H + 2, R.AddHours(9).AddMinutes(1)) != null, "lieutenant.task-when: an answer that failed because the laptop slept nine hours doesn't stop the next danger");
+                Check(c.Due(H + 2, R.AddHours(9).AddMinutes(1)) != null, "lieutenant.task-when: an answer that is given up only after nine hours doesn't stop the next danger");
                 List<FrontNews> got = Look(c, H + 2, R.AddHours(9).AddMinutes(1));
                 List<string> marks = Marks(got);
                 Check(Marks(new[] { fresh, after }).All(m => marks.Count(x => x == m) == 1), "lieutenant.news-none-lost: nor loses what came meanwhile; found " + Texts(got));
@@ -776,7 +826,9 @@ namespace SmokeTest
             private void AnswerOverdue()
             {
                 var c = new FrontClock();
-                Check(!c.Overdue(R) && !Running().Overdue(R.AddHours(5)), "lieutenant.task-waits: where no answer is awaited none is overdue, neither before the first look nor hours after one that was answered");
+                FrontClock idle = Running();
+                Pass(idle, R, R.AddHours(5));
+                Check(!c.Overdue(R) && !idle.Overdue(R.AddHours(5)), "lieutenant.task-waits: where no answer is awaited none is overdue, neither before the first look nor hours after one that was answered");
                 c = Running();
                 c.Add(Piece(H + 1, true));
                 Look(c, H + 1, R.AddMinutes(10), false);
@@ -788,12 +840,25 @@ namespace SmokeTest
                 Check(!c.Overdue(R.AddMinutes(31).AddSeconds(Waits - 1)) && c.Overdue(R.AddMinutes(31).AddSeconds(Waits + 1)), "lieutenant.task-waits: the second asking has its own " + Waits + " seconds");
                 c.Answered();
                 Check(!c.Overdue(R.AddMinutes(60)), "lieutenant.task-waits: an answer that came late is there: nothing is overdue any more");
+                foreach (int gone in new[] { 1, 3, 24 })
+                {
+                    c = Running();
+                    FrontNews asked = Piece(H + 1, true);
+                    c.Add(asked);
+                    Look(c, H + 1, R.AddMinutes(10), false);
+                    bool before = c.Overdue(R.AddMinutes(10).AddSeconds(100));
+                    DateTime back = R.AddMinutes(10).AddSeconds(101).AddHours(-gone);
+                    before |= c.Overdue(back) || c.Overdue(back.AddSeconds(Waits - 1));
+                    bool over = c.Overdue(back.AddSeconds(Waits + 1));
+                    c.Failed(back.AddSeconds(Waits + 2));
+                    string again = c.Due(H + 1, back.AddSeconds(Waits + 3)), wrong = Wrong(Look(c, H + 1, back.AddSeconds(Waits + 3)), new[] { asked });
+                    Check(!before && over && again == "again" && wrong == null, "lieutenant.task-waits: an answer is out, the real clock goes back " + gone + " hours, no answer comes: the wait begins anew from there, so it is overdue " + Waits
+                          + " seconds later and asked once more, not hours later; found overdue too early " + before + ", then " + over + ", due " + Say(again) + And(wrong));
+                }
                 c = Running();
                 Look(c, H + 1, R.AddMinutes(10), false);
-                Check(c.Overdue(R.AddHours(9)), "lieutenant.task-waits: the laptop slept while an answer was awaited: it is overdue when I am back");
-                DateTime back = R.AddDays(-1);
-                c.Overdue(back);
-                Check(c.Overdue(back.AddMinutes(2 * Waits / 60.0 + 1)), "lieutenant.task-waits: the real clock is set back a day while an answer is awaited: it is overdue some minutes later all the same, or the front would sleep for that day");
+                bool early = c.Overdue(R.AddMinutes(10).AddSeconds(100)) || c.Overdue(R.AddMinutes(10).AddSeconds(70)) || c.Overdue(R.AddMinutes(10).AddSeconds(Waits - 1));
+                Check(!early && c.Overdue(R.AddMinutes(10).AddSeconds(Waits + 1)), "contract 2: half a minute back meanwhile changes nothing: overdue " + Waits + " seconds after the look");
                 c = Running(H, R);
                 Look(c, H + 1, R.AddMinutes(1), false);
                 Check(!c.Overdue(R.AddMinutes(1).AddSeconds(5)), "lieutenant.task-waits: these are real seconds: many hours of the game in five of them make no answer overdue");
@@ -899,6 +964,25 @@ namespace SmokeTest
                 c.Answered();
                 wrong = Wrong(Look(c, H + 2, R.AddMinutes(2)), new[] { all[2], all[3] });
                 Check(wrong == null, "lieutenant.news-none-lost: the answer that then comes was to the first two: the others stand in the next look, though Take had given them meanwhile" + And(wrong));
+                c = Running();
+                c.Add(Piece(H + 1));
+                Look(c, H + 1, R.AddMinutes(1), false);
+                FrontNews came = Piece(H + 1, true);
+                c.Add(came);
+                Taken(c);
+                c.Answered();
+                string wakes = c.Due(H + 1, R.AddMinutes(2));
+                wrong = Wrong(Look(c, H + 1, R.AddMinutes(2)), new[] { came });
+                Check(wakes == "danger" && wrong == null, "contract 2: Answered settles the news of the look that is out: a danger that came after it was sent, and that Take has shown, wakes the task again; found " + Say(wakes) + And(wrong));
+                c.Add(Piece(H + 2));
+                Look(c, H + 2, R.AddMinutes(3), false);
+                came = Piece(H + 2);
+                c.Add(came);
+                Taken(c);
+                c.Answered();
+                wakes = c.Due(H + 2 + Gathers, R.AddMinutes(4));
+                wrong = Wrong(Look(c, H + 2 + Gathers, R.AddMinutes(4)), new[] { came });
+                Check(wakes == "news" && wrong == null, "contract 2: other news that came after it was sent wakes it in its time; found " + Say(wakes) + And(wrong));
 
                 // used up
                 c = new FrontClock();
@@ -906,8 +990,17 @@ namespace SmokeTest
                 DateTime real = R;
                 Use(c, ref h, ref real, Most, true, bad);
                 c.Add(Piece(h, true));
-                Note("lieutenant.task-slows: a danger that comes when all answers are used up keeps the game slow until the hour is over: " + (c.DangerWaits(real.AddSeconds(5)) ? "yes" : "no"));
-                Check(c.DangerWaits(R.AddMinutes(100)), "lieutenant.task-used-up: once there are answers again it waits for one");
+                bool slow = c.DangerWaits(real.AddSeconds(5));
+                Pass(c, real.AddSeconds(5), real.AddMinutes(40));
+                slow |= c.DangerWaits(real.AddMinutes(40));
+                Pass(c, real.AddMinutes(40), R.AddMinutes(100));
+                Check(!slow, "lieutenant.task-slows, .task-used-up: a danger that comes when all answers of the hour are gone doesn't slow the game: no answer is on its way to it");
+                string due = c.Due(h, R.AddMinutes(100));
+                Check(due == "danger" && c.DangerWaits(R.AddMinutes(100)), "lieutenant.task-slows, .task-used-up: once an answer is free again and the danger still stands, it is asked, and the game slows as for any other; found " + Say(due));
+                Look(c, h, R.AddMinutes(100), false);
+                bool asking = c.DangerWaits(R.AddMinutes(101));
+                c.Answered();
+                Check(asking && !c.DangerWaits(R.AddMinutes(102)), "lieutenant.task-slows: and until its answer is there");
             }
 
             /// <summary>Sets settings for as long as what is given runs. A setting that can't be set (a constant) is noted, and what needs it isn't checked.</summary>
@@ -1007,6 +1100,7 @@ namespace SmokeTest
 
                 public string Words => Apart ? "danger uses the ten kept for it first" : "with ten left only danger wakes, whatever used the others";
 
+                /// <summary>A new front, or a clock that was set back by more than a minute.</summary>
                 public void New() => _looks.Clear();
 
                 private void Count(DateTime real, out int other, out int danger)
@@ -1049,7 +1143,7 @@ namespace SmokeTest
                 var lost = new List<string>();
                 var told = new List<string>();
                 var said = new List<string>();
-                int runs = 160, looks = 0, dry = 0, failed = 0;
+                int runs = 160, looks = 0, dry = 0, failed = 0, back = 0;
                 long steps = 0;
                 double gameHours = 0, realHours = 0;
 
@@ -1065,6 +1159,7 @@ namespace SmokeTest
                     int inARow = 0, failedPieces = 0;   // answers that failed since the last one that came, and how many pieces the last of them had
                     int pace = 0, leftBefore = Most;
                     bool mayTell = true;   // answers have been there since I was told last
+                    DateTime newest = real;
 
                     void Kill(Func<Reading, string> why)
                     {
@@ -1090,10 +1185,20 @@ namespace SmokeTest
                     for (int step = 0; step < 450 && alive.Count > 0; step++)
                     {
                         if (step % 90 == 0) pace = rnd.Next(4);   // a stretch of the game: slow, usual, on fast-forward, a crowded front
+                        DateTime seen = real;
                         real = real.AddMilliseconds(pace == 3 ? rnd.Next(3000, 40000) : rnd.Next(8000, 240000));
                         hours += pace == 0 ? rnd.Next(0, 3) * 0.25 : pace == 2 ? rnd.Next(0, 10) : rnd.Next(0, 9) * 0.25;
                         if (rnd.Next(150) == 0) hours += 45;
-                        if (rnd.Next(150) == 0) real = real.AddMinutes(rnd.Next(60, 600));
+                        if (rnd.Next(150) == 0) real = Pass(c, real, real.AddMinutes(rnd.Next(60, 600)));
+                        if (rnd.Next(120) == 0)   // the clock is set back: all is counted anew
+                        {
+                            real = seen.AddMinutes(rnd.Next(4) == 0 ? -1440 : -60);
+                            foreach (Reading r in alive) r.New();
+                            newest = real;
+                            back++;
+                        }
+                        else if (real >= newest && rnd.Next(40) == 0) real = real.AddSeconds(-rnd.Next(5, 46));   // it is put right by some seconds: nothing changes
+                        if (real > newest) newest = real;
                         if (pace == 3 ? rnd.Next(4) > 0 : rnd.Next(4) == 0) Come(3);
 
                         int left = c.Left(real);
@@ -1118,7 +1223,7 @@ namespace SmokeTest
                             string word = again ? "again" : danger ? "danger" : pending.Count > 0 && since >= Gathers ? "news" : "quiet";
                             if (due != word && (!again || !fresh)) said.Add("Due says " + due + ", not " + word);
                         }
-                        if (left > 0 && c.DangerWaits(real) != danger) said.Add("a danger waits: " + c.DangerWaits(real) + ", with " + (danger ? "one" : "none") + " among the news");
+                        if (c.DangerWaits(real) != (danger && left > 0)) said.Add("a danger waits: " + c.DangerWaits(real) + ", with " + (danger ? "one" : "none") + " among the news and " + left + " answers left");
                         bool words = due == null && left > 0 && rnd.Next(40) == 0;   // words of mine for the task
                         if (due == null && !words) continue;
 
@@ -1140,7 +1245,7 @@ namespace SmokeTest
                             string meanwhile = c.Due(hours, real);
                             Kill(r => meanwhile == null ? null : "due while an answer is awaited, " + N(hours - last) + " hours after the look, " + pending.Count + " pieces waiting");
                         }
-                        if (c.Left(real) > 0 && c.DangerWaits(real) != (danger || pending.Any(n => n.Danger))) said.Add("a danger waits while an answer is out: " + c.DangerWaits(real));
+                        if ((danger || c.Left(real) > 0) && c.DangerWaits(real) != (danger || pending.Any(n => n.Danger))) said.Add("a danger waits while an answer is out: " + c.DangerWaits(real));
                         if (rnd.Next(6) > 0)
                         {
                             c.Answered();
@@ -1172,7 +1277,7 @@ namespace SmokeTest
                 }
 
                 Reading best = alive.FirstOrDefault() ?? readings.OrderByDescending(r => r.Steps).First();
-                Check(alive.Count > 0, "lieutenant.task-when, .task-gathers-news, .task-quiet, .task-answers-an-hour, .task-kept-for-danger: over " + runs + " fronts by chance (" + N(Math.Round(gameHours)) + " hours of the game, " + N(Math.Round(realHours)) + " real ones, " + looks
+                Check(alive.Count > 0, "lieutenant.task-when, .task-gathers-news, .task-quiet, .task-answers-an-hour, .task-kept-for-danger: over " + runs + " fronts by chance (" + N(Math.Round(gameHours)) + " hours of the game, " + N(Math.Round(realHours)) + " real ones, " + back + " times the clock set back, " + looks
                       + " looks, " + steps + " questions) the clock is due exactly when it should be and counts its answers right" + (alive.Count > 0 ? "" : "; it fits " + best.Steps + " times, then not: " + best.Why));
                 if (alive.Count > 0) Note("lieutenant.task-kept-for-danger: the code reads it so: " + string.Join("; or ", alive.Select(r => r.Words)));
                 Check(lost.Count == 0, "lieutenant.news-none-lost: in all " + looks + " looks (" + failed + " with an answer that failed) each piece of news since the last answer is there once, the danger first" + Found(lost));
@@ -1189,7 +1294,7 @@ namespace SmokeTest
                 /// <summary>Party: his party's id, by which the game's news names him; null while he has none. Attacked: the enemy began the fight he is in.</summary>
                 public string Id, Name, Party, Besieging;
                 public bool InBattle, Attacked, Unknown, Prisoner, Leads = true;   // Unknown: nobody can say who began his fight
-                /// <summary>He marches in an army. The contract's view has no field for it: given to code whose view has one.</summary>
+                /// <summary>He marches in an army.</summary>
                 public bool InArmy;
                 public int Men = 400;
                 public double Strength = 400, FoodDays = 20, Near;
@@ -1275,7 +1380,7 @@ namespace SmokeTest
                 FrontWakesUnitShapes.Rows(v, "Lords", h.Lords.Select(l => new KeyValuePair<string, object[]>(l.Id, new object[]
                 {
                     "Name", l.Name, "InBattle", l.InBattle, "Besieging", l.Besieging, "Leads", l.Leads, "Prisoner", l.Prisoner, "Men", l.Men, "Strength", l.Strength, "FoodDays", l.FoodDays, "Near", l.Near,
-                    "Party", l.Party, "Attacked", !l.InBattle || l.Unknown ? null : (object)l.Attacked, "?InArmy", l.InArmy, "?Army", l.InArmy
+                    "Party", l.Party, "Attacked", !l.InBattle || l.Unknown ? null : (object)l.Attacked, "InArmy", l.InArmy
                 })));
                 FrontWakesUnitShapes.Rows(v, "Places", h.Places.Select(p => new KeyValuePair<string, object[]>(p.Id, new object[] { "Name", p.Name, "Ours", p.Ours, "Besieged", p.Besieged || p.ByUs, "BesiegedByUs", p.ByUs, "FoodDays", p.FoodDays, "?InArea", true })));
                 FrontWakesUnitShapes.Rows(v, "Hosts", h.Hosts.Select(x => new KeyValuePair<string, object[]>(null, new object[] { "Place", x.Place, "Lords", x.Lords, "Men", x.Men, "Strength", x.Strength })));
@@ -1496,7 +1601,7 @@ namespace SmokeTest
             private static void Gone(Lord l, bool prisoner)
             {
                 l.Prisoner = prisoner;
-                l.Leads = l.InBattle = l.Attacked = false;
+                l.Leads = l.InBattle = l.Attacked = l.InArmy = false;
                 l.Besieging = l.Party = null;
                 l.Men = 0;
                 l.Strength = l.Near = l.FoodDays = 0;
@@ -1588,6 +1693,13 @@ namespace SmokeTest
                     w = New(c.Then(n => n.L(Hal).Near = near), c);
                     Check(w.Count == 1 && w[0].Danger && About(w[0], hal), "lieutenant.task-told-again: enemies who have grown from 320 to " + N(near) + ", twice what was told or more, are told again as a danger, once; found " + Told(w));
                 }
+                // by the enemies' strength, not by its share of ours
+                w = New(c.Then(n => n.L(Hal).Strength = n.L(Hal).Men = 200), c);
+                Check(w.Count == 0, "lieutenant.task-grown: he loses half his men and the enemies stay as they were told, 320: twice the share, but the same danger; found " + Told(w));
+                w = New(c.Then(n => { n.L(Hal).Strength = n.L(Hal).Men = 800; n.L(Hal).Near = 640; }), c);
+                Check(w.Count == 1 && w[0].Danger && About(w[0], hal), "lieutenant.task-grown: the enemies are twice what was told, and so is he: told again; found " + Told(w));
+                w = New(c.Then(n => { n.L(Hal).Strength = n.L(Hal).Men = 100; n.L(Hal).Near = 639; }), c);
+                Check(w.Count == 0, "lieutenant.task-grown: just under twice what was told, while he has only a quarter left: the same danger; found " + Told(w));
                 List<double> Dangers(IEnumerable<double> nears, FrontCard card, Action<Hour, double> set, Func<FrontNews, bool> which)
                 {
                     FrontWakesUnitReadings.Follow(card, null);   // a task that begins now
@@ -1889,12 +2001,15 @@ namespace SmokeTest
                 Check(w.Any(n => n.Danger && About(n, hal)), "lieutenant.task-danger: once he lies in a camp, with the same enemies near, it does; found " + Told(w));
                 w = New(ring.Then(n => n.L(Hal).InBattle = true), ring);
                 Check(w.Any(n => n.Danger && About(n, hal)) && w.Any(n => n.Kind == "battle"), "lieutenant.task-danger: and once he fights, though he began it himself; found " + Told(w));
-                if (FrontWakesUnitShapes.Beyond.Contains("InArmy") || FrontWakesUnitShapes.Beyond.Contains("Army"))
-                {
-                    w = New(ring.Then(n => n.L(Hal).InArmy = true), ring);
-                    Check(w.Any(n => n.Danger && About(n, hal)), "lieutenant.task-danger: and once he marches in an army; found " + Told(w));
-                }
-                else Note("lieutenant.task-danger: not checked for a lord in an army: the view has no field that says he is in one");
+                w = New(ring.Then(n => n.L(Hal).InArmy = true), ring);
+                Check(w.Count(n => n.Danger && About(n, hal)) == 1, "lieutenant.task-danger: and once he marches in an army, once; found " + Told(w));
+                Hour army = free.Then(n => n.L(Hal).InArmy = true);
+                w = New(army.Then(n => n.L(Hal).Near = 299), army);
+                Check(w.Count == 0, "lieutenant.task-danger: in an army, just under his limit: nothing; found " + Told(w));
+                w = New(army.Then(n => n.L(Hal).Near = 300), army);
+                Check(w.Count == 1 && w[0].Danger && About(w[0], hal), "lieutenant.task-danger: in an army, the limit reached: danger; found " + Told(w));
+                w = New(army.Then(n => n.L(Hal).InBattle = n.L(Hal).Attacked = true), army);
+                Check(w.Any(n => n.Danger && About(n, hal)), "lieutenant.task-danger: in an army that is attacked: danger; found " + Told(w));
 
                 // each lord by himself
                 Hour one = a.Then(n => n.L(Hal).Near = 350);
@@ -2051,7 +2166,7 @@ namespace SmokeTest
 
             // ---------- hours by chance ----------
 
-            private static bool Past(Lord l) => l.Leads && (l.Besieging != null || l.InBattle) && l.Near >= PullBack * l.Strength;
+            private static bool Past(Lord l) => l.Leads && (l.Besieging != null || l.InBattle || l.InArmy) && l.Near >= PullBack * l.Strength;
             private static bool Hungry(Place p) => p.Ours && p.Besieged && p.FoodDays <= 3;
 
             /// <summary>The next hour by chance. Strengths are multiples of four, so that three quarters of them are exact.</summary>
@@ -2071,6 +2186,7 @@ namespace SmokeTest
                         if (!l.Leads) continue;
                         if (Now()) { l.InBattle = !l.InBattle; l.Attacked = l.InBattle && rnd.Next(2) == 0; }
                         else if (l.InBattle && Now()) l.Attacked = !l.Attacked;   // out of one fight and into another within the hour
+                        if (Now()) l.InArmy = !l.InArmy;
                         if (Now()) l.Strength = 4 * rnd.Next(20, 300);
                         if (rnd.Next(3) == 0) l.Near = Math.Max(0, l.Strength * new[] { 0, 0.25, 0.5, 0.75, 0.75, 1, 1.5, 2, 3 }[rnd.Next(9)] + (rnd.Next(3) - 1));
                         if (Now()) l.FoodDays = rnd.Next(2) == 0 ? rnd.Next(0, 3) : rnd.Next(3, 40);
@@ -2278,7 +2394,7 @@ namespace SmokeTest
                         dangers += got.Count(x => x.Danger);
                         hours++;
                         h = n;
-                        if (c.Left(real) <= Kept) real = real.AddHours(3);   // I play on later: the answers are not what this is about
+                        if (c.Left(real) <= Kept) real = Pass(c, real, real.AddHours(3));   // I play on later: the answers are not what this is about
                         bool want = pending.Any(x => x.Danger) || h.At - last >= Quiet || pending.Count > 0 && h.At - last >= Gathers, due = c.Due(h.At, real) != null;
                         if (want != due) late.Add("front " + run + ", hour " + N(h.At) + ": " + (due ? "due" : "not due") + " " + N(h.At - last) + " hours after the last look, " + pending.Count + " pieces, " + pending.Count(x => x.Danger) + " of them danger");
                         if (!due) continue;
@@ -2338,9 +2454,6 @@ namespace SmokeTest
             return null;
         }
 
-        /// <summary>The fields beyond the contract that the code's views have.</summary>
-        public static readonly HashSet<string> Beyond = new HashSet<string>();
-
         /// <summary>Sets one field by its name; false when there is none and none must be.</summary>
         public static bool Fill(object o, string name, object value, bool must = true)
         {
@@ -2393,7 +2506,7 @@ namespace SmokeTest
                 for (int i = 0; i < r.Value.Length; i += 2)
                 {
                     var field = (string)r.Value[i];
-                    if (Fill(o, field.TrimStart('?'), r.Value[i + 1], field[0] != '?') && field[0] == '?') Beyond.Add(field.TrimStart('?'));
+                    Fill(o, field.TrimStart('?'), r.Value[i + 1], field[0] != '?');
                 }
                 made.Add(new KeyValuePair<string, object>(r.Key ?? "row_" + made.Count, o));
             }
@@ -2942,6 +3055,27 @@ namespace SmokeTest
                 c.Looked(5003, real.AddSeconds(433));
                 c.Answered();
                 Is(F(434), false, "both answered");
+
+                // all thirty answers gone
+                double at = 500;
+                while (c.Left(real.AddSeconds(at)) > 0)
+                {
+                    c.Add(D(5004));
+                    c.Take();
+                    c.Looked(5004, real.AddSeconds(at));
+                    c.Answered();
+                    at += 10;
+                }
+                Is(F(at), false, "the last answer of the hour is there");
+                c.Add(D(5005));
+                Is(F(at + 1), false, "a danger with no answer left");
+                for (double x = at + 30; x < at + 600; x += 30) Is(F(x), false, "some minutes later");
+                for (double x = at + 600; x < at + 3700; x += 30) c.Left(real.AddSeconds(x));
+                Is(F(at + 3700), true, "there are answers again, and it still stands");
+                c.Take();
+                c.Looked(5005, real.AddSeconds(at + 3701));
+                c.Answered();
+                Is(F(at + 3702), false, "and it is answered");
             }
             Check(bad.Count == 0, "lieutenant.task-slows: the clock and the pace together: slowed from the moment a danger comes until it is answered or given up, anew for the next one, and I have my speed back after each" + Found(bad));
         }
