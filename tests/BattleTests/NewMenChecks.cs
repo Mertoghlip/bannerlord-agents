@@ -150,6 +150,9 @@ namespace BattleTests
             Hardly = "- While new men come, a formation hardly sinks however many it loses: men(x) shows who stands there, losses(x) who is gone.",
             Fixed = "New men arrive at places the map fixes.", InAStorm = "The defenders' new men come behind their formation, the stormers' at the siege camp.";
 
+        /// <summary>What my lieutenant is told that he sees of the enemy. The contract doesn't name this line; battle-lieutenant.sees-their-losses makes it say more in the new way.</summary>
+        private const string OfThem = "- Of the enemy you know what I can see:";
+
         /// <summary>The text of the new way made of the old one, as the contract says.</summary>
         private static string Made(string old, bool mine, bool retreat)
         {
@@ -160,6 +163,7 @@ namespace BattleTests
                 if (!mine && l.StartsWith("- Men who arrive during the battle join")) { made.Add(Takes + (retreat ? Nobody : "")); made.Add(Stacks); continue; }
                 if (mine && l.StartsWith("- They join a formation that holds their kind")) { made.Add(Takes.Replace("When you move men", "When I or you move men") + Nobody); made.Add(Stacks); continue; }
                 string now = l.Replace(Fixed, InAStorm);
+                if (mine && l.StartsWith(OfThem)) now = now.Replace("kind and men, its place", "kind and men, how many it has lost, its place");
                 if (mine) now = Regex.Replace(now, @" New men come in a trickle,.*once the first have come\.", "");
                 made.Add(now);
                 if (IsFunctions(l)) made.Add(Hardly);

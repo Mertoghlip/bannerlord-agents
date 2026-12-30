@@ -138,7 +138,8 @@ namespace BattleTests
         }
 
         // Taken on Dec 28, 2026, from what the agent and my lieutenant read before this unit was built. Whoever changes one of these texts on purpose puts the new mark here, which the failed check names.
-        private const string GarrisonEnglish = "16d00727d15f2ce11f0405af", GarrisonGerman = "237f2f7a0319a48e90288714", MineEnglish = "88d054420e080bb2d9675d4f", MineGerman = "1235cb3c4849a69125ef2b0f";
+        // Renewed on Dec 30, 2026: since battle-new-men the functions name losses(x) and the strike's setting says that the fallen count; NewMenChecks holds that nothing else was changed.
+        private const string GarrisonEnglish = "3bcd1769b361a02b2b6ad108", GarrisonGerman = "e7fa74b0636612787a6ef237", MineEnglish = "bfd400af6529aa74c9ff16f1", MineGerman = "4b018d89d5037ab44b9798b0";
         private const int OnlyTheGarrisons = 8;
         private const string NewMark = " If the text was changed on purpose, this mark takes the old one's place in this file: ";
 

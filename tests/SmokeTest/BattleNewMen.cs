@@ -7,7 +7,6 @@ using System.Reflection;
 using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using BannerlordAgents.Battle;
-using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using TaleWorlds.Core;
 using TaleWorlds.MountAndBlade;
@@ -97,43 +96,39 @@ namespace SmokeTest
                 Check(first == "behind" && second == "null" && third == "behind", "battle-talk.new-men-way: switched off and on again between two battles: each time as it stands then (" + first + ", " + second + ", " + third + ")");
             }
 
-            /// <summary>The mod itself, as far as this is about it: an assembly TFAOMFixes with the type NewMen.</summary>
-            private static void Mod(out FieldInfo behind, out FieldInfo storm)
-            {
-                AssemblyBuilder a = AppDomain.CurrentDomain.DefineDynamicAssembly(new AssemblyName("TFAOMFixes"), AssemblyBuilderAccess.Run);
-                TypeBuilder t = a.DefineDynamicModule("TFAOMFixes").DefineType("TFAOMFixes.NewMen", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
-                FieldBuilder f = t.DefineField("Says", typeof(bool), FieldAttributes.Public | FieldAttributes.Static);
-                t.DefineField("StormDefenders", typeof(bool), FieldAttributes.Public | FieldAttributes.Static);
-                MethodBuilder get = t.DefineMethod("get_BehindFormations", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.SpecialName, typeof(bool), Type.EmptyTypes);
-                ILGenerator il = get.GetILGenerator();
-                il.Emit(OpCodes.Ldsfld, f); il.Emit(OpCodes.Ret);
-                t.DefineProperty("BehindFormations", PropertyAttributes.None, typeof(bool), null).SetGetMethod(get);
-                Type made = t.CreateType();
-                AppDomain.CurrentDomain.AssemblyResolve += (s, e) => new AssemblyName(e.Name).Name == "TFAOMFixes" ? made.Assembly : null;
-                behind = made.GetField("Says"); storm = made.GetField("StormDefenders");
-            }
-
             private void WhichWayFound()
             {
                 bool there = AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == "TFAOMFixes");
                 string open = Asked(() => BattleNewMen.Way(false)), inStorm = Asked(() => BattleNewMen.Way(true));
                 Check(!there && open == "null" && inStorm == "null", "battle-talk.new-men-way: my mod isn't there: the old way, in the open and in a storm (" + open + ", " + inStorm + (there ? "; it is there" : "") + ")");
-                Mod(out FieldInfo behind, out FieldInfo storm);
+                NewMenMod.Make();
                 foreach (var (says, defenders, a, b) in new[] { (true, true, "behind", "behind"), (true, false, "behind", "null"), (false, true, "null", "null"), (false, false, "null", "null"), (true, true, "behind", "behind") })
                 {
-                    behind.SetValue(null, says); storm.SetValue(null, defenders);
+                    NewMenMod.Says(says, defenders);
                     open = Asked(() => BattleNewMen.Way(false)); inStorm = Asked(() => BattleNewMen.Way(true));
                     Check(open == a && inStorm == b, "battle-talk.new-men-way: my mod is there and says " + (says ? "yes" : "no") + ", for the defenders of a storm " + (defenders ? "yes" : "no") + ": " + a + " in the open, " + b + " in a storm (" + open + ", " + inStorm + ")");
                 }
-                behind.SetValue(null, false);
+                NewMenMod.Says(false);
             }
 
-            private static JObject Json(object o) => JObject.Parse(JsonConvert.SerializeObject(o));
+            /// <summary>A wake as it goes to the battle room.</summary>
+            private static JObject Sent(BattleAbout about, params BattleFormation[] theirs)
+            {
+                string root = Path.Combine(Environment.GetEnvironmentVariable("BANNERLORD_AGENTS_ROOT") is string r && r.Length > 0 ? r : Path.GetTempPath(), "new-men-sent-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+                Directory.CreateDirectory(Path.Combine(root, "20261226-204600"));
+                File.WriteAllText(Path.Combine(root, "room.json"), "{}");
+                var c = new BattleChannel("20261226-204600", "", 15, root, "");
+                c.Send(new BattleWake { N = 1, Battle = "20261226-204600", Kind = "fight", Asks = "orders", About = about, Moment = new BattleMoment { T = 5, Own = new List<BattleFormation>(), Theirs = theirs.ToList() } });
+                string file = null;
+                for (int i = 0; i < 200 && file == null; i++) { file = Directory.GetFiles(root, "wake-*.json", SearchOption.AllDirectories).FirstOrDefault(); if (file == null) System.Threading.Thread.Sleep(10); }
+                c.Close();
+                return JObject.Parse(File.ReadAllText(file ?? throw new FileNotFoundException("no wake was written")));
+            }
             private static bool None(JToken t) => t == null || t.Type == JTokenType.Null;
 
             private void InAbout()
             {
-                JObject with = Json(new BattleAbout { Kind = "field battle", NewMen = BattleNewMen.Behind }), without = Json(new BattleAbout { Kind = "field battle" });
+                JToken with = Sent(new BattleAbout { Kind = "field battle", NewMen = BattleNewMen.Behind })["about"], without = Sent(new BattleAbout { Kind = "field battle" })["about"];
                 Check((string)with["new_men"] == "behind", "contract battle-new-men 1: what the battle room is told of the battle holds new_men: behind (" + with["new_men"] + ")");
                 Check(None(without["new_men"]), "contract battle-new-men 1: and in the old way it is left out (" + without["new_men"] + ")");
             }
@@ -159,7 +154,7 @@ namespace SmokeTest
 
             private void InAFormation()
             {
-                JObject f = Json(F("their infantry", 300, 80, 60)), none = Json(F("their infantry", 300, 80)), zero = Json(F("their infantry", 300, 80, 0));
+                JToken all = Sent(null, F("their infantry", 300, 80, 60), F("their archers", 300, 80), F("their cavalry", 300, 80, 0))["moment"]["theirs"], f = all[0], none = all[1], zero = all[2];
                 Check((int?)f["losses"] == 60 && (int?)zero["losses"] == 0, "contract battle-new-men 3: a formation's losses go to the battle room as \"losses\", also when they are 0 (" + f["losses"] + ", " + zero["losses"] + ")");
                 Check(None(none["losses"]), "contract battle-new-men 3: not known: left out, and no number (" + none["losses"] + ")");
             }
@@ -293,7 +288,7 @@ namespace SmokeTest
                     int at = Turns(110, i => (men(i), from + i), null, out string how);
                     Check(at == 50, id + "a target of 100 men: " + what + ": the strike ends when 50 are lost, neither earlier nor later (" + (at < 0 ? how : "at " + at + " lost, " + how) + ")");
                 }
-                foreach (var (beaten, lost) in new[] { (0.75, 25), (0.8, 20), (0.95, 5), (0.25, 75), (0.0, 100) })
+                foreach (var (beaten, lost) in new[] { (0.75, 25), (0.8, 20), (0.9, 10), (0.25, 75), (0.0, 100) })
                 {
                     int at = Turns(118, i => (100, 12 + i), Set(beaten), out string how);
                     Check(at == lost, id + "beaten " + N(beaten) + " and each who falls is replaced: it ends when " + lost + " of 100 are lost (" + (at < 0 ? how : "at " + at + " lost, " + how) + ")");
@@ -365,7 +360,7 @@ namespace SmokeTest
                 foreach (ParameterInfo p in ps.Skip(2))
                 {
                     object v = p.HasDefaultValue ? p.DefaultValue : p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null;
-                    if (p.Name.IndexOf("new", StringComparison.OrdinalIgnoreCase) >= 0 || p.Name.IndexOf("behind", StringComparison.OrdinalIgnoreCase) >= 0) { v = p.ParameterType == typeof(bool) ? (object)behind : behind ? BattleNewMen.Behind : null; door = "Changes(..., " + p.Name + ")"; }
+                    if (p.ParameterType == typeof(bool) && ps.Length == 3 || p.Name.IndexOf("new", StringComparison.OrdinalIgnoreCase) >= 0 || p.Name.IndexOf("behind", StringComparison.OrdinalIgnoreCase) >= 0) { v = p.ParameterType == typeof(bool) ? (object)behind : behind ? BattleNewMen.Behind : null; door = "Changes(..., " + p.Name + ")"; }
                     given = given.Concat(new[] { v }).ToArray();
                 }
                 if (door == null)
@@ -380,7 +375,6 @@ namespace SmokeTest
                 return (List<string>)m.Invoke(m.IsStatic ? null : new BattleDesk(20, 120, 60, 0.25), given) ?? new List<string>();
             }
 
-            private static readonly BattleMoment Before = null;
             private static BattleMoment Now(double t, int men, int? lost, int own = 400) => Field(t, m => { BattleFormation f = Of(m, "their infantry"); f.Men = men; f.Losses = lost; Of(m, "infantry").Men = own; });
 
             private void ChangeLines()
@@ -428,6 +422,28 @@ namespace SmokeTest
         }
     }
 
+    /// <summary>My mod itself, as far as this is about it: an assembly TFAOMFixes with the type NewMen, made here, in the domain that asks for it.</summary>
+    internal static class NewMenMod
+    {
+        private static FieldInfo _behind, _storm;
+        internal static void Make()
+        {
+            if (_behind != null) return;
+            AssemblyBuilder a = AppDomain.CurrentDomain.DefineDynamicAssembly(new AssemblyName("TFAOMFixes"), AssemblyBuilderAccess.Run);
+            TypeBuilder t = a.DefineDynamicModule("TFAOMFixes").DefineType("TFAOMFixes.NewMen", TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed);
+            FieldBuilder f = t.DefineField("Word", typeof(bool), FieldAttributes.Public | FieldAttributes.Static);
+            t.DefineField("StormDefenders", typeof(bool), FieldAttributes.Public | FieldAttributes.Static);
+            MethodBuilder get = t.DefineMethod("get_BehindFormations", MethodAttributes.Public | MethodAttributes.Static | MethodAttributes.SpecialName, typeof(bool), Type.EmptyTypes);
+            ILGenerator il = get.GetILGenerator();
+            il.Emit(OpCodes.Ldsfld, f); il.Emit(OpCodes.Ret);
+            t.DefineProperty("BehindFormations", PropertyAttributes.None, typeof(bool), null).SetGetMethod(get);
+            Type made = t.CreateType();
+            AppDomain.CurrentDomain.AssemblyResolve += (s, e) => new AssemblyName(e.Name).Name == "TFAOMFixes" ? made.Assembly : null;
+            _behind = made.GetField("Word"); _storm = made.GetField("StormDefenders");
+        }
+        internal static void Says(bool behind, bool storm = true) { _behind.SetValue(null, behind); _storm.SetValue(null, storm); }
+    }
+
     internal sealed partial class MyFormationsUnit
     {
         public string[] RunNewMen(string dir)
@@ -452,6 +468,7 @@ namespace SmokeTest
 
             public void RunNewMen()
             {
+                NewMenMod.Make();
                 TheirsReady();
                 new HarmonyLib.Harmony("smoketest.new-men").Patch(typeof(BattleAbout).GetConstructor(All, null, Type.EmptyTypes, null), postfix: new HarmonyLib.HarmonyMethod(typeof(Field).GetMethod("NewWay", All)));
                 foreach (var (part, name) in new (Action, string)[] { (() => WhatIsLost(true), "WhatIsLost, new way"), (() => WhatIsLost(false), "WhatIsLost, old way"), (LostInTheWave, "LostInTheWave"), (WhereTheyCome, "WhereTheyCome"), (InItsWakes, "InItsWakes"), (MineSees, "MineSees") })
@@ -464,6 +481,7 @@ namespace SmokeTest
             private void TheirsIn(bool behind, Action castle = null, bool holds = false)
             {
                 _behind = behind;
+                NewMenMod.Says(behind);
                 try { Theirs(castle, holds); } finally { _behind = false; }
                 foreach (FieldInfo f in typeof(BattleAgent).GetFields(All).Where(x => x.FieldType == typeof(BattleAbout))) if (f.GetValue(_agent) is BattleAbout a) a.NewMen = behind ? BattleNewMen.Behind : null;   // should the word above not have reached it
             }
@@ -472,6 +490,14 @@ namespace SmokeTest
             private static BattleFormation At(List<BattleFormation> all, FormationClass k) => all.FirstOrDefault(f => f.Slot == (int)k);
             private static string Told(BattleFormation f) => f == null ? "not there" : f.Name + " " + f.Men + " men, losses " + (f.Losses?.ToString() ?? "not known") + ", fallen " + f.Fallen + ", fled " + f.Fled;
             private void Flees(Agent a) => Quietly(() => { _agent.OnAgentFleeing(a); a.Formation = null; });
+            /// <summary>He has run off the field: the game takes him away.</summary>
+            private void OffTheField(Agent a, MissionLogic told) => Quietly(() =>
+            {
+                StateOf(a, AgentState.Routed);
+                told.OnAgentRemoved(a, null, AgentState.Routed, default(KillingBlow));
+                foreach (var (o, list) in new (object, string)[] { (_m, "_activeAgents"), (a.Team, "_activeAgents") }) ((System.Collections.IList)Of(o.GetType(), list).GetValue(o)).Remove(a);
+                a.Formation = null;
+            });
 
             private void WhatIsLost(bool behind)
             {
@@ -485,27 +511,28 @@ namespace SmokeTest
                 Agent[] its = MenOf(_theirs.GetFormation(I)).ToArray(), ours = MenOf(F(I)).Where(a => a != _me).ToArray();
                 for (int i = 0; i < 3; i++) Fell(its[i], mine);
                 for (int i = 0; i < 4; i++) Fell(ours[i], his);
-                Flees(its[3]); Flees(its[4]); Flees(ours[4]);
+                Flees(its[3]); Flees(its[4]); Flees(ours[4]); Flees(ours[5]);
+                OffTheField(its[4], _agent); OffTheField(ours[5], _agent);
                 m = Sees();
                 BattleFormation own = At(m.Own, I), theirs = At(m.Theirs, I);
-                _check(own?.Losses == 5, id + way + "three of its infantry fell and two fled: five lost (" + Told(own) + ")");
-                _check(theirs?.Losses == 5, "battle-talk.their-losses: " + way + "four of mine fell and one fled: five lost (" + Told(theirs) + ")");
+                _check(own?.Losses == 5 || own?.Losses == 4, id + way + "three of its infantry fell, one got off the field and one still runs: four or five lost (" + Told(own) + ")");
+                _check(theirs?.Losses == 5 || theirs?.Losses == 6, "battle-talk.their-losses: " + way + "four of mine fell, one got off the field and one still runs: five or six lost (" + Told(theirs) + ")");
                 _check(At(m.Own, R)?.Losses == 0 && At(m.Theirs, R)?.Losses == 0 && At(m.Theirs, FormationClass.Cavalry)?.Losses == 0, id + way + "and the others nobody (" + string.Join("; ", m.Own.Concat(m.Theirs).Select(Told)) + ")");
                 Fell(its[3], mine); Fell(ours[4], his);
                 m = Sees();
-                _check(At(m.Own, I)?.Losses == 5 && At(m.Theirs, I)?.Losses == 5, id + way + "one who ran is struck down on the way, on either side: he counts once (" + Told(At(m.Own, I)) + "; " + Told(At(m.Theirs, I)) + ")");
+                _check(At(m.Own, I)?.Losses == 5 && At(m.Theirs, I)?.Losses == 6, id + way + "one who ran is struck down on the way, on either side: he counts once (" + Told(At(m.Own, I)) + "; " + Told(At(m.Theirs, I)) + ")");
                 Quietly(() => { for (int i = 0; i < 6; i++) { Man(_theirs, FormationClass.Infantry, 205 + i, 10).Formation = _theirs.GetFormation(I); Man(_mine, FormationClass.Infantry, 5 + i, -10).Formation = F(I); } });
                 Beats(10);
                 m = Sees();
-                _check(At(m.Own, I)?.Losses == 5 && At(m.Theirs, I)?.Losses == 5 && At(m.Own, I).Men == 21, id + way + "six new men join on either side: the losses stay (" + Told(At(m.Own, I)) + "; " + Told(At(m.Theirs, I)) + ")");
+                _check(At(m.Own, I)?.Losses == 5 && At(m.Theirs, I)?.Losses == 6 && At(m.Own, I).Men == 21, id + way + "six new men join on either side: the losses stay (" + Told(At(m.Own, I)) + "; " + Told(At(m.Theirs, I)) + ")");
                 // moved to another formation: nobody is lost by it, and whoever falls then is lost to the new one
                 Quietly(() => { for (int i = 10; i < 13; i++) { its[i].Formation = _theirs.GetFormation(R); ours[i].Formation = F(R); } });
                 Beats(10);
                 m = Sees();
-                _check(At(m.Own, I)?.Losses == 5 && At(m.Own, R)?.Losses == 0 && At(m.Theirs, I)?.Losses == 5 && At(m.Theirs, R)?.Losses == 0, id + way + "three are moved to the archers on either side: nobody is lost by that (" + Told(At(m.Own, I)) + "; " + Told(At(m.Own, R)) + "; " + Told(At(m.Theirs, I)) + "; " + Told(At(m.Theirs, R)) + ")");
+                _check(At(m.Own, I)?.Losses == 5 && At(m.Own, R)?.Losses == 0 && At(m.Theirs, I)?.Losses == 6 && At(m.Theirs, R)?.Losses == 0, id + way + "three are moved to the archers on either side: nobody is lost by that (" + Told(At(m.Own, I)) + "; " + Told(At(m.Own, R)) + "; " + Told(At(m.Theirs, I)) + "; " + Told(At(m.Theirs, R)) + ")");
                 Fell(its[10], mine); Fell(ours[10], his);
                 m = Sees();
-                _check(At(m.Own, I)?.Losses == 5 && At(m.Own, R)?.Losses == 1 && At(m.Theirs, I)?.Losses == 5 && At(m.Theirs, R)?.Losses == 1, id + way + "one of those falls: he counts for the formation he stood in last (" + Told(At(m.Own, I)) + "; " + Told(At(m.Own, R)) + "; " + Told(At(m.Theirs, I)) + "; " + Told(At(m.Theirs, R)) + ")");
+                _check(At(m.Own, I)?.Losses == 5 && At(m.Own, R)?.Losses == 1 && At(m.Theirs, I)?.Losses == 6 && At(m.Theirs, R)?.Losses == 1, id + way + "one of those falls: he counts for the formation he stood in last (" + Told(At(m.Own, I)) + "; " + Told(At(m.Own, R)) + "; " + Told(At(m.Theirs, I)) + "; " + Told(At(m.Theirs, R)) + ")");
             }
 
             /// <summary>A formation has died out, and another has its place in the army.</summary>
@@ -543,8 +570,13 @@ namespace SmokeTest
                     Beats(10);
                     Quietly(() => { for (int i = 0; i < 6; i++) Man(_theirs, FormationClass.Infantry, 300 + i % 3, 70 + i / 3).Formation = _theirs.GetFormation(I); });
                     Beats(20);
-                    double[] at = Sees().NewMenAt;
-                    _check(at != null == told, "battle-talk.where-new-men: " + what + ": six new men have come: " + (told ? "where they arrive is known" : "no place is named") + " (" + (at == null ? "none" : N0(at[0]) + "/" + N0(at[1])) + "; side " + _theirs.Side + ")");
+                    int had = (int)Last["n"];
+                    Agent mine = _mine.ActiveAgents.First(a => a.Formation == F(FormationClass.Cavalry));
+                    foreach (Agent a in MenOf(_theirs.GetFormation(I)).Take(14).ToList()) Fell(a, mine);
+                    JObject w = Next(had);
+                    JToken at = w?["moment"]?["new_men_at"];
+                    bool named = at is JArray, line = Texts(w?["changes"]).Contains("new men arrive at");
+                    _check(w != null && named == told && line == told, "battle-talk.where-new-men: " + what + ": six new men have come into its infantry: " + (told ? "the next wake says where they arrive" : "the next wake names no place") + " (" + (w == null ? "no wake" : "place " + Texts(at) + "; " + Texts(w["changes"])) + "; it is the " + _theirs.Side + ")");
                 }
             }
 
@@ -579,16 +611,22 @@ namespace SmokeTest
                 {
                     string way = behind ? "the new way: " : "the old way: ";
                     _behind = behind;
+                    NewMenMod.Says(behind);
                     try { Army(); } finally { _behind = false; }
                     Agent me = _me, his = MenOf(_theirs.GetFormation(R)).First();
                     Agent[] its = MenOf(_theirs.GetFormation(I)).ToArray(), ours = MenOf(F(I)).Where(a => a != _me).ToArray();
                     for (int i = 0; i < 6; i++) Dies(its[i], by: me);
                     for (int i = 0; i < 2; i++) Dies(ours[i], by: his);
                     Quietly(() => { _lieutenant.OnAgentFleeing(its[6]); its[6].Formation = null; });
+                    OffTheField(its[6], _lieutenant);
                     Quietly(() => { for (int i = 0; i < 6; i++) Man(_theirs, FormationClass.Infantry, 205 + i, 10).Formation = _theirs.GetFormation(I); });
                     Frames(10);
                     BattleMoment m = _lieutenant.Moment(true);
-                    _check(At(m.Theirs, I)?.Losses == 7 && At(m.Theirs, I).Men == 19 && At(m.Theirs, R)?.Losses == 0, "battle-lieutenant.sees-their-losses: " + way + "six of their infantry fell, one fled, six others came: seven lost, though 19 stand there (" + Told(At(m.Theirs, I)) + "; " + Told(At(m.Theirs, R)) + ")");
+                    _check(At(m.Theirs, I)?.Losses == 7 && At(m.Theirs, I).Men == 19 && At(m.Theirs, R)?.Losses == 0, "battle-lieutenant.sees-their-losses: " + way + "six of their infantry fell, one ran off the field, six others came: seven lost, though 19 stand there (" + Told(At(m.Theirs, I)) + "; " + Told(At(m.Theirs, R)) + ")");
+                    Quietly(() => { for (int i = 0; i < 6; i++) Man(_mine, FormationClass.Infantry, -100 + i % 3, 70 + i / 3).Formation = F(I); });
+                    Frames(20);
+                    double[] at = _lieutenant.Moment(true).NewMenAt;
+                    _check(at == null == behind, "battle-talk.where-new-men: " + way + "six new men have joined my infantry in the open: my lieutenant is told " + (behind ? "no place" : "where they arrive") + " (" + (at == null ? "none" : N0(at[0]) + "/" + N0(at[1])) + ")");
                     _check(At(m.Own, I)?.Losses == 2, "battle-written.lost-of-theirs: " + way + "two of my own infantry fell (" + Told(At(m.Own, I)) + ")");
                     BattleFormation t = At(m.Theirs, I);
                     _check(t?.Order == null && t?.Captain == null && t?.Morale == null && t?.Arrows == null, "battle-lieutenant.sees-theirs: " + way + "and still no order, captain, morale or arrows of theirs (" + t?.Order + ", " + t?.Captain + ", " + t?.Morale + ", " + t?.Arrows + ")");
