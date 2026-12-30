@@ -279,7 +279,7 @@ namespace SmokeTest
             c.Add(News("battle", true));
             Is(c.Due(102, t0.AddSeconds(102)) == "danger" && c.Take().Count == 3, "the next news brings what was left along");
             c.Failed(t0);
-            Is(c.Due(102, t0.AddSeconds(103)) == null, "a failure with no look out changes nothing");
+            Is(c.Due(102, t0.AddSeconds(103)) == "danger" && c.Take().Count == 3, "a failure with no look out changes nothing");
 
             // the answers of an hour
             c = new FrontClock();

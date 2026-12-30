@@ -41,7 +41,7 @@ namespace BannerlordAgents
                 Name = card.Name, Goal = card.Goal, EndsWhen = card.EndsWhen, Hold = Ids(card.Hold), Take = Ids(card.Take), Places = Ids(card.Places), Lords = Ids(card.Lords),
                 ClanLords = card.ClanLords, PullBack = card.PullBack, ReportDays = card.ReportDays, Since = card.Since, Stay = card.Stay, Given = card.Given
             };
-            if (old != null && old.Card.Since == card.Since) old.Card = copy;
+            if (kept == null && old != null && old.Card.Since == card.Since) old.Card = copy;
             else _task = new Followed { Card = copy, Before = Kept(kept) };
         }
 
@@ -67,7 +67,7 @@ namespace BannerlordAgents
             {
                 ["hours"] = v.Hours,
                 ["lords"] = new JArray(v.Lords.Select(l => With("id", l.Id, "name", l.Name, "besieging", l.Besieging, "in_battle", l.InBattle, "leads", l.Leads, "prisoner", l.Prisoner, "men", l.Men, "strength", l.Strength,
-                    "near", l.Near, "food", l.FoodDays, "party", l.Party, "army", l.Army, "inside", l.Inside, "attacked", l.Attacked == null ? null : l.Attacked == true ? "yes" : "no", "small", l.Small, "side", l.Side,
+                    "near", l.Near, "food", l.FoodDays, "party", l.Party, "army", l.Army, "in_army", l.InArmy, "inside", l.Inside, "attacked", l.Attacked == null ? null : l.Attacked == true ? "yes" : "no", "small", l.Small, "side", l.Side,
                     "near_men", l.NearMen, "near_lords", l.NearLords, "reached", l.Reached, "told", l.Told, "fought", l.Fought))),
                 ["places"] = new JArray(v.Places.Select(p => With("id", p.Id, "name", p.Name, "ours", p.Ours, "besieged", p.Besieged, "by_us", p.BesiegedByUs, "host_near", p.HostNear, "food", p.FoodDays, "shut", p.Shut))),
                 ["hosts"] = new JArray(v.Hosts.Select(h => With("place", h.Place, "place_name", h.PlaceName, "lords", h.Lords, "men", h.Men, "strength", h.Strength, "x", h.X, "y", h.Y, "told", h.Told)))
@@ -88,7 +88,7 @@ namespace BannerlordAgents
                     Lords = Rows("lords").Select(l => new FrontView.Lord
                     {
                         Id = (string)l["id"], Name = (string)l["name"], Besieging = (string)l["besieging"], InBattle = (bool?)l["in_battle"] ?? false, Leads = (bool?)l["leads"] ?? false, Prisoner = (bool?)l["prisoner"] ?? false,
-                        Men = (int?)l["men"] ?? 0, Strength = Num(l["strength"], 0), Near = Num(l["near"], 0), FoodDays = Num(l["food"], double.PositiveInfinity), Party = (string)l["party"], Army = (string)l["army"],
+                        Men = (int?)l["men"] ?? 0, Strength = Num(l["strength"], 0), Near = Num(l["near"], 0), FoodDays = Num(l["food"], double.PositiveInfinity), Party = (string)l["party"], Army = (string)l["army"], InArmy = (bool?)l["in_army"] ?? false,
                         Inside = (string)l["inside"], Attacked = l["attacked"] == null ? (bool?)null : (string)l["attacked"] == "yes", Small = (bool?)l["small"] ?? false, Side = Num(l["side"], double.NaN),
                         NearMen = (int?)l["near_men"] ?? 0, NearLords = (int?)l["near_lords"] ?? 0, Reached = (int?)l["reached"] ?? -1, Told = Num(l["told"], double.NaN), Fought = Num(l["fought"], double.NaN)
                     }).ToList(),
@@ -116,6 +116,12 @@ namespace BannerlordAgents
             Followed t = _task;
             while (t != null && t.News.TryDequeue(out FrontNews n)) news.Add(n);
             return news;
+        }
+
+        /// <summary>The picture news is being told from is the one that goes with the save (FrontWakes.Of): what it says was told is kept there. While no task runs, none is.</summary>
+        internal static void Seen(FrontView now)
+        {
+            if (_task is Followed t) t.Before = now;
         }
 
         /// <summary>The front as it was read last (null: not yet). Not to be changed.</summary>
@@ -218,6 +224,7 @@ namespace BannerlordAgents
                 l.Party = me.Id;
                 l.Besieging = lead.Besieging;
                 l.Army = lead.ArmyLeader == lead.Id ? lead.Id : null;
+                l.InArmy = l.Army != null;
                 l.Inside = Behind(w, lead.InSettlement);
                 l.Men = me.Men;
                 l.FoodDays = me.FoodDays < 0 ? double.PositiveInfinity : me.FoodDays;
@@ -231,7 +238,7 @@ namespace BannerlordAgents
                 l.NearLords = r.Lords;
                 l.Side = r.Ours;
                 l.Reached = 0;
-                if (!Limited(l)) continue;
+                if (!FrontWakes.Limited(l)) continue;
                 // those who stand together count their hours together
                 string with = FrontWakes.With(l);
                 if (!reached.TryGetValue(with, out int hours))
@@ -239,13 +246,6 @@ namespace BannerlordAgents
                 l.Reached = hours;
             }
         }
-
-        /// <summary>
-        /// Whether the limit for pulling back counts for him: in a siege camp, in an army, and in a fight that is more than a strike at bandits. A lord who rides by himself has nothing to pull
-        /// back from, and in enemy land somebody is nearly always within a day of him (besiege.pulls-back): when he is attacked, that is told. The orders that carry a limit of their own while
-        /// they wait, a relief and a gathering, come here with Runner.PullBackOf.
-        /// </summary>
-        private static bool Limited(FrontView.Lord l) => l.Besieging != null || l.Army != null || (l.InBattle && !l.Small);
 
         /// <summary>The castle or town of ours, or of an ally's, he is inside; null in the field.</summary>
         private static string Behind(World w, string place) => w.Holding(place) is SettlementRow h && World.IsFort(h) && (h.Faction == w.Realm || w.Ally(h.Faction)) ? h.Id : null;
