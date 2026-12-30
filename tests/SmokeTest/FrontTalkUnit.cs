@@ -1667,20 +1667,25 @@ namespace SmokeTest
                 _check(ReferenceEquals(Under(_beorn), his) && after.All(x => x == 0.4), "lieutenant.task-changed: that order to " + verb + " goes on, by the new limit from then on: " + string.Join(", ", names) + " 0.4 (" + string.Join(", ", after) + "; " + Held(_beorn) + ")");
             }
 
-            // whose they are, and no others: one is stricter already, one has no limit, one has no order
+            // whose they are, and no others: one is stricter already, one has no limit; of Thranduil's only what comes next gets stricter
             string[] window = new string[2], front = new string[2];
             for (int i = 0; i < 2; i++)
             {
                 Anew();
                 Runs(Card(five));
-                if (i == 0) Gives_(); else Gives_(Order("lord_beorn", "besiege", "castle_morgul", out string _), Order("lord_girion", "besiege", "castle_morgul", out string _, "\"pull_back\": 0.3"), Order("lord_dain", "goto", "town_dale", out string _), Order("lord_brand", "engage", null, out string _, "\"target\": \"lord_gothmog\""));
+                if (i == 0) Gives_(); else Gives_(Order("lord_beorn", "besiege", "castle_morgul", out string _), Order("lord_girion", "besiege", "castle_morgul", out string _, "\"pull_back\": 0.3"), Order("lord_dain", "goto", "town_dale", out string _), Order("lord_brand", "engage", null, out string _, "\"target\": \"lord_gothmog\""),
+                                           Order("lord_elf", "goto", "town_dale", out string _, "\"then\": {\"do\": \"besiege\", \"at\": \"castle_morgul\"}"));
                 PullBackAt(0.4);
                 window[i] = string.Join("\n", InWindow());
                 front[i] = FrontNow();
             }
             _check(Works(_girion, "pull_back") == 0.3 && Works(_beorn, "pull_back") == 0.4, "lieutenant.task-changed: a siege that was stricter already keeps its own limit, 0.3 (" + Works(_girion, "pull_back") + "; Beorn's " + Works(_beorn, "pull_back") + ")");
             foreach (string[] where in new[] { window, front })
-                _check(Times(where[1], _beorn) > Times(where[0], _beorn) && Times(where[1], _brand) > Times(where[0], _brand) && new[] { _girion, _dain, _elf }.All(h => Times(where[1], h) == Times(where[0], h)), "contract 3, change: whose orders pull back earlier now stands in " + (where == window ? "the window" : "what my lieutenant reads") + ", Beorn's and Brand's, and nobody else's (" + Cut(where[1], 700) + ")");
+            {
+                string place = where == window ? "the window" : "what my lieutenant reads";
+                _check(Times(where[1], _beorn) > Times(where[0], _beorn) && Times(where[1], _brand) > Times(where[0], _brand) && new[] { _girion, _dain }.All(h => Times(where[1], h) == Times(where[0], h)), "contract 3, change: whose orders pull back earlier now stands in " + place + ", Beorn's and Brand's, but not Girion's, which was stricter already, nor Dain's, which has no limit (" + Cut(where[1], 700) + ")");
+                _check(Times(where[1], _elf) > Times(where[0], _elf), "contract 3, change: and Thranduil's, of which only the next one got stricter, in " + place + " (" + Cut(where[1], 700) + ")");
+            }
 
             // raised: nothing loosens by itself, the task may loosen one, up to the card's limit
             for (int i = 0; i < 2; i++)

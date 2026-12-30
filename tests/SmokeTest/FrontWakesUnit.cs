@@ -3208,7 +3208,7 @@ namespace SmokeTest
 
                 // all thirty answers gone
                 double at = 500;
-                while (c.Left(real.AddSeconds(at)) > 0)
+                for (int looks = 0; looks < 40 && c.Left(real.AddSeconds(at)) > 0; looks++)   // never without an end, whatever the code counts
                 {
                     c.Add(D(5004));
                     c.Take();
