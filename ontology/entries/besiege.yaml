@@ -289,7 +289,7 @@
   kind: rule
   says: At a siege the older count is held against this limit too. A relief whose odds have reached it for as many hours meets it just as the enemies within reach do.
   uses: [besiege.pull-back, orders.limit-met, besiege.relief-odds]
-  note: "Whichever count gets there first. The older option for withdrawing before a relief stays beside it, with its own number, and acts at once as before."
+  note: "Each look goes by the higher of the two, so they run on into each other. The older option for withdrawing before a relief stays beside it, with its own number, and acts at once as before."
 - id: besiege.pulls-back
   kind: rule
   says: Once his camp stands and his limit for pulling back is met, a lord lifts the siege and does what he does when a relief reaches the bar for withdrawing.

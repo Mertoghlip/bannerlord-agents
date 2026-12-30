@@ -279,6 +279,7 @@ namespace SmokeTest
             OrderAgainTests();   // Dec 24: back to the place an order left him standing at, and the same order given again
             RecruitDaysTests();   // Dec 24: the recruit order's longest time, its own rule in recruit.json
             CampAttackedChecks();   // Dec 30: a battle at a siege camp of ours, which has no place of its own when it is outside the walls
+            WithinReachChecks();   // Dec 30: who counts as within reach of a place, and what a load brings back of it
             SaveExitTests(root);
             BattleRecord0340Tests(root);
             BattleRecord0341Tests(root);

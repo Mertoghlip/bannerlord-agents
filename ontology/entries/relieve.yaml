@@ -111,7 +111,7 @@
   kind: rule
   says: While his limit for pulling back is met, a relieving lord doesn't set out, however strong our side is by his other bar. The agent is told once, with the numbers. He waits on until his time is up.
   uses: [relieve.pull-back, relieve.strike-at, relieve.wait-hours]
-  note: "Once he has set out he doesn't turn back (relieve.no-turning-back). I approved that rule myself, so it stays."
+  note: "From the first look on: the hours running that orders.limit-met asks for are for giving up what has begun. Once he has set out he doesn't turn back (relieve.no-turning-back). I approved that rule myself, so it stays."
 - id: relieve.ask-hours
   kind: setting
   says: "How long a relief waits for enough strength before the agent is asked what to do, and how long until it is asked again (0: never)."

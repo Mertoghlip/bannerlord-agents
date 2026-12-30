@@ -41,7 +41,7 @@ namespace BannerlordAgents
             int n = all.Count;
             if (n == 0) return found;
             var x = new double[n]; var y = new double[n]; var s = new double[n]; var sum = new double[n];
-            var gone = new bool[n];
+            var gone = new bool[n]; var tried = new bool[n];
             var near = new List<int>[n];
             for (int i = 0; i < n; i++) { x[i] = all[i].X; y[i] = all[i].Y; s[i] = all[i].Strength; near[i] = new List<int>(); }
             double reach2 = (Near + Rounding) * (Near + Rounding);
@@ -54,23 +54,24 @@ namespace BannerlordAgents
             while (true)
             {
                 double most = -1;
-                for (int i = 0; i < n; i++) if (!gone[i] && sum[i] > most) most = sum[i];
+                for (int i = 0; i < n; i++) if (!gone[i] && !tried[i] && sum[i] > most) most = sum[i];
                 if (most < Strength) break;   // nobody left has a host's strength round him
                 int one = -1;
                 double least = double.MaxValue;
                 for (int i = 0; i < n; i++)
                 {
-                    if (gone[i] || sum[i] < most - 1e-6 * most) continue;
+                    if (gone[i] || tried[i] || sum[i] < most - 1e-6 * most) continue;
                     double far = 0;
                     foreach (int j in near[i]) if (!gone[j]) far += s[j] * Math.Sqrt((x[i] - x[j]) * (x[i] - x[j]) + (y[i] - y[j]) * (y[i] - y[j]));
                     if (one < 0 || far < least - 1e-6 || (far <= least + 1e-6 && (s[i] > s[one] || (s[i] == s[one] && string.CompareOrdinal(all[i].Id, all[one].Id) < 0)))) { one = i; least = far; }
                 }
                 List<int> group = near[one].Where(j => !gone[j]).ToList();
+                if (group.Sum(j => all[j].Count) < Lords) { tried[one] = true; continue; }   // too few with him: the next, whose group may take them in
                 foreach (int j in group) gone[j] = true;
                 foreach (int i in group.SelectMany(j => near[j]).Distinct())
                     if (!gone[i]) { sum[i] = 0; foreach (int j in near[i]) if (!gone[j]) sum[i] += s[j]; }
                 var h = new Host(w, all[one], group.Select(j => all[j]));
-                if (h.Count >= Lords && h.Strength >= Strength) found.Add(h);
+                if (h.Strength >= Strength) found.Add(h);
             }
             return found.OrderByDescending(h => h.Strength).ThenBy(h => h.Lords[0], StringComparer.Ordinal).ToList();
         }

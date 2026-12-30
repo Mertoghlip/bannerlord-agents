@@ -53,7 +53,7 @@
   kind: term
   says: A host is a group of enemy lords in sight who stand within a set distance of one of them, when together they are at least a set number and strong enough. Lords inside a castle or town belong to it, lords who besiege a place don't.
   uses: [orders.sight, orders.reach-seen, reports.host-near, reports.host-lords, reports.host-strength]
-  note: "Lords of all realms at war with us, an army with each of its lords. The one of them is he who has the most strength round him; that group is taken first, then the next out of those who are left. One out of sight counts where he was last seen, as long as for the enemies within reach."
+  note: "Lords of all realms at war with us, an army with each of its lords. The one of them is he who has the most strength round him; that group is taken first, then the next out of those who are left. If too few stand with him, another is tried whose group is a host. Lords in a battle or shut in by a siege belong to one too. One out of sight counts where he was last seen, as long as for the enemies within reach."
 - id: reports.host-near
   kind: setting
   says: How near to that one lord the others of a host stand.
