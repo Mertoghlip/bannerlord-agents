@@ -73,8 +73,13 @@ namespace BannerlordAgents.WarRoom
                 Speaks(40);
                 b.Write(4, "Good.");
                 Check(b.Answer(talk).Contains("- Nothing new."), "only order news since: no receipt is new");
+                Speaks(30);   // fewer than before: the last line of then doesn't come again
+                File.AppendAllText(log, "09:00:05  order done: Harl's join ended: joined Brenna's army.\n");
+                Speaks(30);
+                b.Write(5, "Is he there?");
+                Check(b.Answer(talk).Contains("Harl's join ended: joined Brenna's army"), "an ending that is no order news stands among the receipts");
                 for (int i = 1; i <= 75; i++) b.Receipt(4, i, "lord_" + i + " defend", "APPLIED", "number " + i + " of all");
-                b.Write(5, "And?");
+                b.Write(6, "And?");
                 string many = b.Answer(talk);
                 Check(many.Contains("(15 older ones since then not shown here: receipts.log has them)") && !many.Contains("number 15 of all") && many.Contains("number 16 of all") && many.Contains("number 75 of all"),
                       "more receipts than a message shows: the newest, and how many more there are");

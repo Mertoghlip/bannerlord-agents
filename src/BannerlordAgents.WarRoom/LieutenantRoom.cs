@@ -592,7 +592,8 @@ namespace BannerlordAgents.WarRoom
         /// <summary>How many receipts a message shows at most: a first one, and a later one of those since the last answer.</summary>
         private const int OpeningReceipts = 12, LaterReceipts = 60;
 
-        /// <summary>What an order says while it runs or as it ends goes into receipts.log too ("tool: ...", "order ended: ..."); that is order news and comes by itself (order_news).</summary>
+        /// <summary>What an order says while it runs or as it ends goes into receipts.log too ("tool: ...", "order ended: ..."); that is order news and comes by itself (order_news).
+        /// "order done: ..." is none: a lord who joined an army as ordered, or was called into one. It stays among the receipts.</summary>
         private static readonly Regex Speaks = new Regex(@"^(?:\d\d:\d\d:\d\d\s+)?(?:tool|order ended): ", RegexOptions.CultureInvariant);
 
         /// <summary>
