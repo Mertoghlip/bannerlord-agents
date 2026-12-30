@@ -54,7 +54,7 @@
   unit: of the gathering's strength
   uses: [orders.limit-met, orders.reach-ours]
   because: [decision.same-for-all]
-  note: "The order's option pull_back. While none of ours could be at the meeting place within the same hours, the limit waits: a single small enemy lord would else break off every gathering whose lords are still a day away."
+  note: "The order's option pull_back. While none of ours could be at the meeting place within the same hours, the limit waits: a single small enemy lord would else break off every gathering whose lords are still a day away. Once the army has gathered and stands ready it no longer counts. It does count while the leader shelters or buys food."
 - id: gather.breaks-off
   kind: rule
   says: When a gathering's limit for pulling back is met, it is given up and its lords go home. The agent is told, with the numbers.
@@ -72,6 +72,7 @@
   kind: rule
   says: An army that has stood ready for that long without another order goes home, and the agent is told.
   uses: [gather.stand-hours, gather.next, orders.goes-home]
+  note: "Not in the middle of a battle, nor while its leader stands a siege: it waits until that is over, and so does the limit of a gathering. If I march in the army myself, it stays together with its leader, and only the order is over."
 - id: gather.nobody-comes
   kind: rule
   says: A gathering hasn't begun if, a set time after its order, nobody it waits for is there or on his way. What keeps each of them is named.

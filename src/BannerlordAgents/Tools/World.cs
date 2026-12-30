@@ -1174,9 +1174,14 @@ namespace BannerlordAgents.Tools
                 bool here = at != null ? e.Besieging == at.Id : e.TargetParty == who.Id;
                 if (e.Besieging != null && !here) continue;
                 // who loots a village is in no fight he couldn't leave; every other battle elsewhere holds him
-                if (e.InBattle && e.Raiding == null && !here && !(BattleOf(e.Id) is BattleRow b && (at != null ? AtSiegeOf(S, b, at.Id) : b.Attackers.Parties.Contains(who.Id) || b.Defenders.Parties.Contains(who.Id)))) continue;
+                bool fights = e.InBattle && BattleOf(e.Id) is BattleRow b && (at != null ? AtSiegeOf(S, b, at.Id) : b.Attackers.Parties.Contains(who.Id) || b.Defenders.Parties.Contains(who.Id));
+                if (e.InBattle && e.Raiding == null && !here && !fights) continue;
                 bool heading = here || (at != null && (Views.Toward(e) == at.Id || (e.TargetParty != null && ours.Contains(e.TargetParty))));
-                if (!InTime(SeenOf(e), e.X, e.Y, heading, out double hrs)) continue;
+                Common.ClockParty known = SeenOf(e);
+                if (e.Raiding != null && !double.IsNaN(known.FreeAt)) known = new Common.ClockParty { Id = e.Id + "|loots", X = known.X, Y = known.Y, SeenHours = known.SeenHours, InView = true, Pace = known.Pace, AlonePace = known.AlonePace };   // he can leave his loot at any hour
+                double hrs = 0;   // who fights at our camp, or with him, is there: the clock would let him start only once that battle is over
+                if (!fights && !InTime(known, e.X, e.Y, heading, out hrs)) continue;
+                heading |= fights;
                 res.Who.Add(new Comer { Id = e.Id, Name = e.Name ?? e.Id, Doing = Views.Doing(S, e), Strength = StrengthOf(e), Eta = hrs, Heading = heading });
                 res.Lords += LordsWith(e);
                 res.Men += MenOf(e);
@@ -1187,7 +1192,8 @@ namespace BannerlordAgents.Tools
                 bool heading = at != null && v.Toward == at.Id;
                 // as those in sight (orders.reach-who): one last seen besieging or in a battle, one shut in by a siege, and one inside the place we besiege (its defenders) don't count
                 if (v.Doing != null && (v.Doing.StartsWith("besieging ", StringComparison.Ordinal) || v.Doing.StartsWith("fighting", StringComparison.Ordinal))) continue;
-                if (v.Doing != null && v.Doing.StartsWith("inside ", StringComparison.Ordinal) && Holding(v.Entrance) is SettlementRow place && ((place.Id == at?.Id && camped) || Besieged(place))) continue;
+                if (v.Shut) continue;
+                if (v.Doing != null && v.Doing.StartsWith("inside ", StringComparison.Ordinal) && (Holding(v.Entrance) ?? S.Settlements.FirstOrDefault(h => v.Doing == "inside " + h.Name)) is SettlementRow place && ((place.Id == at?.Id && camped) || Besieged(place))) continue;
                 if (!InTime(Standing(v), v.X, v.Y, heading, out double hrs)) continue;
                 res.Who.Add(new Comer { Id = kv.Key, Name = v.Name ?? kv.Key, Doing = v.Doing, Strength = v.Strength, Eta = hrs, Heading = heading, SeenAgo = Hours - v.SeenHours });
                 res.Lords += Math.Max(1, v.ArmyParties);

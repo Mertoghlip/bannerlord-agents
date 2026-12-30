@@ -74,6 +74,25 @@ namespace SmokeTest
             Check(Of(Picture(new[] { chased, chaser })).WithinADay("castle_men", 0).Lords == 1 && Of(Picture(new[] { stands })).WithinADay("castle_men", 0).Lords == 1 && Of(Picture(new[] { Man("wr26", "player_k", 174) })).WithinADay("castle_men", 0).Lords == 0,
                   "with 0 hours only those count who chase our lord there, are on their way or stand at the very place");
 
+            // a battle at our camp that will last for days: who fights in it is there all the while, also a little way off, and also beside a camped lord who isn't in it
+            foreach (float at in new[] { 169f, 165f })
+            {
+                PartyRow camped = Man("wr30", "orcs", at), beside = Man("wr31", "orcs", 170), one = Man("wr32", "player_k", at), two = Man("wr33", "player_k", at);
+                camped.Besieging = beside.Besieging = "castle_men";
+                foreach (PartyRow r in new[] { camped, one, two }) r.InBattle = true;
+                Snapshot s = Picture(new[] { camped, beside, one, two });
+                BattleSideRow Side(PartyRow[] rows) { var side = new BattleSideRow { Leader = rows[0].Id, Faction = rows[0].Faction, Healthy = 40000, StartHealthy = 40000, Power = 1f }; side.Parties.AddRange(rows.Select(r => r.Id)); return side; }
+                s.Battles.Add(new BattleRow { Key = "long", Kind = "siege_outside", X = at, Y = 100, StartHours = hour - 1, Attackers = Side(new[] { one, two }), Defenders = Side(new[] { camped }) });
+                World.Reach r2 = Of(s).WithinADay("castle_men");
+                Check(r2.Lords == 2 && r2.Who.All(c => c.Eta == 0) && Math.Abs(r2.Ours - 1600) < 1, "who fights at our camp counts as there, however long that battle will last, at x " + at + " (" + r2.Lords + " lords, ours " + r2.Ours + ")");
+            }
+            // shut in when he was last seen, and not seen since
+            PartyRow shutIn = Man("wr34", "player_k", 172, 100); shutIn.InSettlement = "castle_men";
+            Snapshot then = Picture(new[] { shutIn }); then.SettlementById["castle_men"].BesiegedBy = "orcs";
+            ViewParty last = Views.Party(then, shutIn, null, "enemy", null, "orcs"); last.SeenHours = hour - 2;
+            Snapshot during = Picture(new[] { shutIn }, shutIn), after = Picture(new[] { shutIn }, shutIn); during.SettlementById["castle_men"].BesiegedBy = "orcs";
+            Check(Of(during, last).WithinADay("castle_two", 72).Lords == 0 && Of(after, last).WithinADay("castle_two", 72).Lords == 0, "one last seen shut in by a siege doesn't count while nobody has seen him since, though the siege is over");
+
             // what a save keeps of it
             SightBook.Reset();
             World before = Of(Picture(eight, eight), new[] { army });
@@ -93,10 +112,58 @@ namespace SmokeTest
             List<Host> hosts = Of(Picture(crowd)).Hosts();
             Check(hosts.Count == 1 && hosts[0].Count == 5 && hosts[0].Lords.Contains("p_wh2") && !hosts[0].Lords.Contains("p_wh1"), "where the strongest has too few round him, the group beside him is a host all the same (" + string.Join("; ", hosts.Select(h => h.Count + " lords, " + h.Strength)) + ")");
 
+            OldSiegeOrderedAnew();
+
             // my lieutenant's starting numbers behind an order of its own making
             var own = new AgentChannel.AgentOrder { Do = "my_muster", Tool = Library.Get("hold"), Then = new JObject { ["do"] = "besiege", ["at"] = "castle_men" } };
             OrderStarts.Give(own);
             Check(own.Starts.Count == 0 && (double?)own.Then["settings"]?["pull_back"] == OrderStarts.PullBack && (double?)own.Then["settings"]?["food_home"] == OrderStarts.FoodHome, "a siege that follows on an order of my lieutenant's own making starts with my numbers too (" + own.Then.ToString(Newtonsoft.Json.Formatting.None) + ")");
+        }
+
+        /// <summary>A siege from a save made before the limit, ordered anew: by my lieutenant with no number named it has its limit and goes home by it; by another agent, with no new option, it goes on by its old rules.</summary>
+        private static void OldSiegeOrderedAnew()
+        {
+            Action<int, Move> keptMove = Runner.MoveSink; Action<int, string> keptRelease = Runner.ReleaseSink; Action<int, JObject> keptThen = Runner.ThenSink;
+            Runner.MoveSink = (id, m) => { }; Runner.ReleaseSink = (id, why) => { }; Runner.ThenSink = (id, then) => { };
+            try
+            {
+                string oldJson = System.IO.File.ReadAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Fixtures", "besiege-0.34.json"));
+                foreach (bool lieutenant in new[] { true, false })
+                {
+                    Runner.Reset();
+                    double h = lieutenant ? 902000 : 903000;
+                    int run = lieutenant ? 34900 : 34901;
+                    PartyRow dain = Besieger("os" + run, "Dáin", 1500, 170, 105.5f), host = new PartyRow { Id = "p_oh" + run, Leader = "lord_oh" + run, Name = "Halbarad", Faction = "player_k", Kind = "lord", Men = 2000, Strength = 4000, Speed = 4, X = 200, Y = 130, Doing = "Hold", Spottable = true };
+                    SiegeHour(h, dain, dain);
+                    ToolOrder old = SiegeOf(dain);
+                    old.Def = ToolDef.FromJson(oldJson, "besiege", "ours");
+                    old.InCamp = true;
+                    Runner.Start(run, old);
+                    for (int k = 1; k <= 3; k++) SiegeHour(h + k, dain, dain);
+                    ToolInstance t = Runner.All().First(x => x.Id == run);
+                    bool without = !t.Settings.ContainsKey("pull_back");
+                    // the answer names the siege and one number of the storm's, nothing of a limit
+                    var answer = new AgentChannel.AgentOrder { Do = "besiege", At = "castle_men" };
+                    foreach (KeyValuePair<string, double> kv in SiegeOf(dain).Settings) answer.Settings[kv.Key] = kv.Value;
+                    answer.Settings["trebuchets"] = 3;
+                    if (lieutenant) OrderStarts.Give(answer);
+                    ToolOrder anew = SiegeOf(dain, 0, null);
+                    anew.InCamp = true;
+                    foreach (KeyValuePair<string, double> kv in answer.Settings) anew.Settings[kv.Key] = kv.Value;
+                    anew.Starts.AddRange(answer.Starts);
+                    Runner.GivenAgain(run, anew);
+                    string note = Runner.TakeReceiptNote(run) ?? "";
+                    t = Runner.All().First(x => x.Id == run);
+                    t.Settings.TryGetValue("pull_back", out double limit);
+                    string state = t.State;
+                    for (int k = 4; k <= 9; k++) SiegeHour(h + k, dain, dain, host);
+                    string later = Runner.All().FirstOrDefault(x => x.Id == run)?.State;
+                    if (lieutenant)
+                        Check(without && limit == OrderStarts.PullBack && state == "siege" && later != "siege" && note.Contains("pull_back 0.75"), "a siege of my lieutenant's from before the limit, ordered anew with no number for it named, has my limit and goes home by it (before without: " + without + ", limit " + limit + ", " + state + " then " + later + "; answer: " + note + ")");
+                    else Check(without && !t.Settings.ContainsKey("pull_back") && later == "siege", "another agent's, given again with a number of its old options changed, goes on by its old rules (" + state + " then " + later + ")");
+                }
+            }
+            finally { Runner.Reset(); Runner.MoveSink = keptMove; Runner.ReleaseSink = keptRelease; Runner.ThenSink = keptThen; }
         }
     }
 }

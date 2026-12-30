@@ -370,7 +370,7 @@
   kind: term
   says: A limit for pulling back is met when, at each hourly look for a set number of hours running, the enemies within reach had at least the share of our side's strength that it names.
   uses: [orders.within-reach, orders.reach-ours, orders.limit-hours]
-  note: "By the strength the orders use already. In my own games: at Dol Guldur three quarters were reached on Spring 18, 1090, 08:00, two days before the attack; at Nanduhirion between Spring 19 and Spring 20, 1091, over six days before; at Dale in Summer 1091 never. Reckoned from the hourly pictures of what my side saw, roads taken as a fifth longer than the straight line. Each hourly look counts as one, also after a jump of several hours. With nobody of ours there the share is above every limit while enemies are within reach, and nothing when there are none."
+  note: "By the strength the orders use already. In my own games: at Dol Guldur three quarters were reached on Spring 18, 1090, 08:00, two days before the attack; at Nanduhirion between Spring 19 and Spring 20, 1091, over six days before; at Dale in Summer 1091 never. Reckoned from the hourly pictures of what my side saw, roads taken as a fifth longer than the straight line. Each hourly look counts as one, also after a jump of several hours. The hours before a camp stands and those of a battle count neither way. With nobody of ours there the share is above every limit while enemies are within reach, and nothing when there are none."
 - id: orders.goes-home
   kind: term
   says: A lord goes home when he gives up what he was sent for and goes on guard at our nearest holding that will do. His order is over and his next order doesn't start. An army breaks up first, and each of its lords goes home.
