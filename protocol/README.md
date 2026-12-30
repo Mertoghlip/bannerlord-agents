@@ -52,6 +52,8 @@ In the records folder, `%LOCALAPPDATA%\BannerlordAgents\`:
 | `data\<campaign id>\wake_<realm id>.jsonl` | every line of news with how the wake rule sorted it, and each wake (0.15, [docs/WARROOM.md](../docs/WARROOM.md)) |
 | `data\<campaign id>\takings.jsonl` | each won battle's loot and prisoners by lord (0.9.4) |
 | `data\<campaign id>\in_person.jsonl` | the human player's battles, side by side (0.17.3) |
+| `data\<campaign id>\battle_reports.jsonl` | what the realms' agents are told of the battles their commander led against me ([docs/BATTLE-AGENT.md](../docs/BATTLE-AGENT.md)). Only ever added to; a line's `type` is `battle` (the report without the commander's words; `hours`, `load` and `wall` say when the battle opened), `words` (`why`, `next`, and when they came), `told` (`part`: battle, words, both or rests, and the message, `poke`, that held it) or `rests` (the line for the agent of another `realm` whose lords retreated in that army). Shapes: [contract](../ontology/contracts/battle-report.md), section 4 |
+| `battle\<battle>\report.json` | the commander's words for its realm's agent, from its look back: `battle`, `why`, `next`, `at`. Written by the battle room, read by the module at the realm's hours |
 | `data\<campaign id>\battle-<yyyyMMdd-HHmmss>.jsonl` | one battle I fought in a scene, frame by frame: formations, my orders, the game's battle AI, sight (0.34.0, off unless `battle_record = on`; [Battle recording](#battle-recording-034), [docs/BATTLE-DISCOVERY.md](../docs/BATTLE-DISCOVERY.md)) |
 | `data\<campaign id>\episodes.jsonl`, `toolbook.jsonl` | the training record and every tool run with its outcome (0.13, [docs/LOGGING.md](../docs/LOGGING.md#the-training-record-since-013)) |
 | `data\<campaign id>\diplomacy.jsonl`, `allies.jsonl` | diplomatic acts, votes, offers, letters and joint plans (0.13, [docs/DIPLOMACY.md](../docs/DIPLOMACY.md)) |
@@ -281,7 +283,7 @@ A movement counts as a decision once it has held for a quarter of an in-game hou
 | Event | `type`: "event", `kind` (entered, left, attacked, joined_your_army, realm_decided, vassal_order_ended), `text`, `hours`, `date` |
 | Click | `type`: "click", `hours`, `wall`, `behavior` (the game's own name), `settlement`, `party`, `x`, `y` |
 | Order | `type`: "order", `event` (issued, arrived, reissued, ended), `id` (numbered per session), `source`, `poke`, `hours`, `lord`, `lord_name`, `verb` (the current move), `tool` (for the agent's and the console's orders), `place`, `target`, `reissued`, `text` |
-| Notice | `id`, `hours`, `kind` (as the trigger kinds above, plus `released` and `army_formed`, which only go into the chronicle), `text`, `factions` (the realms told), `party`, `place` (the holding it is about), `quiet`, `record_only`; since Dec 30 `news` and `reason`, an order's news of a kind of its own and in one word why (`pulled_back`, `near`), null for all else |
+| Notice | `id`, `hours`, `kind` (as the trigger kinds above, plus `released` and `army_formed`, which only go into the chronicle), `text`, `factions` (the realms told), `party`, `place` (the holding it is about), `quiet`, `record_only`; since Dec 30 `news` and `reason`, an order's news of a kind of its own and in one word why (`pulled_back`, `near`), null for all else. Kind `battle_report` is the report of a battle its commander led against me, for that realm alone, with `news` `battle_lost` (it wakes at once) or `battle_words` (the commander's words, which may wait like other news) |
 
 ## Agent channel
 

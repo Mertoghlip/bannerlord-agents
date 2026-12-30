@@ -121,6 +121,19 @@ My lieutenant can use them for my own men (docs/LIEUTENANT.md "In a battle" has 
 
 **After a battle** `scripts\battle.ps1 review` opens a page with everything the enemy's agent was told, asked and ordered, and `my-review` the same for my lieutenant. During a battle there is no such page.
 
+## What its realm's agent learns of a battle
+
+After a battle the agent led against me, the agent that plays its realm on the campaign map reads how it went and, in the commander's own words, why ([contract](../ontology/contracts/battle-report.md), rules `battle-report.*`).
+
+- **What the game counted** goes at the realm's next hour on the map: where and when, both sides' men, who fell, ran or never came in, what it cost the realm, how it ended, and from when on the game's own AI led. A battle that wasn't won wakes that agent at once; one it won opens its next message.
+- **The commander's words**, why it went so and what it would take next time, are asked for in the look back, for each battle by itself. They go along when they are there by then. Else they come later, and for a battle that wasn't won they wake that agent within 6 hours of the map if no message has gone before. Nobody waits for them, and a look back that fails takes nothing from the rest.
+- **In place of the news.** That realm's agent no longer reads the game's own line on such a battle. Every other realm reads its lines as before, and so does a realm whose agent is off.
+- **A load.** The campaign's `battle_reports.jsonl` keeps the battle, the words and the moment each was told apart. A save from before a battle knows nothing of it, also in the same hour. A save from between the battle and its report tells it anew.
+- **When I fight one battle in several goes**, each go the agent served in has a report. The result and its cost stand in the last.
+- Nothing of it comes onto my screen or to my lieutenant. The log says when a report is made, and the realm's agent has all of them on its page `intelligence/commander-reports`, the newest ten whole.
+
+In the code: `BattleAgent.Tell` notes what the field knows as I leave it, `BattleReportMap` makes the report when the battle has ended on the map, `BattleReportDesk` brings it to the agent, and `BattleReports.cs` has the sentences and the book. In the battle room `Reports.cs` asks for the words and reads them.
+
 ## The battle room
 
 - Only one runs at a time (`room.lock`). It writes `room.json` every second and runs below normal priority.
