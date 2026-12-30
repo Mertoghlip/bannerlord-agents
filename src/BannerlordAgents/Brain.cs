@@ -412,6 +412,7 @@ namespace BannerlordAgents
                 Timed(ms, "look", () => Observe(v, v.Watched, v.WatchedSees, v.HostileToWatched, false));
                 // the enemy hosts it sees, for their numbers and their growth (Dec 30): every hour, also those no report is written in. No wake comes of it (reports.host-whose)
                 Guarded("the enemy hosts of the hour", () => Timed(ms, "hosts", () => HostBook.Note(Tools.Runner.WorldFor(v))));
+                Timed(ms, "front", () => FrontReading.Hour(v, ag));
                 // the realm's numbers at each day's start, for the episode index (0.13, C4)
                 if (ag.On && !ag.Config.IsLieutenant) Episodes.MaybeDay(v);
             }

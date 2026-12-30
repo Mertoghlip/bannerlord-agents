@@ -63,20 +63,22 @@ namespace BannerlordAgents
             // the lieutenant's orders agreed to and not yet given (0.19.2): not in force, so not in the save; the ruler is told now, the lieutenant at a load of it
             int waiting = Lieutenant.WaitingOrders, answers = Lieutenant.WaitingAnswers;
             List<int> chats = Lieutenant.WaitingChats;
-            if (waiting > 0)
+            int fronts = FrontTalk.WaitingIn(at.Front);   // and those of a front in its hands (Dec 30)
+            if (waiting + fronts > 0)
             {
-                try { Lieutenant.SavedWhileWaiting(save, waiting, answers); }
+                try { Lieutenant.SavedWhileWaiting(save, waiting, answers, fronts); }
                 catch (Exception e) { Diag.Error("telling the ruler his lieutenant's orders are not in the save", e); }
             }
             Lieutenant.NotToldYet(ref waiting, ref answers, chats);   // and those a save before this one did not hold, while the lieutenant has not been told (Dec 25)
             // the agents' orders and acts still waiting for the clock (Dec 23): carried out after this moment or never, so not in the save; a load of it tells each agent
             JObject agents = WaitingNow();
             JArray grain = at.Grain;
+            JObject front = at.Front;
             // the urgent lane, as each hour's tool steps are: the tools are written as they stood at the hour the save was made in
             // whether garrison plans stood then: their own file is beside this one, and a load without it can tell a loss from none set (Dec 23)
             bool plans = !Garrisons.GarrisonKeeper.Book.Empty;
             bool sieges = OldSieges.Count == 0;   // the lieutenant has been told of its sieges from before the limit for pulling back, or there was none
-            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats, grain, sieges));
+            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats, grain, sieges, front));
         }
 
         // module 0.27.8: the save's own writes (its orders file here, its history note in BridgeBehavior) not done yet
@@ -146,7 +148,7 @@ namespace BannerlordAgents
             }
         }
 
-        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null, JArray grain = null, bool siegesTold = false)
+        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null, JArray grain = null, bool siegesTold = false, JObject front = null)
         {
             var orders = new JArray();
             foreach (JObject h in held)
@@ -178,6 +180,7 @@ namespace BannerlordAgents
             if (garrisonPlans != null) o["garrison_plans"] = garrisonPlans.Value;
             // the gifts of grain under way (Dec 30, GrainGifts): out of their givers' inventories in the save, so what is not written here is lost at a load of it
             if (grain != null && grain.Count > 0) o["grain"] = grain;
+            if (front != null) o["front"] = front;   // a front in my lieutenant's hands (Dec 30, FrontTalk)
             if (siegesTold) o["sieges_told"] = true;
             // what each realm's agent knows of the enemy hosts from before (Dec 30, reports.host-kept)
             JObject hosts = HostBook.KeepForSave();
@@ -204,6 +207,7 @@ namespace BannerlordAgents
             OldSieges.Clear();
             JObject o = Read(save, loadedAt, out string why);
             GrainGifts.AtLoad(o?["grain"] as JArray);
+            FrontTalk.AtLoad(o?["front"] as JObject);
             _ownFile = o != null;
             _plansAtSave = (bool?)o?["garrison_plans"];
             SetSaveMark(o);
@@ -632,6 +636,8 @@ namespace BannerlordAgents
         /// <summary>The gifts of grain under way (Dec 30), and how much that is, for the save's note (GrainGifts.InSave).</summary>
         public JArray Grain;
         public JObject GrainSum;
+        /// <summary>The front in my lieutenant's hands (Dec 30, FrontTalk); null for none.</summary>
+        public JObject Front;
 
         /// <summary>Game's thread, before the lords are handed back; null when the bridge serves no campaign.</summary>
         public static SaveMoment Take()
@@ -645,6 +651,8 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Error("listing the wage caps for a save", e); }
             try { m.Grain = GrainGifts.KeepForSave(); m.GrainSum = GrainGifts.InSave(); }
             catch (Exception e) { Diag.Error("listing the gifts of grain for a save", e); }
+            try { m.Front = FrontTalk.KeepForSave(); }
+            catch (Exception e) { Diag.Error("the front in the lieutenant's hands, for a save", e); }
             return m;
         }
     }

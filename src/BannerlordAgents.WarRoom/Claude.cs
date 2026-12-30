@@ -150,7 +150,16 @@ namespace BannerlordAgents.WarRoom
                                      string sessionId = null, bool resume = false, CancellationToken cancel = default, IToolHost tools = null, IDictionary<string, string> env = null,
                                      int stallSeconds = 0, string forkAt = null, string forkTo = null, IList<byte[]> images = null)
         {
-            if (Fake != null) return Fake(prompt, sessionId) ?? new CallResult { Error = "no answer" };
+            if (Fake != null)
+            {
+                // a call that may be stopped (a front's) ends at once when it is, as the real one does, whatever the stand-in still does
+                if (!cancel.CanBeCanceled) return Fake(prompt, sessionId) ?? new CallResult { Error = "no answer" };
+                Task<CallResult> fake = Task.Run(() => Fake(prompt, sessionId));
+                try { fake.Wait(cancel); }
+                catch (OperationCanceledException) { return new CallResult { Error = "cancelled" }; }
+                catch (AggregateException) { }   // thrown below as it is
+                return fake.GetAwaiter().GetResult() ?? new CallResult { Error = "no answer" };
+            }
             var r = new CallResult();
             var psi = new ProcessStartInfo(exe)
             {

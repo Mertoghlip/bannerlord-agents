@@ -11,7 +11,7 @@ namespace BannerlordAgents.WarRoom
     /// its orders again; on Dec 21 that paid 293,973 gold twice. So the war room keeps the last answer it wrote, and a message written without it says what it gave and what became of
     /// it, from receipts.log. Only within one load of the game: after a load the ruler's words belong to another moment, and the save's own record holds.
     /// </summary>
-    internal sealed partial class LieutenantRoom
+    internal partial class LieutenantRoom
     {
         /// <summary>The last answer written for the game, and the message it answered.</summary>
         private sealed class LastAnswer
@@ -67,7 +67,7 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>When chat.json was written (UTC); the far future when it is not there, so nothing is taken for missed.</summary>
-        private DateTime ChatWritten()
+        private protected DateTime ChatWritten()
         {
             string file = Path.Combine(_c.ChannelDir, "chat.json");
             return File.Exists(file) ? File.GetLastWriteTimeUtc(file) : DateTime.MaxValue;
@@ -127,6 +127,7 @@ namespace BannerlordAgents.WarRoom
                 sb.AppendLine(new JsonArray(proposed.Select(o => o?.DeepClone()).ToArray()).ToJsonString());
                 if (!carry) foreach (string k in parts) if (List(k).Count > 0) sb.AppendLine(k + ": " + List(k).ToJsonString());
             }
+            if (answer["task"] != null) sb.AppendLine("It also held \"task\": " + answer["task"].ToJsonString() + ". That isn't lost either: don't write it again.");
             chat["unseen"] = new JsonObject { ["chat"] = a.Chat, ["text"] = sb.ToString().TrimEnd(), ["settled"] = gave || proposes || drop, ["proposes"] = proposes };
 
             // of the words said before these, the ones that answer has answered: all but those of the messages after it

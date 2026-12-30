@@ -21,12 +21,13 @@ namespace BannerlordAgents.WarRoom
     /// Since 0.11.1 the conversation is the save's, kept by the bridge (chat.json's "history", the whole in conversation.txt), not
     /// this room's memory, which is still written as a log; and each message has PARTY AI CONTROLS NOW (chat.json's "party_ai").
     /// </summary>
-    internal sealed partial class LieutenantRoom
+    internal partial class LieutenantRoom
     {
-        private readonly Config _c;
-        private readonly string _claude, _logDir;
+        private protected readonly Config _c;
+        private protected readonly string _claude, _logDir;
         private int _lastAnswered = -1;
-        private string _systemFile, _systemHash, _routesWhy;
+        private protected string _systemHash;
+        private string _systemFile, _routesWhy;
         private static readonly object LogGate = new object();
 
         /// <summary>The exchanges of the conversation put in each message.</summary>
@@ -38,11 +39,12 @@ namespace BannerlordAgents.WarRoom
             _claude = Claude.Find(c.ClaudePath);
             _logDir = logDir ?? (!string.IsNullOrWhiteSpace(c.LogDir) ? c.LogDir.Trim() : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BannerlordAgents", "logs", "warroom-lieutenant"));
             Directory.CreateDirectory(_logDir);
-            Disk.Say = Say;
+            if (!c.IsFront) Disk.Say = Say;
         }
 
-        public int Run(CancellationToken stop)
+        public virtual int Run(CancellationToken stop)
         {
+            Thread front = FrontRoom.Beside(_c, _logDir, stop);   // a front in its hands has a conversation and a thread of its own (FrontRoom)
             Say("Lieutenant " + typeof(LieutenantRoom).Assembly.GetName().Version + ": answering the player's words in " + _c.ChannelDir);
             if (_c.Continuous) SayContinuous();
             else
@@ -64,8 +66,9 @@ namespace BannerlordAgents.WarRoom
                             _lastAnswered = n;
                             continue;
                         }
+                        // whatever went wrong: a front's conversation runs in this program too, and isn't to end with this one (Dec 30: only errors of files and of reading an answer were caught)
                         try { Answer(chat); }
-                        catch (Exception e) when (Disk.Refused(e) || e is JsonException || e is InvalidOperationException)
+                        catch (Exception e)
                         {
                             // an answer already out stands: a second file for the same message would take its place, or be read after it
                             if (_given == n) Say("Message #" + n + ": its answer reached the game, but not all that follows it was done (" + e.Message + ").");
@@ -81,24 +84,25 @@ namespace BannerlordAgents.WarRoom
                     if (_c.Continuous)
                     {
                         try { HandoverIfDue(); }
-                        catch (Exception e) when (e is IOException || e is JsonException || e is InvalidOperationException || e is UnauthorizedAccessException) { Say("Continuous: " + e.Message + "."); }
+                        catch (Exception e) { Say("Continuous: " + e.Message + "."); }
                     }
                     if (said != _lastAnswered) { Say("Waiting for the player's next words (last answered #" + _lastAnswered + (_talk != null && _talk.Started ? "; the conversation holds " + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens" : "") + ")."); said = _lastAnswered; }
                     SaveAgain();
                     stop.WaitHandle.WaitOne(200);
                 }
-                catch (Exception e) when (Disk.Refused(e))
+                catch (Exception e)
                 {
-                    Say("A file was refused (" + e.Message + "); the war room goes on.");
+                    Say((Disk.Refused(e) ? "A file was refused (" : "Something went wrong (") + e.Message + "); the war room goes on.");
                     stop.WaitHandle.WaitOne(1000);
                 }
             }
+            front.Join(5000);
             Say("Stopped.");
             return 0;
         }
 
         /// <summary>One message of the player's, answered with one call.</summary>
-        public void Answer(JsonObject chat)
+        public virtual void Answer(JsonObject chat)
         {
             if (_c.Continuous) { AnswerContinuous(chat); return; }
             DateTime began = DateTime.Now, written = ChatWritten();
@@ -345,6 +349,13 @@ namespace BannerlordAgents.WarRoom
                 foreach (JsonNode n in notes) sb.AppendLine("- " + Str(n));
                 sb.AppendLine();
             }
+            // its front (Dec 30): what that one's own conversation did, reported and asked since then, and its card as it stands
+            if (FrontRoom.Lines(chat["front"]) is { Count: > 0 } front)
+            {
+                sb.AppendLine("YOUR FRONT (the one your ruler handed you; you run it in a conversation of its own)");
+                foreach (string l in front) sb.AppendLine(l);
+                sb.AppendLine();
+            }
             // Dec 30 (lieutenant.old-sieges): what the loaded save holds from before orders had a limit
             if (chat["sieges_without_limit"] is JsonArray old && old.Count > 0)
             {
@@ -458,7 +469,7 @@ namespace BannerlordAgents.WarRoom
             {
                 try
                 {
-                    if (JsonNode.Parse(candidate) is JsonObject o && o["say"] != null) { answer = o; YesOrNo(o, "carry_out", "drop"); break; }
+                    if (Room.ReadWhole(candidate) is JsonObject o && o["say"] != null) { answer = o; YesOrNo(o, "carry_out", "drop"); break; }
                 }
                 catch (JsonException e) { lastError = "it is not valid JSON (" + e.Message + ")"; }
             }
@@ -505,8 +516,8 @@ namespace BannerlordAgents.WarRoom
             string dir = Path.Combine(channelDir, "orders");
             Directory.CreateDirectory(dir);
             var file = new JsonObject { ["chat"] = n, ["pending_chat"] = pending };
-            // war room 0.27.0: "watch", the watches it sets, changes or ends (the game reads them as an agent's)
-            foreach (string k in new[] { "say", "propose", "carry_out", "orders", "drop", "detail", "tools", "diplomacy", "letters", "watch" })
+            // war room 0.27.0: "watch", the watches it sets, changes or ends (the game reads them as an agent's); Dec 30: "task", a front handed over, changed, spoken to or taken back, as it wrote it
+            foreach (string k in new[] { "say", "propose", "carry_out", "orders", "drop", "detail", "tools", "diplomacy", "letters", "watch", "task" })
                 if (answer[k] != null) file[k] = answer[k].DeepClone();
             // no answer at all, only the word that the call failed: what the message was to tell of a load still waits (the module's LoadTold)
             if (Str(answer["say"])?.StartsWith(CouldNot, StringComparison.Ordinal) == true) file["failed"] = true;
@@ -525,6 +536,13 @@ namespace BannerlordAgents.WarRoom
         /// </summary>
         private bool Give(JsonObject chat, int n, ref JsonObject answer, int pending, ref string problem)
         {
+            if (NoFront(answer) is string none)
+            {
+                // it wrote one all the same: the game is to begin none, and the lieutenant hears why with its next message
+                answer.Remove("task");
+                Say("Message #" + n + ": " + none + ". That part of its answer is left out.");
+                if (_talk != null) _talk.Unsent = "THE FRONT IN YOUR LAST ANSWER WAS LEFT OUT: " + none + ". No card was shown and nothing has begun. Tell your ruler so.";
+            }
             KeepLast(chat, answer);
             bool answered = answer != null;
             answer ??= new JsonObject { ["say"] = "(I could not answer that: " + (problem ?? "no answer") + ")" };
@@ -549,6 +567,9 @@ namespace BannerlordAgents.WarRoom
             }
         }
 
+        /// <summary>Why the front an answer shows a card for, or begins, can't be handed over: the instructions for its conversation aren't in the folder. Null when they are, or it does neither.</summary>
+        private string NoFront(JsonObject answer) => answer?["task"] is JsonObject t && Str(t["do"])?.Trim().ToLowerInvariant() is "card" or "begin" && !File.Exists(_c.FrontTemplate) ? FrontRoom.Missing : null;
+
         /// <summary>A word to the ruler in place of an answer; when that is refused too, the log says so and he is answered with his next message.</summary>
         private void Tell(int n, JsonObject word)
         {
@@ -558,7 +579,7 @@ namespace BannerlordAgents.WarRoom
         private DateTime _savedAgain = DateTime.MinValue;
 
         /// <summary>In a quiet moment: the conversation's state, when its last save was refused, written again (every five seconds at most).</summary>
-        private void SaveAgain()
+        private protected void SaveAgain()
         {
             if (_talk?.Unsaved != true || (DateTime.Now - _savedAgain).TotalMilliseconds < Disk.SaveAgainMs) return;
             _savedAgain = DateTime.Now;
@@ -636,10 +657,10 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>War room 0.26.0: an enemy's whole page asked of the game (GamePage); null when the game is not running or made none.</summary>
-        private string PageNow(string key)
+        internal string PageNow(string key)
         {
             if (!Room.GameRunning()) return null;
-            string page = GamePage.Ask(_c.ChannelDir, key, out string problem);
+            string page = GamePage.Ask(_c.SharedDir, key, out string problem);
             if (page == null) Say("Page " + key + ": the game gave none (" + problem + ").");
             return page;
         }
@@ -648,7 +669,7 @@ namespace BannerlordAgents.WarRoom
         {
             if (!_c.RouteTool || campaign == null || realm == null) return null;
             // war room 0.26.0: its look_up reads its look-up files, and asks the game for an enemy's whole page
-            var tool = new RouteTool(RouteTool.DefaultRoot(), _logDir, campaign, realm, n, "chat") { ChannelDir = _c.ChannelDir, LookupsDir = Path.Combine(_c.ChannelDir, "lookups"), PageRequest = PageNow };
+            var tool = new RouteTool(RouteTool.DefaultRoot(), _logDir, campaign, realm, n, _c.IsFront ? "front" : "chat") { ChannelDir = _c.SharedDir, LookupsDir = Path.Combine(_c.SharedDir, "lookups"), PageRequest = PageNow };
             tool.MapsOn = _c.MapTool;   // war room 0.27.0: "show me the map" for the lieutenant too (docs/MAPS.md, docs/LIEUTENANT.md)
             if (!tool.Ready(out string why))
             {
@@ -659,8 +680,8 @@ namespace BannerlordAgents.WarRoom
             return tool;
         }
 
-        /// <summary>The system prompt: the lieutenant's instructions and the order library; a section is left out when the call lacks its tool.</summary>
-        private string SystemFile(bool routes)
+        /// <summary>The instructions as they stand in the folder: the lieutenant's own, here.</summary>
+        private protected virtual string Template()
         {
             string template = File.Exists(_c.SystemTemplate) ? File.ReadAllText(_c.SystemTemplate)
                 : "You are the lieutenant of a ruler in Mount & Blade II: Bannerlord. Answer with one JSON object: {\"say\": \"...\"}.";
@@ -670,12 +691,22 @@ namespace BannerlordAgents.WarRoom
                 if (File.Exists(_c.ContinuousTemplate)) template = Room.Overlay(template.Replace("\r", ""), File.ReadAllText(_c.ContinuousTemplate));
                 else Say("No warroom-continuous.md in " + _c.AgentDir + ": the instructions say nothing of the one conversation or the handover (scripts\\setup-agent.ps1 -Continuous installs it).");
             }
+            // no front can be handed over without the instructions for its conversation: the lieutenant knows it before it shows a card
+            if (!File.Exists(_c.FrontTemplate) && template.Replace("\r", "").Contains("\n" + FrontRoom.Section + "\n"))
+                template = Room.Overlay(template.Replace("\r", ""), FrontRoom.Section + "\n\nNo front can be handed to you now: " + FrontRoom.Missing + ". Never write \"task\". When your ruler wants to hand you a front, tell them so, and serve them there order by order, as anywhere.\n");
+            return template;
+        }
+
+        /// <summary>The system prompt: the instructions and the order library; a section is left out when the call lacks its tool.</summary>
+        private protected string SystemFile(bool routes)
+        {
+            string template = Template();
             if (!routes) template = Cut(Cut(template, "## Asking the way"), "## Checking a tool");
             // war room 0.27.0: the map question and how to read a map, only when the call offers it
             string maps = Room.LieutenantMapsSection(_c.MapTool && routes);
             if (maps != null) template = template.TrimEnd() + "\n\n" + maps.TrimEnd() + "\n";
             if (!_c.Lookups) template = Cut(template, "## Look-ups").TrimEnd() + "\n\nYou have no tools in this call: answer from the message alone.\n";
-            string tools = Room.ReadShared(Path.Combine(_c.ChannelDir, "tools.txt")) ?? "(the order library appears once the game has loaded a campaign)";
+            string tools = Room.ReadShared(Path.Combine(_c.SharedDir, "tools.txt")) ?? "(the order library appears once the game has loaded a campaign)";
             string text = template.TrimEnd() + "\n\n" + tools.Trim() + "\n";
             string hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text))).Substring(0, 12);
             if (hash == _systemHash && _systemFile != null && File.Exists(_systemFile)) return _systemFile;
@@ -694,7 +725,7 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>The balanced { ... } spans at the top level of a text, quotes and escapes respected.</summary>
-        private static IEnumerable<string> Objects(string text)
+        private protected static IEnumerable<string> Objects(string text)
         {
             int depth = 0, start = -1;
             bool inString = false, escape = false;
@@ -718,11 +749,11 @@ namespace BannerlordAgents.WarRoom
             }
         }
 
-        private static string Safe(string s) => new string(s.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' || ch == '-' ? ch : '_').ToArray());
+        private protected static string Safe(string s) => new string(s.Select(ch => char.IsLetterOrDigit(ch) || ch == '_' || ch == '-' ? ch : '_').ToArray());
         private static string Short(string s, int n) => s.Length <= n ? s : s.Substring(0, n) + "...";
-        private static string Str(JsonNode n) => n is JsonValue v && v.TryGetValue(out string s) ? s : null;
+        private protected static string Str(JsonNode n) => n is JsonValue v && v.TryGetValue(out string s) ? s : null;
 
-        private static double Num(JsonNode n)
+        private protected static double Num(JsonNode n)
         {
             if (n is JsonValue v)
             {
@@ -733,15 +764,16 @@ namespace BannerlordAgents.WarRoom
             return -1;
         }
 
-        private void Log(object record)
+        private protected void Log(object record)
         {
             string line = JsonSerializer.Serialize(record);
+            if (_c.IsFront) line = "{\"talk\":\"front\"," + line.Substring(1);
             lock (LogGate) Disk.Keep("The calls' record", () => Disk.Append(Path.Combine(_logDir, "calls.jsonl"), line + "\n"));
         }
 
         public void Say(string text)
         {
-            string line = DateTime.Now.ToString("HH:mm:ss") + "  " + text;
+            string line = DateTime.Now.ToString("HH:mm:ss") + "  " + (_c.IsFront ? "Front: " : "") + text;
             lock (LogGate)
             {
                 Console.WriteLine(line);

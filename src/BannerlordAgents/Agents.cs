@@ -183,11 +183,12 @@ namespace BannerlordAgents
         /// <summary>The hour of the question book last written on the war room's asking (0.18.1, Brain.FreshBook): asked again within it, the book stands. Worker.</summary>
         public double FreshBookHours = double.NaN;
 
-        public RealmAgent(AgentConfig config)
+        /// <summary>chronicle: another agent's, for a second channel of its own (a front in my lieutenant's hands, Dec 30); null: a new one.</summary>
+        public RealmAgent(AgentConfig config, ChronicleBook chronicle = null)
         {
             Config = config;
             Channel = new Channel(this);
-            Chronicle = new ChronicleBook(config.Realm);
+            Chronicle = chronicle ?? new ChronicleBook(config.Realm);
         }
 
         public string Realm => Config.Realm;

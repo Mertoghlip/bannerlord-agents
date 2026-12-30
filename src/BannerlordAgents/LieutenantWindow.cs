@@ -19,7 +19,8 @@ namespace BannerlordAgents
     /// of my lieutenant and the chat's history), the lieutenant's proposal waiting with Approve and Decline (its list scrolls too),
     /// a line to type in (Enter sends), Close (Esc), and a button that sends grain of mine by my own hand (Dec 30, GrainHand). The
     /// game stands still while it is open, and the clock cannot be started from the map meanwhile; it runs again as it ran when the
-    /// window closes. Its look is the game's own text pop-up's (LieutenantWindow.xml). Game's thread (the UI's), every frame.
+    /// window closes. While a front is in my lieutenant's hands its line stands above the conversation (Dec 30, FrontTalk): a click shows its card in the
+    /// conversation's place, with the button to take it back. Its look is the game's own text pop-up's (LieutenantWindow.xml). Game's thread (the UI's), every frame.
     /// </summary>
     internal static class LieutenantWindow
     {
@@ -118,6 +119,8 @@ namespace BannerlordAgents
             {
                 // the lieutenant's after-load work, on the map once its agent is set up (0.16: its talks in other saves, the words left for this load; a flag's check otherwise)
                 if (Lieutenant.AfterLoadWaiting && OnMap()) Lieutenant.AfterLoad();
+                // Dec 30: the front in its hands: is it time to look, what I did with its lords myself (with no such front, a few checks)
+                if (OnMap()) FrontTalk.Frame();
                 // an intervention by hand left for this load (0.17.4): its orders, a second after the first frame on the map
                 if (Intervention.Waiting && OnMap()) Intervention.AfterLoad();
                 if (_openAsked)
@@ -247,6 +250,7 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Swallowed("starting the clock after the lieutenant's window", e); }
             _clockBefore = null;
             _paused = false;
+            FrontTalk.CloseCard();
         }
     }
 
@@ -255,7 +259,8 @@ namespace BannerlordAgents
     {
         private MBBindingList<LieutenantLineVM> _lines = new MBBindingList<LieutenantLineVM>();
         private string _inputText = "", _proposalText = "", _thinkingText = "";
-        private bool _hasProposal, _isThinking;
+        private bool _hasProposal, _isThinking, _hasFront, _frontCardShown;
+        private string _frontText = "", _frontCardText = "", _takeBackText = "";
 
         [DataSourceProperty] public string TitleText => "Your lieutenant";
         [DataSourceProperty] public string SendText => "Send";
@@ -307,6 +312,51 @@ namespace BannerlordAgents
             set { if (value != _thinkingText) { _thinkingText = value ?? ""; OnPropertyChangedWithValue(_thinkingText, "ThinkingText"); } }
         }
 
+        // ---------- the front in my lieutenant's hands (Dec 30, lieutenant.task-seen) ----------
+
+        [DataSourceProperty] public string FrontBackText => "Back to the talk";
+
+        [DataSourceProperty]
+        public bool HasFront
+        {
+            get => _hasFront;
+            set { if (value != _hasFront) { _hasFront = value; OnPropertyChangedWithValue(value, "HasFront"); } }
+        }
+
+        /// <summary>The line of the running front; a click opens its card.</summary>
+        [DataSourceProperty]
+        public string FrontText
+        {
+            get => _frontText;
+            set { if (value != _frontText) { _frontText = value ?? ""; OnPropertyChangedWithValue(_frontText, "FrontText"); } }
+        }
+
+        /// <summary>Its card stands in the conversation's place.</summary>
+        [DataSourceProperty]
+        public bool FrontCardShown
+        {
+            get => _frontCardShown;
+            set { if (value != _frontCardShown) { _frontCardShown = value; OnPropertyChangedWithValue(value, "FrontCardShown"); } }
+        }
+
+        [DataSourceProperty]
+        public string FrontCardText
+        {
+            get => _frontCardText;
+            set { if (value != _frontCardText) { _frontCardText = value ?? ""; OnPropertyChangedWithValue(_frontCardText, "FrontCardText"); } }
+        }
+
+        /// <summary>The button on the card: after the first click it says so, and the card says above all else what happens to the lords.</summary>
+        [DataSourceProperty]
+        public string TakeBackText
+        {
+            get => _takeBackText;
+            set { if (value != _takeBackText) { _takeBackText = value ?? ""; OnPropertyChangedWithValue(_takeBackText, "TakeBackText"); } }
+        }
+
+        public void ExecuteFront() { FrontTalk.Click(); Refresh(); }
+        public void ExecuteTakeBack() { FrontTalk.ClickTakeBack(); Refresh(); }
+
         /// <summary>The whole conversation kept, when the window opens (newest at the bottom; the view scrolls).</summary>
         public void Show(List<KeyValuePair<string, uint>> lines)
         {
@@ -329,6 +379,12 @@ namespace BannerlordAgents
             HasProposal = ProposalText.Length > 0;
             IsThinking = Lieutenant.Thinking;
             ThinkingText = IsThinking ? "Your lieutenant is thinking..." : "";
+            string front = FrontTalk.Line();
+            FrontText = front ?? "";
+            HasFront = front != null;
+            FrontCardText = FrontTalk.CardText();
+            FrontCardShown = FrontTalk.CardOpen;
+            TakeBackText = FrontTalk.Sure ? "Yes, take it back" : "Take it back";
         }
 
         public void ExecuteSend()

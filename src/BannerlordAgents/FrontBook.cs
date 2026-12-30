@@ -1,0 +1,203 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
+
+namespace BannerlordAgents
+{
+    /// <summary>
+    /// The task that runs and the card that waits for my yes (unit front-card). Running and Shown are for reading; a card changes only through what stands here. The tasks are kept as a list, in the
+    /// save too, so that several at once need no new form (lieutenant.task-most).
+    /// </summary>
+    internal sealed class FrontBook
+    {
+        /// <summary>lieutenant.task-most. A check may set it.</summary>
+        internal static int Most = 1;
+
+        private sealed class Gone
+        {
+            public string Lord, Why;
+            public bool Struck;
+        }
+
+        private readonly List<FrontCard> _running = new List<FrontCard>();
+        private readonly List<Gone> _gone = new List<Gone>();
+        // the message whose answer showed the card that waits, and whether that card is the running task's, changed
+        private int _shownAt = -1;
+        private bool _shownChanges;
+        private string _ended;
+
+        public FrontCard Running => _running.FirstOrDefault();
+        public FrontCard Shown { get; private set; }
+
+        /// <summary>The names in the lines of News; whoever knows the game fills it. Until then the ids stand there.</summary>
+        public Func<string, string> Name = id => id;
+
+        /// <summary>A card I am shown with the answer to message chat. The same card shown again is one I could read since the first time.</summary>
+        public void Show(FrontCard card, int chat) => Show(card, chat, false);
+
+        private void Show(FrontCard card, int chat, bool changes)
+        {
+            if (card == null) { Unshow(); return; }
+            _shownAt = card.Same(Shown) && _shownAt >= 0 ? Math.Min(_shownAt, chat) : chat;
+            Shown = card.Copy();
+            _shownChanges = changes;
+        }
+
+        private void Unshow()
+        {
+            Shown = null;
+            _shownAt = -1;
+            _shownChanges = false;
+        }
+
+        /// <summary>
+        /// A task begins (lieutenant.task-begins): in an answer to words I typed when I could have read its card, and only as that card had it. Null when it has begun, else why not. asked: the card as the
+        /// answer has it, null for the one shown; one that differs is shown and waits. A yes to a card that changes the running task changes it.
+        /// </summary>
+        public string Begin(FrontCard asked, int chat, bool typed, int read, double hours)
+        {
+            bool other = asked != null && !asked.Same(Shown);
+            if (_running.Count >= Most && (other || !_shownChanges))
+                return "\"" + Running.Name + "\" runs, and no more than " + (Most == 1 ? "one task" : Most + " tasks") + " may run at a time: it has to end first";
+            if (Shown == null && asked == null) return "no card was shown that it could begin with" + (_ended == null ? "" : ". " + _ended);
+            if (other)
+            {
+                string had = Shown?.Name;
+                Show(asked, chat);
+                return had == null ? "its card wasn't shown before: it is now, and waits for a yes" : "its card isn't the one that was shown: it is shown now as it is, and waits for a yes";
+            }
+            if (!typed) return "a task begins only with a yes typed in the window; its card waits for that";
+            if (chat <= _shownAt || read < _shownAt) return "these words were written before its card could be read; it waits for a yes";
+            FrontCard c = Shown.Copy();
+            c.Given = chat;
+            if (_shownChanges)
+            {
+                c.Since = Running.Since;
+                _running[0] = c;
+            }
+            else
+            {
+                c.Since = hours;
+                _running.Add(c);
+            }
+            Unshow();
+            return null;
+        }
+
+        /// <summary>
+        /// What changes on a card (lieutenant.task-changed): fields holds only that. By words I typed it holds at once; one my lieutenant thinks of itself is shown and waits for my yes (Begin). While no
+        /// task runs, the card that waits is changed and shown anew. A change that can't stand changes nothing. Null when it holds, else why not.
+        /// </summary>
+        public string Change(JObject fields, int chat, bool typed, FrontWorld w)
+        {
+            FrontCard had = Running ?? Shown;
+            if (had == null) return "no task runs that could be changed" + (_ended == null ? "" : ". " + _ended);
+            FrontCard c = had.With(fields, w, out List<string> faults);
+            if (faults.Count > 0) return string.Join("; ", faults);
+            if (Running == null)
+            {
+                Show(c, chat);
+                return "it hasn't begun yet: its changed card is shown and waits for a yes";
+            }
+            if (c.Same(Running)) return null;
+            if (!typed)
+            {
+                Show(c, chat, true);
+                return "the change wasn't asked for in typed words: the changed card is shown and waits for a yes";
+            }
+            c.Given = chat;
+            _running[0] = c;
+            if (_shownChanges) Unshow();   // made from the card as it was before
+            return null;
+        }
+
+        /// <summary>The task is over, by its end or because I took it back. A change that waited for my yes goes with it; a card of another task stays.</summary>
+        public void End(string why)
+        {
+            if (Running == null) return;
+            _ended = "\"" + Running.Name + "\" has ended" + Because(why);
+            _running.RemoveAt(0);
+            if (_shownChanges) Unshow();
+        }
+
+        /// <summary>A lord I ordered myself leaves the task at once (lieutenant.task-mine-wins). He is on no card then, so no order of the task reaches him until I say so (lieutenant.task-never-over-mine).</summary>
+        public void Leaves(string lord, string why) => Off(lord, why, false);
+
+        /// <summary>A lord who has died or left my realm (lieutenant.task-lord-gone). One who is taken or has no party stays on the card, and nobody calls this for him.</summary>
+        public void Struck(string lord, string why) => Off(lord, why, true);
+
+        private void Off(string lord, string why, bool struck)
+        {
+            // new lists, never the old ones made shorter: whoever goes through the lords of a card may call this for each
+            bool From(FrontCard c)
+            {
+                if (c == null || !FrontCard.In(c.Lords, lord)) return false;
+                c.Lords = c.Lords.Where(l => !string.Equals(l, lord, StringComparison.OrdinalIgnoreCase)).ToList();
+                return true;
+            }
+            bool was = false;
+            foreach (FrontCard c in _running) was |= From(c);
+            // off the card that waits too, or my yes to it would bring him back; a card of another task keeps a lord who only left this one
+            if (struck || _shownChanges) was |= From(Shown);
+            if (was) _gone.Add(new Gone { Lord = lord, Why = why, Struck = struck });
+        }
+
+        /// <summary>The lines on lords who left or were struck off since it was last asked, for the next report and for my lieutenant.</summary>
+        public List<string> News()
+        {
+            string Called(string id) { string n = Name?.Invoke(id); return string.IsNullOrWhiteSpace(n) ? id : n; }
+            List<string> lines = _gone.Select(g => Called(g.Lord) + (g.Struck ? " was struck off the card" : " has left the task") + Because(g.Why)).ToList();
+            _gone.Clear();
+            return lines;
+        }
+
+        private static string Because(string why) => string.IsNullOrWhiteSpace(why) ? "" : ": " + why.Trim();
+
+        // ---------- with the save (lieutenant.task-with-the-save) ----------
+
+        public JObject KeepForSave()
+        {
+            var o = new JObject { ["running"] = new JArray(_running.Select(c => new JObject { ["card"] = c.ToJson(), ["given"] = c.Given, ["since"] = c.Since })) };
+            if (Shown != null) o["shown"] = new JObject { ["card"] = Shown.ToJson(), ["chat"] = _shownAt, ["changes"] = _shownChanges };
+            if (_gone.Count > 0) o["gone"] = new JArray(_gone.Select(g => new JObject { ["lord"] = g.Lord, ["why"] = g.Why, ["struck"] = g.Struck }));
+            if (_ended != null) o["ended"] = _ended;
+            return o;
+        }
+
+        /// <summary>As that save had it. What is missing or strange in it is left out, and the rest is taken.</summary>
+        public void AtLoad(JObject kept)
+        {
+            Clear();
+            if (kept == null) return;
+            string Word(JToken t) => t is JValue v && v.Type == JTokenType.String ? (string)v : null;
+            bool Yes(JToken t) => t?.Type == JTokenType.Boolean && (bool)t;
+            IEnumerable<JObject> Rows(string key) => (kept[key] as JArray)?.OfType<JObject>() ?? Enumerable.Empty<JObject>();
+            foreach (JObject row in Rows("running").Take(Most))
+            {
+                FrontCard c = FrontCard.Kept(row["card"] as JObject);
+                if (c == null) continue;
+                c.Given = (int)(FrontCard.Number(row["given"]) ?? 0);
+                c.Since = FrontCard.Number(row["since"]) ?? 0;
+                _running.Add(c);
+            }
+            if (kept["shown"] is JObject shown && FrontCard.Kept(shown["card"] as JObject) is FrontCard waits && (Running != null || !Yes(shown["changes"])))
+            {
+                Shown = waits;
+                _shownAt = (int)(FrontCard.Number(shown["chat"]) ?? int.MaxValue);   // not known when it was shown: no words of mine are a yes to it until it is shown again
+                _shownChanges = Yes(shown["changes"]);
+            }
+            foreach (JObject g in Rows("gone"))
+                if (Word(g["lord"]) is string lord) _gone.Add(new Gone { Lord = lord, Why = Word(g["why"]), Struck = Yes(g["struck"]) });
+            _ended = Word(kept["ended"]);
+        }
+
+        public void Clear()
+        {
+            _running.Clear();
+            _gone.Clear();
+            _ended = null;
+            Unshow();
+        }
+    }
+}
