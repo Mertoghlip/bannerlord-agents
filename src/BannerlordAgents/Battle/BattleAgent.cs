@@ -714,7 +714,7 @@ namespace BannerlordAgents.Battle
                 if (!_lead.Takes || _hands == null) continue;
                 Marches(r.Answer);
                 if (_stoodIdle && !LeadsAgain(r.Answer)) continue;
-                _weighed = r.N;
+                r.Answer.Wake = r.N;
                 _hands.Take(r.Answer, Now, _ground);
             }
         }
@@ -723,8 +723,6 @@ namespace BannerlordAgents.Battle
 
         private const string StoodIdle = "the game's own AI leads your army, because you neither attacked nor retreated; an answer that attacks or retreats makes you lead again";
         private bool MayRetreat => NoRetreat() == null;
-        /// <summary>The wake whose answer is being carried out.</summary>
-        private int _weighed = -1;
 
         /// <summary>At each look: does it stand idle, and is there something to ask? The cause goes out with the next wake, but not once it has attacked meanwhile (battle-attack.asked).</summary>
         private void Question(double t, BattleMoment now, List<string> things)
@@ -749,7 +747,7 @@ namespace BannerlordAgents.Battle
         private void Weigh(BattleAnswer a)
         {
             if (_asking == null || _stage != Stage.Fight) return;
-            bool asked = _weighed == _questionWake && _weighed >= 0;
+            bool asked = a.Wake == _questionWake && a.Wake >= 0;
             if (asked) _questionWake = -1;
             double t = Mission.CurrentTime;
             BattleAsked now = _asking.Answered(t, BattleAttack.Of(_hands.Acting(Now(), true)), a.Waits, asked);
@@ -775,7 +773,8 @@ namespace BannerlordAgents.Battle
         /// <summary>The game's AI leads because it stood idle: may this answer be carried out? Weighed before anything of it is done.</summary>
         private bool LeadsAgain(BattleAnswer a)
         {
-            BattleActs acts = BattleAttack.Of(_hands.Would(a, Now, _ground));
+            // one without any order leaves its men in contact where they are, and that is no attack of its own
+            BattleActs acts = a.Leads ? BattleAttack.Of(_hands.Would(a, Now, _ground)) : BattleActs.Neither;
             if (acts == BattleActs.Attacks || acts == BattleActs.Retreats) { _stoodIdle = false; Attacker("it attacks or retreats, and leads again (" + BattleText.N(Mission.CurrentTime) + " s)"); return true; }
             _hands.Tell("the game's own AI leads your army until an answer attacks or retreats; this one did neither, and nothing of it was carried out");
             return false;

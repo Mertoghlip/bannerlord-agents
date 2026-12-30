@@ -121,6 +121,8 @@ namespace BannerlordAgents.Battle
         public List<BattleTell> Tell = new List<BattleTell>();
         /// <summary>As the attacker: what it waits for before it attacks, and how long (contract battle-attack, section 4). Null without.</summary>
         public BattleWaits Waits;
+        /// <summary>The wake it answers; -1: none.</summary>
+        internal int Wake = -1;
         /// <summary>There was something in it, orders or not.</summary>
         internal bool Asks => Leads || Engines.Count + Write.Count > 0 || Note != null || Waits != null;
         /// <summary>It says something to do: with it the agent leads.</summary>

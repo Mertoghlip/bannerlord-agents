@@ -32,7 +32,6 @@ namespace ShapedBench
             MadeBattle.Set(p.Agent, "_asking", new BattleAsking(true));
             MadeBattle.Set(p.Agent, "_desk", new BattleDesk(20, 120, 60, 0.25));
             MadeBattle.Set(p.Agent, "_ground", p.B.Ground);
-            MadeBattle.Set(p.Agent, "_weighed", -1);
             MadeBattle.Set(p.Agent, "_questionWake", -1);
             typeof(BattleAgent).GetField("_stage", All_).SetValue(p.Agent, System.Enum.Parse(typeof(BattleAgent).GetNestedType("Stage", All_), "Fight"));
             return p;
@@ -94,8 +93,9 @@ namespace ShapedBench
         {
             MadeBattle.Set(p.Agent, "_question", null);
             MadeBattle.Set(p.Agent, "_questionWake", 7);
-            MadeBattle.Set(p.Agent, "_weighed", 7);
-            p.B.Hands.Take(BattleAnswers.Read(answer), p.B.Now, p.B.Ground);
+            BattleAnswer a = BattleAnswers.Read(answer);
+            a.Wake = 7;
+            p.B.Hands.Take(a, p.B.Now, p.B.Ground);
             p.B.Frame(0.1f);
             return p.B.Hands.TakeTold();
         }
@@ -124,6 +124,11 @@ namespace ShapedBench
             Check.That("a second time: the army is to be handed over in the next frame", (bool)Get(p, "_failedToAttack") && (bool)Get(p, "_stoodIdle"), "");
             p.Lead.Back("it neither attacked nor retreated", false);
             bool Leads(string a) => (bool)typeof(BattleAgent).GetMethod("LeadsAgain", All_).Invoke(p.Agent, new object[] { BattleAnswers.Read(a) });
+            foreach (int s in new[] { 0, 1, 2, 3, 4, 5, 6, 7 }) p.B.Shift(p.B.Mission.PlayerTeam.GetFormation((TaleWorlds.Core.FormationClass)s), 0, 192);
+            p.B.Frame(5f);
+            Check.That("a mere note doesn't make it lead again, though its men are in contact", !Leads("{\"note\": \"on we go\"}") && p.B.Hands.Acting(p.B.Now(), false).Any(f => f.Attacks), "");
+            foreach (int s in new[] { 0, 1, 2, 3, 4, 5, 6, 7 }) p.B.Shift(p.B.Mission.PlayerTeam.GetFormation((TaleWorlds.Core.FormationClass)s), 0, -192);
+            p.B.Frame(5f);
             bool still = Leads("{\"orders\": [" + p.Go(0, "\"do\": \"stop\"") + "]}");
             string why = p.B.Hands.TakeTold().LastOrDefault();
             Check.That("then only an attack or a retreat makes it lead again", !still && why?.EndsWith("this one did neither, and nothing of it was carried out") == true && Look(p, t + 400).Count == 0 && Leads("{\"orders\": [" + p.Go(0, "\"do\": \"charge\"") + "]}") && !(bool)Get(p, "_stoodIdle"), why);
