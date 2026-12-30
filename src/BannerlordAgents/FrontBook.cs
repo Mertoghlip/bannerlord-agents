@@ -30,6 +30,9 @@ namespace BannerlordAgents
         public FrontCard Running => _running.FirstOrDefault();
         public FrontCard Shown { get; private set; }
 
+        /// <summary>New each time a card is shown that differs from the one that waits: who notes it when words of mine go out can tell whether that card stood there then (Begin's seen).</summary>
+        public int Showing { get; private set; }
+
         /// <summary>The names in the lines of News; whoever knows the game fills it. Until then the ids stand there.</summary>
         public Func<string, string> Name = id => id;
 
@@ -39,6 +42,7 @@ namespace BannerlordAgents
         private void Show(FrontCard card, int chat, bool changes)
         {
             if (card == null) { Unshow(); return; }
+            if (!card.Same(Shown)) Showing++;
             _shownAt = card.Same(Shown) && _shownAt >= 0 ? Math.Min(_shownAt, chat) : chat;
             Shown = card.Copy();
             _shownChanges = changes;
@@ -53,9 +57,10 @@ namespace BannerlordAgents
 
         /// <summary>
         /// A task begins (lieutenant.task-begins): in an answer to words I typed when I could have read its card, and only as that card had it. Null when it has begun, else why not. asked: the card as the
-        /// answer has it, null for the one shown; one that differs is shown and waits. A yes to a card that changes the running task changes it.
+        /// answer has it, null for the one shown; one that differs is shown and waits. A yes to a card that changes the running task changes it. seen false: the card that waits now was shown only after I had
+        /// written the words, as by a late answer to an older message, which the messages' numbers don't tell.
         /// </summary>
-        public string Begin(FrontCard asked, int chat, bool typed, int read, double hours)
+        public string Begin(FrontCard asked, int chat, bool typed, int read, double hours, bool seen = true)
         {
             bool other = asked != null && !asked.Same(Shown);
             if (_running.Count >= Most && (other || !_shownChanges))
@@ -68,7 +73,7 @@ namespace BannerlordAgents
                 return had == null ? "its card wasn't shown before: it is now, and waits for a yes" : "its card isn't the one that was shown: it is shown now as it is, and waits for a yes";
             }
             if (!typed) return "a task begins only with a yes typed in the window; its card waits for that";
-            if (chat <= _shownAt || read < _shownAt) return "these words were written before its card could be read; it waits for a yes";
+            if (!seen || chat <= _shownAt || read < _shownAt) return "these words were written before its card could be read; it waits for a yes";
             FrontCard c = Shown.Copy();
             c.Given = chat;
             if (_shownChanges)
@@ -184,6 +189,7 @@ namespace BannerlordAgents
             if (kept["shown"] is JObject shown && FrontCard.Kept(shown["card"] as JObject) is FrontCard waits && (Running != null || !Yes(shown["changes"])))
             {
                 Shown = waits;
+                Showing++;
                 _shownAt = (int)(FrontCard.Number(shown["chat"]) ?? int.MaxValue);   // not known when it was shown: no words of mine are a yes to it until it is shown again
                 _shownChanges = Yes(shown["changes"]);
             }

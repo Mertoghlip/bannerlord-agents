@@ -117,8 +117,12 @@ namespace BannerlordAgents
         private static readonly Dictionary<int, Dictionary<string, MyHand>> Hands = new Dictionary<int, Dictionary<string, MyHand>>();
         /// <summary>The message with whose answer the card that waits was shown last (-1: none): whom I order from then until my yes, he isn't on it.</summary>
         private static int _cardAt = -1;
-        /// <summary>The orders of my lieutenant's answers that are my yes to one the task asked for, until the game has said what becomes of each.</summary>
-        private static readonly Dictionary<AgentChannel.AgentOrder, FrontOrder> MyYes = new Dictionary<AgentChannel.AgentOrder, FrontOrder>();
+        /// <summary>
+        /// What stood in the window when each message of mine went out: which card waited (FrontBook.Showing), and the number of the task's last proposal. A yes or no counts only for what stood there: a late
+        /// answer to an older message can show a card after I have written yes, and the messages' numbers don't say so.
+        /// </summary>
+        private static readonly Dictionary<int, KeyValuePair<int, int>> InTheWindow = new Dictionary<int, KeyValuePair<int, int>>();
+        private static bool Stood(int n, FrontOrder proposal) => InTheWindow.TryGetValue(n, out KeyValuePair<int, int> was) && proposal.Number <= was.Value;
         /// <summary>
         /// The dangers the save had open: nobody has answered to them, so they wait on with their own words. What was told before the save FrontReading knows by the picture it kept (_reading).
         /// </summary>
@@ -141,7 +145,8 @@ namespace BannerlordAgents
         private static bool _beginning;
         /// <summary>A save was loaded, and the front hasn't been read since: what is known of it is of the game that was left.</summary>
         private static bool _atLoad;
-        private static double _loadedAt;
+        private static double _loadedAt, _dueFor = double.NaN;
+        private static DateTime _loadedReal, _sentReal;
         private static int _term, _next = -1, _load, _orderNo;
         /// <summary>The number of the task's last proposal: they count on as long as it runs.</summary>
         private static int _proposals;
@@ -182,7 +187,7 @@ namespace BannerlordAgents
             Came.Clear();
             Taken.Clear();
             Hands.Clear();
-            MyYes.Clear();
+            InTheWindow.Clear();
             OnTo.Clear();
             _proposals = 0;
             _cardAt = -1;
@@ -217,6 +222,7 @@ namespace BannerlordAgents
                 ByMyHand.Clear();
                 ForReport.Clear();
                 _proposals = 0;
+                _dueFor = double.NaN;
                 _ask = "begin";
                 FrontReading.Follow(null);
                 _followed = null;
@@ -387,7 +393,9 @@ namespace BannerlordAgents
         /// <summary>A message of mine to my lieutenant goes out: the last answer I had read by then, and whether I typed the words.</summary>
         internal static void Sends(int n, int read, bool typed)
         {
+            Follow();
             Wrote[n] = new KeyValuePair<int, bool>(read, typed);
+            InTheWindow[n] = new KeyValuePair<int, int>(Book.Showing, _on ? _proposals : 0);
             Kingdom realm = Realm();
             if (realm == null) return;
             var now = new Dictionary<string, MyHand>(StringComparer.OrdinalIgnoreCase);
@@ -424,8 +432,8 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// What its answer to message n says of a front (contract handed-over, 3). mine: I wrote that message; one that only its watches or the game's refusals called for can show a card, but
-        /// neither begin, change nor end a task.
+        /// What its answer to message n says of a front (contract handed-over, 3). mine: I wrote that message; one that only its watches or the game's refusals called for can show a card, and nothing
+        /// else.
         /// </summary>
         internal static void FromAnswer(JToken task, int n, bool mine)
         {
@@ -439,6 +447,9 @@ namespace BannerlordAgents
                 switch (what)
                 {
                     case "card": Card(t["card"] as JObject, n, mine); break;
+                    case "begin" when !mine: case "change" when !mine: case "agree" when !mine: case "refuse" when !mine:
+                        Fault("nothing of \"" + what + "\" was done, for no words of mine asked for that answer", n, false);
+                        break;
                     case "begin": Begin(t["card"] as JObject, n, mine, mine && Typed(n, wrote.Value), wrote.Key); break;
                     case "change": Change(t["card"] as JObject, n, mine, mine && Typed(n, wrote.Value)); break;
                     case "take_back":
@@ -505,7 +516,8 @@ namespace BannerlordAgents
             if (_on) MyOwnOrders();
             bool ran = _on;
             FrontCard shown = Book.Shown;
-            List<string> whole = shown?.Lords, off = typed ? OrderedSince(shown, n) : new List<string>();
+            bool seen = !InTheWindow.TryGetValue(n, out KeyValuePair<int, int> was) || was.Key == Book.Showing;   // the card that waits now stood there when I wrote
+            List<string> whole = shown?.Lords, off = typed && seen ? OrderedSince(shown, n) : new List<string>();
             if (off.Count > 0)
             {
                 FrontCard rest = shown.Copy();
@@ -522,7 +534,7 @@ namespace BannerlordAgents
                     shown.Lords = rest.Lords;
                 }
             }
-            string no = Book.Begin(asked, n, typed, read, Now);
+            string no = Book.Begin(asked, n, typed, read, Now, seen);
             Follow();
             if (no != null)
             {
@@ -653,7 +665,7 @@ namespace BannerlordAgents
         private static void Hear()
         {
             FrontView v = FrontReading.Latest;
-            if (_atLoad && (v != null && !ReferenceEquals(v, _picture) || Now >= _loadedAt + 2))   // read since the load (should it never be, it is asked all the same)
+            if (_atLoad && (v != null && !ReferenceEquals(v, _picture) || Now >= _loadedAt + 2 || (Real() - _loadedReal).TotalSeconds >= FrontClock.WaitsSeconds))   // read since the load; while the game stands still, when the answer awaited at the save would be overdue
             {
                 _atLoad = false;
                 _picture = null;
@@ -689,7 +701,7 @@ namespace BannerlordAgents
                 if (Clock.Left(real) > (danger ? 0 : FrontClock.KeptForDanger)) why = danger ? "danger" : "news";
             }
             else why = _ask;
-            if (why != null) _ask = null; else why = Clock.Due(Now, real);
+            if (why != null) _ask = null; else why = Clock.Due(Now, real) ?? (ReportDue(real) ? Clock.Waiting.Any() ? "news" : "quiet" : null);
             if (Clock.GaveUp())
             {
                 Log(TaskName + ": no answer came, though it was asked twice. Its lords go on by their orders, and it is asked again with its next news.");
@@ -698,6 +710,17 @@ namespace BannerlordAgents
             if (Clock.UsedUp(real)) Log(TaskName + ": the answers of this hour of real time are used up. Its lords go on by their orders until the hour is over.");
             if (why != null) Send(why, real);
         }
+
+        /// <summary>The days of the card are over since its last report: it is asked for one then, once, and not only with its next look.</summary>
+        private static bool ReportDue(DateTime real)
+        {
+            double last = LastReport();
+            if (_reportDue || last == _dueFor || !FrontReports.Due(Book.Running.ReportDays, last, Now, Enumerable.Empty<FrontNews>()) || Clock.Left(real) <= FrontClock.KeptForDanger) return false;
+            Look newest = Looks.Values.Where(l => l.Term == _term).OrderByDescending(l => l.N).FirstOrDefault();
+            return newest == null || newest.Answered || (real - _sentReal).TotalSeconds >= FrontClock.WaitsSeconds;   // else the answer to the last one is still awaited
+        }
+
+        private static double LastReport() => double.IsNaN(_lastReport) ? Book.Running.Since : _lastReport;
 
         // ---------- a message to the task ----------
 
@@ -741,7 +764,9 @@ namespace BannerlordAgents
             Clock.Looked(hours, real);
             int n = NextNumber();
             Look look = Sent(n, kind, news);
-            look.Due = _reportDue = _reportDue || _reportOwed || FrontReports.Due(card.ReportDays, double.IsNaN(_lastReport) ? card.Since : _lastReport, hours, news);
+            _sentReal = real;
+            if (FrontReports.Due(card.ReportDays, LastReport(), hours, Enumerable.Empty<FrontNews>())) _dueFor = LastReport();
+            look.Due = _reportDue = _reportDue || _reportOwed || FrontReports.Due(card.ReportDays, LastReport(), hours, news);
             _reportOwed = false;
             foreach (Said w in Words) if (w.In < 0) w.In = n;
             // the card as an answer writes it, with the hour it was handed over: another one of the same name is another task
@@ -867,6 +892,10 @@ namespace BannerlordAgents
         private static void OnAnswer(JObject a, int n, string realmId)
         {
             Follow();
+            // the numbers begin at 1 in each campaign, and a load of an earlier save can bring one back: the file says whose it is
+            string campaign = Str(a["campaign"]), of = Str(a["load_id"]);
+            if (campaign != null && campaign != (Bridge.CampaignId ?? "")) { Leave(n, "It is of another campaign"); return; }
+            if (of != null && of != (Bridge.LoadId ?? "")) { Leave(n, "It is from before the game was loaded again"); return; }
             if (!Looks.TryGetValue(n, out Look look)) { Leave(n, "It answers message #" + n + ", which this game has not sent (one from before a load belongs to the game that was left)"); return; }
             if (look.Answered)
             {
@@ -880,6 +909,12 @@ namespace BannerlordAgents
                 Leave(n, "The task it is of is over");
                 return;
             }
+            if (Looks.Values.Any(l => l.Term == _term && l.Answered && l.N > n))
+            {
+                look.Answered = look.Told = true;
+                Leave(n, "A message written after #" + n + " has been answered already, and that answer knew more");
+                return;
+            }
             string failed = Str(a["failed"])?.ToLowerInvariant();
             if (failed == "true" || failed == "yes" || failed == "1") { NoUse(n, "it failed"); return; }
             look.Answered = true;
@@ -891,6 +926,12 @@ namespace BannerlordAgents
             Hear();
             string say = Str(a["say"]), detail = Str(a["detail"]), ask = Str(a["ask"]), ended = Str(a["ended"]);
             if (Is(ended, "false")) ended = null;
+            // only the first line stands in the message log (lieutenant.task-report-where)
+            if (say != null && say.IndexOf('\n') is int end && end >= 0)
+            {
+                detail = string.Join("\n", new[] { say.Substring(end + 1).Trim(), detail }.Where(x => !string.IsNullOrEmpty(x)));
+                say = say.Substring(0, end).Trim();
+            }
             bool over = !string.IsNullOrEmpty(ended);
             var fresh = new List<FrontOrder>();
             if (!over)
@@ -905,9 +946,8 @@ namespace BannerlordAgents
                     Asks(new FrontOrder { Chat = n, Index = ++index, Lord = LordOf(given), Words = LineOf(given), Hours = Now, Order = given }, Str(o["why"]), fresh);
                 }
             }
-            // what an older answer asks isn't put to me anew when a later one has come, nor when words of mine that it hasn't read settled a question: every answer says what is still open, so the
-            // one to those words says it again if it is
-            if (Looks.Values.Any(l => l.Term == _term && l.Answered && l.N > n) || Words.Any(w => w.Settles && (w.In < 0 || w.In > n))) ask = _question;
+            // what an answer asks isn't put to me anew when words of mine that it hasn't read settled a question: every answer says what is still open, so the one to those words says it again if it is
+            if (Words.Any(w => w.Settles && (w.In < 0 || w.In > n))) ask = _question;
             bool asksNew = !string.IsNullOrEmpty(ask) && ask != _question;
             _question = string.IsNullOrEmpty(ask) ? null : ask;   // none any more: it has settled itself (lieutenant.task-needs-me)
             Forget();
@@ -1117,7 +1157,6 @@ namespace BannerlordAgents
             // a newer one takes the place of the last for the same lord, when both say what he is to do; gifts, buildings and other realms have no lord of the card
             if (Moves(f.Order) && FrontCard.In(Book.Running?.Lords ?? new List<string>(), f.Lord)) Given.RemoveAll(o => o.State == FrontOrder.Asked && o.Chat != f.Chat && Is(o.Lord, f.Lord) && Moves(o.Order));
             f.Number = ++_proposals;
-            f.Shown = Lieutenant.LastSent;
             Given.Add(f);
             fresh.Add(f);
         }
@@ -1204,48 +1243,29 @@ namespace BannerlordAgents
 
         /// <summary>
         /// An order of my lieutenant's answer to me was carried out: the lords it moves are mine now. Not one in an answer to the very words that put the lord on the card, or to older ones: the card
-        /// is the later word then. Nor one the task had asked my yes for: that is the task's own order, given with my leave, and he stays on the card. status, reason: what the game made of the order.
+        /// is the later word then.
         /// </summary>
-        internal static void MyOrder(AgentChannel.AgentOrder a, int chat, string status, string reason)
+        internal static void MyOrder(AgentChannel.AgentOrder a, int chat)
         {
             Follow();
             if (a == null) return;
-            bool done = status == "applied" || status == "posted";
-            MyYes.TryGetValue(a, out FrontOrder his);
-            MyYes.Remove(a);
-            bool twice = his != null && !his.ByLieutenant;   // the same answer said yes to it by its number, and what the game made of that one counts
-            if (his == null && done) his = AskedAs(a, chat);   // it can be one by then that wasn't when the answer was taken: the task has asked for it once more
-            if (his != null && (!_on || !Given.Contains(his))) his = null;   // of a task that is over: then it is an order of mine like any other
-            if (his != null && !twice)
-            {
-                his.Agreed = his.ByLieutenant = true;
-                his.Hours = Now;
-                his.Why = null;
-                if (status == "refused") Refuse(his, reason ?? "it was refused", false);
-                else
-                {
-                    his.State = FrontOrder.Taken;
-                    his.Run = a.ToolRun;
-                    if (!done) his.Why = reason;   // looked at only
-                }
-            }
-            if (!done) return;
             string verb = (a.Do ?? "").Trim().ToLowerInvariant();
-            if (verb == "gift" || verb == "grain" || verb == "wages" || verb == "boost" || Garrisons.GarrisonOrders.IsVerb(verb)) return;   // they give a lord nothing to do
-            if (verb == "party_ai" && a.Raw?["order"] == null && a.Raw?["queue"] == null) return;
+            JObject whole = a.Raw ?? new JObject { ["do"] = a.Do };
             var moved = new List<string>();
-            if (verb != "my_army" && !(verb == "release" && a.Lords.Count > 0)) moved.Add(a.Lord);
-            if (verb == "my_army" || verb == "gather" || verb == "add" || verb == "release") moved.AddRange(a.Lords);   // those a siege or a guard only waits for get no order by it
+            // gold, grain or a cap on his wages gives a lord nothing to do (Moves). Whom I name beside another ("lords") goes with him, so I have ordered him too
+            if (Moves(whole) || verb == "adjust")
+            {
+                if (verb != "my_army" && !(verb == "release" && a.Lords.Count > 0)) moved.Add(a.Lord);
+                moved.AddRange(a.Lords);
+            }
+            for (JObject then = First(whole["then"]); then != null; then = First(then["then"]))
+                if (Moves(then)) { moved.Add(Str(then["lord"]) ?? a.Lord); moved.AddRange(FrontCard.Listed(then["lords"])); }
             string how = "you ordered him yourself (" + verb.Replace('_', ' ') + (string.IsNullOrWhiteSpace(a.At ?? a.Target) ? "" : " " + NameOf(FrontCard.Clean(a.At ?? a.Target))) + ")";
             foreach (string word in moved)
             {
                 string id = LordBy(word);
                 if (id == null) continue;
-                if (_on && FrontCard.In(Book.Running.Lords, id))
-                {
-                    if (his != null && Covers(his, id)) { OnItsOrder.Add(id); continue; }
-                    if (chat <= CameWith(id)) continue;
-                }
+                if (_on && FrontCard.In(Book.Running.Lords, id) && chat <= CameWith(id)) continue;
                 TakeOff(id, how, chat);
             }
         }
@@ -1285,7 +1305,7 @@ namespace BannerlordAgents
                     else no.Add(number && k > 0 && k <= _proposals ? "proposal " + k + " is done with" : "there is no proposal " + word);
                 }
             }
-            foreach (FrontOrder f in yes.Where(o => n <= o.Shown).ToList())
+            foreach (FrontOrder f in yes.Where(o => !Stood(n, o)).ToList())
             {
                 yes.Remove(f);
                 no.Add("proposal " + f.Number + " was shown only after these words were written, so they are no " + (agree ? "yes" : "answer") + " to it");
@@ -1296,26 +1316,43 @@ namespace BannerlordAgents
                 {
                     f.State = FrontOrder.Declined;
                     f.Hours = Now;
+                    Told.Add(new Said { Text = Text.When(Now) + ", your ruler said no to proposal " + f.Number + " of " + TaskName + ", " + f.Words + ", in message #" + n + "." });
                     LieutenantWindow.Add("(" + TaskName + " has your no to proposal " + f.Number + ": " + f.Words + ".)", Aside, false);
                 }
                 yes.Clear();
             }
             foreach (FrontOrder f in yes)
-            {
-                if (NoOrderOfATask(f.Order)) { OnTo.Add(f); continue; }
-                f.State = FrontOrder.Waits;
-                f.Agreed = f.Reported = true;   // the game's no to it is told
-                f.Hours = Now;
-                AgentChannel.AgentOrder order;
-                try { order = ForDoor(f, Realm()?.StringId, n); }
-                catch (Exception e) when (e is ArgumentException || e is FormatException || e is InvalidCastException || e is OverflowException) { Refuse(f, "it could not be read (" + e.Message.TrimEnd('.') + ")", true); continue; }
-                bool on = FrontCard.In(Book.Running.Lords, f.Lord);
-                int term = _term;
-                Background.ToMain.Enqueue(() => Agreed(f, order, term, n, on), order);
-                LieutenantWindow.Add("(" + TaskName + " has your yes to proposal " + f.Number + ": " + f.Words + ".)", Aside, false);
-            }
+                if (NoOrderOfATask(f.Order)) { Handed(f, n); OnTo.Add(f); } else Yes(f, n);
             Diag.Event("front", said, new { chat = n, given = yes.Select(f => f.Number), not = no });
             if (no.Count > 0) Fault(string.Join("; ", no), n, false);
+        }
+
+        /// <summary>My yes in message n to a proposal the task may order: from here on it waits for the clock as its own order.</summary>
+        private static void Yes(FrontOrder f, int n)
+        {
+            f.State = FrontOrder.Waits;
+            f.Agreed = f.Reported = true;   // the game's no to it is told
+            f.YesIn = n;
+            f.Hours = Now;
+            f.Why = null;
+            string text = "yes to proposal " + f.Number + ": " + f.Words;
+            LieutenantWindow.Add("(" + TaskName + " has your " + text + ".)", Aside, false);
+            Told.Add(new Said { Text = Text.When(Now) + ", " + TaskName + " got your ruler's " + text + ", in message #" + n + "." });
+            AgentChannel.AgentOrder order;
+            try { order = ForDoor(f, Realm()?.StringId, n); }
+            catch (Exception e) when (e is ArgumentException || e is FormatException || e is InvalidCastException || e is OverflowException) { Refuse(f, "it could not be read (" + e.Message.TrimEnd('.') + ")", true); return; }
+            bool on = FrontCard.In(Book.Running.Lords, f.Lord);
+            int term = _term;
+            Background.ToMain.Enqueue(() => Agreed(f, order, term, n, on), order);
+        }
+
+        /// <summary>My yes to one that no task orders, whatever I say: it goes my lieutenant's own way.</summary>
+        private static void Handed(FrontOrder f, int n)
+        {
+            f.State = FrontOrder.Handed;
+            f.Agreed = true;
+            f.YesIn = n;
+            f.Hours = Now;
         }
 
         /// <summary>What I said yes to, when its turn has come and the clock runs. on: its lord was on the card then; if he isn't now, I have ordered him since.</summary>
@@ -1356,41 +1393,31 @@ namespace BannerlordAgents
         {
             orders = new JArray(OnTo.Where(f => !IsAct(f.Order)).Select(f => f.Order.DeepClone()));
             acts = new JArray(OnTo.Where(f => IsAct(f.Order)).Select(f => f.Order.DeepClone()));
-            foreach (FrontOrder f in OnTo)
-            {
-                f.State = FrontOrder.Handed;
-                f.Agreed = true;
-                f.Hours = Now;
-            }
             bool any = OnTo.Count > 0;
             OnTo.Clear();
             return any;
         }
 
         /// <summary>
-        /// The answer of my lieutenant's to message n of mine is taken: an order in it that is one the task asked my yes for (SameOrder) is that yes. From here on it waits for the clock as the task's own
-        /// order and is asked for no more, whatever the task proposes meanwhile.
+        /// The orders of my lieutenant's answer to message n of mine, before they are given: one that is what the task asked my yes for (SameOrder) is that yes, so it goes out as the task's own order and is
+        /// taken out of them. By the same rule as a yes by number: only in words I typed after the proposal was shown. One said yes to by its number in the same answer isn't given a second time.
         /// </summary>
-        internal static void Agree(IEnumerable<AgentChannel.AgentOrder> orders, int n)
+        internal static JArray WithoutYes(JArray orders, int n)
         {
             Follow();
-            if (!_on) return;
-            foreach (AgentChannel.AgentOrder a in orders)
+            if (!_on || orders == null || !(Wrote.TryGetValue(n, out KeyValuePair<int, bool> wrote) && Typed(n, wrote.Value))) return orders;
+            var rest = new JArray();
+            foreach (JToken t in orders)
             {
-                if (!(AskedAs(a, n) is FrontOrder f)) continue;
-                if (f.State == FrontOrder.Asked) { f.ByLieutenant = true; f.State = FrontOrder.Waits; }
-                f.Agreed = true;
-                f.Hours = Now;
-                MyYes[a] = f;
+                FrontOrder f = t is JObject o ? Given.FirstOrDefault(x => x.Order != null && (x.State == FrontOrder.Asked && Stood(n, x) || x.Agreed && x.YesIn == n) && SameOrder(o, x.Order)) : null;
+                bool own = f == null || NoOrderOfATask(f.Order);   // gold, grain or another realm goes with my lieutenant's own orders
+                if (f != null && f.State == FrontOrder.Asked) { if (own) Handed(f, n); else Yes(f, n); }
+                else if (f != null) own = false;   // by its number it goes out already
+                if (own) rest.Add(t.DeepClone());
             }
             LieutenantWindow.Refresh();
+            return rest;
         }
-
-        /// <summary>
-        /// The order the task asked my yes for that this one is, also when the same answer says yes to it by its number; null for none. n: the message of mine it answers. One I wrote before the proposal was
-        /// shown to me is no yes to it, but an order of my own.
-        /// </summary>
-        private static FrontOrder AskedAs(AgentChannel.AgentOrder a, int n) => a == null || !_on ? null : Given.FirstOrDefault(o => (o.State == FrontOrder.Asked || o.State == FrontOrder.Waits && o.Agreed && !o.ByLieutenant) && n > o.Shown && SameOrder(a.Raw, o.Order));
 
         /// <summary>
         /// Is an order, as it is written, the one that was proposed? Lord, verb, place, numbers, the lords beside him and what comes after it are all the same: "besiege it, but nobody storms" isn't the
@@ -1441,9 +1468,6 @@ namespace BannerlordAgents
 
         private static string WhereTo(JObject o) => FrontCard.Clean(Str(o?["at"] ?? o?["place"] ?? o?["target"]));
         private static bool SamePlace(string a, string b) => Is(a, b) || a.Length > 0 && b.Length > 0 && Try(() => IdOf(a), null) is string id && Is(id, Try(() => IdOf(b), null));
-
-        /// <summary>Does that order give this lord something to do: he is the one it is for, or one of those it names?</summary>
-        private static bool Covers(FrontOrder o, string lord) => Is(o.Lord, lord) || FrontCard.Listed(o.Order?["lords"]).Any(x => Is(x, lord) || Is(Meant(new[] { lord }, x), lord));
 
         /// <summary>The message of mine whose answer put him on the card.</summary>
         private static int CameWith(string lord) => Came.TryGetValue(lord ?? "", out int chat) ? chat : Book.Running?.Given ?? 0;
@@ -1767,7 +1791,7 @@ namespace BannerlordAgents
         }
 
         /// <summary>How many orders of the task still waited for the clock in what was kept for a save (null: none was): that save doesn't hold them.</summary>
-        internal static int WaitingIn(JObject kept) => (kept?["orders"] as JArray)?.Count(o => (string)o["state"] == FrontOrder.Waits && (bool?)o["by_lieutenant"] != true) ?? 0;   // that one is counted among my lieutenant's own
+        internal static int WaitingIn(JObject kept) => (kept?["orders"] as JArray)?.Count(o => (string)o["state"] == FrontOrder.Waits) ?? 0;
 
         /// <summary>
         /// At a load, after Reset: the task as that save had it. Its orders in force are carried on with all others (CarryOn); one that still waited for the clock isn't in the save, and the task is
@@ -1820,6 +1844,7 @@ namespace BannerlordAgents
                 _question = (string)kept["question"];
                 _atLoad = true;
                 _loadedAt = Now;
+                _loadedReal = Real();
                 IEnumerable<FrontNews> News(string key) => List(key).OfType<JObject>().Select(n => new FrontNews { Hours = (double?)n["hours"] ?? Now, Kind = (string)n["kind"], Text = (string)n["text"], Lord = (string)n["lord"], Place = (string)n["place"], Danger = (bool?)n["danger"] ?? false });
                 foreach (FrontNews n in News("news")) if (n.Danger) FromSave.Add(n); else Clock.Add(n);
                 _proposals = (int?)kept["proposals"] ?? 0;
@@ -1829,9 +1854,9 @@ namespace BannerlordAgents
                 {
                     if (f.State == FrontOrder.Waits && f.Agreed)   // my yes to it isn't in this save either, so it is asked for as before
                     {
-                        if (!f.ByLieutenant) waited.Add(f.Words);
+                        waited.Add(f.Words);
                         f.State = FrontOrder.Asked;
-                        f.Agreed = f.ByLieutenant = false;
+                        f.Agreed = false;
                     }
                     if (f.State == FrontOrder.Waits) { waited.Add(f.Words); f.State = FrontOrder.Dropped; f.Why = "it still waited for the game's clock when the game was saved, so it isn't in force in this game"; }
                     Given.Add(f);
