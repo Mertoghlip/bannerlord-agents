@@ -16,7 +16,8 @@ Four parts that can be built and checked apart: the card and its limits, what wa
 
 - `Func<string, string>` `Id`: the id of a place or lord however it was written; null when there is none or two have that name; not set, a word stands for itself;
 - `Func<string, string[]>` `ArmyOf`: the ids of the lords in the army that lord leads or marches in, its leader first; null when he is in none; not set, `disband` is refused, because nobody can say who marches there;
-- `Func<double[], string>` `NearestOurs`: the castle or town of ours nearest to that x and y that isn't besieged; null when none is free, and then a retreat may go to any of ours; not set, no order leads out of the area, not to pull back either.
+- `Func<double[], string>` `NearestOurs`: the castle or town of ours nearest to that x and y that isn't besieged; null when none is free, and then a retreat may go to any of ours; not set, no order leads out of the area, not to pull back either;
+- `Func<JObject, double>` `Influence`: what my own clan would pay in influence for that order (`gather`, `add`, `join` or `boost`, by itself, without its next ones); 0 for nothing, no number (NaN) when nobody can say. The cost stands in the verdict's `Why`. Not set, an order that calls lords under a lord of my clan (`ClanLords`), or buys his army cohesion, becomes a proposal, since nobody can say what it costs.
 
 `Guarding` and `GuardOf` include the orders given just before in the same answer: `garrison` at a place counts as guarding it, a guard order whose `then` leads away doesn't.
 
@@ -32,7 +33,7 @@ Four parts that can be built and checked apart: the card and its limits, what wa
 
 `FrontRules.Judge(JObject order, FrontCard card, FrontWorld w)`, a `FrontVerdict`: `Allowed` (`bool`), `Why` (a `string`, when not), `Order` (the order as it is given, with the card's limit in it), `Note` (a `string`, null for none: what the answer to an allowed order has to say beside it, such as that no castle or town of ours is free for a retreat). It looks at the whole order, `then` and every lord, place, target and list in it.
 
-The limit goes into `pull_back` of besiege, relieve and gather (contract `safer-orders.md`), into `give_up_odds` of engage, `withdraw_at` of harass, `bigger_ratio` of hunt and `avoid_ratio` of raid; a smaller number is the stricter one.
+The limit goes into `pull_back` of besiege, relieve and gather (contract `safer-orders.md`), into `give_up_odds` of engage, `withdraw_at` of harass, `bigger_ratio` of hunt and `avoid_ratio` of raid; a smaller number is the stricter one. `strike_below` of defend and harass and `raid_below` of harass come down to it as well: named or usual (`FrontRules.StrikeBelow`, `FrontRules.RaidBelow`), whichever is looser than the card is written as the card's; in adjust only when they are named. `shelter_at` stays as it is written.
 
 `FrontRules.InArea(FrontCard card, FrontWorld w, double[] at)`, a `bool`; `at` is x and y.
 
@@ -61,6 +62,9 @@ Settings, `internal static`, for a check to set: `FrontRules.Around`, `FrontCard
 - An answer to an older message of the task that comes while a newer one is out is taken too, and the newer one's after it. The clock goes on waiting for the newer one, and the news the older look had is settled (`FrontClock.Settled(news)`).
 - When a report is due (`FrontCard.ReportDays`), the task looks at that hour by itself, with `report_due` true; it doesn't wait for news. When its answer has nothing to `say`, the game's side makes the line for me out of what happened since the last report, and the report counts as given.
 - `ask` in the task's answer is the question that stands now: written again it is the same question, null means it is settled.
+- `{"do": "change", "card": {...}, "lords": "guard" | "keep" | "free"}`: `lords` says what those do whom the change takes off the card; left out, `guard`, as with `take_back`. When a card has changed, each order under way of a lord who stays on it, and its next ones, are judged by it anew. They go through `FrontRules.Judge` again. One that doesn't fit ends; which, stands in the window and in the line of `front` in my lieutenant's next message; an order I agreed to beyond the card goes on.
+- `FrontTalk.NextFits(string lord, JObject then, out string why)`, a `bool`: may the next order of a front's lord start by the card as it is now? The game asks it when the hour has come (`Orders`); a no is told like any refused next order.
+- An order of mine to a lord who leads an army takes off the task all who march in that army with him.
 - A lord my own order took off the task comes back by `{"do": "change", "card": {"lords": [the whole list]}}`.
 - Kept in the save's conversation (`chat.jsonl`): `k` = `front` (what it told me; `say`, `t`), `front_card`, `front_ended`.
 - `FrontTalk.Line()`, the line in my lieutenant's window (null: no task runs); `FrontTalk.TakeBack(string lords)`; the window's data: `LieutenantVM.HasFront`, `FrontText`, `FrontCardShown`, `FrontCardText`, `ExecuteFront()` (a click on the line), `ExecuteTakeBack()`.
