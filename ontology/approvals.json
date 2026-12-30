@@ -6154,6 +6154,26 @@
   "on": "2026-12-26",
   "text": "b26051e716286aef"
  },
+ "mods.finance-displaced": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "797086a1dca009f7"
+ },
+ "mods.garrison-discounts": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "e9156e75463bfa73"
+ },
+ "mods.garrison-unpaid": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "8bf8671442105d78"
+ },
+ "mods.governor-idle": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "ebf86f3055c35a7b"
+ },
  "mods.ground-as-made": {
   "by": "my-game",
   "on": "2026-12-28",
@@ -6204,6 +6224,41 @@
   "on": "2026-12-26",
   "text": "4bd43eb906fb090c"
  },
+ "mods.land-castles": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "7cb4741400e04e26"
+ },
+ "mods.land-kept": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "5f7b8494a9452df0"
+ },
+ "mods.land-laws": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "0c938fdfb7f14b61"
+ },
+ "mods.land-off": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "081bfdb98f945d79"
+ },
+ "mods.land-one-figure": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "ceba1420ce7a5840"
+ },
+ "mods.land-raise": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "7ff5d1e75ea7a06a"
+ },
+ "mods.land-towns": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "a583ea4ff2eb28aa"
+ },
  "mods.mounts-with-moves": {
   "by": "my-game",
   "on": "2026-12-28",
@@ -6219,6 +6274,11 @@
   "on": "2026-12-26",
   "text": "6c28d7622f5002a1"
  },
+ "mods.pay-limit": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "3f8c66bc6f57d925"
+ },
  "mods.place-used-again": {
   "by": "command-center",
   "on": "2026-12-26",
@@ -6228,6 +6288,11 @@
   "by": "my-game",
   "on": "2026-12-26",
   "text": "1fc7e01bc773e78f"
+ },
+ "mods.recruits-billed": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "5444e2be66837013"
  },
  "mods.stays-in-the-saddle": {
   "by": "my-game",
