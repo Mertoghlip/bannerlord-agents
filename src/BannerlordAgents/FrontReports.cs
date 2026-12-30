@@ -10,9 +10,10 @@ namespace BannerlordAgents
     internal sealed class FrontOrder
     {
         /// <summary>
-        /// It waits for the clock; the game took it; the game refused it; it wasn't given, for the front had changed; it waits for my yes; I said yes, and it went the way my lieutenant's own of that kind go.
+        /// It waits for the clock; the game took it; the game refused it; it wasn't given, for the front had changed; it waits for my yes; I said yes, and it went the way my lieutenant's own of that kind go;
+        /// I said no.
         /// </summary>
-        public const string Waits = "waits", Taken = "taken", Refused = "refused", Dropped = "dropped", Asked = "asked", Handed = "handed";
+        public const string Waits = "waits", Taken = "taken", Refused = "refused", Dropped = "dropped", Asked = "asked", Handed = "handed", Declined = "declined";
 
         /// <summary>The message of the task whose answer held it, and which of its orders it is.</summary>
         public int Chat, Index;
@@ -146,6 +147,7 @@ namespace BannerlordAgents
                 case FrontOrder.Waits: return from + ": it still waits for the game's clock, so it hasn't begun.";
                 case FrontOrder.Refused: return from + ": REFUSED by the game: " + why + ".";
                 case FrontOrder.Dropped: return from + ": NOT GIVEN: " + why + ".";
+                case FrontOrder.Declined: return "your ruler said no to " + from + ".";
                 case FrontOrder.Handed: return from + ": it went the way of your ruler's own dealings of that kind. What becomes of it is told in your other conversation with your ruler.";
                 case FrontOrder.Asked: return from + ": NOT GIVEN; it waits for your ruler's yes" + (why.Length > 0 ? ": " + why : "") + ".";
                 default:
