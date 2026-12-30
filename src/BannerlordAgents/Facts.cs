@@ -523,6 +523,8 @@ namespace BannerlordAgents
                 string text = InPerson.Lookup(w.S, w.Realm, seen);
                 if (text != null) files[InPerson.LookupName] = text;
             }
+            // what the realm's agent has told the commander of its army for battles against me (battle-word.page)
+            if (BattleWordWay.Page(w.S, w.Realm) is string words) files[BattleWordWay.LookupName] = words;
         }
 
         /// <summary>The enemy lords and armies a realm knows, in the order their pages are made: in view now (seen null), then seen earlier.</summary>

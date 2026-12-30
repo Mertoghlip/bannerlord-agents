@@ -73,12 +73,12 @@ namespace BannerlordAgents
             // the agents' orders and acts still waiting for the clock (Dec 23): carried out after this moment or never, so not in the save; a load of it tells each agent
             JObject agents = WaitingNow();
             JArray grain = at.Grain;
-            JObject front = at.Front;
+            JObject front = at.Front, words = at.Words;
             // the urgent lane, as each hour's tool steps are: the tools are written as they stood at the hour the save was made in
             // whether garrison plans stood then: their own file is beside this one, and a load without it can tell a loss from none set (Dec 23)
             bool plans = !Garrisons.GarrisonKeeper.Book.Empty;
             bool sieges = OldSieges.Count == 0;   // the lieutenant has been told of its sieges from before the limit for pulling back, or there was none
-            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats, grain, sieges, front));
+            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats, grain, sieges, front, words));
         }
 
         // module 0.27.8: the save's own writes (its orders file here, its history note in BridgeBehavior) not done yet
@@ -148,7 +148,7 @@ namespace BannerlordAgents
             }
         }
 
-        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null, JArray grain = null, bool siegesTold = false, JObject front = null)
+        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null, JArray grain = null, bool siegesTold = false, JObject front = null, JObject words = null)
         {
             var orders = new JArray();
             foreach (JObject h in held)
@@ -182,6 +182,9 @@ namespace BannerlordAgents
             if (grain != null && grain.Count > 0) o["grain"] = grain;
             if (front != null) o["front"] = front;   // a front in my lieutenant's hands (Dec 30, FrontTalk)
             if (siegesTold) o["sieges_told"] = true;
+            // what the realms' agents had told their armies' commanders for battles against me (battle-word.with-the-save), as it stood when the save began
+            words = words ?? BattleWordWay.KeepForSave(hours);
+            if (words.Count > 0) o[BattleWordWay.LookupName] = words;
             // what each realm's agent knows of the enemy hosts from before (Dec 30, reports.host-kept)
             JObject hosts = HostBook.KeepForSave();
             if (hosts.Count > 0) o["hosts"] = hosts;
@@ -208,6 +211,8 @@ namespace BannerlordAgents
             JObject o = Read(save, loadedAt, out string why);
             GrainGifts.AtLoad(o?["grain"] as JArray);
             FrontTalk.AtLoad(o?["front"] as JObject);
+            // the words to the realms' commanders at once, not at a realm's first hour: a battle can open before it (battle-word.with-the-save)
+            BattleWordWay.AtLoad(o?[BattleWordWay.LookupName] as JObject);
             _ownFile = o != null;
             _plansAtSave = (bool?)o?["garrison_plans"];
             SetSaveMark(o);
@@ -220,13 +225,15 @@ namespace BannerlordAgents
                 if (why != null) TellNoFile(save, why);
                 List<string> realms = why == null ? new List<string>() : Bridge.Configs.Select(c => c.Realm).Where(r => r != null).Distinct().ToList();
                 Dictionary<string, int> grain = realms.ToDictionary(r => r, r => GrainAtSave(r));
+                // a realm's agent also had words to its commander, which my lieutenant never has (battle-word.no-file)
+                var gives = new HashSet<string>(Bridge.Configs.Where(c => c.Realm != null && !c.IsLieutenant).Select(c => c.Realm), StringComparer.Ordinal);
                 Background.Post("orders carried on", () =>
                 {
                     Told.Clear();
                     Watches.SetPending(null);
                     HostBook.AtLoad(null);
                     SightBook.AtLoad(null);
-                    foreach (string realm in realms) Told[realm] = " " + NoFileForAgent(why, grain.TryGetValue(realm, out int g) ? g : 0);
+                    foreach (string realm in realms) Told[realm] = " " + NoFileForAgent(why, grain.TryGetValue(realm, out int g) ? g : 0, gives.Contains(realm));
                 });
                 return;
             }
@@ -297,9 +304,9 @@ namespace BannerlordAgents
         private static string _onTheMap, _lieutenantNote;
         private static int _onTheMapFrames;
 
-        /// <summary>What every agent is told: what is not in force, as a fact. why: the file's part of it.</summary>
-        internal static string NoFileForAgent(string why, int grain = 0)
-            => "The game was loaded from a save, and " + why + ". So no order, wage cap or watch of yours from before this load is in force, whatever you remember giving." + (grain > 0 ? " " + Text.N(grain) + " grain that was on its way then is lost." : "");
+        /// <summary>What every agent is told: what is not in force, as a fact. why: the file's part of it. words: a realm's agent, who can also have given its commander a word.</summary>
+        internal static string NoFileForAgent(string why, int grain = 0, bool words = false)
+            => "The game was loaded from a save, and " + why + ". So no order, wage cap or watch of yours from before this load is in force" + (words ? ", and no word to your commander" : "") + ", whatever you remember giving." + (grain > 0 ? " " + Text.N(grain) + " grain that was on its way then is lost." : "");
 
         /// <summary>What I am told. grain: how much of mine was on its way when it was saved.</summary>
         internal static string NoFileForRuler(string save, string why, int grain = 0)
@@ -638,6 +645,8 @@ namespace BannerlordAgents
         public JObject GrainSum;
         /// <summary>The front in my lieutenant's hands (Dec 30, FrontTalk); null for none.</summary>
         public JObject Front;
+        /// <summary>The realms' agents' words to their commanders (BattleWordWay.KeepForSave).</summary>
+        public JObject Words;
 
         /// <summary>Game's thread, before the lords are handed back; null when the bridge serves no campaign.</summary>
         public static SaveMoment Take()
@@ -653,6 +662,8 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Error("listing the gifts of grain for a save", e); }
             try { m.Front = FrontTalk.KeepForSave(); }
             catch (Exception e) { Diag.Error("the front in the lieutenant's hands, for a save", e); }
+            try { m.Words = BattleWordWay.KeepForSave(m.Hours); }
+            catch (Exception e) { Diag.Error("listing the words to the commanders for a save", e); }
             return m;
         }
     }
