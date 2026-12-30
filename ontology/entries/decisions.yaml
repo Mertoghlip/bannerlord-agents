@@ -23,3 +23,7 @@
 - id: decision.series-one-difference
   kind: decision
   says: The series compares two kinds of instructions, doctrine and facts-only. So everything else stays the same in all its runs.
+- id: decision.same-for-all
+  kind: decision
+  says: Every agent gets the same facts and the same options in its orders. Only the numbers that my lieutenant's orders start with are mine to set, so that the realms against me play as before.
+  note: From the plan of Dec 30, 2026 for handing my lieutenant a front.

@@ -10,7 +10,7 @@
 - id: order-relieve
   what: A lord breaks the siege of one of our castles or towns.
   owner: campaign agents
-  entries: [relieve.where, relieve.waits-in-place, relieve.strikes, relieve.first-word, relieve.told-numbers, relieve.no-turning-back, relieve.gives-up, relieve.ends, relieve.afterwards, relieve.no-siege-yet, relieve.no-siege-came, relieve.wait-starts-again, relieve.told-when-striking, relieve.new-camp-leader, relieve.told-beforehand]
+  entries: [relieve.pull-back, relieve.held-by-limit, relieve.ask-hours, relieve.asks, relieve.out-of-reach, relieve.where, relieve.waits-in-place, relieve.strikes, relieve.first-word, relieve.told-numbers, relieve.no-turning-back, relieve.gives-up, relieve.ends, relieve.afterwards, relieve.no-siege-yet, relieve.no-siege-came, relieve.wait-starts-again, relieve.told-when-striking, relieve.new-camp-leader, relieve.told-beforehand]
   outputs: [src/BannerlordAgents/Tools/Library/relieve.json]
   tests: [tests/SmokeTest/RelieveOrder.cs]
   references: [ontology/contracts/order-relieve.md, docs/TOOLS.md (The language), src/BannerlordAgents/Tools/ToolDef.cs (what each function counts), agent/warroom-system.template.md (the functions ToolDef.cs does not describe)]
@@ -24,7 +24,7 @@
 - id: order-any
   what: Danger, food, help for others and volunteers, for a lord under any order.
   owner: campaign agents
-  entries: [orders.shelters, orders.food, orders.helps, orders.helps-enough, orders.volunteers, orders.target-danger, orders.all-help, orders.help-from-camp, orders.one-fight, orders.shelter-where, orders.next-order, orders.over, orders.which-first, orders.army-helps, orders.camp-food, orders.leaves-weak-place, orders.helps-at-camps, orders.attack-together, orders.rulers-waiting, orders.ruler-first, orders.later-word, orders.over-in-siege, orders.camp-leader-stays, orders.sent-are-gone, orders.guard-refused]
+  entries: [orders.out-of-a-siege, orders.stays-with-him, orders.shelters, orders.food, orders.helps, orders.helps-enough, orders.volunteers, orders.target-danger, orders.all-help, orders.help-from-camp, orders.one-fight, orders.shelter-where, orders.next-order, orders.over, orders.which-first, orders.army-helps, orders.camp-food, orders.leaves-weak-place, orders.helps-at-camps, orders.attack-together, orders.rulers-waiting, orders.ruler-first, orders.later-word, orders.over-in-siege, orders.camp-leader-stays, orders.sent-are-gone, orders.guard-refused]
   outputs: [src/BannerlordAgents/Tools/Runner.cs#any-order]
   tests: [tests/SmokeTest/OrderAny.cs]
   references: [docs/TOOLS.md (Three rules every order carries)]
@@ -45,14 +45,14 @@
 - id: order-defend
   what: A lord guards a holding of ours and its villages (defend).
   owner: campaign agents
-  entries: [guard.first-things, guard.rides-loop, guard.takes-turns, guard.rides-on, guard.strikes, guard.whom-first, guard.ruler, guard.hideout, guard.enough-go, guard.weighs-again, guard.look-again, guard.chase-ends, guard.behind-walls, guard.breaks-siege, guard.not-fit, guard.siege-shelter, guard.shelters, guard.shelter-where, guard.comes-out, guard.out-together, guard.stands-siege, guard.cant-get-in, guard.feeds, guard.feed-not-worth, guard.tells, guard.ends, orders.idle, together.one-reckoning, guard.next-weakest, guard.loses-sight, guard.caught-inside, guard.moves-on, guard.shelter-elsewhere, guard.nowhere-better]
+  entries: [guard.looks-first, guard.inside-already, guard.first-things, guard.rides-loop, guard.takes-turns, guard.rides-on, guard.strikes, guard.whom-first, guard.ruler, guard.hideout, guard.enough-go, guard.weighs-again, guard.look-again, guard.chase-ends, guard.behind-walls, guard.breaks-siege, guard.not-fit, guard.siege-shelter, guard.shelters, guard.shelter-where, guard.comes-out, guard.out-together, guard.stands-siege, guard.cant-get-in, guard.feeds, guard.feed-not-worth, guard.tells, guard.ends, orders.idle, together.one-reckoning, guard.next-weakest, guard.loses-sight, guard.caught-inside, guard.moves-on, guard.shelter-elsewhere, guard.nowhere-better]
   outputs: [src/BannerlordAgents/Tools/Library/defend.json]
   tests: [tests/SmokeTest/OrderDefend.cs]
   references: [docs/TOOLS.md (The language)]
 - id: order-besiege
   what: A lord besieges an enemy castle or town (besiege).
   owner: campaign agents
-  entries: [besiege.gathers, besiege.already-camped, besiege.holds-off, besiege.warned, besiege.withdraws, besiege.not-too-early, besiege.storms-at-bar, besiege.no-leaving, besiege.who-storms, besiege.engine-drill, besiege.fire-onagers, besiege.guard-holds, besiege.guard-clears, besiege.asks-first, besiege.tells-relief, besiege.slow, besiege.ends, together.one-reckoning, besiege.leader-decides, besiege.other-refuge, besiege.quick-storm, besiege.no-storm, besiege.engines-hold, besiege.unled-told, besiege.guard-goes-on, besiege.after-a-load]
+  entries: [besiege.pull-back, besiege.pull-back-relief, besiege.pulls-back, besiege.storms-instead, besiege.my-camp, besiege.pulls-back-told, besiege.food-home, besiege.hungry-goes, besiege.hungry-grain, besiege.gathers, besiege.already-camped, besiege.holds-off, besiege.warned, besiege.withdraws, besiege.not-too-early, besiege.storms-at-bar, besiege.no-leaving, besiege.who-storms, besiege.engine-drill, besiege.fire-onagers, besiege.guard-holds, besiege.guard-clears, besiege.asks-first, besiege.tells-relief, besiege.slow, besiege.ends, together.one-reckoning, besiege.leader-decides, besiege.other-refuge, besiege.quick-storm, besiege.no-storm, besiege.engines-hold, besiege.unled-told, besiege.guard-goes-on, besiege.after-a-load]
   outputs: [src/BannerlordAgents/Tools/Library/besiege.json]
   tests: [tests/SmokeTest/OrderBesiege.cs]
   references: [docs/TOOLS.md (The language)]
@@ -108,7 +108,7 @@
 - id: order-gather
   what: A lord forms an army (gather).
   owner: campaign agents
-  entries: [gather.forms, gather.far, gather.left-out, gather.ready, gather.breaks-up, gather.refused, gather.next, orders.place-lost]
+  entries: [gather.pull-back, gather.breaks-off, gather.stand-hours, gather.stands-end, gather.forms, gather.far, gather.left-out, gather.ready, gather.breaks-up, gather.refused, gather.next, orders.place-lost]
   outputs: [src/BannerlordAgents/Tools/Library/gather.json]
   tests: [tests/SmokeTest/TenOrders.cs]
   references: [docs/TOOLS.md (The language)]
@@ -122,7 +122,7 @@
 - id: order-recruit
   what: A lord fills his ranks (recruit).
   owner: campaign agents
-  entries: [recruit.fills, recruit.own-lines, recruit.where, recruit.ends, recruit.passes-by]
+  entries: [recruit.in-a-siege, recruit.fills, recruit.own-lines, recruit.where, recruit.ends, recruit.passes-by]
   outputs: [src/BannerlordAgents/Tools/Library/recruit.json]
   tests: [tests/SmokeTest/TenOrders.cs, tests/SmokeTest/RecruitDays.cs]
   references: [docs/TOOLS.md (The language)]
@@ -356,7 +356,7 @@
 - id: grain-gifts
   what: Grain goes from a giver's inventory to a lord of the same realm and is there after the time the way takes; and the agents' order for it.
   owner: campaign agents
-  entries: [grain.who-gives, grain.any-lord, grain.to-whom, grain.not-out-of-a-siege, grain.at-once, grain.speed, grain.time, grain.no-way, grain.not-smaller, grain.keep-days, grain.keeps-food, grain.arrives, grain.turns-back, grain.back-waits, grain.brings-nothing, grain.room, grain.inventory-open, grain.with-the-save, grain.i-am-told, grain.agent-told, grain.seen]
+  entries: [grain.who-gives, grain.any-lord, grain.to-whom, grain.not-out-of-a-siege, grain.at-once, grain.speed, grain.time, grain.no-way, grain.not-smaller, grain.keep-days, grain.keeps-food, grain.arrives, grain.full-hour, grain.turns-back, grain.back-waits, grain.brings-nothing, grain.room, grain.inventory-open, grain.with-the-save, grain.file-missing, grain.i-am-told, grain.agent-told, grain.instructions, grain.seen]
   outputs: [src/BannerlordAgents/GrainGifts.cs, src/BannerlordAgents/GrainOrder.cs]
   tests: [tests/SmokeTest/GrainGiftsUnit.cs]
   references: [ontology/contracts/grain-gifts.md]
@@ -367,3 +367,24 @@
   outputs: [src/BannerlordAgents/Forecast.cs#storm-held, src/BannerlordAgents/Tools/Runner.cs#storm-held]
   tests: [tests/SmokeTest/StormHeldUnit.cs]
   references: [ontology/contracts/storm-held.md]
+- id: safer-count
+  what: The enemies who could be at a place within a day, a limit held against them, and the enemy hosts in the report.
+  owner: campaign agents
+  entries: [orders.within-reach, orders.reach-march, orders.reach-seen, orders.reach-who, orders.reach-defenders, orders.reach-ours, orders.limit-hours, orders.limit-met, orders.goes-home, reports.host, reports.host-near, reports.host-lords, reports.host-strength, reports.host-march, reports.host-named, reports.hosts-most, reports.host-grew, reports.host-days, reports.host-sample, reports.host-kept, reports.host-far, reports.host-whose, wakes.pulled-back, wakes.asked, wakes.not-begun]
+  outputs: [src/BannerlordAgents/Hosts.cs, src/BannerlordAgents/Tools/World.cs#safer-count]
+  tests: [tests/SmokeTest/SaferCountUnit.cs]
+  references: [ontology/contracts/safer-orders.md]
+- id: orders-begun
+  what: An order, a gathering or a storm that hasn't begun is noticed, and a lord who can't come any more.
+  owner: campaign agents
+  entries: [orders.begin-hours, orders.begin-nearer, orders.not-set-out, orders.begin-told, orders.cant-come, orders.can-bring, orders.named-lost, gather.nobody-comes, besiege.storm-allowed, besiege.storm-not-begun]
+  outputs: [src/BannerlordAgents/Tools/Runner.cs#orders-begun]
+  tests: [tests/SmokeTest/OrdersBegunUnit.cs]
+  references: [ontology/contracts/safer-orders.md]
+- id: order-starts
+  what: The numbers my lieutenant's orders start with where they name none.
+  owner: campaign agents
+  entries: [decision.same-for-all, lieutenant.limit-start, lieutenant.food-start, lieutenant.stand-start, lieutenant.starts-unnamed, lieutenant.starts-whose, lieutenant.starts-said, lieutenant.old-sieges]
+  outputs: [src/BannerlordAgents/OrderStarts.cs]
+  tests: [tests/SmokeTest/OrderStartsUnit.cs]
+  references: [ontology/contracts/safer-orders.md]

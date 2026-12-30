@@ -4339,6 +4339,11 @@
   "on": "2026-12-24",
   "text": "75e322af29e6d1c2"
  },
+ "besiege.food-home": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "fdd534f00563d493"
+ },
  "besiege.gathers": {
   "by": "owner",
   "on": "2026-12-24",
@@ -4394,10 +4399,25 @@
   "on": "2026-12-24",
   "text": "fd977933382e501d"
  },
+ "besiege.hungry-goes": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "68f048650a832f64"
+ },
+ "besiege.hungry-grain": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "904e9f202d490909"
+ },
  "besiege.leader-decides": {
   "by": "owner",
   "on": "2026-12-24",
   "text": "cd8e4e8771fd1027"
+ },
+ "besiege.my-camp": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "f52ff75dfcc20895"
  },
  "besiege.no-leaving": {
   "by": "owner",
@@ -4423,6 +4443,26 @@
   "by": "command-center",
   "on": "2026-12-24",
   "text": "c7319dcc58863f90"
+ },
+ "besiege.pull-back": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "b1f38c484ed50a47"
+ },
+ "besiege.pull-back-relief": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "e2eecab6fa11a2fd"
+ },
+ "besiege.pulls-back": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "b7e3969d68368517"
+ },
+ "besiege.pulls-back-told": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "ec95a6de431d5418"
  },
  "besiege.quick-storm": {
   "by": "owner",
@@ -4469,6 +4509,11 @@
   "on": "2026-12-24",
   "text": "e00238acd1f9a5a5"
  },
+ "besiege.storm-allowed": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "5f4a7195c1c2a784"
+ },
  "besiege.storm-at": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -4479,6 +4524,11 @@
   "on": "2026-12-24",
   "text": "1c161c9ca63cbfc1"
  },
+ "besiege.storm-not-begun": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "02430f0335b0d144"
+ },
  "besiege.storm-ratio": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -4488,6 +4538,11 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "55d208e7fb5d5019"
+ },
+ "besiege.storms-instead": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "460ca0b8146c5432"
  },
  "besiege.tell-at": {
   "by": "command-center",
@@ -4564,6 +4619,11 @@
   "on": "2026-12-25",
   "text": "9ee19c095b3f9879"
  },
+ "decision.same-for-all": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "f137a841cbde6f51"
+ },
  "decision.series-one-difference": {
   "by": "owner",
   "on": "2026-12-25",
@@ -4623,6 +4683,11 @@
   "by": "lieutenant",
   "on": "2026-12-25",
   "text": "307c860027136880"
+ },
+ "game.camp-food-apart": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "00dc9c5bdbcf1741"
  },
  "game.charging-horse": {
   "by": "command-center",
@@ -4749,6 +4814,11 @@
   "on": "2026-12-24",
   "text": "8e480f439e449711"
  },
+ "gather.breaks-off": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "17fe7d2c8f0ec8cf"
+ },
  "gather.breaks-up": {
   "by": "owner",
   "on": "2026-12-24",
@@ -4774,6 +4844,16 @@
   "on": "2026-12-24",
   "text": "1bf75cd47e038b55"
  },
+ "gather.nobody-comes": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "98849d8898b4a5b3"
+ },
+ "gather.pull-back": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "9c6da5934d846c2a"
+ },
  "gather.ready": {
   "by": "owner",
   "on": "2026-12-24",
@@ -4783,6 +4863,16 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "f3557d46b1eb6164"
+ },
+ "gather.stand-hours": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "e2bd324399e14efe"
+ },
+ "gather.stands-end": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "88b0d999101fb487"
  },
  "gather.wait-hours": {
   "by": "command-center",
@@ -4929,10 +5019,25 @@
   "on": "2026-12-30",
   "text": "b1b2c5a19cbd5b9f"
  },
+ "grain.file-missing": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "a612fc3276d401cd"
+ },
+ "grain.full-hour": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "a0e026445e4618a1"
+ },
  "grain.i-am-told": {
   "by": "campaign-agents",
   "on": "2026-12-30",
   "text": "c5c6f327afc8f4b4"
+ },
+ "grain.instructions": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "ed1a8af3180dde38"
  },
  "grain.inventory-open": {
   "by": "campaign-agents",
@@ -5129,6 +5234,11 @@
   "on": "2026-12-24",
   "text": "f272fb20c8808b27"
  },
+ "guard.inside-already": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "c326194c7cab24d8"
+ },
  "guard.inside-hours": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -5158,6 +5268,11 @@
   "by": "campaign-agents",
   "on": "2026-12-26",
   "text": "2930b172dfed1371"
+ },
+ "guard.looks-first": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "a1d1ac95eb91f493"
  },
  "guard.loop": {
   "by": "command-center",
@@ -6074,6 +6189,21 @@
   "on": "2026-12-24",
   "text": "97774af0a032489a"
  },
+ "orders.begin-hours": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "9142df677c725aa5"
+ },
+ "orders.begin-nearer": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "d262db1bb886faa3"
+ },
+ "orders.begin-told": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "0835262e19c54ee1"
+ },
  "orders.broken-answer": {
   "by": "campaign-agents",
   "on": "2026-12-26",
@@ -6098,6 +6228,16 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "fc93e5a2921a2d73"
+ },
+ "orders.can-bring": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "f592cebfb4bace3a"
+ },
+ "orders.cant-come": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "473ad6b92ad7ab15"
  },
  "orders.caution": {
   "by": "command-center",
@@ -6143,6 +6283,11 @@
   "by": "campaign-agents",
   "on": "2026-12-26",
   "text": "6d994a375be0b780"
+ },
+ "orders.goes-home": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "11cec9fc82bb22ab"
  },
  "orders.goes-on-guard": {
   "by": "command-center",
@@ -6229,6 +6374,16 @@
   "on": "2026-12-24",
   "text": "4f750f8386fd5e4b"
  },
+ "orders.limit-hours": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "427d4c749828e0bd"
+ },
+ "orders.limit-met": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "4c8e2e4546c05f1a"
+ },
  "orders.lord-lost": {
   "by": "campaign-agents",
   "on": "2026-12-26",
@@ -6244,6 +6399,11 @@
   "on": "2026-12-26",
   "text": "9795cb556dbe48cb"
  },
+ "orders.named-lost": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "5ecb9bc4b0e06cd5"
+ },
  "orders.next-at-once": {
   "by": "campaign-agents",
   "on": "2026-12-26",
@@ -6258,6 +6418,11 @@
   "by": "campaign-agents",
   "on": "2026-12-26",
   "text": "c1fa940ba6a577ad"
+ },
+ "orders.not-set-out": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "5b1df2afe93334d7"
  },
  "orders.odds": {
   "by": "command-center",
@@ -6279,6 +6444,11 @@
   "on": "2026-12-24",
   "text": "52c0b8353a81e789"
  },
+ "orders.out-of-a-siege": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "e60c54ace4bad377"
+ },
  "orders.over": {
   "by": "owner",
   "on": "2026-12-24",
@@ -6293,6 +6463,31 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "267a5350dda0d20b"
+ },
+ "orders.reach-defenders": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "ee42d04293081700"
+ },
+ "orders.reach-march": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "363ab4a619ea0ac8"
+ },
+ "orders.reach-ours": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "e6d53c3f82d9a5e4"
+ },
+ "orders.reach-seen": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "03390ddd8d853988"
+ },
+ "orders.reach-who": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "a8919b9519bbfd96"
  },
  "orders.read-alone": {
   "by": "campaign-agents",
@@ -6349,6 +6544,11 @@
   "on": "2026-12-24",
   "text": "4b6a03c4ae8d7f8b"
  },
+ "orders.stays-with-him": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "a11c4fa74d48b075"
+ },
  "orders.target-danger": {
   "by": "owner",
   "on": "2026-12-24",
@@ -6383,6 +6583,11 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "a2bb8c6c719f199c"
+ },
+ "orders.within-reach": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "6ad2aa4770293c1b"
  },
  "patrol.radius": {
   "by": "command-center",
@@ -6769,6 +6974,11 @@
   "on": "2026-12-24",
   "text": "0b352b6317008980"
  },
+ "recruit.in-a-siege": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "992ce94acf378ed0"
+ },
  "recruit.max-days": {
   "by": "command-center",
   "on": "2026-12-24",
@@ -6793,6 +7003,16 @@
   "by": "owner",
   "on": "2026-12-24",
   "text": "1d1841c4e3913581"
+ },
+ "relieve.ask-hours": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "ab1d0b18e3c684e7"
+ },
+ "relieve.asks": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "be907eef293348c9"
  },
  "relieve.close-by": {
   "by": "command-center",
@@ -6819,6 +7039,11 @@
   "on": "2026-12-23",
   "text": "0536db6a0f06d58c"
  },
+ "relieve.held-by-limit": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "ad17145d30f578a3"
+ },
  "relieve.new-camp-leader": {
   "by": "owner",
   "on": "2026-12-23",
@@ -6843,6 +7068,16 @@
   "by": "command-center",
   "on": "2026-12-23",
   "text": "6a1e6124c97925ff"
+ },
+ "relieve.out-of-reach": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "d5513a5cf0005136"
+ },
+ "relieve.pull-back": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "b59c364a1007204e"
  },
  "relieve.strike-at": {
   "by": "command-center",
@@ -6903,6 +7138,71 @@
   "by": "campaign-agents",
   "on": "2026-12-26",
   "text": "95c4c2f1b34b87c8"
+ },
+ "reports.host": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "a88911a3ab6b759d"
+ },
+ "reports.host-days": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "50c2de7bc0243320"
+ },
+ "reports.host-far": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "e2fbe2334456da47"
+ },
+ "reports.host-grew": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "b724e6101074c635"
+ },
+ "reports.host-kept": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "533b02bbc2ec9961"
+ },
+ "reports.host-lords": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "1dc3c8385379eecb"
+ },
+ "reports.host-march": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "4d622964dd11739c"
+ },
+ "reports.host-named": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "fa847b243eee741d"
+ },
+ "reports.host-near": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "861fd69dc1755c4e"
+ },
+ "reports.host-sample": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "65dd0111e8770d09"
+ },
+ "reports.host-strength": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "9cb43fbd5a8be5be"
+ },
+ "reports.host-whose": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "ba1bb3a44d1ae850"
+ },
+ "reports.hosts-most": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "5a99c668d2b4eee2"
  },
  "reports.how-old": {
   "by": "campaign-agents",
@@ -7439,6 +7739,11 @@
   "on": "2026-12-24",
   "text": "3aa246668bf347a9"
  },
+ "wakes.asked": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "f3bda10b158fc323"
+ },
  "wakes.at-once": {
   "by": "campaign-agents",
   "on": "2026-12-26",
@@ -7458,6 +7763,16 @@
   "by": "campaign-agents",
   "on": "2026-12-26",
   "text": "166db37a9a104c4c"
+ },
+ "wakes.not-begun": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "0ca7ba29aa08ec46"
+ },
+ "wakes.pulled-back": {
+  "by": "campaign-agents",
+  "on": "2026-12-30",
+  "text": "f3a369407ba981e2"
  },
  "wakes.wait-hours": {
   "by": "campaign-agents",
