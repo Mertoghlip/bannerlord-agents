@@ -730,6 +730,18 @@ namespace BannerlordAgents.Tools
             Outcomes.End(id, HowOf(why), why, RowOf(t), Diag.Hours);
         }
 
+        /// <summary>Worker: a run's next orders after the first so many are cut off for good (Orders.CutNext).</summary>
+        internal static void CutNext(int id, int keep)
+        {
+            if (!ById.TryGetValue(id, out ToolInstance t) || t.Order.Then == null) return;
+            var then = (JObject)t.Order.Then.DeepClone();
+            JObject last = then;
+            for (int i = 1; i < keep && last["then"] is JObject next; i++) last = next;
+            last.Remove("then");
+            t.Order.Then = keep <= 0 ? null : then;
+            Diag.Event("tool", "next cut off", new { id, tool = t.Def.Name, lord = t.Order.Lord, left = t.Order.Then?.ToString(Newtonsoft.Json.Formatting.None) });
+        }
+
         /// <summary>
         /// A move that ends on the game's side ended (0.14.2): supply and recruit have no rule of their own to finish by (Finish), so the game's
         /// thread says what came of them (Orders.Hourly). reached: it did what it was sent to do, and its next order (then) starts, as at

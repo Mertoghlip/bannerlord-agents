@@ -657,36 +657,108 @@ namespace BannerlordAgents
         private static void UnderWay()
         {
             FrontCard card = Book.Running;
-            var lines = new List<string>();
+            List<string> lines = new List<string>(), tighter = new List<string>();
             foreach (FrontOrder f in Given.Where(o => o.State == FrontOrder.Waits && !o.Agreed && o.Order != null && FrontCard.In(card.Lords, o.Lord)).ToList())
-                if (FrontRules.Judge(f.Order, card, GameNow(f)) is FrontVerdict v && !v.Allowed)
+            {
+                int fits = Fits(f.Order, f, out string why, out JObject misfit);
+                if (misfit == null) continue;
+                if (fits < 0)
                 {
-                    Drop(f, "the changed card doesn't allow it: " + (v.Why ?? "").TrimEnd('.'));
-                    lines.Add(f.Words + " (" + (v.Why ?? "").TrimEnd('.') + "), which hadn't begun");
+                    Drop(f, "the changed card doesn't allow it: " + why);
+                    lines.Add(f.Words + " (" + why + "), which hadn't begun");
+                    continue;
                 }
+                lines.Add(NoMore(f.Order, misfit, why));
+                f.Order = WithNext(f.Order, fits);
+                f.Words = LineOf(f.Order);
+            }
             foreach (string l in card.Lords)
             {
                 if (!OnNow.TryGetValue(l, out FrontOrder on) || on.Agreed || !(PartyOf(l) is MobileParty p) || !(Orders.HeldBy(p) is Orders.HandOrder held) || !Holds(held, on.Order)) continue;
-                var first = (JObject)on.Order.DeepClone();
-                first.Remove("then");
-                FrontVerdict v = FrontRules.Judge(first, card, GameNow());
-                if (!v.Allowed)
+                JObject first = WithNext(on.Order, 0);
+                int fits = Fits(on.Order, null, out string no, out JObject misfit);
+                if (fits < 0)
                 {
-                    string why = "the changed card of its task doesn't allow it, " + (v.Why ?? "").TrimEnd('.');
+                    string why = "the changed card of its task doesn't allow it, " + no;
                     int run = held.ToolId;
                     OnNow.Remove(l);
                     if (run > 0) Background.PostFirst("an order a front's changed card ends", () => Runner.MoveEnded(run, why, false)); else Orders.EndFor(p, why, "tool done");
-                    lines.Add(LineOf(first) + " (" + (v.Why ?? "").TrimEnd('.') + ")");
+                    lines.Add(LineOf(first) + " (" + no + ")");
                 }
-                else if (on.Order["then"] != null && FrontRules.Judge(on.Order, card, GameNow()) is FrontVerdict whole && !whole.Allowed)
-                    lines.Add("what was to come after \"" + LineOf(first) + "\" (" + (whole.Why ?? "").TrimEnd('.') + ")");
+                else
+                {
+                    if (misfit != null)
+                    {
+                        // for good, from the first that doesn't fit: he goes on guard when his order is over, as if none had been named
+                        lines.Add(NoMore(on.Order, misfit, no));
+                        on.Order = WithNext(on.Order, fits);
+                        Orders.CutNext(p, fits);
+                    }
+                    if (Tighter(l, on, first, FrontRules.Judge(first, card, GameNow()).Order, held.ToolId) is string now) tighter.Add(now);
+                }
             }
-            if (lines.Count == 0) return;
-            string text = "by its changed card " + (lines.Count == 1 ? "this ends" : "these end") + ": " + string.Join("; ", lines) + ".";
+            if (lines.Count + tighter.Count == 0) return;
+            string text = "by its changed card " + (lines.Count == 0 ? "" : (lines.Count == 1 ? "this ends" : "these end") + ": " + string.Join("; ", lines) + (tighter.Count > 0 ? "; and " : "")) + string.Join("; ", tighter) + ".";
             LieutenantWindow.Add("(" + TaskName + ": " + text + ")", Aside, true);
             Told.Add(new Said { Text = Text.When(Now) + ", " + TaskName + ": " + text });
             Clock.Add(new FrontNews { Hours = Now, Kind = "order", Text = Upper(text) });
         }
+
+        // the numbers of an order that keep to the card's limit for pulling back (contract handed-over, 1)
+        private static readonly string[] Limits = { "pull_back", "give_up_odds", "bigger_ratio", "withdraw_at", "avoid_ratio", "strike_below", "raid_below" };
+
+        /// <summary>
+        /// A stricter limit on the changed card reaches an order that goes on: the held run gets those numbers, as by an adjust. A looser one changes nothing, for the stricter number in an order stands.
+        /// first: the order as it went out; now: as the card has it. What I read of it; null when nothing changes.
+        /// </summary>
+        private static string Tighter(string lord, FrontOrder on, JObject first, JObject now, int run)
+        {
+            if (now == null) return null;
+            JObject was = Whole(first), new_ = Whole(now);
+            var numbers = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            foreach (string name in Limits)
+                if (FrontCard.Number(new_.GetValue(name, StringComparison.OrdinalIgnoreCase)) is double x && !(FrontCard.Number(was.GetValue(name, StringComparison.OrdinalIgnoreCase)) is double y && Math.Abs(x - y) < 1e-9)) numbers[name] = x;
+            if (numbers.Count == 0) return null;
+            var order = (JObject)now.DeepClone();
+            if (on.Order["then"] != null) order["then"] = on.Order["then"].DeepClone();
+            on.Order = order;
+            if (run > 0)
+            {
+                var a = new AgentChannel.AgentOrder { File = "front-card", Index = ++_orderNo, Received = DateTime.Now, Lord = lord, Do = "adjust", Realm = Realm()?.StringId, Front = true };
+                Background.PostFirst("a front's stricter limit", () => Runner.Adjust(run, numbers, a));
+            }
+            return "\"" + LineOf(first) + "\" carries the card's limit of " + string.Join(" and ", numbers.Values.Distinct().Select(x => x.ToString("0.##", Text.Inv))) + " now";
+        }
+
+        /// <summary>How far an order fits the running card: -1 when it doesn't itself, else how many of its next ones do. misfit: the first that doesn't, with why; null when all of it fits.</summary>
+        private static int Fits(JObject order, FrontOrder but, out string why, out JObject misfit)
+        {
+            why = null;
+            misfit = null;
+            JObject next = order;
+            for (int i = 0; next != null; i++, next = First(next["then"]))
+            {
+                FrontVerdict v = FrontRules.Judge(WithNext(order, i), Book.Running, GameNow(but));
+                if (v.Allowed) continue;
+                why = (v.Why ?? "").TrimEnd('.');
+                misfit = WithNext(next, 0);
+                if (string.IsNullOrWhiteSpace(Str(misfit["lord"]))) misfit["lord"] = order["lord"]?.DeepClone();
+                return i - 1;
+            }
+            return int.MaxValue;
+        }
+
+        /// <summary>An order with only so many of its next ones.</summary>
+        private static JObject WithNext(JObject order, int keep)
+        {
+            var o = (JObject)order.DeepClone();
+            JObject last = o;
+            for (int i = 0; i < keep && First(last["then"]) is JObject next; i++) last = next;
+            last.Remove("then");
+            return o;
+        }
+
+        private static string NoMore(JObject order, JObject misfit, string why) => "after \"" + LineOf(WithNext(order, 0)) + "\" this doesn't come any more: " + LineOf(misfit) + " (" + why + ")";
 
         /// <summary>Is the order the game has him on still that one, and not the guard he went on by himself?</summary>
         private static bool Holds(Orders.HandOrder held, JObject order)
@@ -1395,12 +1467,21 @@ namespace BannerlordAgents
             Gone(lord, new List<string> { FrontReports.Named(runs.Select(NameOf), runs.Count) + (runs.Count == 1 ? " has" : " have") + " left the task: " + why }, runs.Count);
         }
 
-        /// <summary>Who marches in the army this lord leads; nobody when he leads none.</summary>
+        /// <summary>Who goes with this lord: all in the army he leads, those who are still on their way to it too, and whoever has an order to join him or one of them. Nobody when he himself marches in another's.</summary>
         private static List<string> WithHim(string lord)
-            => Try(() => ArmyOf(lord), null) is string[] army && army.Length > 1 && Is(army[0], lord) ? army.Skip(1).Where(l => !Is(l, Hero.MainHero?.StringId)).ToList() : new List<string>();
+        {
+            string[] army = Try(() => ArmyOf(lord), null) ?? new[] { lord };
+            if (army.Length == 0 || !Is(army[0], lord)) return new List<string>();
+            List<MobileParty> parties = army.Select(PartyOf).Where(p => p != null).ToList();
+            return army.Skip(1).Concat(Try(() => Orders.Joining(parties), new List<string>())).Where(l => !Is(l, lord) && !Is(l, Hero.MainHero?.StringId)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
 
-        /// <summary>The leader of the army this lord marches in; null when he leads his own or is in none.</summary>
-        private static string LeaderOf(string lord) => Try(() => ArmyOf(lord), null) is string[] army && army.Length > 0 && !Is(army[0], lord) ? army[0] : null;
+        /// <summary>The leader of the army this lord marches in, or has an order to join; null when he leads his own or is in none.</summary>
+        private static string LeaderOf(string lord)
+        {
+            if (Try(() => ArmyOf(lord), null) is string[] army && army.Length > 0 && !Is(army[0], lord)) return army[0];
+            return PartyOf(lord) is MobileParty p && Orders.Joins(p) is MobileParty to ? (to.Army?.LeaderParty ?? to).LeaderHero?.StringId : null;
+        }
 
         /// <summary>
         /// An order of my lieutenant's answer to me was carried out: the lords it moves are mine now. Not one in an answer to the very words that put the lord on the card, or to older ones: the card
@@ -1788,9 +1869,9 @@ namespace BannerlordAgents
         {
             bool Held(string id) => HeroOf(id) is Hero h && Try(() => HandOn(h), null) is MyHand hand && (hand.Called || hand.Order != null);
             if (Held(lord)) return true;
-            // or in the army of a lord who is mine
-            if (p.Army == null || p.Army.LeaderParty == p) return false;
-            return p.Army.LeaderParty == MobileParty.MainParty || LeaderOf(lord) is string leader && (MyLords.Contains(leader) || Held(leader));
+            // or in the army of a lord who is mine, or on his way to it
+            if (p.Army != null && p.Army.LeaderParty != p && p.Army.LeaderParty == MobileParty.MainParty) return true;
+            return LeaderOf(lord) is string leader && (MyLords.Contains(leader) || Held(leader));
         }
 
         /// <summary>The castle or town of ours he reaches soonest that isn't besieged and would hold with him against the enemy who marches on it (helper's thread); null when none would.</summary>
