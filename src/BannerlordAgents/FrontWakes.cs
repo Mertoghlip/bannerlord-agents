@@ -22,6 +22,8 @@ namespace BannerlordAgents
             /// <summary>The place he besieges (null: none).</summary>
             public string Besieging;
             public bool InBattle, Leads, Prisoner;
+            /// <summary>He marches in somebody's army, his own too: only then, in a camp or in a fight does the limit for pulling back count for him, not for one who rides by himself.</summary>
+            public bool InArmy;
             public int Men;
             /// <summary>His strength with those who fight beside him (his camp, his army), and that of the enemies within a day's march of him.</summary>
             public double Strength, Near, FoodDays = double.PositiveInfinity;
@@ -38,8 +40,8 @@ namespace BannerlordAgents
             public double Side = double.NaN;
             /// <summary>The men and lords in Near, and for how many hours running it has reached the limit (-1: not counted, then this hour alone says it).</summary>
             public int NearMen, NearLords, Reached = -1;
-            /// <summary>The share of his strength at which this danger was told last (FrontWakes.Of passes it on from hour to hour).</summary>
-            internal double Told = double.NaN;
+            /// <summary>How strong the enemies of this danger were when it was told last, and the last hour he was seen in a fight (FrontWakes.Of passes both on from hour to hour).</summary>
+            internal double Told = double.NaN, Fought = double.NaN;
         }
 
         internal sealed class Place
@@ -50,6 +52,8 @@ namespace BannerlordAgents
             public bool HostNear;
             /// <summary>Ours: how many days its food would last under a siege.</summary>
             public double FoodDays = double.PositiveInfinity;
+            /// <summary>The last hour it was seen under siege (as Lord.Fought).</summary>
+            internal double Shut = double.NaN;
         }
 
         internal sealed class Host
@@ -90,6 +94,12 @@ namespace BannerlordAgents
         {
             var news = new List<FrontNews>();
             if (now == null) return news;
+            Remind(before, FrontReading.Latest);
+            FrontReading.Seen(now);
+            now = OnTheCard(now, card);
+            before = OnTheCard(before, card);
+            foreach (FrontView.Lord l in now.Lords) l.Fought = l.InBattle ? now.Hours : before?.Lords.FirstOrDefault(x => x.Id == l.Id)?.Fought ?? double.NaN;
+            foreach (FrontView.Place p in now.Places) p.Shut = p.Besieged || p.BesiegedByUs ? now.Hours : before?.Places.FirstOrDefault(x => x.Id == p.Id)?.Shut ?? double.NaN;
             void Tell(string kind, string text, string lord = null, string place = null, bool danger = false) =>
                 news.Add(new FrontNews { Hours = now.Hours, Kind = kind, Text = text, Lord = lord, Place = place, Danger = danger });
             double limit = card != null && card.PullBack > 0 ? card.PullBack : PullsBack;
@@ -98,11 +108,27 @@ namespace BannerlordAgents
             Places(now, before, card, Tell);
             HostsNear(now, before, Tell);
             LordsLost(now, before, Tell);
-            Orders(now, triggers, card, news);
+            Orders(now, before, triggers, card, news);
+            Between(now, before, triggers, news);
             return news.OrderBy(n => n.Danger ? 0 : 1).ToList();
         }
 
         private delegate void Say(string kind, string text, string lord = null, string place = null, bool danger = false);
+
+        /// <summary>What was told last is kept with the picture that goes with the save. An hour before that knows nothing of it, though it is the same, is told it.</summary>
+        private static void Remind(FrontView before, FrontView kept)
+        {
+            if (before == null || kept == null || ReferenceEquals(before, kept)) return;
+            foreach (FrontView.Lord l in before.Lords.Where(l => double.IsNaN(l.Told))) l.Told = kept.Lords.FirstOrDefault(x => x.Id == l.Id)?.Told ?? double.NaN;
+            foreach (FrontView.Host h in before.Hosts.Where(h => double.IsNaN(h.Told))) h.Told = kept.Hosts.FirstOrDefault(x => Same(x, h))?.Told ?? double.NaN;
+        }
+
+        /// <summary>The same hour with the task's own lords alone: what befalls another lord of ours in the area is none of its news. (The lords themselves are the same, so what Of notes on them stays.)</summary>
+        private static FrontView OnTheCard(FrontView v, FrontCard card)
+        {
+            if (v == null || card == null || card.Lords.Count == 0 || v.Lords.All(l => card.Lords.Contains(l.Id, StringComparer.OrdinalIgnoreCase))) return v;
+            return new FrontView { Hours = v.Hours, Lords = v.Lords.Where(l => card.Lords.Contains(l.Id, StringComparer.OrdinalIgnoreCase)).ToList(), Places = v.Places, Hosts = v.Hosts };
+        }
 
         // ---------- those who stand together ----------
 
@@ -118,6 +144,8 @@ namespace BannerlordAgents
             if (before == null) return new List<FrontView.Lord>();
             string with = With(one);
             List<FrontView.Lord> same = before.Lords.Where(l => With(l) == with).ToList();
+            // out of a save, which doesn't say which battle it was: one who was in a fight then is in the same one
+            if (same.Count == 0 && with.StartsWith("battle ", StringComparison.Ordinal)) same = before.Lords.Where(l => l.InBattle && l.Battle == null && l.Id == one.Id).ToList();
             return same.Count > 0 || !with.StartsWith("lord ", StringComparison.Ordinal) ? same : before.Lords.Where(l => l.Id == one.Id).ToList();
         }
 
@@ -132,7 +160,7 @@ namespace BannerlordAgents
         private static string PlaceName(FrontView v, string id) => v.Places.FirstOrDefault(p => p.Id == id)?.Name ?? id;
 
         /// <summary>"Halbarad", "Halbarad and Elrohir", "Halbarad and 4 more lords of the task".</summary>
-        private static string Names(List<FrontView.Lord> g) => Name(g[0]) + (g.Count == 1 ? "" : g.Count == 2 ? " and " + Name(g[1]) : " and " + (g.Count - 1) + " more lords of the task");
+        private static string Names(List<FrontView.Lord> g) => g.Count > 4 ? Name(g[0]) + " and " + (g.Count - 1) + " more lords of the task" : g.Count == 1 ? Name(g[0]) : string.Join(", ", g.Take(g.Count - 1).Select(Name)) + " and " + Name(g[g.Count - 1]);
 
         /// <summary>A group in words: its lords, with their camp or the army they march in.</summary>
         private static string Words(FrontView v, List<FrontView.Lord> g) =>
@@ -142,28 +170,39 @@ namespace BannerlordAgents
 
         // ---------- fights, and the limit for pulling back ----------
 
+        /// <summary>
+        /// Fights that begin and end. Each lord is looked at by himself, whatever camp or army he has come from; those of one camp, army or battle to whom the same happens at once are one piece of
+        /// news. Who joins a battle that others of the task were in already brings nothing new.
+        /// </summary>
         private static void Fights(FrontView now, FrontView before, Say tell)
         {
-            foreach (List<FrontView.Lord> all in Groups(now))
+            FrontView.Lord Was(FrontView.Lord l) => before?.Lords.FirstOrDefault(x => x.Id == l.Id);
+            bool Known(FrontView.Lord l) => l.Battle != null && before != null && before.Lords.Any(x => x.Id != l.Id && x.InBattle && x.Battle == l.Battle && (x.Attacked != false || l.Attacked == false));
+            var begun = new List<FrontView.Lord>();
+            foreach (FrontView.Lord l in now.Lords.Where(x => x.InBattle && !Lost(x)))
             {
-                List<FrontView.Lord> g = all.Where(l => l.InBattle).ToList();
-                if (g.Count == 0) continue;
-                // a battle that was over and another one begun within the hour is a new one, though the same lords fight it
-                List<FrontView.Lord> earlier = Earlier(before, g[0]).Where(l => l.InBattle && (l.Battle == null || g.Any(x => x.Battle == null || x.Battle == l.Battle))).ToList();
-                FrontView.Lord one = g[0];
-                bool camp = one.Besieging != null || one.Army != null, together = camp || all.Count == 1;
-                string side = ": strength " + N(camp ? one.Strength : g.Sum(l => l.Strength)) + ".";
-                if (g.Any(l => l.Attacked != false) && !earlier.Any(l => l.Attacked != false)) tell("battle", Upper(Words(now, all)) + (together ? " is attacked" : " are attacked") + side, one.Id, one.Besieging, true);
-                else if (before != null && earlier.Count == 0 && g.Any(l => !l.Small)) tell("battle", Upper(Words(now, all)) + (together ? " has begun a fight" : " have begun a fight") + side, one.Id, one.Besieging);
+                FrontView.Lord b = Was(l);
+                // a battle that was over and another one begun within the hour is a new one
+                bool same = b != null && b.InBattle && (b.Battle == null || l.Battle == null || b.Battle == l.Battle);
+                if ((same ? b.Attacked == false && l.Attacked != false : true) && !Known(l)) begun.Add(l);
+            }
+            string Together(FrontView.Lord l) => l.Battle != null ? "battle " + l.Battle : With(l);
+            foreach (List<FrontView.Lord> g in begun.GroupBy(Together).Select(x => x.OrderByDescending(l => l.Men).ToList()))
+            {
+                FrontView.Lord one = g.FirstOrDefault(l => l.Attacked != false) ?? g[0];
+                bool danger = one.Attacked != false;
+                if (!danger && (before == null || g.All(l => l.Small))) continue;
+                bool camp = one.Besieging != null || one.Army != null, together = camp || g.Count == 1;
+                tell("battle", Upper(Words(now, g)) + (danger ? together ? " is attacked" : " are attacked" : together ? " has begun a fight" : " have begun a fight")
+                               + ": strength " + N(camp ? one.Strength : g.Sum(l => l.Strength)) + ".", one.Id, one.Besieging, danger);
             }
             if (before == null) return;
-            // a fight is over when nobody of those who were in it is in one any more; one of whom nobody is left says itself in the news of its lords
-            foreach (List<FrontView.Lord> was in before.Lords.Where(l => l.InBattle).GroupBy(With).Select(g => g.ToList()))
+            // over for those who are in none any more, unless others of the task still stand in the same one; one of whom nobody is left says itself in the news of its lords
+            foreach (List<FrontView.Lord> was in before.Lords.Where(b => b.InBattle && !b.Small && !(b.Battle != null && now.Lords.Any(x => x.InBattle && x.Battle == b.Battle))).GroupBy(Together).Select(g => g.ToList()))
             {
-                if (was.All(l => l.Small)) continue;
-                List<FrontView.Lord> now2 = now.Lords.Where(l => was.Any(x => x.Id == l.Id)).ToList(), left = now2.Where(l => !Lost(l)).OrderByDescending(l => l.Men).ToList();
-                if (left.Count == 0 || now2.Any(l => l.InBattle)) continue;
-                tell("battle", "The fight of " + Names(left) + " is over: " + N(left.Sum(l => l.Men)) + " men left of the " + N(was.Sum(l => l.Men)) + " an hour ago.", left[0].Id, was[0].Besieging);
+                List<FrontView.Lord> left = now.Lords.Where(l => !Lost(l) && !l.InBattle && was.Any(x => x.Id == l.Id)).OrderByDescending(l => l.Men).ToList();
+                if (left.Count == 0) continue;
+                tell("battle", "The fight of " + Names(left) + " is over: " + N(left.Sum(l => l.Men)) + " men left of the " + N(was.Where(x => left.Any(l => l.Id == x.Id)).Sum(l => l.Men)) + " an hour ago.", left[0].Id, was[0].Besieging);
             }
         }
 
@@ -175,29 +214,35 @@ namespace BannerlordAgents
         /// The limit is reached: for so many hours running where the reading counts them (orders.limit-hours; one hour alone is often only an enemy who rides by), else in this hour. One behind the
         /// walls of a castle or town of ours has pulled back already; what threatens him there is a siege of it.
         /// </summary>
-        private static bool Over(FrontView.Lord l, double limit) => l.Inside == null && l.Near > 0 && (l.Reached >= 0 ? l.Reached >= Safer.LimitHours : Share(l) >= limit - 1e-9);
+        private static bool Over(FrontView.Lord l, double limit) => l.Inside == null && Limited(l) && l.Near > 0 && (l.Reached >= 0 ? l.Reached >= Safer.LimitHours : Share(l) >= limit - 1e-9);
+
+        /// <summary>
+        /// Whom the limit counts for: a camp, an army, a lord in a fight that is more than a strike at bandits. One who rides by himself has nothing to pull back from, and in enemy land somebody is
+        /// nearly always within a day of him (besiege.pulls-back): when he is attacked, that is told. The orders that carry a limit of their own while they wait, a relief and a gathering, come
+        /// here with Runner.PullBackOf.
+        /// </summary>
+        internal static bool Limited(FrontView.Lord l) => l.Besieging != null || l.InArmy || l.Army != null || (l.InBattle && !l.Small);
 
         private static void Limits(FrontView now, FrontView before, double limit, Say tell)
         {
-            foreach (List<FrontView.Lord> g in Groups(now))
+            FrontView.Lord Was(FrontView.Lord l) => before?.Lords.FirstOrDefault(x => x.Id == l.Id && Over(x, limit));
+            double Told(FrontView.Lord b) => b == null ? double.NaN : double.IsNaN(b.Told) ? b.Near : b.Told;
+            // those who stand together against the same enemies are one danger
+            foreach (List<FrontView.Lord> g in now.Lords.Where(l => !Lost(l) && Over(l, limit)).GroupBy(l => new { With = With(l), l.Near }).Select(x => x.OrderByDescending(Share).ToList()))
             {
-                List<FrontView.Lord> over = g.Where(l => Over(l, limit)).ToList();
-                if (over.Count == 0) continue;
-                FrontView.Lord worst = over.OrderByDescending(Share).First();
-                double share = Share(worst), told = double.NaN;
-                List<FrontView.Lord> earlier = Earlier(before, g[0]).Where(l => Over(l, limit)).ToList();
-                if (earlier.Count > 0)
-                {
-                    // out of a camp or an army that was told of already: his own share is another number, so he goes on from the one he has now
-                    bool apart = With(earlier[0]) != With(g[0]);
-                    told = apart ? share : earlier.Max(l => double.IsNaN(l.Told) ? Share(l) : l.Told);
-                }
-                bool rings = double.IsNaN(told) || (!double.IsInfinity(told) && share >= told * Grown - 1e-9);
-                foreach (FrontView.Lord l in over) l.Told = rings ? share : told;
+                // of a camp that was told of already, one who has come to it brings no new danger; a camp to which somebody comes who was in danger elsewhere is one of its own
+                List<double> told = g.Select(l => Told(Was(l))).ToList();
+                bool known = told.All(t => !double.IsNaN(t)) || g.Any(l => Was(l) is FrontView.Lord b && With(b) == With(l));
+                double last = known ? told.Where(t => !double.IsNaN(t)).Max() : double.NaN;
+                FrontView.Lord worst = g[0];
+                // it grows by the strength of the enemies, not by what is left of ours
+                bool rings = double.IsNaN(last) || worst.Near >= last * Grown - 1e-9;
+                foreach (FrontView.Lord l in g) l.Told = rings ? worst.Near : last;
                 if (!rings) continue;
+                double share = Share(worst);
                 tell("limit", "Enemies of strength " + N(worst.Near) + (worst.NearLords > 0 ? " (" + worst.NearLords + " lords, " + N(worst.NearMen) + " men)" : "") + " could be at " + Words(now, g)
                               + " within a day, against strength " + N(Side(worst)) + " of ours: " + (double.IsInfinity(share) ? "nobody" : Two(share) + " of it") + ", and the limit for pulling back is " + Two(limit)
-                              + (double.IsNaN(told) ? "." : ". That is twice what it was when it was told last."), worst.Id, worst.Besieging, true);
+                              + (double.IsNaN(last) ? "." : ". That is twice what it was when it was told last."), worst.Id, worst.Besieging, true);
             }
         }
 
@@ -220,23 +265,28 @@ namespace BannerlordAgents
                 }
                 if (p.Besieged && !same && !(theirs && held)) tell("siege", p.BesiegedByUs ? "Our side lays siege to " + name + "." : name + " is besieged.", null, p.Id);
                 if (b.Ours != p.Ours) tell("place", p.Ours ? name + " is ours now." : name + " is lost: it isn't ours any more.", null, p.Id);
-                if (p.Ours && p.Besieged && Hunger(p.FoodDays, PlaceFood) > (b.Besieged ? Hunger(b.FoodDays, PlaceFood) : 0))
+                if (p.Ours && p.Besieged && Hungry(p.FoodDays, PlaceFood) && !(b.Besieged && Hungry(b.FoodDays, PlaceFood)))
                     tell("food", p.FoodDays <= 0 ? "The food in " + name + " has run out." : "The food in " + name + " runs out: it lasts about " + Days(p.FoodDays) + " under this siege.", null, p.Id);
             }
         }
 
-        /// <summary>0: enough; 1: it runs out; 2: none is left.</summary>
-        private static int Hunger(double days, double low) => days <= 0 ? 2 : days <= low ? 1 : 0;
+        /// <summary>Food runs out: told once, and again only when there was enough in between.</summary>
+        private static bool Hungry(double days, double low) => days <= low;
 
         private static void HostsNear(FrontView now, FrontView before, Say tell)
         {
+            // which host is which: each of the hour before is one of now at most, that at the same place first
+            List<FrontView.Host> left = before?.Hosts.ToList() ?? new List<FrontView.Host>();
+            var was = new Dictionary<FrontView.Host, FrontView.Host>();
+            foreach (bool there in new[] { true, false })
+                foreach (FrontView.Host h in now.Hosts.Where(x => !was.ContainsKey(x)).ToList())
+                    if (left.FirstOrDefault(x => Same(x, h) && (!there || x.Place == h.Place)) is FrontView.Host b) { was[h] = b; left.Remove(b); }
             // out of sight or gone apart, nobody can say which
-            foreach (FrontView.Host b in before?.Hosts ?? new List<FrontView.Host>())
-                if (!now.Hosts.Any(h => Same(h, b)))
+            foreach (FrontView.Host b in left)
                     tell("host", "The enemy host near " + (b.PlaceName ?? (b.Place == null ? "the front" : PlaceName(before, b.Place))) + " has broken up, or isn't seen together near the front any more.", null, b.Place);
             foreach (FrontView.Host h in now.Hosts)
             {
-                FrontView.Host b = before?.Hosts.FirstOrDefault(x => Same(x, h));
+                was.TryGetValue(h, out FrontView.Host b);
                 double size = Size(h), told = b == null ? double.NaN : double.IsNaN(b.Told) ? Size(b) : b.Told;
                 bool rings = double.IsNaN(told) || size >= told * Grown - 1e-9;
                 h.Told = rings ? size : told;
@@ -259,12 +309,39 @@ namespace BannerlordAgents
                 if (b == null) continue;
                 if (l.Prisoner && !b.Prisoner) tell("lord", Name(l) + " was taken prisoner" + Had(b) + ".", l.Id, b.Besieging);
                 else if (!l.Leads && b.Leads && !l.Prisoner) tell("lord", Name(l) + " has no party any more" + Had(b) + ".", l.Id, b.Besieging);
-                if (!Lost(l) && Hunger(l.FoodDays, LordFood) > Hunger(b.FoodDays, LordFood))
+                if (!Lost(l) && Hungry(l.FoodDays, LordFood) && !Hungry(b.FoodDays, LordFood))
                     tell("food", l.FoodDays <= 0 ? Name(l) + "'s food has run out." : Name(l) + "'s food runs out: it lasts " + Days(l.FoodDays) + ".", l.Id, l.Besieging);
             }
         }
 
         // ---------- what the orders say ----------
+
+        /// <summary>Is that name in the text, as a name of its own?</summary>
+        private static bool Names(string text, string name) => !string.IsNullOrEmpty(name) && text != null && Regex.IsMatch(text, @"(?<![\p{L}\p{M}])" + Regex.Escape(name) + @"(?![\p{L}\p{M}])");
+
+        // ---------- what no hour shows ----------
+
+        /// <summary>
+        /// A fight or a siege that began and ended between two looks: only the game's own news knows of it. What an hour did show is told from there, and the game's word on its end, which can come an
+        /// hour later, isn't told on top.
+        /// </summary>
+        private static void Between(FrontView now, FrontView before, IEnumerable<Trigger> triggers, List<FrontNews> news)
+        {
+            if (triggers == null || before == null) return;
+            List<Trigger> all = triggers.Where(t => t?.Text != null).ToList();
+            foreach (Trigger t in all.Where(t => t.Kind == "battle"))
+                foreach (FrontView.Lord l in now.Lords.Where(l => Names(t.Text, l.Name) && before.Lords.All(b => b.Id != l.Id || !b.InBattle)))   // of one whose fight an hour did show its end is told from there
+                    if (!l.InBattle && !(t.Hours <= l.Fought + SeenAlready) && !news.Any(n => n.Text == t.Text)) news.Add(new FrontNews { Hours = t.Hours, Kind = "battle", Text = t.Text, Lord = l.Id, Place = t.Place });
+            foreach (IGrouping<string, Trigger> g in all.Where(t => t.Place != null && (t.Kind == "besieged" || t.Kind == "siege_started" || t.Kind == "siege_ended")).GroupBy(t => t.Place))
+            {
+                FrontView.Place p = now.Places.FirstOrDefault(x => x.Id == g.Key);
+                if (p == null || p.Besieged || p.BesiegedByUs || g.Max(t => t.Hours) <= p.Shut + SeenAlready) continue;
+                news.Add(new FrontNews { Hours = g.Max(t => t.Hours), Kind = "siege", Text = string.Join(" ", g.OrderBy(t => t.Hours).Select(t => t.Text.Trim()).Distinct()), Place = p.Id });
+            }
+        }
+
+        /// <summary>So many hours after the last look that showed it, the game's word on a fight or a siege is still of that one.</summary>
+        private const double SeenAlready = 1.5;
 
         /// <summary>An order that is over, that failed or can't go on, among the lines the wake rules have no finer kind for.</summary>
         private static readonly Regex Ends = new Regex(@"\border could not be (?:carried|given)|\bnext order (?:was refused|does not start)|\border (?:is over|was broken off|was refused)|\bso .+? (?:is over|stopped|gives? up|does not|did not|could not|rests there no longer)"
@@ -289,22 +366,24 @@ namespace BannerlordAgents
             }
         }
 
-        private static void Orders(FrontView now, IEnumerable<Trigger> triggers, FrontCard card, List<FrontNews> news)
+        private static void Orders(FrontView now, FrontView before, IEnumerable<Trigger> triggers, FrontCard card, List<FrontNews> news)
         {
             if (triggers == null) return;
             foreach (Trigger t in triggers)
             {
                 string kind = OrderKind(t);
-                if (kind == null || !Ours(t, now, card, out string lord) || news.Any(n => n.Text == t.Text)) continue;
+                if (kind == null || !Ours(t, now, before, card, out string lord) || news.Any(n => n.Text == t.Text)) continue;
                 news.Add(new FrontNews { Hours = t.Hours, Kind = kind, Text = t.Text, Lord = lord, Place = t.Place });
             }
         }
 
         /// <summary>Is a line about a lord of the task? By his party; a lord who has none any more is found by his name in the text.</summary>
-        private static bool Ours(Trigger t, FrontView now, FrontCard card, out string lord)
+        private static bool Ours(Trigger t, FrontView now, FrontView before, FrontCard card, out string lord)
         {
-            FrontView.Lord l = t.Party == null ? now.Lords.FirstOrDefault(x => x.Name != null && Regex.IsMatch(t.Text, @"(?<![\p{L}\p{M}])" + Regex.Escape(x.Name) + @"(?![\p{L}\p{M}])"))
-                                               : now.Lords.FirstOrDefault(x => x.Party == t.Party || x.Id == t.Party || t.Party.StartsWith(x.Id + "_party", StringComparison.Ordinal));
+            // one who was taken has no party any more, so the hour before is asked too
+            IEnumerable<FrontView.Lord> all = now.Lords.Concat(before?.Lords ?? new List<FrontView.Lord>());
+            FrontView.Lord l = t.Party == null ? all.FirstOrDefault(x => Names(t.Text, x.Name))
+                                               : all.FirstOrDefault(x => x.Party == t.Party || x.Id == t.Party || t.Party.StartsWith(x.Id + "_party", StringComparison.Ordinal));
             lord = l?.Id ?? (t.Party != null ? card?.Lords?.FirstOrDefault(x => x == t.Party || t.Party.StartsWith(x + "_party", StringComparison.Ordinal)) : null);
             return lord != null;
         }
