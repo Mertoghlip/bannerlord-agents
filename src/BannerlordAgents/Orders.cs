@@ -1158,14 +1158,18 @@ namespace BannerlordAgents
         {
             // the agent's next order was named before the ruler gave this lord one by hand, or called him to an army: that is the later word, and it isn't laid over
             if ((byItself != null || CalledByRuler(lord.PartyBelongedTo) || (realm != null && RulersOrder(lord, realm) != null)) && GivesWay(lord, realm, source, poke, byItself)) return;
+            // the next order of one out of a front in my lieutenant's hands is that front's too, and its card is asked again at this hour (Dec 30, lieutenant.task-changed)
+            bool front = source == "agent" && FrontTalk.IsIts(lord.StringId);
+            string no = null;
+            bool fits = !front || byItself != null || FrontTalk.NextFits(lord.StringId, then, out no);
             var a = AgentChannel.OrderFrom(then, lord.StringId, poke, "then");
             a.ByItself = byItself;
             a.Follows = true;
             a.Realm = realm?.StringId;
-            a.Front = source == "agent" && FrontTalk.IsIts(lord.StringId);   // Dec 30: the next order of one out of a front in my lieutenant's hands is that front's too
+            a.Front = front;
             string status = "refused";
             string reason;
-            try { reason = realm == null ? "no realm is under watch" : Issue(a, realm, source, true, ref status); }
+            try { reason = !fits ? no : realm == null ? "no realm is under watch" : Issue(a, realm, source, true, ref status); }
             catch (Exception e) { reason = "it could not be carried out (" + e.Message + ")"; Diag.Error("starting a next order", e); }
             if (status != "applied" && status != "posted") refused(reason);
             double hours = CampaignTime.Now.ToHours;
