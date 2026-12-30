@@ -19,11 +19,17 @@ namespace BannerlordAgents
         internal sealed class Line
         {
             public double Hours;
-            /// <summary>"tool": an order speaks while it runs; "order_ended".</summary>
+            /// <summary>"tool": an order speaks while it runs; "order_ended"; "order_arrived".</summary>
             public string Kind;
             public string Text, Party, Place;
             /// <summary>The lord's name where the game's picture has it (null: read out of the text, where it can be).</summary>
             public string Lord;
+            /// <summary>What kind of message it is, where the order that sent it says so (contract safer-orders, Trigger.News; null: it goes by its text).</summary>
+            public string News;
+            /// <summary>The lords and holdings of my realm that its text names, for a sentence nobody has sorted (null: not known).</summary>
+            public List<string> Ours;
+            /// <summary>The watch that follows its lord: it is that watch's news then, and no other (lieutenant.news-watched).</summary>
+            public string Watch;
             /// <summary>What it says, worked out once: a message brings the same news again until one is answered.</summary>
             internal Reading Read;
         }
@@ -39,16 +45,18 @@ namespace BannerlordAgents
             /// <summary>The line as it is told.</summary>
             public string Text;
             internal Topic About;
+            /// <summary>The hour of its oldest piece.</summary>
+            internal double Since;
             /// <summary>The newest piece's own words, and what is added to them of the lords.</summary>
             internal string Newest, Tail;
         }
 
-        /// <summary>What a piece of news is about. Those before Gathering are grave (lieutenant.news-grave), and for me the first of them come first.</summary>
-        internal enum Topic { Relief, Beaten, Lost, Storm, Fight, Failed, Gathering, Siege, Guard, Shelter, Food, Hunt, Rest, Over, Held, Other }
+        /// <summary>What a piece of news is about: first the grave ones, the gravest first (lieutenant.news-grave), up to Failed.</summary>
+        internal enum Topic { Relief, Storm, Lost, Lords, Failed, Gathering, Siege, Guard, Shelter, Food, Hunt, Rest, Over, Held, Other }
 
         private static readonly string[] Words =
         {
-            "sieges of ours with a relief coming or given up", "lords beaten or taken", "places of ours besieged or lost", "storms held back or waiting for a decision", "lords of ours in a fight", "orders that failed",
+            "sieges of ours with a relief coming, a fight at the camp, or given up", "storms held back or waiting for a decision", "places of ours besieged or lost", "lords or armies of ours attacked, beaten or taken", "orders that failed",
             "armies gathering", "sieges going on", "lords on guard or inside", "lords keeping out of danger", "food", "hunts, raids and watches", "rest, recruits and sales", "orders done", "lords held up on their way", "other matters"
         };
 
@@ -62,8 +70,9 @@ namespace BannerlordAgents
         // ---------- the sentences ----------
 
         /// <summary>
-        /// One sentence of the game's, as it is written in Tools\Library, Runner and Orders, up to where it stops telling what it is. {lord} is whom it is of; {at}, {foe}, {friend} and {what} tell
-        /// one matter from another; ~ is whatever stands there (numbers, lists, other names); ^ ends a name before a number, a place or a bracket.
+        /// One sentence of the game's, as it is written in Tools\Library, Runner and Orders, up to where it stops telling what it is. {lord} is whom it is of; {at}, {foe}, {friend}, {tool} and {what} tell
+        /// one matter from another; ~ is whatever stands there (numbers, lists, other names); ^ ends a name before a number, a place or a bracket;
+        /// {spot} is a fight's place, "15 south-east of Erebor (" or "at Erebor (", and gives {at}.
         /// </summary>
         private sealed class Sentence
         {
@@ -85,7 +94,7 @@ namespace BannerlordAgents
                 if (text.IndexOf(_mark, StringComparison.Ordinal) < 0) return Match.Empty;
                 if (_rule == null)
                 {
-                    string rule = string.Concat(Regex.Split(_pattern, @"(\{\w+\}|[~^])").Select(p => p == "~" ? ".*?" : p == "^" ? @"(?= and \d| \d| at | \()" : p.StartsWith("{", StringComparison.Ordinal) ? "(?<" + p.Trim('{', '}') + ">.+?)" : Regex.Escape(p)));
+                    string rule = string.Concat(Regex.Split(_pattern, @"(\{\w+\}|[~^])").Select(p => p == "~" ? ".*?" : p == "^" ? @"(?= and \d| \d| at | \()" : p == "{spot}" ? @"(?: \d[\d.,]* [a-z\-]+ of| at) (?<at>[^(]+?) \(" : p.StartsWith("{", StringComparison.Ordinal) ? "(?<" + p.Trim('{', '}') + ">.+?)" : Regex.Escape(p)));
                     _rule = new Regex("^" + rule, RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline);
                 }
                 return _rule.Match(text);
@@ -109,7 +118,7 @@ namespace BannerlordAgents
                 "{lord} storms {at} as soon as the camp may, by your bar: the relief",
                 "{lord} lifts the siege of {at} by your bar: the relief",
                 "{lord} lifted the siege of {at}, but no castle or town of yours is free",
-                "The siege of {at} is given up: ~ is needed to help {friend}, fighting {foe}^",
+                "The siege of {at} is given up: ~ is needed to help ~, fighting {foe}^",
                 "The siege of {at} is given up for the fight against {foe}, which {lord} cannot reach in time",
                 "The siege of {at} was broken.");
             // a storm that is held back or waits for a decision
@@ -117,18 +126,19 @@ namespace BannerlordAgents
                 "{lord} holds the storm of {at} (the storm guard)",
                 "Decide on the storm of {at}:~ long enough for every lord of other realms",
                 "Decide on the storm of {at}:");
-            // a lord or an army of ours attacked; so is a fight at our camp told, by those who ride to it
-            Sort(Topic.Fight,
+            // a lord or an army of ours attacked, as those tell it who ride there or turn back, beaten, taken or gone. A fight is one by its enemy and the place where it is fought, whomever of ours
+            // they name in it: many bands go by the same name ("Gundabad Orc Raiders"). Those who turn back name no place, so there the lord they leave tells one fight from another
+            Sort(Topic.Lords,
+                "{lord} rides with all haste to relieve ~, fighting {foe}{spot}",
                 "{lord} rides with all haste to relieve {friend}, fighting {foe}^",
-                "{lord} turns back from helping {friend} against {foe}:");
-            // one who was beaten, taken or whose army is gone
-            Sort(Topic.Beaten,
+                "{lord} turns back from helping {friend} against {foe}:",
                 "{friend}, whom {lord} followed, is gone (",
                 "{friend}, whom {lord} backed as a reserve, is gone (",
                 "{friend}'s party is gone, so {lord} could not join its army",
                 "{lord}'s army broke up before it formed");
             // a place of ours besieged, or lost
             Sort(Topic.Lost,
+                "{at}, where {lord} was gathering his army, is besieged by {foe} (",
                 "{at}, where {lord} was gathering his army, is besieged",
                 "{at}, where {lord} was gathering his army, is lost",
                 "{at} is besieged by strength ~. {lord} goes at the camp:",
@@ -137,10 +147,13 @@ namespace BannerlordAgents
                 "{at} is besieged by strength ~, but {lord} doesn't go at it: he has only",
                 "{at} is besieged by strength ~, but {lord} doesn't go at it yet",
                 "{at} is besieged by strength ~, too strong for {lord} to break",
-                "{at} is besieged by ~); {lord} is inside with strength ~. Even with him inside, it would not hold",
-                "{at} is besieged by ~); {lord} is inside with strength",
-                "{at}, besieged by ~, would not hold any more, even with {lord} inside",
-                "{at} is besieged ~ while {lord} is outside it, so",
+                "{at} is besieged by {foe} (strength ~); {lord} is inside with strength ~. Even with him inside, it would not hold",
+                "{at} is besieged by {foe} (strength ~); {lord} is inside with strength",
+                "{at}, besieged by {foe} (strength ~), would not hold any more, even with {lord} inside",
+                "{at} is besieged by {foe} (strength ~) while {lord} is outside it, so his garrison",
+                "{at} is besieged by {foe} (strength ~) while {lord} is outside it, so he cannot garrison",
+                "{at} is besieged (your realm does not see by whom) while {lord} is outside it, so his garrison",
+                "{at} is besieged (your realm does not see by whom) while {lord} is outside it, so he cannot garrison",
                 "{at} is now under siege. {lord} is strong enough",
                 "{at} is now under siege, and {lord} is still too weak",
                 "{lord} is strong enough and sets out now to attack the siege camp at {at}.",
@@ -161,7 +174,7 @@ namespace BannerlordAgents
                 "{at} is no longer friendly, so {lord} does not go there",
                 "{at} is no longer friendly, so {lord} does not cash in there",
                 "{at} is no longer friendly, so {lord} did not rest there");
-            // an order that failed: the library ends these with "fail"
+            // an order that failed, or ended undone: the library ends these with "fail" or "stop"
             Sort(Topic.Failed,
                 "{foe} (strength ~) marches on {at}, which would not hold against that, even with {lord} inside, so he does not garrison it",
                 "{foe} (strength ~) marches on {at}, which would not hold against that, even with {lord} inside: he leaves it",
@@ -175,15 +188,20 @@ namespace BannerlordAgents
                 "{lord} stopped hunting {foe}:",
                 "{lord} gave up the raid on {at} on his way there:",
                 "{lord}'s next order was refused: {what}.",
-                "{lord}'s ~ order could not be carried on from the save: {what}.",
-                "{lord}'s ~ order could not be carried out",
-                "{lord}'s ~ order was broken off");
+                "{lord}'s {tool} order could not be carried on from the save: {what}.",
+                "{lord}'s {tool} order could not be carried out",
+                "{lord}'s {tool} order was broken off",
+                "{lord} is inside {at}, out of the relief's way",
+                "The fight for which the siege of {at} was given up is over for");
 
             // from here on nothing is grave: a lord goes on as ordered, waits, rests, has long stayed inside or is done
             Sort(Topic.Gathering,
                 "{lord} waited ~ hours near {at};~ Besieging now.",
+                "{lord} waited ~ hours at {at} and nobody has come~ He has no next order",
                 "{lord} waited ~ hours at {at} and nobody has come",
+                "{lord} waited ~ hours at {at}, and his army~ It has no next order",
                 "{lord} waited ~ hours at {at}, and his army",
+                "{lord}'s army has formed at {at} with every lord~ It has no next order",
                 "{lord}'s army has formed at {at} with every lord",
                 "{lord} gathers an army at {at}, but his order does not say");
             Sort(Topic.Siege,
@@ -191,13 +209,11 @@ namespace BannerlordAgents
                 "{lord} set out for the walls of {at} ~ and no siege camp of yours stands there yet",
                 "{lord} joins your siege camp at {at} for the storm",
                 "After ~ of the camp's fire ~ of the human player's engines in {at} still work",
-                "{foe} leads your siege camp at {at} and has no siege order",
-                "The fight for which the siege of {at} was given up is over for",
-                "{lord} is inside {at}, out of the relief's way");
+                "{foe} leads your siege camp at {at} and has no siege order");
             Sort(Topic.Guard,
                 "{lord} has stayed inside {at} for ",
                 "{lord} has sheltered inside {at} for ",
-                "{lord} stays at {at}, although it would not hold against",
+                "{lord} stays at {at}, although it would not hold against {foe} marching on it",
                 "{foe} (strength ~) marches on {at}, which would not hold against that, even with {lord} inside. {lord2} still rides in",
                 "{foe} (strength ~) marches on {at}, which would not hold against that, even with {lord} inside. He stays",
                 "The siege of {at} is over; {lord} is still inside",
@@ -245,7 +261,7 @@ namespace BannerlordAgents
                 "No siege of {at} has begun in the ~ hours {lord} waited for one",
                 "{lord} reached {at}.",
                 "{lord} reached {at} as ordered",
-                "{lord}'s ~ order is over.",
+                "{lord}'s {tool} order is over.",
                 "{lord}'s next order, {what}, is carried out",
                 "{lord}'s next order does not start: {what}.",
                 "{lord} does not go on guard after all: {what}.",
@@ -265,27 +281,82 @@ namespace BannerlordAgents
         /// <summary>An order in words without its settings, the lords beside him and what comes after it (Orders.DescribeTool): whom it is of, and what he does where.</summary>
         private static readonly Regex OrderWords = Rule(@"^(?<lord>.+?) (?<what>(?:goes to|goes inside|goes close|marches to|patrols around|attacks|follows|leaves the holding|recruits from|fills the ranks|holds position|gathers an army|keeps watch|"
                                                         + @"shadows|defends|besieges|raids|besiege|defend|garrison|harass|raid|relieve|rest|sell|screen|supply|hunt|reserve|disband)\b.*?)(?: \([a-z_]+ .*|, with .*|, then .*)?$");
-        // its reasons that are no "done" (lieutenant.news-grave): he is beaten or taken, the place is lost or shut in, or it could not be carried out
+        // its reasons that are no "done" (lieutenant.news-grave): he is beaten or taken, the place is lost or shut in, or it ended undone
         private static readonly Regex WhyBeaten = Rule(@"taken prisoner|\bdied\b|\bbeaten\b|party is gone"), WhyLost = Rule(@" fell to | is no longer yours or an ally's| is under siege"),
-                                      WhyFailed = Rule(@"\bcould not\b|\bcannot\b|the lord is no longer in |no food to spare|is no castle or town|\brefused\b|\bfailed\b");
+                                      WhyFailed = Rule(@"\bcould not\b|\bcannot\b|the lord is no longer in |joined another lord's army|can no longer give recruits|no food to spare|is no castle or town|\brefused\b|\bfailed\b");
 
         // what an order says of a watch: the parties it names, without their numbers and what they do
         private static readonly Regex Sees = Rule(@"^(?<lord>.+?)(?:, keeping watch at (?<at>.+?)(?:, sees |: )|'s screen near (?<at>.+?) sees )(?<seen>.+)$");
 
-        /// <summary>A sentence not among those above (an order my lieutenant wrote itself, one still to be written): grave by the words it uses.</summary>
-        private static readonly KeyValuePair<Topic, Regex>[] ByWords =
+        /// <summary>The kinds of message that say themselves what they are (Line.News, contract safer-orders), and camp_attacked, still to come: a battle at a camp of ours.</summary>
+        private static readonly Dictionary<string, Topic> Kinded = new Dictionary<string, Topic>(StringComparer.Ordinal)
         {
-            new KeyValuePair<Topic, Regex>(Topic.Beaten, Rule(@"\btaken prisoner\b|\b(?:is|are|was|were|been) (?:beaten|defeated|routed|captured|destroyed)\b")),
-            new KeyValuePair<Topic, Regex>(Topic.Relief, Rule(@"\brelief\b.*\b(?:is coming|are coming|comes for|could reach)\b")),
-            new KeyValuePair<Topic, Regex>(Topic.Storm, Rule(@"\bholds? (?:back )?(?:the|its|his|their) storm\b|\bDecide on the storm\b|\bstorm\b.*\buntil you decide\b")),
-            new KeyValuePair<Topic, Regex>(Topic.Lost, Rule(@"\b(?:is|are|was|were|been|now) (?:besieged|under siege|being stormed)\b|\bhas fallen\b|\bfell to\b|\bis lost\b")),
-            new KeyValuePair<Topic, Regex>(Topic.Fight, Rule(@"\b(?:is|are|was|were|been|being) (?:attacked|under attack)\b")),
-            new KeyValuePair<Topic, Regex>(Topic.Failed, Rule(@"\bfailed\b|\bcould not be carried out\b|\bgives? up\b|\bgave up\b|\bwas refused\b|\bbroke off\b|\bbroken off\b"))
+            ["camp_attacked"] = Topic.Relief, ["pulled_back"] = Topic.Relief, ["gather_broken_off"] = Topic.Relief, ["relief_asks"] = Topic.Storm, ["storm_not_begun"] = Topic.Storm,
+            ["lord_lost"] = Topic.Lords, ["hungry_home"] = Topic.Lords, ["not_begun"] = Topic.Failed, ["storm_begun"] = Topic.Siege, ["went_home"] = Topic.Guard
         };
-        // said beside what an order ended with: the next one, which counted on it, doesn't start; and he is shut in
-        private static readonly Regex NextLost = Rule(@"\b(?:[Ii]ts|the) next order does not start"), ShutIn = Rule(" stays inside .+? while it is besieged");
 
-        private static readonly Regex Numbers = Rule(@"\d[\d.,]*|\ban hour\b"), Many = Rule(@"\b(hour|day|time|lord)s\b"), AfterName = Rule(@"[,;].*$");
+        // whom a sign must happen to: anyone; anyone but surely the enemy; surely the enemy
+        private const int Anyone = 0, NotTheirs = 1, Theirs = 2;
+
+        /// <summary>
+        /// A sentence not among those above (an order my lieutenant wrote itself, one still to be written): grave by the words it uses, the gravest first. What is denied isn't news of it ("No relief
+        /// could reach ..."), nor what befalls an enemy ("Bolga was beaten").
+        /// </summary>
+        private static readonly (Topic About, int Whom, Regex Words)[] Signs =
+        {
+            (Topic.Relief, Anyone, Rule(@"\b(?:attacks?|attacked|strikes?|storms?) (?:our|your) (?:siege )?camp\b|\b(?:[Oo]ur|[Yy]our) (?:siege )?camp\b[^.,;:]*? (?:is|was) (?:being )?(?:attacked|under attack)\b|\b(?:fight|battle)s? at (?:our|your) (?:siege )?camp\b")),
+            (Topic.Relief, Anyone, Rule(@"\b[Rr]elief\b[^.;:]*?\b(?:is coming|are coming|is on its way|comes|marches|could reach)\b|\b[Ee]nem(?:y|ies)\b[^.;:]*? to relieve\b")),
+            (Topic.Relief, Theirs, Rule(@"\b(?:marche?s?|rides?|comes?|moves?|heads?)\b[^.,;:]*? to relieve\b")),
+            (Topic.Storm, Anyone, Rule(@"\bholds? (?:back )?(?:the|its|his|their) storm\b|\bDecide on the storm\b|\bstorm\b[^.;:]*\buntil you decide\b")),
+            (Topic.Lost, NotTheirs, Rule(@"\b(?:is|are|was|were|been|now) (?:besieged|under siege|being stormed)\b")),
+            (Topic.Lost, Anyone, Rule(@"\bhas fallen\b|\bfell to\b|\bis lost\b")),
+            (Topic.Lost, NotTheirs, Rule(@"\b(?:besieges?|lays? siege to) (?<where>[^.;:]+)")),
+            (Topic.Lords, NotTheirs, Rule(@"\btaken prisoner\b|\b(?:is|are|was|were|been|being) (?:beaten|defeated|routed|captured|destroyed|attacked|under attack)\b")),
+            (Topic.Failed, NotTheirs, Rule(@"\bfailed\b|\bcould not be carried out\b|\bgives? up\b|\bgave up\b|\bwas refused\b|\bbroke off\b|\bbroken off\b"))
+        };
+        private static readonly Regex Clause = Rule(@"[.,;:]|\b(?:and|but|so|then|while|until|because)\b"), Denied = Rule(@"\b(?:[Nn]o|[Nn]ot|[Nn]one|[Nn]obody|[Nn]ever|[Nn]either|[Nn]or|[Ww]ithout|cannot)\b|n't\b"),
+                                      EnemyWord = Rule(@"\b(?:[Ee]nem(?:y|ies)|[Tt]heir|[Bb]andits?)\b"), OurWord = Rule(@"\b(?:[Hh]e|[Hh]is|[Hh]im|[Oo]ur|[Yy]our|[Mm]y)\b"), Capital = Rule(@"\p{Lu}");
+
+        private static Topic? ByItsWords(Line l, string text)
+        {
+            foreach ((Topic about, int whom, Regex words) in Signs)
+                foreach (Match m in words.Matches(text))
+                {
+                    string before = text.Substring(0, m.Index);
+                    Match last = Clause.Matches(before).Cast<Match>().LastOrDefault();
+                    if (Denied.IsMatch(last == null ? before : before.Substring(last.Index + last.Length))) continue;
+                    int whose = whom == Anyone ? 0 : Whose(l, before.Substring(before.LastIndexOfAny(new[] { '.', ';', ':' }) + 1));
+                    if (whom == Theirs && whose >= 0) continue;
+                    // who besieges is the enemy when the place is ours; whose place it is, the picture knows
+                    if (m.Groups["where"].Success) whose = l.Ours != null ? (l.Ours.Any(o => m.Groups["where"].Value.StartsWith(o, StringComparison.Ordinal)) ? 0 : -1) : -whose;
+                    if (whom == NotTheirs && whose < 0) continue;
+                    return about;
+                }
+            return null;
+        }
+
+        /// <summary>Whom a sentence speaks of last before something befalls him: 1 one of ours, -1 an enemy, 0 not known (only the game's picture knows our names, Line.Ours).</summary>
+        private static int Whose(Line l, string said)
+        {
+            int ours = -1;
+            foreach (string name in (l.Ours ?? new List<string>()).Concat(l.Lord != null ? new[] { l.Lord } : new string[0]))
+                if (said.LastIndexOf(name, StringComparison.Ordinal) is int at && at >= 0) ours = Math.Max(ours, at + name.Length);
+            if (ours < 0) foreach (Match m in OurWord.Matches(said)) ours = m.Index + m.Length;
+            string since = ours >= 0 ? said.Substring(ours) : said;
+            if (EnemyWord.IsMatch(since)) return -1;
+            bool another = Capital.IsMatch(since);   // a name nearer than ours, or none of ours at all
+            return ours >= 0 && !another ? 1 : another && l.Ours != null ? -1 : 0;
+        }
+
+        // said beside what an order ended with: the next one, which counted on it, doesn't start; and he is shut in
+        private static readonly Regex NextLost = Rule(@"\b(?:[Ii]ts|the) next order does not start"), ShutIn = Rule(" stays inside .+? while it is besieged"),
+                                      GoesOn = Rule(@" goes on guard at (?<to>.+?)(?: \[|,|\.| until )| (?<to>holds where he is)| stays (?<to>inside .+?) while it is besieged");
+
+        /// <summary>What comes of it for him, beside what happened: the next order that doesn't start, and where he goes on guard. Each is a thing of its own to know, so lines that differ in it stay apart.</summary>
+        private static string Then(string text) => (NextLost.IsMatch(text) ? "|next lost" : "") + string.Concat(GoesOn.Matches(text).Cast<Match>().Select(m => "|" + m.Groups["to"].Value).Distinct());
+
+        // a number by itself; one within a name stays
+        private static readonly Regex Numbers = Rule(@"(?<![\p{L}\d_])\d[\d.,]*|\ban hour\b"), Many = Rule(@"\b(hour|day|time|lord)s\b"), AfterName = Rule(@"[,;].*$");
         private static string Bare(string text) => Many.Replace(Numbers.Replace(text, "#"), "$1").Replace("an hour", "# hour");
 
         /// <summary>The name a sentence begins with: words with a capital, and the small ones within it ("Galadriel, Lady of Lothlórien").</summary>
@@ -295,11 +366,20 @@ namespace BannerlordAgents
         internal static Reading ReadingOf(Line l)
         {
             if (l.Read != null) return l.Read;
-            Reading r = ReadOut(l, (l.Text ?? "").Trim());
-            // not lost beside an order that was done: what it was to lead to doesn't come
-            if (r.About >= Topic.Gathering) r.About = NextLost.IsMatch(l.Text ?? "") ? Topic.Failed : ShutIn.IsMatch(l.Text ?? "") ? Topic.Lost : r.About;
+            string text = (l.Text ?? "").Trim();
+            Reading r = ReadOut(l, text);
+            r.Key += Then(text);
+            if (l.News != null && Kinded.TryGetValue(l.News, out Topic kind)) { r.About = kind; r.Key = l.News + "|" + r.Key; }
+            else
+            {
+                // news of two kinds counts as the graver one: an order that was done, but its next one doesn't start; or its lord is shut in
+                if (NextLost.IsMatch(text)) r.About = Graver(r.About, Topic.Failed);
+                if (ShutIn.IsMatch(text)) r.About = Graver(r.About, Topic.Lost);
+            }
             return l.Read = r;
         }
+
+        private static Topic Graver(Topic a, Topic b) => a < b ? a : b;
 
         private static Reading ReadOut(Line l, string text)
         {
@@ -309,18 +389,22 @@ namespace BannerlordAgents
             {
                 Match order = OrderWords.Match(end.Groups["order"].Value);
                 string lord = l.Lord ?? Named(order, "lord"), what = order.Success ? Named(order, "what") : Without(end.Groups["order"].Value, l.Lord);
-                return new Reading { About = Why(end.Groups["why"].Value), Lord = lord, Key = "ended|" + Bare(what) + "|" + Bare(end.Groups["why"].Value) };
+                return new Reading { About = Why(l, end.Groups["why"].Value), Lord = lord, Key = "ended|" + what + "|" + Bare(Without(end.Groups["why"].Value, lord)) };
             }
             Match over = Over.Match(text);
             if (over.Success)
-                return new Reading { About = Why(over.Groups["why"].Value), Lord = Named(over, "lord"), Key = "over|" + over.Groups["tool"].Value + "|" + l.Place + "|" + Bare(over.Groups["why"].Value) };
+                return new Reading { About = Why(l, over.Groups["why"].Value), Lord = Named(over, "lord"), Key = "over|" + over.Groups["tool"].Value + "|" + l.Place + "|" + Bare(Without(over.Groups["why"].Value, Named(over, "lord"))) };
             foreach (Sentence s in Sentences)
             {
                 Match m = s.In(text);
                 if (!m.Success) continue;
-                string[] of = { Named(m, "at"), Named(m, "foe"), Named(m, "friend"), m.Groups["what"].Success ? Bare(Named(m, "what")) : null };
+                string at = Named(m, "at"), foe = Named(m, "foe"), friend = Named(m, "friend");
                 // no place and no enemy named: the place of his order tells one from another
-                return new Reading { About = s.About, Lord = Named(m, "lord"), Key = s.Number + "|" + (of.All(x => x == null) ? "@" + l.Place : string.Join("|", of)) };
+                return new Reading
+                {
+                    About = s.About, Lord = Named(m, "lord"),
+                    Key = s.Number + "|" + (at == null && foe == null && friend == null ? "@" + l.Place : at + "|" + foe + "|" + friend) + "|" + Named(m, "tool") + "|" + Bare(Without(Named(m, "what") ?? "", Named(m, "lord")))
+                };
             }
             Match sees = Sees.Match(text);
             if (sees.Success)
@@ -331,15 +415,13 @@ namespace BannerlordAgents
                 };
             // a sentence nobody has sorted: alike when nothing but numbers and the lord's own name differs
             string first = l.Lord ?? (l.Party != null && FirstName.Match(text) is Match f && f.Success ? f.Value : null);
-            Topic about = ByItsWords(text) ?? (l.Kind == "order_ended" ? Topic.Over : Topic.Other);
+            Topic about = ByItsWords(l, text) ?? (l.Kind == "order_ended" ? Topic.Over : Topic.Other);
             return new Reading { About = about, Lord = first, Key = "said|" + l.Place + "|" + Bare(Without(text, first)) };
         }
 
         private static string Without(string text, string name) => string.IsNullOrEmpty(name) ? text : text.Replace(name, "");
 
-        private static Topic? ByItsWords(string text) => ByWords.Where(w => w.Value.IsMatch(text)).Select(w => (Topic?)w.Key).FirstOrDefault();
-
-        private static Topic Why(string why) => WhyBeaten.IsMatch(why) ? Topic.Beaten : WhyLost.IsMatch(why) ? Topic.Lost : WhyFailed.IsMatch(why) ? Topic.Failed : ByItsWords(why) ?? Topic.Over;
+        private static Topic Why(Line l, string why) => WhyLost.IsMatch(why) ? Topic.Lost : WhyBeaten.IsMatch(why) ? Topic.Lords : WhyFailed.IsMatch(why) ? Topic.Failed : ByItsWords(l, why) ?? Topic.Over;
 
         /// <summary>Is a sentence among those sorted here (the smoke test asks for every one of the library's)?</summary>
         internal static bool Knows(string text) => !ReadOut(new Line { Text = text }, text).Key.StartsWith("said|", StringComparison.Ordinal);
@@ -349,10 +431,10 @@ namespace BannerlordAgents
         /// <summary>Is it grave (lieutenant.news-grave)?</summary>
         public static bool Grave(Line l) => ReadingOf(l).About < Topic.Gathering;
 
-        /// <summary>News alike as one line each, the grave ones first, then the newest (lieutenant.news-together).</summary>
+        /// <summary>News alike as one line each (lieutenant.news-together): the grave ones first, the gravest kind before the next, and of one kind the newest first; then the newest of the rest.</summary>
         public static List<Group> Together(IEnumerable<Line> lines) => Ordered(Drawn(lines));
 
-        private static List<Group> Ordered(IEnumerable<Group> groups) => groups.OrderByDescending(g => g.Grave).ThenByDescending(g => g.Hours).ToList();
+        private static List<Group> Ordered(IEnumerable<Group> groups) => groups.OrderBy(g => g.Grave ? g.About : Topic.Gathering).ThenByDescending(g => g.Hours).ToList();
 
         private static List<Group> Drawn(IEnumerable<Line> lines)
         {
@@ -365,7 +447,7 @@ namespace BannerlordAgents
             var order = new List<List<Line>>();
             foreach (Line l in all)
             {
-                string key = ReadingOf(l).About + "|" + ReadingOf(l).Key;
+                string key = ReadingOf(l).Key;
                 if (!groups.TryGetValue(key, out List<Line> same)) order.Add(groups[key] = same = new List<Line>());
                 same.Add(l);
             }
@@ -387,7 +469,7 @@ namespace BannerlordAgents
                         : same.Count > 1 ? " (the same " + same.Count + " times" + (lords.Count == 1 && !text.Contains(lords[0]) ? ", for " + lords[0] : "") + ")"
                         : lords.Count == 1 && !text.Contains(lords[0]) ? " (for " + lords[0] + ")" : "";
             Topic about = ReadingOf(newest).About;
-            return new Group { Grave = about < Topic.Gathering, Hours = newest.Hours, Count = same.Count, Lords = lords, About = about, Newest = text, Tail = tail, Text = Text.When(newest.Hours) + " · " + text + tail };
+            return new Group { Grave = about < Topic.Gathering, Hours = newest.Hours, Since = same[same.Count - 1].Hours, Count = same.Count, Lords = lords, About = about, Newest = text, Tail = tail, Text = Text.When(newest.Hours) + " · " + text + tail };
         }
 
         /// <summary>A lord whom nothing names goes by his id: his party's, without the game's ending.</summary>
@@ -407,10 +489,17 @@ namespace BannerlordAgents
         /// <summary>The news of lords whom watches follow (key: the watch's name), told in the same way (lieutenant.news-watched).</summary>
         public static List<string> Watched(IEnumerable<KeyValuePair<string, Line>> lines)
         {
+            Dictionary<Group, string> of = OfWatches(lines);
+            return Told(Ordered(of.Keys), g => of[g], "Your watches: ");
+        }
+
+        /// <summary>The news of each watch drawn together, with the words that begin its lines.</summary>
+        private static Dictionary<Group, string> OfWatches(IEnumerable<KeyValuePair<string, Line>> lines)
+        {
             var of = new Dictionary<Group, string>();
             foreach (IGrouping<string, KeyValuePair<string, Line>> watch in lines.GroupBy(kv => kv.Key ?? ""))
                 foreach (Group g in Together(watch.Select(kv => kv.Value))) of[g] = "Your watch \"" + watch.Key + "\": ";
-            return Told(Ordered(of.Keys), g => of[g], "Your watches: ");
+            return of;
         }
 
         private static List<string> Told(List<Group> groups, Func<Group, string> head, string restHead)
@@ -433,15 +522,24 @@ namespace BannerlordAgents
         private const int MyLongest = 300, MyShortest = 120;
 
         /// <summary>
-        /// What I am shown of one hour's news (lieutenant.news-for-me): the grave kind alone, drawn together, at most MyLines lines, the last of which says how many more there are. What
-        /// endangers an army or a siege comes before single lords' fights and failed orders; of the fights the one most lords ride to is first, of all else the newest.
+        /// What I am shown of order news that comes at one time (lieutenant.news-for-me): the grave kind alone, drawn together, the gravest first, at most MyLines lines. The last of them says how
+        /// many more there are and since when: on fast-forward one bundle can cover many hours.
         /// </summary>
-        public static List<string> ForMe(IEnumerable<Line> lines)
+        public static List<string> ForMe(IEnumerable<Line> lines) => Mine(Together(lines).Where(g => g.Grave).ToList(), g => "", "");
+
+        /// <summary>What I am shown of the news of lords whom watches follow, of all kinds and as short (lieutenant.news-watched).</summary>
+        public static List<string> WatchedForMe(IEnumerable<KeyValuePair<string, Line>> lines)
         {
-            List<Group> grave = Drawn(lines).Where(g => g.Grave).OrderBy(g => g.About).ThenByDescending(g => g.About == Topic.Fight ? g.Lords.Count : 0).ThenByDescending(g => g.Hours).ToList();
-            int whole = grave.Count <= MyLines ? grave.Count : MyLines - 1;
-            List<string> told = grave.Take(whole).Select(g => Text.When(g.Hours) + " · " + Shortened(g.Newest) + g.Tail).ToList();
-            if (grave.Count > whole) told.Add("And " + (grave.Count - whole) + " more of this hour: " + Kinds(grave.Skip(whole), g => 1) + ".");
+            Dictionary<Group, string> of = OfWatches(lines);
+            return Mine(Ordered(of.Keys), g => of[g], "Your watches: ");
+        }
+
+        private static List<string> Mine(List<Group> groups, Func<Group, string> head, string restHead)
+        {
+            int whole = groups.Count <= MyLines ? groups.Count : MyLines - 1;
+            List<string> told = groups.Take(whole).Select(g => head(g) + Text.When(g.Hours) + " · " + Shortened(g.Newest) + g.Tail).ToList();
+            List<Group> left = groups.Skip(whole).ToList();
+            if (left.Count > 0) told.Add(restHead + "And " + left.Count + " more since " + Calendar.WhenShort(left.Min(g => g.Since)) + ": " + Kinds(left, g => 1) + ".");
             return told;
         }
 

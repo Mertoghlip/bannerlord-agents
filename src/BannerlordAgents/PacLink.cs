@@ -1404,7 +1404,8 @@ namespace BannerlordAgents
                         double h = (double?)o["h"] ?? double.NaN;
                         string load = (string)o["load"];
                         if (sessions.Contains(load ?? "")) ofItsSessions++;
-                        if (history.HoldsLine(load, h, (string)o["w"], out bool off)) list.Add(o);
+                        // order news is of an in-game hour and is written down when it arrives (Dec 30): the hour alone says whether the save has it, not the clock on the wall
+                        if (history.HoldsLine(load, h, o["news"] == null ? (string)o["w"] : null, out bool off)) list.Add(o);
                         if (off) clockOff++;
                     }
                 }
