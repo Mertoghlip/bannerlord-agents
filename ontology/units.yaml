@@ -398,7 +398,7 @@
 - id: front-talk
   what: "A handed-over task in the game: its messages and answers, my own orders to its lords, its reports, the window, saves and taking it back."
   owner: lieutenant
-  entries: [lieutenant.hands-over, lieutenant.task-asked, lieutenant.task-alone, lieutenant.task-mine-wins, lieutenant.task-told-to-other, lieutenant.task-changed-meanwhile, lieutenant.task-no-answer, lieutenant.task-report-days, lieutenant.task-reports, lieutenant.task-report-true, lieutenant.task-report-where, lieutenant.task-needs-me, lieutenant.task-taken-back, lieutenant.task-lords-after, lieutenant.task-ends, lieutenant.task-with-the-save, lieutenant.task-seen]
+  entries: [lieutenant.hands-over, lieutenant.task-asked, lieutenant.task-alone, lieutenant.task-mine-wins, lieutenant.task-on-the-way, lieutenant.task-told-to-other, lieutenant.task-changed-meanwhile, lieutenant.task-no-answer, lieutenant.task-report-days, lieutenant.task-reports, lieutenant.task-report-true, lieutenant.task-report-where, lieutenant.task-needs-me, lieutenant.task-taken-back, lieutenant.task-lords-after, lieutenant.task-ends, lieutenant.task-with-the-save, lieutenant.task-seen]
   outputs: [src/BannerlordAgents/FrontTalk.cs, src/BannerlordAgents/FrontReports.cs]
   tests: [tests/SmokeTest/FrontTalkUnit.cs]
   references: [ontology/contracts/handed-over.md]

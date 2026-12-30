@@ -425,7 +425,7 @@
   uses: [lieutenant.task-card]
 - id: lieutenant.task-news
   kind: rule
-  says: "These wake a task: a fight of its lords, a siege in its area that begins, ends or changes hands, a host that gathers near it, a lord of it beaten or taken, food that runs out, and an order that ended, failed, didn't begin or asks for a decision."
+  says: "These wake a task: a fight of its lords that begins or ends, a siege in its area that does or changes hands, a host near it that gathers or breaks up, a lord beaten or taken, food that runs out, an order that ended, failed, didn't begin or asks."
   uses: [lieutenant.task, lieutenant.task-area, lieutenant.task-host]
 - id: lieutenant.task-host
   kind: term
@@ -435,6 +435,7 @@
   kind: term
   says: Danger for a task is an army or a siege camp of it that is attacked or whose enemies within a day's march reach its limit for pulling back, and a place it holds that is besieged.
   uses: [lieutenant.task-pulls-back]
+  note: "Attacked is one whose fight the enemy began. A fight he began himself is news, and a danger only when his limit is reached: else every chase of bandits would slow the game. A lord who rides by himself, neither in a camp, an army nor a fight, has no limit that rings."
 - id: lieutenant.task-told-again
   kind: rule
   says: What lasts is told to a task once, when it begins. A danger or an enemy host is told again when it was over in between, or when it has grown by a set share since it was last told.
@@ -442,14 +443,14 @@
 - id: lieutenant.task-grown
   kind: setting
   says: To how many times its strength when last told a danger or an enemy host must have grown before a task is told of it again.
-  value: 1.5
+  value: 2
   min: 1.1
   max: 5
   unit: times
 - id: lieutenant.task-food-lord
   kind: setting
   says: At how many days of food left or fewer the food of a lord of a task counts as running out.
-  value: 1
+  value: 2
   min: 0
   max: 10
   unit: days
@@ -489,6 +490,7 @@
   kind: rule
   says: While a danger of a task waits for its answer, the game runs at normal speed at most. When the answer is there or doesn't come, it goes on as fast as I had it. If I speed it up again meanwhile, it stays so for that danger.
   uses: [lieutenant.task-danger, lieutenant.task-slows-on]
+  note: "What I press while a danger waits counts for that danger in every case, also play after a pause of my own, or fast when it wasn't fast before."
 - id: lieutenant.task-slows-on
   kind: setting
   says: Whether the game slows down for a danger of a task (1 yes, 0 no).
@@ -505,6 +507,11 @@
   kind: rule
   says: With each look a task gets its card, my words about it since the last one, how each of its lords stands and by which order, its news, the enemies and places of its area, and what became of the orders it gave before.
   uses: [lieutenant.task-own-talk, lieutenant.news-none-lost]
+- id: lieutenant.task-on-the-way
+  kind: rule
+  says: For each place its lords besiege, gather at or ride to, a task is told who of ours is there now, who is on the way and in how many hours each arrives, and the strength of all of them together once they are there.
+  uses: [lieutenant.task-gets]
+  note: "Tried on an old hour of my game: at Dale on Summer 16, 1091 it gave up a storm that won, because it counted the four lords in the camp and not the 22 on the road."
 - id: lieutenant.task-told-to-other
   kind: rule
   says: What a task did, reported and asked goes with my next words to the conversation I have with my lieutenant, so that I can ask about it there. What I say there about the task goes to the task at once.
@@ -520,7 +527,7 @@
   min: 20
   max: 600
   unit: seconds of real time
-  note: "The plan said a minute. On old hours of my game the first look of a conversation took 12 to 80 seconds (Dec 30, 2026), and to ask anew throws away an answer that is almost there. A call that failed says so at once, so this only catches a war room that no longer runs."
+  note: "The plan said a minute. Of 428 answers to my own words since Dec 17, 2026 half came within 25 seconds and nine of ten within 69, but 24 took over 90 seconds and one over 180. To ask anew throws away an answer that is almost there. A call that failed says so at once, so this wait only catches a war room that no longer runs."
 - id: lieutenant.task-no-answer
   kind: rule
   says: If no answer comes in time or it can't be read, the task is asked once more. If that fails too, one line in the message log tells me, its lords go on by their orders, and it is asked again with its next news.
@@ -532,7 +539,7 @@
   min: 5
   max: 200
   unit: answers
-  note: In my games of Dec 27 to 29 a front would have had about one look a day of the game; the fastest real hour held 33 days.
+  note: "The hour is the last sixty minutes, not the one on the wall, and an answer that failed counts too. In my games of Dec 27 to 29 a front would have had about one look a day of the game; the fastest real hour held 33 days."
 - id: lieutenant.task-kept-for-danger
   kind: setting
   says: How many of these answers are kept for danger.
