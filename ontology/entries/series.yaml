@@ -169,14 +169,19 @@
   unit: of 100 pairs
 - id: series.control
   kind: rule
-  says: A control run is the same war with the game's own AI giving every order. It has the same start, tools, mod files and map settings as the runs it stands beside, and no agent is awake in it.
-  uses: [series.tools-frozen, series.mods-frozen, series.map-pace]
-  note: New on Dec 29, 2026, for the seven control runs and the doc on the twenty runs. The changed rules of the game that act without an agent act in a control too, so it is not the unmodded game's AI.
+  says: A control run is the same war with the game's own AI giving every order. It has the same start, tools and mod files as the runs it stands beside, and no agent is awake in it.
+  uses: [series.tools-frozen, series.mods-frozen]
+  note: New on Dec 29, 2026, for the ten control runs and the doc on the twenty runs. The changed rules of the game that act without an agent act in a control too, so it is not the unmodded game's AI. Until Dec 30 the sentence named the map settings too; since control 5 those differ (series.control-paces).
 - id: series.control-groups
   kind: rule
   says: Control runs played on other tools than the series are shown apart from those on its tools. The two groups are not counted together unless I say so.
   uses: [series.control]
-  note: "New on Dec 29, 2026: the three controls of Nov 25 and 26 are on modules 0.24.6 and 0.24.7, the seven new ones on 0.31.4. The recruiting sweep for the kingdom's lords came in between."
+  note: "New on Dec 29, 2026: the three controls of Nov 25 and 26 are on modules 0.24.6 and 0.24.7, the ten new ones on 0.31.4. The recruiting sweep for the kingdom's lords came in between."
+- id: series.control-paces
+  kind: rule
+  says: Control runs played with the map at different paces are shown apart. They are not counted together unless I say so.
+  uses: [series.control, series.map-pace]
+  note: New on Dec 30, 2026. Controls 1 to 4 ran at the series' own settings (0.5 with an agent awake, 4 with all asleep, a save every day), controls 5 to 10 at 3.9 and 4 with a save every five days, because I wanted them done as fast as possible. They ended with 8.3 and 3.5 towns and castles on average. A gap that large comes up in 9 of 100 random splits, and no cause was found.
 - id: series.told-counts
   kind: rule
   says: What else is counted in a run, such as sieges, lords taken, villages looted or gold given, tells how its result came about. It never decides which kind of instructions is better.

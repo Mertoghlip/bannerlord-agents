@@ -1833,6 +1833,16 @@ The save's files are to be repaired, with the game closed and copies made first,
 
 **Open, the realms' agents.** `Room.Continuous.cs`, `samePoint`, has the old condition. It needs the same question, and its own checks.
 
+## 95. The ranking tool stops at a run whose kingdom has no town or castle left (open; the twenty runs aren't touched)
+
+**What happens.** `tools/run-ranking/measures.py` ends with an error for controls 7 and 10 (`20261230-0819-C0`, `20261230-1224-C0`).
+
+**Cause.** A kingdom without a town or castle has an empty page of borders. `records.py`, `border()`, reads the enemies' strength from that page's first line.
+
+**How often.** Two of the ten control runs. No run of the series ended with fewer than 19 towns and castles, so the ranking of the twenty is as it was.
+
+**Fix to make.** An empty page means no borders and nothing held. The enemies' strength then comes from the last page that still named them, and the day of that page is told beside it. The doc's own counting does it this way already.
+
 # Small wording faults
 
 | # | Fault | Example | How often (run 20261205-1200-C2) | Later runs (doctrine / facts) | Cause | Fix |
