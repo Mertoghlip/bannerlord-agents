@@ -1866,14 +1866,17 @@ namespace BannerlordAgents.Tools
             StormCheckResult c = StormReckon(place, start);
             if (c == null) return null;
             var sb = new System.Text.StringBuilder("The storm's clock at " + name + ": ");
-            sb.Append(!prepKnown ? "when the camp's preparations will be done is not known; counted from now, "
+            // Dec 30 (besiege.held-said): where something still holds it, that comes first, and what follows is said under its condition
+            string held = Runner.StormRuleIn(this, place) is StormRule rule && rule.Hold ? Forecast.HoldText(rule) : null, ifNot = held == null ? "" : "were it not held, ", would = held == null ? "should" : "would";
+            if (held != null) sb.Append(held).Append(". ");
+            sb.Append(!prepKnown ? (held == null ? "when" : "When") + " the camp's preparations will be done is not known; " + ifNot + "counted from now, "
+                      : held != null ? (start <= 0.05 ? "The camp's preparations are done; " : "The camp's preparations are done in about " + Forecast.HoursText(start) + " (" + Text.When(Hours + start) + "); ") + ifNot
                       : start <= 0.05 ? "the camp may storm now; " : "the camp may storm in about " + Forecast.HoursText(start) + " (" + Text.When(Hours + start) + "), once its preparations are done, not before; ");
-            if (g.DefenderMen <= 0) return sb.Append("nobody defends it.").ToString();
+            if (g.DefenderMen <= 0) return sb.Append(held != null ? "a storm begun then would meet nobody." : "nobody defends it.").ToString();
             bool endless = c.Hours >= Common.GameBattle.StormHorizon - 0.01;
             sb.Append(endless ? "a storm begun then would not end within " + Common.GameBattle.HorizonWords(Common.GameBattle.StormHorizon) + "."
-                              : "a storm begun then, if nobody came, should last about " + Forecast.HoursText(c.Hours) + ", ending about " + Text.When(Hours + start + c.Hours) + ".");
+                              : "a storm begun then, if nobody came, " + would + " last about " + Forecast.HoursText(c.Hours) + ", ending about " + Text.When(Hours + start + c.Hours) + ".");
             // 0.31.3: the realms whose every lord could come before it ends, the place's and those that would fight beside its defenders
-            if (HeldStorm(place) is string held) sb.Append(' ').Append(held);
             string realms = (c.WholeRealm ? "every lord of " + c.Realm + " (its farthest castle or town " + c.Farthest + ", about " + Math.Round(c.RealmReach) + " hours off)" : null);
             string others = OthersText(c);
             if (others != null) realms = (realms != null ? realms + ", and " : "") + "every lord of " + others + ", realms whose lords would fight beside its defenders";
