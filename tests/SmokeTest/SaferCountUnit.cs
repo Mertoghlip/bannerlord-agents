@@ -609,6 +609,13 @@ namespace SmokeTest
                 Case("orders.within-reach", true, "one on patrol", (l, p) => p.Doing = "PatrolAroundPoint");
                 Case("orders.within-reach", true, "one on his way to Dale", (l, p) => l.Heads(p, Dale));
 
+                Case("orders.reach-who", true, "one who raids a village, which the game holds for a battle,", (l, p) =>
+                {
+                    l.Fort("raided", "Staddle", "dwarves", p.X, p.Y, "village").VillageState = "BeingRaided";
+                    p.Raiding = p.TargetSettlement = "raided";
+                    p.Doing = "RaidSettlement";
+                    l.Fight("raid", new[] { p }, new[] { l.Put("foe", "the villagers of Staddle", "dwarves", 40, p.X, p.Y) });
+                });
                 Case("orders.reach-who", false, "one who besieges another place", (l, p) => { l.Fort("other", "Rhudaur", "dwarves", p.X, p.Y); l.Camp("other", p); });
                 Case("orders.reach-who", false, "one of ours besieged by him elsewhere: he", (l, p) => { l.Fort("other", "Rhudaur", "orcs", p.X, p.Y); l.Camp("other", p); });
                 Case("orders.reach-who", false, "one shut in by a siege of the Elves", (l, p) =>
@@ -753,6 +760,17 @@ namespace SmokeTest
                     Check(Just(r, sieger, helper) && Near(r.Ours, 800, 1), "orders.reach-who: our relief fights the camp before Gundabad: the besiegers and their helper count, and the relief is our side (" + r + ")");
                 }
 
+                // how near is here: six map units
+                foreach (bool here in new[] { true, false })
+                {
+                    SaferLand l = Dale_(out PartyRow steady, out PartyRow he);
+                    he.X = SaferLand.DaleX;
+                    he.Y = SaferLand.DaleY + (here ? 5 : 8);
+                    l.Fight("field", new[] { he }, new[] { l.Ours("snaga", "Snaga", 500, he.X, he.Y) });
+                    SaferReach r = Reach(l);
+                    Check(here ? Just(r, steady, he) : Just(r, steady), "orders.reach-who: a battle " + (here ? "5 from Dale is fought here: he counts" : "8 from Dale is fought elsewhere: he doesn't") + " (" + r + ")");
+                }
+
                 // the limit goes on being counted in such a battle, and he leaves only when it is over
                 {
                     int id = Camped(out SaferLand l, out PartyRow me, 1000, ("pull_back", 0.75));
@@ -795,6 +813,17 @@ namespace SmokeTest
                 Held("fights elsewhere", (k, p, men) => k.Fight(p, k.Enemy("foe", "Thorin", 500, p.X, p.Y, "dwarves")));
                 Held("nobody of us sees", (k, p, men) => { k.Hidden.Add(p.Id); foreach (PartyRow m in men) k.Hidden.Add(m.Id); });
                 Held("stands 40 hours away", (k, p, men) => k.Off(p, 40, 90));
+
+                // one called to the army still rides to it: he counts by himself, and not again in the army's number
+                SaferLand called = Dale_(out steady, out he);
+                with = called.Army(he, 411);
+                he.ArmyParties = 3;   // the game's number of the army's parties has him in it already; its strength and men don't
+                PartyRow rides = called.Off(called.Enemy("rides", "Imrahil", 389), 12, 0);
+                rides.ArmyLeader = he.Id;
+                rides.Doing = "EscortParty";
+                rides.TargetParty = he.Id;
+                r = Reach(called);
+                Check(r.Lords == 4 && Near(r.Strength, 1800, 1) && r.Who.Count == 3 && r.Who.Any(c => c.Id == rides.Id && Near(c.Strength, 389, 1)), "orders.reach-who: a lord called to an army and still riding to it counts once: he, the two of the army and Halbarad are four (" + r + ")");
 
                 // inside a castle of its own; and seen five hours ago
                 SaferLand inside = Dale_(out steady, out he);
@@ -841,6 +870,14 @@ namespace SmokeTest
                 Case("orders.reach-march", 68, 72, true, "within 72 hours, one who needs 68");
                 Case("orders.reach-march", 76, 72, false, "within 72 hours, one who needs 76");
                 Case("orders.reach-march", 3, 0, false, "with no hours at all, one who stands three hours away");
+                Case("orders.reach-march", 3, 0, true, "with no hours at all, one who stands at Dale's gate, where he needs none,", (l, p) => { p.X = SaferLand.DaleX; p.Y = SaferLand.DaleY; });
+                Case("orders.within-reach", 60, 0, true, "one 60 hours away who chases Grishnakh in the camp before Dale", (l, p) => { p.Doing = "EngageParty"; p.TargetParty = "p_me"; });
+                Case("orders.within-reach", 60, 24, false, "one 60 hours away who chases a lord of ours elsewhere", (l, p) =>
+                {
+                    l.Ours("else", "Snaga", 100, SaferLand.HomeX, SaferLand.HomeY);
+                    p.Doing = "EngageParty";
+                    p.TargetParty = "p_else";
+                });
                 Case("orders.reach-march", 3, 0, true, "with no hours at all, one three hours away on his way to Dale", (l, p) => l.Heads(p, Dale));
                 Case("orders.reach-march", 70, 0, true, "with no hours at all, one 70 hours away on his way to Dale", (l, p) => l.Heads(p, Dale));
                 Case("orders.within-reach", 60, 24, true, "one 60 hours away on his way to Dale", (l, p) => l.Heads(p, Dale));
@@ -848,6 +885,14 @@ namespace SmokeTest
                 Case("orders.within-reach", 60, 24, true, "one 60 hours away who marches to defend Dale", (l, p) => l.Heads(p, Dale, "DefendSettlement"));
                 Case("orders.within-reach", 60, 24, false, "one 60 hours away on his way to Fornost", (l, p) => l.Heads(p, "castle_north"));
                 Case("orders.within-reach", 60, 24, false, "one 60 hours away who stands still", null);
+                {
+                    // the besiegers of a place of ours, asked for with no hours: they are there
+                    SaferLand own = Land();
+                    PartyRow sieger = own.Enemy("sieger", "Elladan", 900, SaferLand.HomeX, SaferLand.HomeY);
+                    own.Camp(Home, sieger);
+                    SaferReach there = Reach(own, Home, 0);
+                    Check(Just(there, sieger), "orders.reach-march: with no hours at all the camp at the gate of Gundabad counts (" + there + ")");
+                }
 
                 // each at his own pace
                 SaferLand pace = Dale_(out PartyRow slow, out PartyRow quick);
@@ -887,6 +932,20 @@ namespace SmokeTest
                       + N(near.HoursTo(foe, far.X, far.Y)) + " to a lord of ours who isn't there (" + w2 + ")");
                 w2 = Reach(near, Dale, toUs + 1.3);
                 Check(w2.Lords == 1 && toGate > toUs + 2.5, "orders.within-reach: and so he is within reach in " + N(toUs + 1.3) + " hours (" + w2 + ")");
+                // how near is there: six map units
+                foreach (bool there in new[] { true, false })
+                {
+                    SaferLand six = Dale_(out PartyRow out_, out PartyRow walks, camp: false);
+                    six.Parties.Remove(out_);
+                    walks.Speed = 1.5f;
+                    walks.X = SaferLand.DaleX;
+                    walks.Y = SaferLand.DaleY + 45;
+                    six.Ours("stands", "Radbug", 500, SaferLand.DaleX, SaferLand.DaleY + (there ? 5 : 7.5));
+                    SaferReach at = Reach(six, Dale, 72);
+                    double due = six.HoursTo(walks, SaferLand.DaleX, SaferLand.DaleY + (there ? 5 : 0));
+                    Check(Near(at.Ours, there ? 500 : 0, 1) && at.Who.Count == 1 && Near(at.Who[0].Eta, due, 0.5), "orders.reach-ours: a lord of ours without an order " + (there ? "5 from the gate is there: he is our side, and the enemy is timed to him" : "7.5 from the gate isn't there: nobody is our side, and the enemy is timed to the gate")
+                          + ", " + N(due) + " hours (" + at + ")");
+                }
                 // a party in the place's stead: the hours to where it stands
                 SaferLand party = Dale_(out PartyRow w, out PartyRow n);
                 PartyRow mine = party.Ours("mine", "Radbug", 500, SaferLand.DaleX - 150, SaferLand.DaleY - 90);
@@ -950,6 +1009,10 @@ namespace SmokeTest
                     double due = land.HoursTo(he, SaferLand.DaleX, SaferLand.DaleY);
                     Check(c != null && c.Eta >= due / 1.12 && c.Eta <= due + 0.5, "orders.reach-seen: and as if he hadn't moved since, " + N(due) + " hours away, not nearer by the time gone by (" + r + ")");
                 }
+                {
+                    SaferReach r = After(24, 10, null, out _, out _, out _);
+                    Check(r.Lords == 2, "orders.reach-seen: last seen exactly 24 hours ago he still counts (" + r + ")");
+                }
                 foreach (double ago in new[] { 25.0, 30, 60 })
                 {
                     SaferReach r = After(ago, 10, null, out _, out PartyRow steady, out _);
@@ -982,6 +1045,37 @@ namespace SmokeTest
                 SaferReach twice = Reach(again);
                 Check(Just(twice, st, h) && Near(twice.Who.First(c => c.Id == h.Id).Eta, 15, 0.5) && twice.Who.All(c => c.SeenAgo == 0), "orders.reach-seen: one in sight counts where he stands now, once, whatever was seen of him before (" + twice + ")");
 
+                // last seen besieging, fighting or shut in, and out of sight since: he stays where he was, and held there, whatever has become of it
+                foreach (var (what, begins, ends) in new (string, Action<SaferLand, PartyRow>, Action<SaferLand>)[]
+                {
+                    ("besieging another place", (l, p) => { l.Fort("other", "Rhudaur", "dwarves", p.X, p.Y); l.Camp("other", p); }, l => l.NoCamp("other")),
+                    ("fighting elsewhere", (l, p) => l.Fight(p, l.Enemy("foe", "Thorin", 500, p.X, p.Y, "dwarves")), l => l.Peace()),
+                    ("shut in by a siege", (l, p) =>
+                    {
+                        l.Fort("other", "Rhudaur", "player_k", p.X, p.Y);
+                        p.InSettlement = "other";
+                        l.Camp("other", l.Put("sieger", "Khamul", "dg", 500, p.X, p.Y));
+                    }, l => l.NoCamp("other"))
+                })
+                {
+                    Load();
+                    SaferLand held = Dale_(out PartyRow first, out PartyRow him);
+                    begins(held, him);
+                    Decide(held);
+                    held.Hour++;
+                    Decide(held);
+                    held.Hidden.Add(him.Id);
+                    var found = new List<SaferReach>();
+                    for (int i = 1; i <= 6; i++)
+                    {
+                        if (i == 4) ends(held);
+                        held.Hour++;
+                        Decide(held);
+                        found.Add(SaferReach.Of(Runner.WorldFor(Brain.Latest), Dale));
+                    }
+                    Check(found.All(x => Just(x, first)), "orders.reach-seen: last seen " + what + " and out of sight since: he doesn't count, not when it goes on nor when it is over and nobody has seen him again (" + string.Join(" / ", found.Select(x => x.Lords)) + ")");
+                }
+
                 // the memory of the realm itself, hour by hour, as the game keeps it
                 Load();
                 SaferLand game = Dale_(out st, out h);
@@ -997,7 +1091,7 @@ namespace SmokeTest
                     SaferReach r = SaferReach.Of(Runner.WorldFor(Brain.Latest), Dale);
                     counted += r.Who.Any(c => c.Id == h.Id) ? "1" : "0";
                 }
-                Check(counted.Substring(0, 23) == new string('1', 23) && counted.Substring(24) == "00", "orders.reach-seen: by the realm's own memory, out of sight for 1 to 26 hours, he counts for 23 at least and for 25 no more (" + counted + ")");
+                Check(counted == new string('1', 24) + "00", "orders.reach-seen: by the realm's own memory, out of sight for 1 to 26 hours, he counts for 24 (" + counted + ")");
             }
 
             private void NeverSeen()
@@ -1264,8 +1358,8 @@ namespace SmokeTest
                     bool Close(Counted c, double h) => h > limit - 1.3 && h < (l.Hidden.Contains(c.Row.Id) ? 1.12 : 1) * (limit + 1.3);
                     // (one who fights at the camp is there already, but when he is free of the battle is another matter: his hours aren't held, and he is left to the wider limits)
                     if (made.Any(c => c.Here && limit < 24)) { close++; continue; }
-                    // how near a battle must stand to be fought here is said nowhere: those elsewhere are well away
-                    if (made.Any(c => c.What.EndsWith("fighting elsewhere") && Math.Abs(c.Row.X - SaferLand.DaleX) + Math.Abs(c.Row.Y - SaferLand.DaleY) < 25)) { close++; continue; }
+                    // a battle within six of the place would be fought here
+                    if (made.Any(c => c.What.EndsWith("fighting elsewhere") && Math.Abs(c.Row.X - SaferLand.DaleX) + Math.Abs(c.Row.Y - SaferLand.DaleY) < 10)) { close++; continue; }
                     if (made.Any(c => !c.Never && !c.Bound && (Close(c, c.Hours) || Close(c, c.Other) || c.Hours <= limit != c.Other <= limit))) { close++; continue; }
                     worlds++;
                     List<Counted> due = CountOf(made, limit);
@@ -1446,6 +1540,24 @@ namespace SmokeTest
                 Check(on && !Besieges(id), "besiege.pull-back-relief: at the third look he lifts the siege for the relief's odds, though those within reach are too few (" + said + ")");
                 Check(told.Count == 1 && SaferNames.Str(told[0], "Reason") == "relief", "contract Messages: and it is told as pulled_back for the relief (" + string.Join(" / ", told.Select(t => SaferNames.Str(t, "Reason") + ": " + t.Text)) + ")");
 
+                // by turns: one look by those within reach, one by the relief's odds, one by those within reach again
+                id = Camped(out l, out me, 1000, ("pull_back", 1.2));
+                l.Inside[Dale] = (900, 630, 0, 0);
+                PartyRow stands = Comes(l, 1500, 10), comes = Comes(l, 700, 9, "relief", "Imrahil", 0);
+                l.Heads(comes, Dale);
+                var turns = new List<string>();
+                on = true;
+                for (int i = 0; i < 3; i++)
+                {
+                    on &= Besieges(id);
+                    l.Parties.Remove(stands);
+                    l.Parties.Remove(comes);
+                    l.Parties.Add(i % 2 == 0 ? stands : comes);
+                    Hours(l, 1);
+                    turns.Add(Show(SaferPull.Of(me.Id)));
+                }
+                Check(on && !Besieges(id), "orders.limit-met: one look by those within reach, the next by the relief's odds, the third by those within reach again: three looks running by the higher share of each, and he lifts the siege (" + string.Join(" / ", turns) + (on ? "" : ", lifted too early") + ")");
+
                 // the other way round: he stands still a third of a day off, so the older count knows nothing of him
                 id = Camped(out l, out me, 1000, ("pull_back", 1.2));
                 Comes(l, 1500, 10);
@@ -1586,6 +1698,24 @@ namespace SmokeTest
                       "orders.limit-met: a gathering's limit is held against its meeting place the same way: it is broken off at the third look (" + Show(before) + " / " + Show(g1) + " / " + Show(g2) + (goesOn ? "" : ", too early") + (Goes(id) ? ", goes on" : "") + ")");
                 Check(off.Count == 1 && off[0].Party == me.Id && off[0].Place == Home, "contract Messages: and it is told as gather_broken_off (" + off.Count + ")");
 
+                // while none of a gathering could be at its meeting place within the hours, its limit waits
+                Load();
+                l = Gathering(out me, out named, 40);
+                l.Off(me, 34, 180, SaferLand.HomeX, SaferLand.HomeY);
+                l.Off(l.Enemy("he", "Faramir", 1500), 10, 90, SaferLand.HomeX, SaferLand.HomeY);
+                Decide(l);
+                id = Give(l, me, "gather", Home, new[] { named.Id }, ("pull_back", 0.75));
+                bool waits = true;
+                for (int i = 0; i < 6; i++) { Hours(l, 1); SaferPull p = SaferPull.Of(me.Id); waits &= Goes(id) && (p == null || p.Hours == 0); }
+                l.Off(me, 18, 180, SaferLand.HomeX, SaferLand.HomeY);
+                Hours(l, 1);
+                SaferPull w1 = SaferPull.Of(me.Id);
+                Hours(l, 1);
+                bool goes = Goes(id);
+                Hours(l, 1);
+                Check(waits, "orders.limit-met: a gathering whose leader is 34 hours from its meeting place and whose lord is 40, with an enemy ten hours from it: its limit waits, neither counted nor met, for six hours" + (Goes(id) || goes ? "" : " (over)"));
+                Check(w1?.Hours == 1 && goes && !Goes(id), "orders.limit-met: and from the hour in which its leader could be there it is counted from the first look on, and broken off at the third (" + Show(w1) + ")");
+
                 // a relief that is too weak: its limit is only what it would be held back by, so the looks go on being counted
                 Load();
                 l = Land();
@@ -1659,6 +1789,14 @@ namespace SmokeTest
                 Case("reports.host-near", "five on a ring of 9 with nobody in the middle: each has only himself within 10", l => { Ring(l, "a", 5, 900, 1300, 1200, 9); return G(); });
                 Case("reports.host", "three of the Kingdom and three Elves", l => G(Ring(l, "a", 3, 400, 1300, 1200, 3).Concat(Ring(l, "b", 3, 300, 1300, 1200, 2, "elves")).ToList()));
                 Case("reports.host", "six lords inside Fornost", l => { List<PartyRow> g = Ring(l, "a", 6, 400, 1200, 1500); foreach (PartyRow p in g) p.InSettlement = "castle_north"; return G(g); });
+                Case("reports.host", "six lords last seen five hours ago besieging Erebor", l =>
+                {
+                    List<PartyRow> g = Ring(l, "a", 6, 400, 1200, 401, 1);
+                    l.Camp("castle_dwarf", g[0], g.Skip(1).ToArray());
+                    l.Pass(5);
+                    foreach (PartyRow p in g) l.Hidden.Add(p.Id);
+                    return G();
+                });
                 Case("reports.host", "seven lords who besiege Erebor", l => { List<PartyRow> g = Ring(l, "a", 7, 400, 1200, 401, 1); l.Camp("castle_dwarf", g[0], g.Skip(1).ToArray()); return G(); });
                 Case("reports.host", "an army of seven that besieges Erebor", l => { PartyRow p = l.Enemy("a", "Theoden", 500, 1200, 401); l.Army(p, 400, 400, 400, 400, 400, 400); l.Camp("castle_dwarf", p); return G(); });
                 Case("reports.host", "five lords beside a siege camp of three", l =>
@@ -1698,6 +1836,20 @@ namespace SmokeTest
                         foreach (PartyRow p in g) { l.Hidden.Add(p.Id); p.X += 60 * g.IndexOf(p); }
                         return stands ? G(g) : G();
                     });
+                Case("reports.host", "five lords, two of them in a battle", l =>
+                {
+                    List<PartyRow> g = Ring(l, "a", 5, 400, 1300, 1200, 3);
+                    l.Fight("field", new[] { g[1], g[2] }, new[] { l.Put("foe", "Thorin", "dwarves", 500, 1300, 1200) });
+                    return G(g);
+                });
+                Case("reports.host", "six lords shut in by a siege of the Dwarves", l =>
+                {
+                    List<PartyRow> g = Ring(l, "a", 6, 400, 1200, 1500);
+                    foreach (PartyRow p in g) p.InSettlement = "castle_north";
+                    l.Camp("castle_north", l.Put("foe", "Thorin", "dwarves", 500, 1200, 1500));
+                    return G(g);
+                });
+                Case("reports.host", "four lords, 8,000 strong together, who are none, and five weaker ones elsewhere, who are one", l => { Ring(l, "z", 4, 2000, 1300, 1200, 3); return G(Ring(l, "a", 5, 400, 1400, 1200, 3)); });
                 Case("reports.host", "four in sight and one last seen among them ten hours ago", l =>
                 {
                     List<PartyRow> g = Ring(l, "a", 5, 400, 1300, 1200, 4);
@@ -1738,21 +1890,18 @@ namespace SmokeTest
 
             /// <summary>
             /// The hosts of a world by my own count, from reports.host: of all lords one might be, round whom stand enough lords strong enough, he with the most strength round him is taken with all of them, then the
-            /// next out of those who are left. first: whoever has the most strength round him is looked at first, whether that makes a host or not (and if not, he is left out).
+            /// next out of those who are left.
             /// </summary>
-            private static List<List<PartyRow>> HostsOf(List<PartyRow> lords, bool first)
+            private static List<List<PartyRow>> HostsOf(List<PartyRow> lords)
             {
                 var left = lords.ToList();
-                var no = new HashSet<string>();
                 var made = new List<List<PartyRow>>();
                 while (true)
                 {
-                    var rounds = left.Where(c => !no.Contains(c.Id)).Select(c => new { Of = c, All = left.Where(p => (p.X - c.X) * (p.X - c.X) + (p.Y - c.Y) * (p.Y - c.Y) <= 100).ToList() })
-                                     .Select(x => new { x.Of, x.All, Sum = x.All.Sum(p => (double)p.Strength) }).ToList();
-                    if (!first) rounds = rounds.Where(x => x.All.Count >= 5 && x.Sum >= 1500).ToList();
+                    var rounds = left.Select(c => new { Of = c, All = left.Where(p => (p.X - c.X) * (p.X - c.X) + (p.Y - c.Y) * (p.Y - c.Y) <= 100).ToList() })
+                                     .Select(x => new { x.Of, x.All, Sum = x.All.Sum(p => (double)p.Strength) }).Where(x => x.All.Count >= 5 && x.Sum >= 1500).ToList();
                     if (rounds.Count == 0) break;
                     var best = rounds.OrderByDescending(x => x.Sum).First();
-                    if (best.All.Count < 5 || best.Sum < 1500) { no.Add(best.Of.Id); continue; }
                     made.Add(best.All);
                     foreach (PartyRow p in best.All) left.Remove(p);
                 }
@@ -1778,11 +1927,13 @@ namespace SmokeTest
                             double a = 2 * Math.PI * rnd.NextDouble(), d = wide * Math.Sqrt(rnd.NextDouble());
                             PartyRow p = l.Enemy("h" + next, SaferLand.Names[next % SaferLand.Names.Length] + " " + next, 60 + rnd.Next(700), cx + d * Math.Cos(a), cy + d * Math.Sin(a), rnd.Next(3) == 0 ? "elves" : "player_k");
                             next++;
-                            int kind = rnd.Next(14);
+                            int kind = rnd.Next(16);
                             if (kind == 0) { p.Faction = "dwarves"; continue; }
                             if (kind == 1) { l.Hidden.Add(p.Id); gone.Add(p); continue; }
                             if (kind == 2) { l.Fort("f" + next, "Fort " + next, "dwarves", p.X, p.Y); l.Camp("f" + next, p); continue; }
                             if (kind == 3) { l.Fort("f" + next, "Fort " + next, p.Faction, p.X, p.Y); p.InSettlement = "f" + next; }
+                            if (kind == 7) l.Fight(p, l.Put("w" + next, "Dwarf " + next, "dwarves", 300, p.X, p.Y));
+                            if (kind == 8) { l.Fort("f" + next, "Fort " + next, p.Faction, p.X, p.Y); p.InSettlement = "f" + next; l.Camp("f" + next, l.Put("w" + next, "Dwarf " + next, "dwarves", 300, p.X, p.Y)); }
                             may.Add(p);
                             if (kind == 4 || kind == 5) may.AddRange(l.Army(p, 100 + rnd.Next(500), 100 + rnd.Next(500)));
                             if (kind == 6) gone.Add(p);
@@ -1792,15 +1943,15 @@ namespace SmokeTest
                     l.Pass(1 + rnd.Next(22));
                     List<PartyRow> stood = may.Select(SaferLand.Copy).ToList();
                     foreach (PartyRow p in gone.Where(p => !l.Hidden.Contains(p.Id))) { l.Hidden.Add(p.Id); p.X += 40; }
-                    // on the edge of a distance or of the strength, or where the entry can be read both ways: another world
+                    // on the edge of a distance or of the strength: another world
                     bool edge = false;
                     for (int i = 0; i < stood.Count && !edge; i++)
                         for (int j = i + 1; j < stood.Count && !edge; j++) { double d = Math.Sqrt((stood[i].X - stood[j].X) * (stood[i].X - stood[j].X) + (stood[i].Y - stood[j].Y) * (stood[i].Y - stood[j].Y)); edge = d > 9.9 && d < 10.1; }
-                    List<List<PartyRow>> due = HostsOf(stood, false), other = HostsOf(stood, true);
+                    List<List<PartyRow>> due = HostsOf(stood);
                     string Show_(List<List<PartyRow>> g) => string.Join(" | ", g.Select(x => N(x.Sum(p => (double)p.Strength)) + ": " + Ids(x)));
                     for (int i = 1; i < due.Count; i++) edge |= due[i - 1].Sum(p => p.Strength) - due[i].Sum(p => p.Strength) < 1;
                     foreach (PartyRow c in stood) { double sum = stood.Where(p => (p.X - c.X) * (p.X - c.X) + (p.Y - c.Y) * (p.Y - c.Y) <= 100).Sum(p => (double)p.Strength); edge |= Math.Abs(sum - 1500) < 3; }
-                    if (edge || Show_(due) != Show_(other)) { open++; continue; }
+                    if (edge) { open++; continue; }
                     worlds++;
                     hosts += due.Count;
                     List<SaferHost> h = Hosts(l);
@@ -1808,7 +1959,7 @@ namespace SmokeTest
                     wrong++;
                     if (said.Count < 2) said.Add("due " + Show_(due) + "; found " + string.Join(" | ", h.Select(x => N(x.Strength) + ": " + x.Set)));
                 }
-                Check(worlds == 300, "the worlds where a distance or the entry's order leaves it open were left out, and 300 others found (" + worlds + " kept, " + open + " left out)");
+                Check(worlds == 300, "the worlds where a distance or a strength is too close to its limit were left out, and 300 others found (" + worlds + " kept, " + open + " left out)");
                 Check(wrong == 0, "reports.host: 300 worlds by chance with " + hosts + " hosts: who is in each, how strong, and which first, as I count them (" + wrong + " wrong" + (said.Count == 0 ? "" : ": " + string.Join(" || ", said)) + ")");
             }
 
@@ -2071,6 +2222,27 @@ namespace SmokeTest
                 }
                 Loaded(kept);
                 Check(All(70, 700, out string odd), "reports.host-kept: saved after 60 hours, played on for 20, then loaded: for 70 hours each strength from before is the save's own or from after the load, nothing of the 20 (" + (odd ?? "so it is") + ")");
+                // its number too: two hosts there now, one of them new
+                Load();
+                NoBook();
+                var two = new SaferLand(saved - 5);
+                List<PartyRow> one = Ring(two, "a", 6, 400, 1300, 1200), more = Ring(two, "b", 6, 700, 1300, 1400);
+                Note(two);
+                two.Hour++;
+                Note(two);
+                int[] had = { Hosts(two).First(x => x.Lords.Contains(one[0].Id)).Id, Hosts(two).First(x => x.Lords.Contains(more[0].Id)).Id };
+                string both = KeptBook()?.ToString();
+                foreach (bool looked in new[] { false, true })
+                {
+                    Load();
+                    NoBook();
+                    LoadBook(JObject.Parse(both));
+                    if (looked) { two.Hour++; Ring(two, "c", 6, 900, 1300, 1000); Note(two); }
+                    List<SaferHost> now = Hosts(two);
+                    int[] has = { now.First(x => x.Lords.Contains(one[0].Id)).Id, now.First(x => x.Lords.Contains(more[0].Id)).Id };
+                    Check(has.SequenceEqual(had) && now.Select(x => x.Id).Distinct().Count() == now.Count, "contract Counting: a host keeps its number over a load" + (looked ? ", and one that comes the hour after gets a number of its own" : "") + " (" + string.Join(", ", had) + ", then "
+                          + Say(now) + ")");
+                }
                 Loaded(kept);
                 string again = KeptBook()?.ToString();
                 Loaded(again);
@@ -2472,6 +2644,15 @@ namespace SmokeTest
                         string of = news + (reason == null ? "" : " (" + reason + ")");
                         Check(wrong.Count == 0, entry + ": " + of + " goes to the lane " + lane + ", whatever its words (" + (wrong.Count == 0 ? "so it does" : string.Join(" / ", wrong)) + ")");
                         Check(bare.Count == 0, entry + ": the same for an agent whose news goes by the rules alone (" + (bare.Count == 0 ? "so it does" : string.Join(" / ", bare)) + ")");
+                        wrong.Clear();
+                        foreach (string text in Said)
+                        {
+                            Trigger t = News_(news, reason, text);
+                            WakeRules.Sort(t);
+                            WakeRules.SortSelf(t, new HashSet<string> { "p_me" }, "orcs");
+                            if (t.Lane != lane) wrong.Add(t.Lane + ": " + text);
+                        }
+                        Check(wrong.Count == 0, entry + ": and for news of a lord whom a watch of the agent's follows (" + (wrong.Count == 0 ? "so it does" : string.Join(" / ", wrong)) + ")");
                     }
                 }
                 Lane("wakes.pulled-back", "pulled_back", WakeRules.Now, "near", "relief");
