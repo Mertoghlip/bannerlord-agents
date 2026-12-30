@@ -45,3 +45,35 @@
   kind: rule
   says: If he can't join after all, because the army or its leader is gone or the leader's clan can't pay, the order fails and the agent is told. For an army still forming he waits a few hours first.
   uses: [orders.fails]
+- id: gather.pull-back
+  kind: setting
+  says: "The strength of the enemies within reach of the meeting place, as a share of the gathering's, at which it is broken off (0: never)."
+  value: 0
+  min: 0
+  max: 10
+  unit: of the gathering's strength
+  uses: [orders.limit-met, orders.reach-ours]
+  because: [decision.same-for-all]
+  note: "The order's option pull_back. While none of ours could be at the meeting place within the same hours, the limit waits: a single small enemy lord would else break off every gathering whose lords are still a day away."
+- id: gather.breaks-off
+  kind: rule
+  says: When a gathering's limit for pulling back is met, it is given up and its lords go home. The agent is told, with the numbers.
+  uses: [gather.pull-back, orders.goes-home]
+- id: gather.stand-hours
+  kind: setting
+  says: "How long an army that has gathered without a next order stands ready (0: until the agent gives it one)."
+  value: 0
+  min: 0
+  max: 240
+  unit: hours
+  because: [decision.same-for-all]
+  note: The order's option stand_hours.
+- id: gather.stands-end
+  kind: rule
+  says: An army that has stood ready for that long without another order goes home, and the agent is told.
+  uses: [gather.stand-hours, gather.next, orders.goes-home]
+- id: gather.nobody-comes
+  kind: rule
+  says: A gathering hasn't begun if, a set time after its order, nobody it waits for is there or on his way. What keeps each of them is named.
+  uses: [orders.begin-hours, orders.cant-come]
+  note: The wait before a siege too.
