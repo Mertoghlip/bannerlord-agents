@@ -15,10 +15,74 @@
    "battle-after.writes": "af93d86b8199eadc",
    "battle-talk.earlier-save": "e74a730482897637"
   },
-  "on": "2026-12-28",
+  "on": "2026-12-31",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/After.cs": "7ac50f74ed8e7a9e",
+   "src/BannerlordAgents.BattleRoom/After.cs": "69869f89238f2170",
    "src/BannerlordAgents.BattleRoom/BattleMemory.cs": "a531932163b987c7"
+  }
+ },
+ "battle-attack": {
+  "by": "battle-agent",
+  "entries": {
+   "battle-attack.acts": "bb2b0ed399616205",
+   "battle-attack.ai-attacks": "8089e207a9356cd0",
+   "battle-attack.asked": "1999badbe4ccbc5d",
+   "battle-attack.asks-again": "654167c1fa52cdbb",
+   "battle-attack.count-anew": "94ad2d852affc611",
+   "battle-attack.enough-men": "b10a99c68cce45eb",
+   "battle-attack.handed-over": "acec73e4dfbc02e2",
+   "battle-attack.idle": "0b121fd37f3e9ca9",
+   "battle-attack.idle-after": "d5fed27a8085ebf1",
+   "battle-attack.idle-losses": "d484a51c4957112d",
+   "battle-attack.leads-again": "d62264944de79f21",
+   "battle-attack.log": "e3f2938ad7e0704c",
+   "battle-attack.march-is-wait": "e7df9489708650b3",
+   "battle-attack.march-nearer": "b2fb724c78641b7a",
+   "battle-attack.may-wait": "b6b95db5d5bd1189",
+   "battle-attack.nearer": "f7747d795c48b409",
+   "battle-attack.no-asking": "847873a0bf5a18c5",
+   "battle-attack.not-known": "748799a962001789",
+   "battle-attack.or-retreat": "13a25d1a5a6c2b6d",
+   "battle-attack.put-off": "9f16dc0d833f2537",
+   "battle-attack.retreat-men": "03a641e537f8c355",
+   "battle-attack.sally": "1c851ba4d060d4b2",
+   "battle-attack.told": "486508883de1a197",
+   "battle-attack.told-again": "72fc2143a1768d71",
+   "battle-attack.under-way": "f791339036e51b0a",
+   "battle-attack.wait-most": "37f70ea503854199",
+   "battle-attack.waits-most": "8fe23a83f6986ce2",
+   "battle-game.ten-places": "823f1c40e89fff39",
+   "battle-orders.given-back": "29c3d791494585e3",
+   "battle-retreat.full": "d7b2015aa97c03e5",
+   "battle-retreat.open-to-the-death": "43bbee92884555b0",
+   "battle-retreat.told-at-start": "2961d12fa4421f10",
+   "battle-retreat.two-kinds": "7ff0380ba5b5ea79",
+   "battle-retreat.where-allowed": "a01ccd747ab52003",
+   "battle-siege.to-the-death": "b39a51ce2975d757",
+   "battle-talk.army-share": "731c5fd816720904",
+   "battle-talk.causes": "7befff08a3d69168",
+   "battle-talk.causes-more": "299d4c37ae55969c",
+   "battle-talk.gap": "8cbfed3b5e989ec9",
+   "battle-talk.heavy-losses": "5cd79b730e44f3a7",
+   "battle-talk.least-gap": "81c76f75505fa26c",
+   "battle-talk.least-lost": "b7e253a927a9c14b",
+   "battle-talk.lost-share": "f50378ad982c35df",
+   "battle-talk.quiet-most": "45835688fb7a77e9",
+   "battle-word.losses": "e4519522abb5083f",
+   "battle-word.lost-men": "8ff3eef641383832",
+   "battle-word.reached": "f8bbbdbd0114f36b",
+   "battle-word.word": "5ed422a3fa306252",
+   "battle-words.agent": "4cbd9f5cf227b9be",
+   "battle-words.block": "44d4b9d8fb7daf2d",
+   "battle-words.contact": "90e6a373f9b31480",
+   "battle-words.formation": "e7dd2bce0a9fc643",
+   "battle-words.gone": "5cd1db7a462ec4ee",
+   "battle-words.its-formations": "1509df5903013471",
+   "battle-words.leads": "484880e331574b08"
+  },
+  "on": "2026-12-31",
+  "outputs": {
+   "src/BannerlordAgents/Battle/BattleAttack.cs": "cae34383032eaa7f"
   }
  },
  "battle-forming": {
@@ -40,7 +104,7 @@
    "battle-game.kinds": "dec4d23feb50dc9d",
    "battle-game.mixed": "b44b5e6b227cc63d",
    "battle-game.my-markers": "48f535a90ea3723e",
-   "battle-game.split-archers": "bf5350b4681b2223",
+   "battle-game.split-archers": "a62729ad2150c4a2",
    "battle-game.split-fails-silently": "121c88da66706ac4",
    "battle-game.starts-with-five": "1c3e0936d132180e",
    "battle-game.ten-places": "823f1c40e89fff39",
@@ -55,13 +119,16 @@
    "battle-words.its-formations": "1509df5903013471",
    "battle-words.leads": "484880e331574b08",
    "battle-words.spear": "4ea4929779c7e579",
-   "battle-words.told": "18f7ebf14056d625"
+   "battle-words.told": "18f7ebf14056d625",
+   "mods.new-men-enemy": "6f7f47d73d4c9d06",
+   "mods.new-men-mine": "cc367315ccf79249",
+   "mods.new-men-switch": "9a98b08fa2af12b3"
   },
-  "on": "2026-12-28",
+  "on": "2026-12-31",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleDesk.cs": "0fe439a503d56ef4",
+   "src/BannerlordAgents/Battle/BattleDesk.cs": "bf7fe0f0c8475eca",
    "src/BannerlordAgents/Battle/BattleForming.cs": "a87e35e39b735fa0",
-   "src/BannerlordAgents/Battle/BattleHands.cs": "cdc116349df33f9c"
+   "src/BannerlordAgents/Battle/BattleHands.cs": "51990d46d7c03a39"
   }
  },
  "battle-loading": {
@@ -106,9 +173,9 @@
    "battle-words.leads": "484880e331574b08",
    "battle-words.told": "18f7ebf14056d625"
   },
-  "on": "2026-12-28",
+  "on": "2026-12-31",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleAgent.cs": "dcc0e08d7ecdc41f",
+   "src/BannerlordAgents/Battle/BattleAgent.cs": "7c5ece106926b3f7",
    "src/BannerlordAgents/Battle/BattleHold.cs": "2d5935847055c3d4",
    "src/BannerlordAgents/Battle/BattleLead.cs": "a20f2581a7bd3b36"
   }
@@ -180,17 +247,185 @@
    "battle-words.step": "e5bb2315d43280b2",
    "battle-words.written-order": "0ee8628d0e1129d2"
   },
-  "on": "2026-12-27",
+  "on": "2026-12-31",
   "outputs": {
    "src/BannerlordAgents/Battle/BattleMine.cs": "4ae74cb3f00efd7d",
    "src/BannerlordAgents/Battle/BattleMySide.cs": "85be54217758ae71",
-   "src/BannerlordAgents/Battle/BattleWatch.cs": "731d4fc0e39a9301"
+   "src/BannerlordAgents/Battle/BattleWatch.cs": "2d2635562a16ed93"
+  }
+ },
+ "battle-new-men": {
+  "by": "battle-agent",
+  "entries": {
+   "battle-game.new-men-go": "ead84234854b754f",
+   "battle-game.new-men-trickle": "3a243962bcaf67ff",
+   "battle-game.split-archers": "a62729ad2150c4a2",
+   "battle-lieutenant.markers": "e7bc5c057dde02b9",
+   "battle-lieutenant.sees-their-losses": "3800b5fc9eb41102",
+   "battle-lieutenant.sees-theirs": "e10d30218a1fb6da",
+   "battle-talk.new-men-told": "e35f386d772b12d6",
+   "battle-talk.new-men-way": "67bb2e071a1d04d3",
+   "battle-talk.their-losses": "796481897b0b2d28",
+   "battle-talk.where-new-men": "64d9cf506110c99d",
+   "battle-words.game-order": "e9a4ff06f65be0b3",
+   "battle-words.step": "e5bb2315d43280b2",
+   "battle-words.written-order": "0ee8628d0e1129d2",
+   "battle-written.lost-of-theirs": "ebdba4ae63deb75d",
+   "battle-written.strike": "a639cc4f860bcd73",
+   "battle-written.strike-beaten": "e77ff5051bcd90cb",
+   "battle-written.strike-time": "bf69c05ff252f1c1",
+   "mods.guards-closed": "9e0b345fb0762f69",
+   "mods.guards-not-replaced": "4fe9f6805da6e20c",
+   "mods.my-bodyguards": "bebd685158aaef60",
+   "mods.new-men-behind": "6737a2b0432ab8c5",
+   "mods.new-men-camp": "a5a1a0131c7d5f6e",
+   "mods.new-men-enemy": "6f7f47d73d4c9d06",
+   "mods.new-men-enough": "9047ff36b0943c3c",
+   "mods.new-men-gap": "a1ff11b64d2c8517",
+   "mods.new-men-gone": "9809ad121965fab4",
+   "mods.new-men-inside": "c8e5decb0e4fe355",
+   "mods.new-men-into": "5bf1945840feacac",
+   "mods.new-men-kind": "75330352a6a7241f",
+   "mods.new-men-mine": "cc367315ccf79249",
+   "mods.new-men-most": "b93475388c3bba73",
+   "mods.new-men-nobody": "c483af2b80198c53",
+   "mods.new-men-nobody-stands": "5f8a425af3ee3c53",
+   "mods.new-men-replace": "1cc7b10f9f49e396",
+   "mods.new-men-stack": "dacfc57571de434a",
+   "mods.new-men-storm": "3c6161d9436d1a56",
+   "mods.new-men-switch": "9a98b08fa2af12b3",
+   "mods.new-men-wait": "240804b708bb514b",
+   "mods.open-place": "8b4329867fb2e1ae"
+  },
+  "on": "2026-12-31",
+  "outputs": {
+   "src/BannerlordAgents/Battle/BattleNewMen.cs": "ebf1854a47918b5f"
+  }
+ },
+ "battle-plan": {
+  "by": "battle-agent",
+  "entries": {
+   "battle-talk.ids-named": "540d4e922cfacf78",
+   "battle-talk.plan-cut": "933d605f76502e68",
+   "battle-talk.plan-hour": "55c3a95c5eaff55c",
+   "battle-talk.plan-most": "329fd0897f6a8408",
+   "battle-talk.plan-none": "7c002721257d1b8c",
+   "battle-talk.plan-notes": "765ee4a8708fb956",
+   "battle-talk.plan-pages": "ef4339ec3f3ea263",
+   "battle-talk.wake": "d864bd4f437f1d18",
+   "battle-talk.whom-it-plays": "06e97d436dfc9a9d",
+   "battle-word.one-counts": "7b740960a184dfea",
+   "battle-word.place-fits": "44fcfdff450bf649",
+   "battle-word.place-near": "779568ee6492f9c3",
+   "battle-word.told": "28e0a23dc3441726",
+   "battle-word.whom-for": "f34189040ea40a7c",
+   "battle-word.word": "5ed422a3fa306252",
+   "battle-words.agent": "4cbd9f5cf227b9be"
+  },
+  "on": "2026-12-31",
+  "outputs": {
+   "src/BannerlordAgents/Battle/BattlePlan.cs": "f46b51e0d4197a4a"
+  }
+ },
+ "battle-report": {
+  "by": "battle-agent",
+  "entries": {
+   "battle-after.begun-most": "7c23b7e40b60cf30",
+   "battle-after.failed-most": "6c3c2e415d5300fc",
+   "battle-after.folder": "23ae2ef629d69e9b",
+   "battle-after.none": "f539b66049c66fae",
+   "battle-after.session": "e8791f24b43173f7",
+   "battle-attack.or-retreat": "13a25d1a5a6c2b6d",
+   "battle-game.ten-places": "823f1c40e89fff39",
+   "battle-report.asked": "f2ec1d065b65e33c",
+   "battle-report.broken-off": "310fe2f16a4b97ae",
+   "battle-report.code-part": "6efd9fd8c57d0765",
+   "battle-report.ending": "a07fe0fdb01f710a",
+   "battle-report.gives-away": "8a6a2ebc3dba6d96",
+   "battle-report.goes-up": "d7d6a19388e215cb",
+   "battle-report.hours-fly": "4d1fbfd2fd0f3680",
+   "battle-report.instead": "c454fb19fb69f40e",
+   "battle-report.kept": "73ad7b82dd935669",
+   "battle-report.look-back-takes": "b740ef4b1a7b7ff6",
+   "battle-report.never-answered": "d3ddf0daffd3cd0b",
+   "battle-report.no-report": "8f37a98d98f57409",
+   "battle-report.nobody-waits": "502be3d6fd53cd09",
+   "battle-report.others-rest": "089d5facc55fb820",
+   "battle-report.page": "0e63af6d7b699524",
+   "battle-report.page-most": "52cd933d7ac179e2",
+   "battle-report.rests": "ab6627b34009594d",
+   "battle-report.several-goes": "6b94a8581e3a1436",
+   "battle-report.together": "f58148cfa6d58dc3",
+   "battle-report.told-again": "210502d2f20a42de",
+   "battle-report.two-parts": "3d05ec2a31bf2351",
+   "battle-report.undone": "4e241b7de62aab23",
+   "battle-report.wakes": "34e0ca59730661ac",
+   "battle-report.word-kept": "ab6f6e6139d250ca",
+   "battle-report.words-cut": "d6fcc5397f0f3fa5",
+   "battle-report.words-later": "ce707a1ba0a6620f",
+   "battle-report.words-most": "cefc58ddbfe47057",
+   "battle-report.words-wait": "cecffb28feede498",
+   "battle-retreat.fails-as-before": "5d13d62c3fbe8ded",
+   "battle-retreat.full": "d7b2015aa97c03e5",
+   "battle-retreat.goes-away": "a517c8c5c8e40848",
+   "battle-retreat.made": "c13b7f63ca661629",
+   "battle-retreat.open-to-the-death": "43bbee92884555b0",
+   "battle-retreat.rest": "85ff1d07dc641124",
+   "battle-retreat.rest-after": "c507636b053430dd",
+   "battle-retreat.rest-new-order": "e67a51f2dcf250f1",
+   "battle-retreat.saves": "fbff5f5c88b4f911",
+   "battle-retreat.two-kinds": "7ff0380ba5b5ea79",
+   "battle-retreat.where-allowed": "a01ccd747ab52003",
+   "battle-siege.to-the-death": "b39a51ce2975d757",
+   "battle-talk.earlier-save": "e74a730482897637",
+   "battle-talk.not-where-i-am": "5660e21655663b0f",
+   "battle-talk.wake": "d864bd4f437f1d18",
+   "battle-word.binds": "d0993996fd422aac",
+   "battle-word.leading-realm": "438658c38dee3e33",
+   "battle-word.one-counts": "7b740960a184dfea",
+   "battle-word.place-fits": "44fcfdff450bf649",
+   "battle-word.place-near": "779568ee6492f9c3",
+   "battle-word.talk": "cea327d6fa39fef7",
+   "battle-word.told": "28e0a23dc3441726",
+   "battle-word.whom-for": "f34189040ea40a7c",
+   "battle-word.word": "5ed422a3fa306252",
+   "battle-words.agent": "4cbd9f5cf227b9be",
+   "battle-words.formation": "e7dd2bce0a9fc643",
+   "battle-words.its-formations": "1509df5903013471",
+   "battle-words.leads": "484880e331574b08",
+   "guard.calm": "e5cfe8291447665e",
+   "guard.comes-out": "8309c3fe01ee84ca",
+   "guard.danger": "d731b6d95bd1b824",
+   "guard.inside-hours": "b0dac3cf1044e1c2",
+   "guard.marched-on": "4c409a440e559c49",
+   "guard.reach": "c4faeb7177a3712a",
+   "guard.shelter-at": "4d8a6353b471107a",
+   "guard.side": "b184fdfba5e8d7c9",
+   "memory.own-campaign": "c3a681f60071a412",
+   "orders.caution": "51bf48c6dec02178",
+   "orders.free-hands": "c66944205ba6fad9",
+   "orders.friendly": "2bed4cb5aa5065e9",
+   "orders.help-busy": "dc0deea9eba83820",
+   "orders.help-enough": "82654b42a1c6dd2e",
+   "orders.helps": "5b4ae57de9e76c11",
+   "orders.helps-enough": "72e85242740cbaf1",
+   "orders.our-side": "52c0b8353a81e789",
+   "orders.shelter-where": "957d9afcaf439eba",
+   "orders.shelters": "54e82102489bd2a0",
+   "orders.time-to-spare": "ca22f2935d436dc0",
+   "wakes.listed": "74978b1b18d286bb"
+  },
+  "on": "2026-12-31",
+  "outputs": {
+   "src/BannerlordAgents.BattleRoom/Reports.cs": "4306fbee447617d6",
+   "src/BannerlordAgents/BattleReports.cs": "efc6895a552255c9"
   }
  },
  "battle-retreat": {
   "by": "battle-agent",
   "entries": {
    "battle-after.sees": "78fe19afc6eca520",
+   "battle-attack.or-retreat": "13a25d1a5a6c2b6d",
    "battle-game.general-runs-too": "62c033188fa3a529",
    "battle-game.result-stops-both": "25289c095bd99a2d",
    "battle-game.retreat-stops-new-men": "8d0fa1eab38ba304",
@@ -201,7 +436,7 @@
    "battle-orders.filled-again": "eaa19827aec8f6cd",
    "battle-orders.retreat-told": "7517daa29eb063b5",
    "battle-orders.without-order": "05d92b8c03336877",
-   "battle-retreat.army-gone": "dd012336459d47d6",
+   "battle-retreat.army-gone": "e4ff2161750cefa1",
    "battle-retreat.broke-lost": "570b23035207c0cb",
    "battle-retreat.called-off": "9b0d3fa75ac2d6e9",
    "battle-retreat.full": "d7b2015aa97c03e5",
@@ -211,15 +446,18 @@
    "battle-retreat.lords-away": "8f04da40ca2edc10",
    "battle-retreat.nobody-after": "7dcada5bc34e5de6",
    "battle-retreat.none-there": "8220d7337de4856a",
-   "battle-retreat.open-to-the-death": "1242f381d6c1ebed",
+   "battle-retreat.open-to-the-death": "43bbee92884555b0",
+   "battle-retreat.own-retreat": "7fde407627010bb7",
    "battle-retreat.place-falls": "31db9294e2a44a94",
    "battle-retreat.reserve-stays-out": "b76d7414ed5dadb0",
+   "battle-retreat.sally-counts": "06943e89d6716300",
    "battle-retreat.stands-alone": "b9279e182036cbe5",
    "battle-retreat.storm-saves": "1937572905981c01",
-   "battle-retreat.told-after": "581a5f7e9dc40298",
+   "battle-retreat.told-after": "e6dec71bfba94aa6",
    "battle-retreat.told-at-start": "2961d12fa4421f10",
    "battle-retreat.two-kinds": "7ff0380ba5b5ea79",
-   "battle-retreat.where-allowed": "54893cbf051cddf2",
+   "battle-retreat.where-allowed": "a01ccd747ab52003",
+   "battle-retreat.with-garrison": "9f0432fe6810e4b8",
    "battle-siege.no-retreat-there": "f6146afa8685878e",
    "battle-siege.to-the-death": "b39a51ce2975d757",
    "battle-talk.wake": "d864bd4f437f1d18",
@@ -230,9 +468,52 @@
    "battle-words.leads": "484880e331574b08",
    "battle-words.told": "18f7ebf14056d625"
   },
-  "on": "2026-12-28",
+  "on": "2026-12-31",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleRetreat.cs": "b850da817192c754"
+   "src/BannerlordAgents/Battle/BattleRetreat.cs": "b4d40d5d9822bd53"
+  }
+ },
+ "battle-retreat-map": {
+  "by": "battle-agent",
+  "entries": {
+   "battle-after.folder": "23ae2ef629d69e9b",
+   "battle-after.how-it-ended": "fb8a4992c7d02dfc",
+   "battle-after.lessons-mended": "fc9fa6e421648227",
+   "battle-after.sees": "78fe19afc6eca520",
+   "battle-attack.or-retreat": "13a25d1a5a6c2b6d",
+   "battle-game.ten-places": "823f1c40e89fff39",
+   "battle-retreat.army-gone": "e4ff2161750cefa1",
+   "battle-retreat.broke-lost": "570b23035207c0cb",
+   "battle-retreat.camp-stormed": "a3246f3578ebd100",
+   "battle-retreat.fails-as-before": "5d13d62c3fbe8ded",
+   "battle-retreat.full": "d7b2015aa97c03e5",
+   "battle-retreat.knocked-down": "9649334d4abcf2bc",
+   "battle-retreat.left-before": "34b7217aea17731b",
+   "battle-retreat.lord-dead": "8cedfb7abdcdc963",
+   "battle-retreat.lord-dies": "95974cb349ce71c8",
+   "battle-retreat.lord-down": "de42444b007aff69",
+   "battle-retreat.lords-away": "8f04da40ca2edc10",
+   "battle-retreat.made": "c13b7f63ca661629",
+   "battle-retreat.no-lord-no-party": "1498b409330e6faf",
+   "battle-retreat.notes-mended": "ec59c4a9136de918",
+   "battle-retreat.open-to-the-death": "43bbee92884555b0",
+   "battle-retreat.own-retreat": "7fde407627010bb7",
+   "battle-retreat.sally-counts": "06943e89d6716300",
+   "battle-retreat.saves": "fbff5f5c88b4f911",
+   "battle-retreat.two-kinds": "7ff0380ba5b5ea79",
+   "battle-retreat.what-i-get": "29337b2444106aec",
+   "battle-retreat.where-allowed": "a01ccd747ab52003",
+   "battle-retreat.with-garrison": "9f0432fe6810e4b8",
+   "battle-siege.to-the-death": "b39a51ce2975d757",
+   "battle-words.agent": "4cbd9f5cf227b9be",
+   "battle-words.formation": "e7dd2bce0a9fc643",
+   "battle-words.its-formations": "1509df5903013471",
+   "battle-words.leads": "484880e331574b08"
+  },
+  "on": "2026-12-31",
+  "outputs": {
+   "src/BannerlordAgents/Battle/BattleRetreatMap.cs": "36bc0305c3e7a95f",
+   "src/BannerlordAgents/Battle/BattleSaved.cs": "1b08ce70a6fc18ac"
   }
  },
  "battle-runner": {
@@ -278,6 +559,7 @@
    "battle-written.hold-time": "b4e1c51c25275b4d",
    "battle-written.length-most": "0223519ade50f082",
    "battle-written.looks-with-first": "ef25d6f8cdf08633",
+   "battle-written.lost-of-theirs": "ebdba4ae63deb75d",
    "battle-written.names": "022191b6226aade3",
    "battle-written.never-at-nobody": "5e48e56fba209a7e",
    "battle-written.no-lists": "16206fea849635e6",
@@ -294,16 +576,16 @@
    "battle-written.stay-by": "a910463efda623c3",
    "battle-written.steps-most": "05eaba01b33b8d9a",
    "battle-written.strike": "a639cc4f860bcd73",
-   "battle-written.strike-beaten": "3a423e9180915ec0",
+   "battle-written.strike-beaten": "e77ff5051bcd90cb",
    "battle-written.strike-gathers": "ce696a4542269353",
    "battle-written.strike-time": "bf69c05ff252f1c1",
    "battle-written.way-on": "49922607e0dcbf5b"
   },
-  "on": "2026-12-27",
+  "on": "2026-12-31",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleOurOrders.cs": "486bc4d450038153",
-   "src/BannerlordAgents/Battle/BattleRunner.cs": "6c0731d3a06c9547",
-   "src/BannerlordAgents/Battle/BattleWritten.cs": "3c3fbbe43ed26030"
+   "src/BannerlordAgents/Battle/BattleOurOrders.cs": "4fcfca764111edc8",
+   "src/BannerlordAgents/Battle/BattleRunner.cs": "481d81cec25b75bc",
+   "src/BannerlordAgents/Battle/BattleWritten.cs": "dd5aa045994b39a3"
   }
  },
  "battle-safety": {
@@ -357,10 +639,10 @@
    "battle-words.look": "06c0d7b5d9cee5b3",
    "battle-words.told": "18f7ebf14056d625"
   },
-  "on": "2026-12-28",
+  "on": "2026-12-31",
   "outputs": {
-   "src/BannerlordAgents/Battle/BattleAgent.cs": "dcc0e08d7ecdc41f",
-   "src/BannerlordAgents/Battle/BattleChannel.cs": "59b4e797e9d5ccb6",
+   "src/BannerlordAgents/Battle/BattleAgent.cs": "7c5ece106926b3f7",
+   "src/BannerlordAgents/Battle/BattleChannel.cs": "3de76fdb841ecca5",
    "src/BannerlordAgents/Battle/BattleLead.cs": "a20f2581a7bd3b36",
    "src/BannerlordAgents/Battle/BattlePost.cs": "b5ba1f06a62eca06"
   }
@@ -378,11 +660,11 @@
    "battle-lieutenant.sees-theirs": "e10d30218a1fb6da",
    "battle-spots.ms-a-frame": "36f402d555aa7b20"
   },
-  "on": "2026-12-28",
+  "on": "2026-12-31",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/Role.cs": "347ddc69e096e992",
+   "src/BannerlordAgents.BattleRoom/Role.cs": "bce9ccc8355c23aa",
    "src/BannerlordAgents/Battle/BattleAsker.cs": "9d40c263cce47cf7",
-   "src/BannerlordAgents/Battle/BattleChannel.cs": "59b4e797e9d5ccb6",
+   "src/BannerlordAgents/Battle/BattleChannel.cs": "3de76fdb841ecca5",
    "src/BannerlordAgents/Battle/BattleSeat.cs": "db23c48770264770"
   }
  },
@@ -549,6 +831,9 @@
    "battle-talk.no-running-away": "3964e5412149ebb4",
    "battle-talk.not-where-i-am": "5660e21655663b0f",
    "battle-talk.one-conversation": "bf52af5b5508a803",
+   "battle-talk.plan-none": "7c002721257d1b8c",
+   "battle-talk.plan-notes": "765ee4a8708fb956",
+   "battle-talk.plan-pages": "ef4339ec3f3ea263",
    "battle-talk.quiet-most": "45835688fb7a77e9",
    "battle-talk.sees-all": "3da4b64b8d1a60b9",
    "battle-talk.silence": "bfddc40c3025a815",
@@ -559,7 +844,13 @@
    "battle-talk.wake-says": "e2a1b262832bdfb7",
    "battle-talk.whole-answer": "4ea3881d5d5293f7",
    "battle-talk.whole-picture": "ca23b2110364bb22",
-   "battle-talk.whom-it-plays": "de17c2ca27a9b5e9",
+   "battle-talk.whom-it-plays": "06e97d436dfc9a9d",
+   "battle-word.one-counts": "7b740960a184dfea",
+   "battle-word.place-fits": "44fcfdff450bf649",
+   "battle-word.place-near": "779568ee6492f9c3",
+   "battle-word.told": "28e0a23dc3441726",
+   "battle-word.whom-for": "f34189040ea40a7c",
+   "battle-word.word": "5ed422a3fa306252",
    "battle-words.agent": "4cbd9f5cf227b9be",
    "battle-words.block": "44d4b9d8fb7daf2d",
    "battle-words.contact": "90e6a373f9b31480",
@@ -569,11 +860,102 @@
    "battle-words.its-formations": "1509df5903013471",
    "battle-words.leads": "484880e331574b08"
   },
-  "on": "2026-12-28",
+  "on": "2026-12-31",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/Page.cs": "6508c9d571e61bd2",
-   "src/BannerlordAgents.BattleRoom/Room.cs": "894512f3eee05329",
-   "src/BannerlordAgents/Battle/BattleDesk.cs": "0fe439a503d56ef4"
+   "src/BannerlordAgents.BattleRoom/Page.cs": "c23ce0d10a2ef7b9",
+   "src/BannerlordAgents.BattleRoom/Room.cs": "61f3c387a29c08ae",
+   "src/BannerlordAgents/Battle/BattleDesk.cs": "bf7fe0f0c8475eca"
+  }
+ },
+ "battle-word": {
+  "by": "battle-agent",
+  "entries": {
+   "battle-attack.asked": "1999badbe4ccbc5d",
+   "battle-attack.enough-men": "b10a99c68cce45eb",
+   "battle-attack.idle": "0b121fd37f3e9ca9",
+   "battle-attack.idle-after": "d5fed27a8085ebf1",
+   "battle-attack.idle-losses": "d484a51c4957112d",
+   "battle-attack.march-nearer": "b2fb724c78641b7a",
+   "battle-attack.nearer": "f7747d795c48b409",
+   "battle-attack.or-retreat": "13a25d1a5a6c2b6d",
+   "battle-attack.under-way": "f791339036e51b0a",
+   "battle-game.ten-places": "823f1c40e89fff39",
+   "battle-report.broken-off": "310fe2f16a4b97ae",
+   "battle-report.code-part": "6efd9fd8c57d0765",
+   "battle-report.ending": "a07fe0fdb01f710a",
+   "battle-report.goes-up": "d7d6a19388e215cb",
+   "battle-report.two-parts": "3d05ec2a31bf2351",
+   "battle-report.word-kept": "ab6f6e6139d250ca",
+   "battle-retreat.fails-as-before": "5d13d62c3fbe8ded",
+   "battle-retreat.full": "d7b2015aa97c03e5",
+   "battle-retreat.made": "c13b7f63ca661629",
+   "battle-retreat.none-there": "8220d7337de4856a",
+   "battle-retreat.open-to-the-death": "43bbee92884555b0",
+   "battle-retreat.saves": "fbff5f5c88b4f911",
+   "battle-retreat.two-kinds": "7ff0380ba5b5ea79",
+   "battle-retreat.where-allowed": "a01ccd747ab52003",
+   "battle-siege.no-retreat-there": "f6146afa8685878e",
+   "battle-siege.to-the-death": "b39a51ce2975d757",
+   "battle-talk.army-share": "731c5fd816720904",
+   "battle-talk.causes": "7befff08a3d69168",
+   "battle-talk.gap": "8cbfed3b5e989ec9",
+   "battle-talk.heavy-losses": "5cd79b730e44f3a7",
+   "battle-talk.ids-named": "540d4e922cfacf78",
+   "battle-talk.knows-facts-only": "4302f1c3cb319778",
+   "battle-talk.least-gap": "81c76f75505fa26c",
+   "battle-talk.least-lost": "b7e253a927a9c14b",
+   "battle-talk.lost-share": "f50378ad982c35df",
+   "battle-talk.plan-pages": "ef4339ec3f3ea263",
+   "battle-talk.quiet-most": "45835688fb7a77e9",
+   "battle-talk.wake": "d864bd4f437f1d18",
+   "battle-word.answered": "5c914c4cdf07f61f",
+   "battle-word.at-all-costs": "91ede01673059b65",
+   "battle-word.at-once": "5cbeaac1f87fcefd",
+   "battle-word.binds": "d0993996fd422aac",
+   "battle-word.clock-stands": "7e817acaecec4174",
+   "battle-word.costs-attack": "bda91b082d99291d",
+   "battle-word.goes-before": "f8b6f6b331e002cb",
+   "battle-word.holds": "8a7324fe4258f057",
+   "battle-word.instructions": "010620bb5cd3de28",
+   "battle-word.leading-realm": "438658c38dee3e33",
+   "battle-word.limits": "8837ecff97c4f6f7",
+   "battle-word.longest": "cc37000368254045",
+   "battle-word.losses": "e4519522abb5083f",
+   "battle-word.lost-men": "8ff3eef641383832",
+   "battle-word.most": "d78b74d583fb9828",
+   "battle-word.no-file": "ad633768e8e11413",
+   "battle-word.no-retreat-there": "05e6ca5328871f84",
+   "battle-word.nobody-waits": "6d61251581c83616",
+   "battle-word.not-both": "8dd2ca8acc52f061",
+   "battle-word.not-for-me": "ab5a2ce56ba64cd5",
+   "battle-word.one-counts": "7b740960a184dfea",
+   "battle-word.only-a-wake": "81690fa4486d1a27",
+   "battle-word.only-realms": "a21afad2f26004f2",
+   "battle-word.page": "4037e9fdce2da450",
+   "battle-word.place-fits": "44fcfdff450bf649",
+   "battle-word.place-near": "779568ee6492f9c3",
+   "battle-word.reached": "f8bbbdbd0114f36b",
+   "battle-word.refused": "1b05c53c9665735e",
+   "battle-word.stands": "443bddd7b0ffe31a",
+   "battle-word.talk": "cea327d6fa39fef7",
+   "battle-word.told": "28e0a23dc3441726",
+   "battle-word.told-changed": "dc435894f1110212",
+   "battle-word.whom-for": "f34189040ea40a7c",
+   "battle-word.with-the-save": "b767e7e76143dbe4",
+   "battle-word.word": "5ed422a3fa306252",
+   "battle-words.agent": "4cbd9f5cf227b9be",
+   "battle-words.block": "44d4b9d8fb7daf2d",
+   "battle-words.contact": "90e6a373f9b31480",
+   "battle-words.fight-begins": "f4f1ce35817539d8",
+   "battle-words.formation": "e7dd2bce0a9fc643",
+   "battle-words.gone": "5cd1db7a462ec4ee",
+   "battle-words.its-formations": "1509df5903013471",
+   "battle-words.leads": "484880e331574b08"
+  },
+  "on": "2026-12-31",
+  "outputs": {
+   "src/BannerlordAgents/Battle/BattleWord.cs": "391b653691fcf653",
+   "src/BannerlordAgents/BattleWords.cs": "f40c3318783ae2b4"
   }
  },
  "chronicle-load": {
@@ -818,7 +1200,7 @@
   }
  },
  "lieutenant-in-battle": {
-  "by": "lieutenant",
+  "by": "battle-agent",
   "entries": {
    "battle-lieutenant.answer-old": "380697f2f1c3c943",
    "battle-lieutenant.answer-takes": "9570412f59b8a2be",
@@ -905,9 +1287,9 @@
    "lieutenant.my-word": "c16c519c96af2f4a",
    "lieutenant.only-on-word": "9de3a25b9205b636"
   },
-  "on": "2026-12-30",
+  "on": "2026-12-31",
   "outputs": {
-   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "db2a32db01700314",
+   "src/BannerlordAgents.BattleRoom/LieutenantInstructions.md": "2087ebe47643a38a",
    "src/BannerlordAgents.BattleRoom/Lines.cs": "52fe9945693c3b0e",
    "src/BannerlordAgents/Battle/BattleLines.cs": "0d0229b793395861",
    "src/BannerlordAgents/Battle/BattleUnused.cs": "287a325eb5d384c1",
@@ -1159,7 +1541,7 @@
   }
  },
  "order-any": {
-  "by": "campaign-agents",
+  "by": "battle-agent",
   "entries": {
    "game.relief-battle": "242743485f41cfc1",
    "guard.calm": "e5cfe8291447665e",
@@ -1214,9 +1596,9 @@
    "orders.which-first": "a2bb8c6c719f199c",
    "together.only-who-goes": "60093db35b8853a5"
   },
-  "on": "2026-12-30",
+  "on": "2026-12-31",
   "outputs": {
-   "src/BannerlordAgents/Tools/Runner.cs#any-order": "78c2744e1b4d7224"
+   "src/BannerlordAgents/Tools/Runner.cs#any-order": "8c094627572dc25a"
   }
  },
  "order-besiege": {
@@ -2005,7 +2387,7 @@
   }
  },
  "orders-begun": {
-  "by": "campaign-agents",
+  "by": "battle-agent",
   "entries": {
    "besiege.after-a-load": "ac7a0fbfa6cc6da3",
    "besiege.asks-first": "a436b347e5edaef3",
@@ -2037,14 +2419,14 @@
    "orders.named-lost": "5ecb9bc4b0e06cd5",
    "orders.not-set-out": "5b1df2afe93334d7"
   },
-  "on": "2026-12-30",
+  "on": "2026-12-31",
   "outputs": {
    "src/BannerlordAgents/CampAttacks.cs": "66aab0083b18672a",
-   "src/BannerlordAgents/Tools/Runner.cs#orders-begun": "48d06186a65aff9c"
+   "src/BannerlordAgents/Tools/Runner.cs#orders-begun": "328c053ae2dcb432"
   }
  },
  "read-answer": {
-  "by": "lieutenant",
+  "by": "battle-agent",
   "entries": {
    "lieutenant.answer-broken": "387ef2dcf75fe47d",
    "lieutenant.never-reached": "af519306b4439729",
@@ -2058,9 +2440,9 @@
    "orders.read-alone": "fe31e595b53ebd68",
    "orders.unreadable": "e394a62cdfff869f"
   },
-  "on": "2026-12-30",
+  "on": "2026-12-31",
   "outputs": {
-   "src/BannerlordAgents/AgentChannel.cs#read-answer": "e6958612cf1db810"
+   "src/BannerlordAgents/AgentChannel.cs#read-answer": "fffb4cb3c88859c0"
   }
  },
  "recorder-counts": {
@@ -2160,7 +2542,7 @@
   }
  },
  "relief-together": {
-  "by": "campaign-agents",
+  "by": "battle-agent",
   "entries": {
    "game.at-the-camp": "8d00002be58855e3",
    "game.defenders-come-out": "9c394d272d77ff91",
@@ -2182,9 +2564,58 @@
    "together.who-comes": "8ecf8b7811a0703a",
    "together.without-the-late": "3aa246668bf347a9"
   },
-  "on": "2026-12-25",
+  "on": "2026-12-31",
   "outputs": {
-   "src/BannerlordAgents/Tools/Runner.cs#relief-together": "35ae4e25156f1b27"
+   "src/BannerlordAgents/Tools/Runner.cs#relief-together": "94a6c220fee5e9a9"
+  }
+ },
+ "retreat-rest": {
+  "by": "battle-agent",
+  "entries": {
+   "battle-attack.or-retreat": "13a25d1a5a6c2b6d",
+   "battle-game.ten-places": "823f1c40e89fff39",
+   "battle-retreat.attacks-if-told": "42efe61e1b722930",
+   "battle-retreat.full": "d7b2015aa97c03e5",
+   "battle-retreat.goes-away": "a517c8c5c8e40848",
+   "battle-retreat.made": "c13b7f63ca661629",
+   "battle-retreat.open-to-the-death": "43bbee92884555b0",
+   "battle-retreat.rest": "85ff1d07dc641124",
+   "battle-retreat.rest-after": "c507636b053430dd",
+   "battle-retreat.rest-load": "48c9529f0b370dc1",
+   "battle-retreat.rest-new-order": "e67a51f2dcf250f1",
+   "battle-retreat.rest-no-storm": "1f91c3cac900c236",
+   "battle-retreat.rest-whom": "5f36a5bf6fd5622b",
+   "battle-retreat.saves": "fbff5f5c88b4f911",
+   "battle-retreat.two-kinds": "7ff0380ba5b5ea79",
+   "battle-retreat.where-allowed": "a01ccd747ab52003",
+   "battle-siege.to-the-death": "b39a51ce2975d757",
+   "battle-words.agent": "4cbd9f5cf227b9be",
+   "battle-words.formation": "e7dd2bce0a9fc643",
+   "battle-words.its-formations": "1509df5903013471",
+   "battle-words.leads": "484880e331574b08",
+   "guard.calm": "e5cfe8291447665e",
+   "guard.comes-out": "8309c3fe01ee84ca",
+   "guard.danger": "d731b6d95bd1b824",
+   "guard.inside-hours": "b0dac3cf1044e1c2",
+   "guard.marched-on": "4c409a440e559c49",
+   "guard.reach": "c4faeb7177a3712a",
+   "guard.shelter-at": "4d8a6353b471107a",
+   "guard.side": "b184fdfba5e8d7c9",
+   "orders.caution": "51bf48c6dec02178",
+   "orders.free-hands": "c66944205ba6fad9",
+   "orders.friendly": "2bed4cb5aa5065e9",
+   "orders.help-busy": "dc0deea9eba83820",
+   "orders.help-enough": "82654b42a1c6dd2e",
+   "orders.helps": "5b4ae57de9e76c11",
+   "orders.helps-enough": "72e85242740cbaf1",
+   "orders.our-side": "52c0b8353a81e789",
+   "orders.shelter-where": "957d9afcaf439eba",
+   "orders.shelters": "54e82102489bd2a0",
+   "orders.time-to-spare": "ca22f2935d436dc0"
+  },
+  "on": "2026-12-31",
+  "outputs": {
+   "src/BannerlordAgents/RetreatRest.cs": "56b7b645d463a51a"
   }
  },
  "ruler-gold": {
