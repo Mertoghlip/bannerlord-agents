@@ -131,6 +131,7 @@ One line for each word, as for a watch: in `receipts.log`, in the next message o
 
 - The status in capitals: `KEPT`, `CHANGED`, `ENDED`, `REFUSED`; then `Reason`, which ends with one full stop.
 - `Reason` for kept and changed: what stands now, its parts joined with `; `: the text in quotes; `at all costs, no retreat`, or `retreat once 3,000 men are lost`, `retreat once 40 percent of the men are lost`, `retreat once 3,000 men or 40 percent are lost`; `until <date>` or `until you change or end it`. If parts were left out: `. Nobody knows these parts, and they are left out: "losses", "why"`.
+- For kept and changed, last, when words of more than one kind (lord, place, realm) are in force now: `. Of several that fit a battle the one for its leading lord counts, then the one for its place, then the one for the realm`
 - For ended: `ended, as you asked`.
 - A refused word is among `Not carried out from your last answer:` in the next message, as `word (Khamûl [lord_3_1]): <why>`. For that the war room's reader of refusals (`Room.Messages.cs`, `ReceiptRefusal`) learns the word `word`.
 - An answer with nothing but words in it isn't told as one that changes nothing.
@@ -285,5 +286,6 @@ The facts-only instructions, joined as an agent reads them, have 53,984 characte
 - Module: `AgentChannel.Answer.WordList`, read from the key `battle_word`, taken right after the watches on the helper, at once and not through `Background.ToMain`. In shadow mode too, as a watch is. The ids in it count as named by the agent. `Brain.WriteOrder` gets a line with `Type` `agent_battle_word`.
 - `RealmAgent.Words` is the realm's `BattleWordBook`. The game's thread reads only `Standing`.
 - As a battle opens and as its fight begins nothing is read from a file for the word, and nothing waits for the helper.
+- Nothing of a word goes onto my screen, into my lieutenant's messages, look-ups or room, or into the talk between us. The log lines aren't shown in the game.
 - The log has one line as the fight begins: `the battle agent: the word that holds is <realm's agent's Reason of section 3>` or `... no word holds`; and one when the losses are reached.
 - `protocol/README.md` names the new key, the field in the orders file and the two fields of a wake.

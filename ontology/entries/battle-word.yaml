@@ -169,6 +169,16 @@
   says: "Only the agent of a realm I fight can give a word. My lieutenant can neither give one nor gets one: my own side is mine to command."
   uses: [battle-word.word]
   note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: my lieutenant hears me in the battle itself."
+- id: battle-word.not-for-me
+  kind: rule
+  says: Neither a word nor a report ever shows on my screen or reaches my lieutenant, also not that there is one. Only the logs have them.
+  uses: [battle-word.word, battle-report.two-parts]
+  note: "Settled by the command center on Dec 30, 2026: I'm the one they talk about."
+- id: battle-word.goes-before
+  kind: rule
+  says: When a word is kept while another one in force goes before it in some battles, or after it, the answer to it says which counts first.
+  uses: [battle-word.answered, battle-word.one-counts]
+  note: Settled by the command center on Dec 30, 2026.
 - id: battle-word.instructions
   kind: rule
   says: The instructions of the realms' agents say that there is a commander, how a word is given, what it does and where its reports are, and never when to use one. When nobody plays in person they say none of it.

@@ -150,6 +150,8 @@ internal sealed class BattleReportBook
 - `Told` is called when the message that holds the text is written, not when the notice is made.
 - For this realm, and only when a report is made of the battle, `Notices.OnBattleEnded` sends no `battle_big`, takes it out of the realms of `battle`, and out of `Since`. The human player's record (`InPerson`) stays as it is.
 - The report is made when the battle has ended on the map (`MapEventEnded`), from what the battle noted as I left the field. Reckoned as `battle_big` does today: `Lost` and `Taken`. No commander in that battle, one that was left while it was loading, or an agent switched off by then: no report, and all news lines as before.
+- After a retreat made in the open, each other realm that had lords in that army and has an agent that is switched on gets one line with its next message, a notice with `Kind` `battle_report`, `RecordOnly`, its text in `Since` for that realm: `Lords of yours retreated with <leader>'s army from the human player <Where>, <Date>. ` and then the sentence `Rests` for that realm. It is kept in the file as `{"type": "rests", "battle", "campaign", "realm", "text", ...}` and told again after a load like the battle itself.
+- Nothing of a report goes onto my screen or to my lieutenant.
 - Several goes at one battle of the map: a `BattleReport` for each folder. All but the last have `Ended` `without a winner`, `LeftByPlayer` true, `Lost` -1.
 
 **The page.** `Page(realm)`, null when it holds none of that realm:
