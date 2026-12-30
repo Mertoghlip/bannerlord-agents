@@ -363,10 +363,10 @@
   note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to. The second half is my yes to question three.
 - id: mods.new-men-stack
   kind: rule
-  says: "New men come in stacks: when enough places of a formation are open, or the oldest has waited long enough. A stack is never larger than the number of men who still stand in that formation."
+  says: "New men come in stacks: when enough places of a formation are open or the oldest has waited long enough, and never more than still stand there. A side with fewer standing men than one stack gets its next without that wait and that limit."
   uses: [mods.open-place, mods.new-men-enough, mods.new-men-wait, mods.new-men-most]
   because: [mods.new-men-replace]
-  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to. So a handful of men behind the other line can't call in an army.
+  note: "Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to. So a handful of men behind the other line can't call in an army. The last sentence was added the same night, after a reader found that a nearly wiped-out side would have got its reserve in drops. What it means: with fewer than forty men standing on the whole side, up to forty come at once, at the side's pace, also to ten men in a last stand; in a storm still only inside the ground they hold, so as many as there is room for."
 - id: mods.new-men-behind
   kind: rule
   says: In the open, at a siege camp and in a sally, a stack comes behind the last rank of its formation. When the men are scattered or the enemy stands at their back, behind is the side away from the enemy.
@@ -398,9 +398,9 @@
   note: The command center's reading of my words, Dec 30, 2026.
 - id: mods.new-men-gone
   kind: rule
-  says: A formation that has lost its last man is gone. Its open places go to the nearest formation of its kind.
+  says: A formation that lost its last man is gone. Its open places go to the nearest formation of its kind. If none of that kind stands, a few join their nearest kin, and many form up anew behind the nearest formation of their side.
   uses: [mods.open-place]
-  note: My yes to question four of the plan, Dec 30, 2026.
+  note: "The first two sentences are my yes to question four of the plan, Dec 30, 2026. The third was settled by the chat for my own game the same night: else riders would come up inside the archers and stay there. Many is ten or more; kin are foot and archers, riders and horse archers."
 - id: mods.new-men-nobody
   kind: rule
   says: Nobody takes the places of my bodyguards and the generals' guards, nor of men who left with their formation on a retreat. A formation on a retreat gets nobody. After a full retreat, or once the battle is decided, nobody comes.
@@ -486,7 +486,7 @@
   note: One man takes about five thousandths of a second (16 battles, Dec 25 to 30, 2026).
 - id: mods.new-men-nobody-stands
   kind: rule
-  says: When nobody of a side stands on the field any more, its next men come at once at its old place, in a storm the castle's own or the siege camp. Not after a full retreat and not once the battle is decided.
+  says: When nobody of a side stands any more, its next men come at once at its old place. So do a storm's defenders at the castle's own place when none of them stands inside the walls. Not after a full retreat, not once the battle is decided.
   uses: [mods.new-men-nobody]
   because: [mods.new-men-storm]
-  note: Settled by the chat for my own game on Dec 30, 2026; the command center reads my words the same way. The game calls a side beaten after four seconds without a standing man (BattleEndLogic), even with thousands waiting.
+  note: "Settled by the chat for my own game on Dec 30, 2026; the command center reads my words the same way: without a man inside there is no perimeter left to break. The game calls a side beaten after four seconds without a standing man (BattleEndLogic), even with thousands waiting."
