@@ -1231,8 +1231,8 @@ namespace BannerlordAgents.Tools
             if (!OurSiege(t) || t.Finished || t.Order.At == null || !t.Settings.TryGetValue("pull_back", out double limit) || !(limit > 0)) return null;
             double hours = t.Settings.TryGetValue("near_hours", out double n) ? n : Safer.ReachHours;
             World.Reach r = w.WithinADay(t.Order.At, hours);
-            return "within " + ToolDef.Num(hours) + " hours of march of " + w.Name(t.Order.At) + " now: " + w.ReachText(t.Order.At, hours)
-                   + (r.Lords == 0 ? "" : r.Ours > 0 ? "; that is " + Math.Round(100 * r.Share) + "% of your side's " + Text.N((int)Math.Round(r.Ours)) + ", those who are there or can be there as soon" : "; none of your side could be there as soon")
+            return "Within " + ToolDef.Num(hours) + " hours of march of " + w.Name(t.Order.At) + " now: " + w.ReachText(t.Order.At, hours)
+                   + (r.Lords == 0 ? "" : r.Ours > 0 ? "; that is " + Math.Round(100 * r.Share) + "% of your side's " + Text.N((int)Math.Round(r.Ours)) + " (your lords there, and this siege's who could be there as soon)" : "; none of your side could be there as soon")
                    + ". He pulls back once it has been " + Math.Round(100 * limit) + "% at " + ToolDef.Num(Safer.LimitHours) + " hourly looks running while his camp stands (pull_back " + ToolDef.Num(limit) + ")";
         }
 
