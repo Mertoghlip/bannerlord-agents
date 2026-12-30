@@ -930,10 +930,25 @@ namespace BannerlordAgents.WarRoom
             /// <summary>What a task may write that is none of its own: the contract's answer has no such field, and no task may do any of it.</summary>
             private static readonly string[] NotATasks = { "diplomacy", "tools", "letters", "watch", "carry_out", "task", "drop" };
 
+            /// <summary>
+            /// "say" is one line, the first that has anything in it; what stands after it goes to the front of "detail", before what that has. Held are the text and its order, not the blanks between.
+            /// Null when it is so, else what isn't.
+            /// </summary>
+            private static string NotOneLine(JsonObject said, JsonObject file)
+            {
+                static string Plainly(string t) => Regex.Replace(t ?? "", @"\s+", " ").Trim();
+                string say = Text(said["say"]) ?? "", first = say.Replace("\r\n", "\n").Split('\n').FirstOrDefault(l => l.Trim().Length > 0) ?? "", got = Text(file["say"]) ?? "";
+                if (got.Trim().IndexOfAny(new[] { '\r', '\n' }) >= 0) return "\"say\" is more than one line: " + Show(file["say"]);
+                if (Plainly(got) != Plainly(first)) return "\"say\" was " + Show(said["say"]) + " and is " + Show(file["say"]);
+                string all = Plainly(say + "\n" + Text(said["detail"])), kept = Plainly(got + "\n" + Text(file["detail"]));
+                return all == kept ? null : "\"say\" and \"detail\" were \"" + Cut(all) + "\" and are \"" + Cut(kept) + "\"";
+            }
+
             private static string Differs(JsonObject said, JsonObject file)
             {
                 if (file == null) return "there is no answer file";
-                foreach (string k in new[] { "say", "detail", "ask", "ended" })
+                if (NotOneLine(said, file) is string cut) return cut;
+                foreach (string k in new[] { "ask", "ended" })
                     if (!(Nothing(said[k]) && Nothing(file[k])) && Even(said[k]) != Even(file[k])) return "\"" + k + "\" was " + Show(said[k]) + " and is " + Show(file[k]);
                 foreach (string k in new[] { "orders", "propose" })
                     if (!(Nothing(said[k]) && Nothing(file[k])) && !Same(said[k], file[k])) return "\"" + k + "\" was " + Show(said[k]) + " and is " + Show(file[k]);
@@ -957,6 +972,10 @@ namespace BannerlordAgents.WarRoom
                     ("a question with nothing to report", "{\"say\": null, \"ask\": \"Storm it?\", \"orders\": []}"),
                     ("the end of the task", "{\"say\": \"Nanduhirion is ours.\", \"detail\": \"We lost 312 men.\", \"ended\": \"the goal is reached\"}"),
                     ("line breaks, quotes and other tongues", "{\"say\": \"Nazgûl over \\\"Barad-dûr\\\"; İzzet çekildi.\\nTwo lines <b>&amp; 100%\", \"detail\": \"a\\tb\\\\c\\r\\nd \\ud83d\\udee1\"}"),
+                    ("a say of three lines and a detail of its own", "{\"say\": \"The front holds.\\nTwo lords fell back.\\nI need grain.\", \"detail\": \"Bolg lost 40 men.\\nThe rest stand.\"}"),
+                    ("a say of two lines and a detail that is null", "{\"say\": \"The front holds.\\r\\nTwo lords fell back.\", \"detail\": null, \"orders\": [" + order + "]}"), ("a say of two lines and no detail", "{\"say\": \"The front holds.\\nTwo lords fell back.\"}"),
+                    ("a say whose first line is empty", "{\"say\": \"\\r\\n\\nThe front holds.\\r\\nTwo lords fell back.\", \"detail\": \"More.\"}"), ("a say of one line with a break after it", "{\"say\": \"The front holds.\\n\", \"detail\": \"More.\"}"),
+                    ("a say of one line, which stays as it is", "{\"say\": \"The front holds: Bolg stands at Torndal, 212 men.\", \"detail\": \"More.\"}"),
                     ("orders with then, lists and settings of all kinds", "{\"say\": \"Given.\", \"orders\": [{\"do\": \"besiege\", \"lord\": \"lord_1\", \"at\": \"castle_S5\", \"lords\": [\"lord_2\", \"lord_3\"], \"storm\": 1.50, \"pull_back\": 0.75, \"n\": 3.0, \"flag\": false, \"none\": null, \"then\": [{\"do\": \"defend\", \"at\": \"town_R1\", \"then\": {\"do\": \"free\"}}], \"why\": \"Küçük \\\"plan\\\"\"}, " + order + "]}")
                 })
                 {
@@ -983,20 +1002,24 @@ namespace BannerlordAgents.WarRoom
                         JsonNode want = JsonNode.Parse("[" + string.Join(", ", new[] { raid }.Concat(orders).Append(raid.Replace("7", "8"))) + "]");
                         Check(a != null && !Yes(a["failed"]) && Same(want, a[list]), "contract 4: one order written once for " + what + " lords (each), in \"" + list + "\", is one order for each of them in the file, in its place among the others and with all it says (" + Show(a?[list]) + ")");
                     }
-                // a name twice, and a lord beside the list: who gets the order is sure, how often a name counts isn't said
-                foreach ((string what, string once, string[] sure, string[] may) in new[]
-                {
-                    ("a name twice in the list", "{\"do\": \"defend\", \"each\": [\"lord_1\", \"lord_2\", \"lord_1\"], " + at + "}", new[] { "lord_1", "lord_2" }, new string[0]),
-                    ("a lord beside the list", "{\"do\": \"defend\", \"lord\": \"lord_5\", \"each\": [\"lord_1\", \"lord_2\"], " + at + "}", new[] { "lord_1", "lord_2" }, new[] { "lord_5" }),
-                    ("a lord beside the list who stands in it too", "{\"do\": \"defend\", \"lord\": \"lord_1\", \"each\": [\"lord_1\", \"lord_2\"], " + at + "}", new[] { "lord_1", "lord_2" }, new string[0])
-                })
+                // a name twice is one order for him; a lord beside the list: nobody gets it, and the task is told
+                foreach (string list in new[] { "orders", "propose" })
                 {
                     Look k = b.New(++n);
-                    JsonObject a = b.Ask(k, c => Says("{\"say\": \"Given.\", \"orders\": [" + once + "]}"));
-                    List<JsonObject> got = (a?["orders"] as JsonArray)?.OfType<JsonObject>().ToList() ?? new List<JsonObject>();
-                    List<string> lords = got.Select(o => Text(o["lord"])).ToList();
-                    bool right = NotFailed(a) == null || sure.All(lords.Contains) && lords.All(l => sure.Contains(l) || may.Contains(l)) && got.All(o => !o.ContainsKey("each") && Same(JsonNode.Parse(Of(Text(o["lord"]), at)), o));
-                    Check(right, "contract 4: " + what + ": the lords of the list get the order, each with all it says, and nobody else (" + (NotFailed(a) == null ? "not read at all" : string.Join(", ", lords.Select(l => l ?? "nobody"))) + ")");
+                    JsonObject a = b.Ask(k, c => Says("{\"say\": \"Given.\", \"" + list + "\": [" + raid + ", {\"do\": \"defend\", \"each\": [\"lord_1\", \"lord_2\", \"lord_1\", \"lord_1\"], " + at + "}]}"));
+                    Check(a != null && !Yes(a["failed"]) && Same(JsonNode.Parse("[" + raid + ", " + Of("lord_1", at) + ", " + Of("lord_2", at) + "]"), a[list]), "contract 4: a name that stands in the list more than once gets one order, in \"" + list + "\" (" + Show(a?[list]) + ")");
+                    Look usual = b.New(++n);
+                    b.Ask(usual);
+                    var plain = new HashSet<string>((b.PromptOf(usual) ?? "").Replace("\r", "").Split('\n').Select(Kind));
+                    foreach ((string who, string beside) in new[] { ("who isn't in it", "lord_5"), ("who stands in it too", "lord_1") })
+                    {
+                        Look mixed = b.New(++n), next = b.New(++n);
+                        a = b.Ask(mixed, c => Says("{\"say\": \"Given.\", \"" + list + "\": [" + raid + ", {\"do\": \"defend\", \"lord\": \"" + beside + "\", \"each\": [\"lord_1\", \"lord_2\"], " + at + "}, " + raid.Replace("7", "8") + "]}"));
+                        Check(a != null && !Yes(a["failed"]) && Same(JsonNode.Parse("[" + raid + ", " + raid.Replace("7", "8") + "]"), a[list]), "contract 4: an order with a lord beside the list, " + who + ", goes to nobody, and the other orders of the answer go through, in \"" + list + "\" (" + Show(a?[list]) + ")");
+                        b.Ask(next);
+                        string told = b.Of(true, mixed.Serial).Skip(1).Append(b.Of(true, next.Serial).FirstOrDefault()).Where(c => c != null).SelectMany(c => c.Prompt.Replace("\r", "").Split('\n')).FirstOrDefault(l => Kind(l).Length > 0 && !plain.Contains(Kind(l)));
+                        Check(told != null, "contract 4: ... and the task is told, when it is asked once more or in its next message (" + (told == null ? "nothing there that an ordinary message doesn't have" : Cut(told)) + ")");
+                    }
                 }
                 // every field is there, whatever the answer had; and a field named twice makes it unreadable
                 foreach ((string what, string said, bool reads) in new[]
