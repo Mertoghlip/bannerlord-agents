@@ -157,6 +157,18 @@
   uses: [battle-retreat.saves, battle-retreat.lords-away]
   because: [battle-retreat.no-lord-no-party]
   note: "Settled on Dec 30, 2026, in my stead. Else one blow against the leading lord would break up the whole army that had just got away."
+- id: battle-retreat.lord-dies
+  kind: fact
+  says: When a lord dies in a battle, another hero in his party leads it from then on, outside the army. With none there it breaks up, unless another lord of his clan comes to lead it. If he led the army, that breaks up and the others go on alone.
+  known_from: read
+  where: MapEventSide.HandleMapEventEndForPartyInternal, KillCharacterAction, DisbandPartyCampaignBehavior
+  version: 1.4.8
+- id: battle-retreat.lord-dead
+  kind: rule
+  says: "After a retreat made in the open the party of a lord who died in the battle goes that way too. If it breaks up, it doesn't count as left, and the agent is told so apart from the others, also when the army breaks up with it."
+  uses: [battle-retreat.saves]
+  because: [battle-retreat.lord-dies]
+  note: Settled by the command center on Dec 30, 2026, on a question of the tester's.
 - id: battle-retreat.goes-away
   kind: rule
   says: For a set time after a retreat made in the open, no order leads a lord of that army against me. I am a danger for him like any other enemy then. If that doesn't send him to shelter, and he has nothing else to do, he stands where he is.
@@ -176,8 +188,13 @@
   note: Settled by the command center on Dec 30, 2026. An answer that was already on its way during the battle knows nothing of the retreat.
 - id: battle-retreat.rest-whom
   kind: rule
-  says: It holds for every lord of the side that retreated, whatever becomes of his army or his order, and only towards my own party and an army I ride in. For all other lords and enemies nothing changes.
+  says: It holds for every lord of the side that retreated, whatever becomes of his army or his order, and only towards my own party and every party of an army I ride in. For all other lords and enemies nothing changes.
   uses: [battle-retreat.goes-away]
+- id: battle-retreat.rest-no-storm
+  kind: rule
+  says: While I am inside a place that such a lord besieges, he doesn't storm it as long as this holds. The camp may stay, and it may go up.
+  uses: [battle-retreat.goes-away]
+  note: Settled by the command center on Dec 30, 2026.
 - id: battle-retreat.rest-after
   kind: rule
   says: When the time is up, his order goes on where it stood, an attack on me too. Meanwhile the order counts neither as given up nor as stuck, and his realm's agent knows until when it rests.

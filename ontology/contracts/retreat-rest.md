@@ -10,8 +10,9 @@ What the builders and the tester agree on: names and shapes. What must happen is
 internal static class RetreatRest
 {
     internal sealed class Row { public string Party, Realm; public double From, Until; public int Poke; }
-    /// A retreat was made. parties: the ids of the lords' parties of that side that are left; realmOf: a party's realm; lastPoke: the number of the last message that realm's agent was sent, -1 when it has
-    /// no agent; myRealm: mine, whose parties are never taken in. hours: battle_retreat_rest; 0 or less: nothing is kept. A party that is in it already gets the new row.
+    /// A retreat was made. parties: the ids of the lords' parties of that side that are left; realmOf: a party's realm; lastPoke: the highest number a message to that realm's agent has had in this
+    /// campaign, -1 when it has no agent; myRealm: mine, whose parties are never taken in. hours: battle_retreat_rest; 0 or less: nothing new is kept, and older rows stay. A party that is in it already
+    /// gets the new row.
     internal static void Made(IEnumerable<string> parties, Func<string, string> realmOf, Func<string, int> lastPoke, string myRealm, double now, double hours);
     /// The row that holds now, null when none does.
     internal static Row Of(string party, double now);
@@ -20,20 +21,21 @@ internal static class RetreatRest
     internal static void Reset();
     /// For the save's orders file, null when nothing holds: [{"party","realm","from","until","poke"}].
     internal static JArray Write(double now);
-    /// From the save's orders file; a row that can't be read is left out. now: the hour loaded.
+    /// From the save's orders file, added to what is there (the caller calls Reset first); a row that can't be read is left out. now: the hour loaded.
     internal static void Read(JToken rows, double now);
 }
 ```
 
 - `Of`: a row whose `Until` is later than `now`. `From` isn't later than `now` in a save that holds the battle; a row from after the hour loaded is left out by `Read`.
+- The numbers rise for ever, over loads and new starts of the war room too; a session in which no message was sent yet has the highest one of before.
 - `Holds`: there is such a row and `poke` isn't higher than its `Poke`. An order's number is that of the message it answers (`HandOrder.Poke`); it stays with it through next orders, the guard that begins by itself, the time in an army, and a save and a load.
 - The save's orders file has the rows under `rests`, beside `hosts`. A load clears the table and then reads the save's. A save without them: nothing holds.
 - `PartyRow.RestsTill` (hours, `NaN` when nothing holds) and `PartyRow.RestsPoke` (int, -1 then) give the runner the same, in the hourly copy.
 
 ## 2. What it changes
 
-- **Me** here: my own party, or the leader of an army I ride in.
-- An order that is held doesn't move him at me: no attack on me, no strike at me from a guard or a harassing, no breaking out at me, no relief of a place that I besiege myself, and no joining a fight against me. The attack waits and is tried again at each hourly look, so it goes on by itself when the time is up. The hours held don't count for an order's own "comes no closer".
+- **Me** here: my own party, and every party of an army I ride in.
+- An order that is held doesn't move him at me: no attack on me, no strike at me from a guard or a harassing, no breaking out at me, no relief of a place that I besiege myself, and no joining a fight against me. A siege of a place that I am in stays, but isn't stormed. The attack waits and is tried again at each hourly look, so it goes on by itself when the time is up. The hours held don't count for an order's own "comes no closer".
 - As the retreat is made, a lord whose move is aimed at me holds his place at once; so does one whose order would send him at me right after a load.
 - For him I and those with me are a danger like any other enemy (`orders.shelters`, with his order's own number). When I am that much stronger he goes to shelter; when I am not, and his order is nothing but this attack, he stands where the retreat set him down. A guard goes back to his round and may strike at others; lords who close in on me together stop doing so.
 - An attack on another enemy, a siege, and help for another lord against anybody else go on.

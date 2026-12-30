@@ -2159,6 +2159,16 @@
   "on": "2026-12-30",
   "text": "34b7217aea17731b"
  },
+ "battle-retreat.lord-dead": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "8cedfb7abdcdc963"
+ },
+ "battle-retreat.lord-dies": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "92e747223ad8ee98"
+ },
  "battle-retreat.lord-down": {
   "by": "battle-agent",
   "on": "2026-12-30",
@@ -2234,10 +2244,15 @@
   "on": "2026-12-30",
   "text": "e67a51f2dcf250f1"
  },
+ "battle-retreat.rest-no-storm": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "1f91c3cac900c236"
+ },
  "battle-retreat.rest-whom": {
   "by": "battle-agent",
   "on": "2026-12-30",
-  "text": "eea5d5215f3b5730"
+  "text": "5f36a5bf6fd5622b"
  },
  "battle-retreat.sally-counts": {
   "by": "battle-agent",

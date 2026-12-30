@@ -24,7 +24,7 @@ internal static class BattleRetreat
 | siege | side | kind | `Not` |
 |---|---|---|---|
 | yes | attacker | any | null: it may retreat |
-| yes | defender | any | `BattleGarrison.NoRetreat`, as before |
+| yes | defender, any other word, or none | any | `BattleGarrison.NoRetreat`, as before for a defender |
 | no | attacker | `field battle`, `battle at a village`, `battle at a siege camp` | null: it may retreat |
 | no | attacker | `sally from a besieged place` | `WithAGarrison` |
 | no | attacker | any other word, or none | `InTheOpen` |
@@ -50,7 +50,7 @@ internal static class BattleRetreat
 
 - The first message of a battle, and the first of a conversation that begins later in it, have the sentences of `Means` in the part THE BATTLE, on a line of their own. So has the look back, where it tells of the battle anew.
 - `Room.Instructions(language, garrison = false, retreat = true, attack = null)`: `(l, true)` is the garrison's text as it was; `(l)` offers `retreat` as it did; `(l, false, false)` is the text for a fight to the death in the open; `attack` is the attacker's part (contract battle-attack). That one offers no `retreat` anywhere, says nothing of a garrison, and has in the part on the end the line `- This battle is fought to the end: there is no "retreat" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.`
-- `Role.Enemy.Instructions(language, battle)` chooses by the battle's side and whether it is a storm. My lieutenant's is the same for every battle, word for word as before.
+- `Role.Enemy.Instructions(language, battle)` chooses by what `Not(kind, side, siege, open)` gives, by whether it is a stormed garrison, and by `about.attack`. My lieutenant's is the same for every battle, word for word as before.
 - Where a retreat is allowed, the text says of the full one: no new men arrive while every formation that has men is on a `retreat`; who has just come runs too; they come again as soon as one of these formations gets another order; once the battle is declared lost, nothing calls it off any more, the men run on, and nobody comes in.
 
 ## 3. The full retreat
@@ -104,6 +104,7 @@ internal sealed class SavedParty
     public int Down;                // ordinary men knocked down in this battle
     public int HurtBefore;          // ordinary men who were hurt before it
     public bool HasLord, LordDown;  // LordDown: he was knocked down in this battle, or hurt before it
+    public bool LordDead, TakesOver, LedArmy;  // he died in it; another hero in the party leads it from now on; his party led the army
 }
 internal static class BattleSaved
 {
@@ -116,7 +117,9 @@ internal static class BattleSaved
     internal static int Prisoners(SavedParty p);
     /// Its lord stays with it.
     internal static bool LordStays(SavedParty p);
-    /// How many stay with it on the map, hurt men and its lord included; 0 for a beaten one.
+    /// It breaks up, for its lord is dead and nobody there takes over.
+    internal static bool BreaksUp(SavedParty p);
+    /// How many stay with it on the map, hurt men and its lord included; 0 for a beaten one and for one that breaks up.
     internal static int Stay(SavedParty p);
     /// For the look back and the log.
     internal static string Told(IEnumerable<SavedParty> parties);
@@ -124,8 +127,16 @@ internal static class BattleSaved
 ```
 
 - `NotMade`: storm: `a storm called off is the game's own`; a `why`: that; not declared: `I left before it was decided`; not mine: `the battle wasn't won for me`; no full retreat: `no full retreat stood`. The first that holds, in this order.
-- `Stay` is `Fit + HurtBefore`, and one more for a lord who is down and stays.
-- `Told`: `Your army is left on the map: 5432 men in 20 parties. 611 who were knocked down are prisoners. Nothing is left of the parties of Rhia and Sevin.` The second sentence only above 0, the third only when there are such; one party: `in 1 party`, `the party of Rhia`. No party left: `Nothing is left of your army on the map: nobody healthy was left in any party.`
+- `Stay` is `Fit + HurtBefore`, and one more for a lord who is down and stays. A dead lord is in none of the numbers; `LordStays` is false for him.
+- `BreaksUp`: `LordDead`, not `TakesOver`, and not `Beaten`.
+- `Prisoners` of a party that breaks up: those knocked down, nobody else.
+- `Told`, each sentence only when there is something to say in it, in this order:
+  1. `Your army is left on the map: 5432 men in 20 parties.` (`in 1 party`), over the parties with a `Stay` above 0. None: `Nothing is left of your army on the map.`
+  2. `611 of its men are prisoners.`: what `Prisoners` gives over all parties. (`1 of its men is a prisoner.`)
+  3. `Nothing is left of the parties of Rhia and Sevin.` (`of the party of Rhia`): the beaten ones.
+  4. `The party of Temun breaks up, for its lord is dead.` (`The parties of Temun and Grisha break up, for their lords are dead.`)
+  5. `Grasha is dead, and somebody else leads that party now.`, one sentence for each such party.
+  6. `The army breaks up, for its leader is dead.`: a party that led the army and whose lord is dead, whoever takes over.
 
 `over.json` has `saved`: what `Told` gave, null when no retreat was made in the open. The look back has it under HOW IT ENDED, after the retreat.
 
