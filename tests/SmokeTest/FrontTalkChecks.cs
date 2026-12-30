@@ -2333,8 +2333,15 @@ namespace SmokeTest
                 Told("No, hold out longer.", Task("change", new JObject { ["card"] = new JObject { ["pull_back"] = 0.9 } }));
                 double after = Limit();
                 SaveAndLoad();   // the run is the game's to keep; what I know of it keeps the number
+                double Known() => FrontCard.Number(on.TryGetValue("lord_girion", out FrontOrder x) ? (x.Order["settings"]?["withdraw_at"] ?? x.Order["withdraw_at"]) : null) ?? double.NaN;
                 double kept = FrontCard.Number(on.TryGetValue("lord_girion", out FrontOrder o) ? (o.Order["settings"]?["withdraw_at"] ?? o.Order["withdraw_at"]) : null) ?? double.NaN;
                 _check(run > 0 && first == 0.75 && stricter == 0.5 && after == 0.5 && kept == 0.5 && line && !_log.Any(l => l.Contains("carries the card's limit")), "lieutenant.task-limit-in-orders: a stricter limit on the changed card reaches an order under way, a looser one doesn't (" + run + ", " + first + ", " + stricter + ", " + after + ", " + kept + ", " + line + " | " + said.Split('\n').Last() + ")");
+                // the front makes it stricter still by itself: a card less strict than that loosens nothing
+                typeof(FrontTalk).GetMethod("IsOnNow", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, new object[] { new FrontOrder { Lord = "lord_girion", Order = JObject.Parse("{\"lord\": \"lord_girion\", \"do\": \"adjust\", \"withdraw_at\": 0.3}") } });
+                double own = Known();
+                _log.Clear();
+                Told("Pull back a little sooner.", Task("change", new JObject { ["card"] = new JObject { ["pull_back"] = 0.4 } }));
+                _check(own == 0.3 && Known() == 0.3 && !_log.Any(l => l.Contains("carries the card's limit")), "lieutenant.task-limit-in-orders: a number the front made stricter by itself isn't loosened by the card's (" + own + ", " + Known() + ")");
             }
 
             private void AllSinceTheLast()

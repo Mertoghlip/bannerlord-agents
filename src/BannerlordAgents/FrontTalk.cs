@@ -820,6 +820,13 @@ namespace BannerlordAgents
         {
             string verb = (LieutenantWords.VerbOf(f.Order) ?? "").Trim().ToLowerInvariant();
             if (verb != "adjust" && verb != "boost" && verb != "add" && verb != "release") OnNow[f.Lord] = f;
+            else if (verb == "adjust" && OnNow.TryGetValue(f.Lord, out FrontOrder on) && on.Order != null)
+            {
+                // the new numbers of the order he holds: a limit it has made stricter by itself isn't loosened when the card changes (UnderWay)
+                JObject numbers = Whole(f.Order), order = Whole((JObject)on.Order.DeepClone());
+                foreach (JProperty p in numbers.Properties()) if (!LookedAt.Contains(p.Name) && FrontCard.Number(p.Value) is double x) { order.Property(p.Name, StringComparison.OrdinalIgnoreCase)?.Remove(); order[p.Name] = x; }
+                on.Order = order;
+            }
             OnItsOrder.Add(f.Lord);
         }
 
@@ -1480,8 +1487,10 @@ namespace BannerlordAgents
         /// <summary>The leader of the army this lord marches in, or has an order to join; null when he leads his own or is in none.</summary>
         private static string LeaderOf(string lord)
         {
-            if (Try(() => ArmyOf(lord), null) is string[] army && army.Length > 0 && !Is(army[0], lord)) return army[0];
-            return PartyOf(lord) is MobileParty p && Orders.Joins(p) is MobileParty to ? (to.Army?.LeaderParty ?? to).LeaderHero?.StringId : null;
+            // asked in every frame for every lord of the card: of the army only its leader
+            MobileParty p = PartyOf(lord), leads = p?.Army?.LeaderParty;
+            if (leads != null && leads != p) return leads.LeaderHero?.StringId;
+            return p != null && Orders.Joins(p) is MobileParty to ? (to.Army?.LeaderParty ?? to).LeaderHero?.StringId : null;
         }
 
         /// <summary>
@@ -1608,7 +1617,7 @@ namespace BannerlordAgents
             // my own order since my yes is the later word, also for one who is on no card
             if (new[] { f.Lord }.Concat(FrontCard.Listed(f.Order["lords"]).Select(l => Try(() => IdOf(l), null) ?? l)).FirstOrDefault(l => MineSince(l, n)) is string mine)
             {
-                Drop(f, "your ruler has ordered " + NameOf(mine) + " himself since that yes");
+                Drop(f, "your ruler has ordered " + NameOf(mine) + " since that yes");
                 return;
             }
             FrontVerdict v = FrontRules.Judge(f.Order, Book.Running, GameNow(f));
