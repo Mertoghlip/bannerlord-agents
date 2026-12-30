@@ -13,7 +13,7 @@ namespace BannerlordAgents
     internal static class OrderNews
     {
         /// <summary>The settings lieutenant.news-names (1 to 40), lieutenant.news-lines (5 to 200) and lieutenant.news-my-lines (1 to 20).</summary>
-        internal const int MostNames = 6, MostLines = 30, MyLines = 3;
+        internal static int MostNames = 6, MostLines = 30, MyLines = 3;
 
         /// <summary>One piece of news as the game hears it. Party is the lord's, Place the castle or town of his order; both can be missing.</summary>
         internal sealed class Line
