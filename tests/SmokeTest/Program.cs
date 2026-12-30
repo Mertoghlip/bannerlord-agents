@@ -41,6 +41,7 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--my-grain") return MyGrainAlone(args);   // grain from my own inventory, by my hand and by my lieutenant, their checks alone
             if (args.Length > 0 && args[0] == "--inside-a-siege") return InsideASiegeAlone();   // orders given to a lord inside a besieged place, their checks alone
             if (args.Length > 0 && args[0] == "--order-news") return OrderNewsAlone(args);   // the order news my lieutenant gets and what I see of it, its checks alone
+            if (args.Length > 0 && args[0] == "--safer-count") return SaferCountAlone(args);   // who could be at a place within a day, limits against them and the enemy hosts, their checks alone
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
             if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);
             if (args.Length > 2 && args[0] == "--waysdump") return WaysDump(args);
@@ -327,6 +328,7 @@ namespace SmokeTest
             MyGrainTests(root);   // Dec 30: grain from my own inventory, in three questions or by my lieutenant on my word
             InsideASiegeTests(root);   // Dec 30: an order given to a lord inside a besieged holding, and who may go out of it
             OrderNewsTests(root);   // Dec 30: the order news my lieutenant gets with each message, drawn together, and what I see of it
+            SaferCountTests(root);   // Dec 30: who could be at a place within a day, a limit held against them, and the enemy hosts
             LieutenantAnswersTests(root);   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
             OneOrderEndsUnitTests(root);   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
             LineAskedUnitTests(root);
