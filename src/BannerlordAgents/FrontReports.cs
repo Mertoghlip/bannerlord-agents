@@ -9,8 +9,10 @@ namespace BannerlordAgents
     /// <summary>One order out of a task, from its answer on, as far as the game has said what became of it (FrontTalk).</summary>
     internal sealed class FrontOrder
     {
-        /// <summary>It waits for the clock; the game took it; the game refused it; it wasn't given, for the front had changed; it waits for my yes.</summary>
-        public const string Waits = "waits", Taken = "taken", Refused = "refused", Dropped = "dropped", Asked = "asked";
+        /// <summary>
+        /// It waits for the clock; the game took it; the game refused it; it wasn't given, for the front had changed; it waits for my yes; I said yes, and it went the way my lieutenant's own of that kind go.
+        /// </summary>
+        public const string Waits = "waits", Taken = "taken", Refused = "refused", Dropped = "dropped", Asked = "asked", Handed = "handed";
 
         /// <summary>The message of the task whose answer held it, and which of its orders it is.</summary>
         public int Chat, Index;
@@ -22,15 +24,20 @@ namespace BannerlordAgents
         public double Hours;
         /// <summary>A report has named it as given and not begun yet: what the game makes of it is told.</summary>
         public bool Reported;
+        /// <summary>As a proposal: its number, which no other of this task has, and the newest message I had written when it was shown to me. Only a later one can be my yes to it.</summary>
+        public int Number, Shown = -1;
+        /// <summary>I said yes to it: by its number, or (ByLieutenant) with the same order written out in my lieutenant's answer, which then went out among that one's orders.</summary>
+        public bool Agreed, ByLieutenant;
         /// <summary>The order as it was written.</summary>
         public JObject Order;
 
-        public JObject ToJson() => new JObject { ["chat"] = Chat, ["index"] = Index, ["run"] = Run, ["lord"] = Lord, ["words"] = Words, ["state"] = State, ["why"] = Why, ["hours"] = Hours, ["order"] = Order?.DeepClone() };
+        public JObject ToJson() => new JObject { ["chat"] = Chat, ["index"] = Index, ["run"] = Run, ["lord"] = Lord, ["words"] = Words, ["state"] = State, ["why"] = Why, ["hours"] = Hours, ["number"] = Number, ["shown"] = Shown, ["agreed"] = Agreed, ["by_lieutenant"] = ByLieutenant, ["order"] = Order?.DeepClone() };
 
         public static FrontOrder Read(JObject o) => new FrontOrder
         {
             Chat = (int?)o["chat"] ?? -1, Index = (int?)o["index"] ?? 0, Run = (int?)o["run"] ?? 0, Lord = (string)o["lord"], Words = (string)o["words"] ?? "an order",
-            State = (string)o["state"] ?? Taken, Why = (string)o["why"], Hours = (double?)o["hours"] ?? 0, Order = o["order"] as JObject
+            State = (string)o["state"] ?? Taken, Why = (string)o["why"], Hours = (double?)o["hours"] ?? 0, Number = (int?)o["number"] ?? 0, Shown = (int?)o["shown"] ?? -1, Agreed = (bool?)o["agreed"] ?? false,
+            ByLieutenant = (bool?)o["by_lieutenant"] ?? false, Order = o["order"] as JObject
         };
     }
 
@@ -89,7 +96,7 @@ namespace BannerlordAgents
             List<FrontOrder> all = fresh.ToList(), waits = all.Where(o => o.State == FrontOrder.Waits).ToList(), dropped = all.Where(o => o.State == FrontOrder.Dropped).ToList(), asked = all.Where(o => o.State == FrontOrder.Asked).ToList();
             if (waits.Count > 0) lines.Add("Given with this and not begun yet: " + string.Join("; ", waits.Take(MostNamed).Select(o => o.Words)) + (waits.Count > MostNamed ? "; and " + (waits.Count - MostNamed) + " more" : "") + ".");
             if (dropped.Count > 0) lines.Add("Not given: " + string.Join("; ", dropped.Take(MostNamed).Select(o => o.Words + " (" + (o.Why ?? "").TrimEnd('.') + ")")) + (dropped.Count > MostNamed ? "; and " + (dropped.Count - MostNamed) + " more" : "") + ".");
-            if (asked.Count > 0) lines.Add("It asks for your yes: " + string.Join("; ", asked.Select(o => o.Words + (string.IsNullOrWhiteSpace(o.Why) ? "" : " (" + o.Why.TrimEnd('.') + ")"))) + ".");
+            if (asked.Count > 0) lines.Add("It asks for your yes: " + string.Join("; ", asked.Select(o => (o.Number > 0 ? "proposal " + o.Number + ": " : "") + o.Words + (string.IsNullOrWhiteSpace(o.Why) ? "" : " (" + o.Why.TrimEnd('.') + ")"))) + ".");
             return lines;
         }
 
@@ -133,12 +140,13 @@ namespace BannerlordAgents
         /// <summary>What became of an order it gave before, by what the game said (lieutenant.task-report-true). held: the run its lord is on now (0: none).</summary>
         internal static string Became(FrontOrder o, int held)
         {
-            string from = o.Words + " (your answer to #" + o.Chat + ")", why = (o.Why ?? "").Trim().TrimEnd('.');
+            string from = (o.Agreed ? "your ruler said yes to " : "") + o.Words + " (your answer to #" + o.Chat + ")", why = (o.Why ?? "").Trim().TrimEnd('.');
             switch (o.State)
             {
                 case FrontOrder.Waits: return from + ": it still waits for the game's clock, so it hasn't begun.";
                 case FrontOrder.Refused: return from + ": REFUSED by the game: " + why + ".";
                 case FrontOrder.Dropped: return from + ": NOT GIVEN: " + why + ".";
+                case FrontOrder.Handed: return from + ": it went the way of your ruler's own dealings of that kind. What becomes of it is told in your other conversation with your ruler.";
                 case FrontOrder.Asked: return from + ": NOT GIVEN; it waits for your ruler's yes" + (why.Length > 0 ? ": " + why : "") + ".";
                 default:
                     return from + ": taken by the game" + (o.Run > 0 && held == o.Run ? " and in force. How far he is with it stands with the lord." : o.Run > 0 ? ". It is no longer the order he is on." : ".") + (why.Length > 0 ? " The game said: " + why + "." : "");

@@ -57,6 +57,7 @@ All of it is written in "task", one step in an answer.
 - **Pass on** what your ruler says about the front (a wish, a warning, an answer to its question): `{"do": "tell", "words": "..."}`, in their words, without adding to them.
 - **Give it back** when they want it back: `{"do": "take_back", "lords": "guard"}`. With "guard", which you write unless their words say otherwise, its lords lift their sieges, go into the nearest castle or town of yours that would hold, and guard it. "keep" lets them go on with the orders they hold, "free" gives them back to the game's own AI.
 - **Its lords are the front's.** Give one of them an order here only when your ruler's words ask for it. He then leaves the front and does what your ruler said, and comes back only when your ruler says so. Say so when it matters: "Harl leaves the front for this."
+- **Its proposals** stand in YOUR FRONT with their numbers. When words your ruler typed since agree to one: `{"do": "agree", "proposals": [2]}`; without "proposals", to all that wait. It is given as it stands, and its lord stays with the front. Don't write that order here as well. What your ruler wants otherwise is an order of their own.
 - YOUR FRONT, in the messages, says what the front did, reported and asked since your last answer. When your ruler asks how it goes, answer from that and from the report. Say of nothing that it has begun before the game says so, a front too.
 
 ## Party AI Controls
