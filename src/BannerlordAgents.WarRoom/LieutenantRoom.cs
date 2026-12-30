@@ -121,6 +121,7 @@ namespace BannerlordAgents.WarRoom
             string prompt = Message(chat, history, report, receipts, string.Join("\n\n", new[] { ChronicleIndex(_c.ChannelDir), OtherTalksNote(_c.ChannelDir) }.Where(x => x != null)));
             string folder = Path.Combine(_logDir, "calls", DateTime.Now.ToString("yyyyMMdd"), DateTime.Now.ToString("HHmmss") + "-chat-" + n);
             Directory.CreateDirectory(folder);
+            if (_leftOut != null) prompt = _leftOut + "\n\n" + prompt;
             Disk.Record(Path.Combine(folder, "prompt.txt"), prompt);
             Say("Message #" + n + ": \"" + Short(said, 80) + "\": asking " + _c.Model + "...");
             CallResult r = Claude.Run(_claude, system, prompt, _c.Model, _c.Effort, _c.ChannelDir, _c.Lookups, _c.TimeoutSeconds, _c.ThinkingCap, tools: routes);
@@ -132,6 +133,7 @@ namespace BannerlordAgents.WarRoom
             }
             Disk.Record(Path.Combine(folder, "raw.jsonl"), r.Raw ?? "");
             JsonObject answer = null;
+            if (r.Ok) _leftOut = null;   // read
             string problem = r.Ok ? ExtractAnswer(r.Text, out answer) : r.Error;
             if (answer == null && r.Ok)
             {
@@ -541,7 +543,9 @@ namespace BannerlordAgents.WarRoom
                 // it wrote one all the same: the game is to begin none, and the lieutenant hears why with its next message
                 answer.Remove("task");
                 Say("Message #" + n + ": " + none + ". That part of its answer is left out.");
-                if (_talk != null) _talk.Unsent = "THE FRONT IN YOUR LAST ANSWER WAS LEFT OUT: " + none + ". No card was shown and nothing has begun. Tell your ruler so.";
+                string left = "THE FRONT IN YOUR LAST ANSWER WAS LEFT OUT: " + none + ". No card was shown and nothing has begun. Tell your ruler so.";
+                if (_talk != null) _talk.Unsent = left;
+                else _leftOut = left;
             }
             KeepLast(chat, answer);
             bool answered = answer != null;
@@ -566,6 +570,9 @@ namespace BannerlordAgents.WarRoom
                 return false;
             }
         }
+
+        /// <summary>The same for a lieutenant whose memory is written anew each time (memory = written), who has no conversation to keep it with: his next message begins with it.</summary>
+        private string _leftOut;
 
         /// <summary>Why the front an answer shows a card for, or begins, can't be handed over: the instructions for its conversation aren't in the folder. Null when they are, or it does neither.</summary>
         private string NoFront(JsonObject answer) => answer?["task"] is JsonObject t && Str(t["do"])?.Trim().ToLowerInvariant() is "card" or "begin" && !File.Exists(_c.FrontTemplate) ? FrontRoom.Missing : null;

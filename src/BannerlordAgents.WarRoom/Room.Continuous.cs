@@ -224,6 +224,24 @@ namespace BannerlordAgents.WarRoom
         /// <summary>The checkpoints and marks as they stand, those that wait to be written too. Throws when their file is there and cannot be read.</summary>
         public List<string> Checkpoints() => Path == null ? new List<string>() : Marks.Lines();
 
+        /// <summary>
+        /// Is the last answer of this conversation one that a save holds, by the sessions its world came through (before)? Null when that can't be told: no such list, or no answer noted yet. The hour
+        /// alone doesn't say it: a save of a game I had left can be later than anything this conversation knows (Dec 30).
+        /// </summary>
+        internal bool? HeldBy(List<KeyValuePair<string, double>> before)
+        {
+            if (before == null || before.Count == 0) return null;
+            foreach (string line in Checkpoints().AsEnumerable().Reverse())
+                try
+                {
+                    // half an hour, as everywhere here: an answer given just after the save was made carries on from it. One from before the sessions were noted can't be told
+                    if (JsonNode.Parse(line) is JsonObject o && o["cp_hours"] is JsonValue v && v.TryGetValue(out double h))
+                        return o["cp_load"] is JsonValue lv && lv.TryGetValue(out string l) ? Memory.InHistory(before, l, h - 0.5) : null;
+                }
+                catch (JsonException) { }
+            return null;
+        }
+
         /// <summary>The last RollBack found a handover as the save's last mark: the conversation was reset to begin from it (and RollBack said false).</summary>
         [System.Text.Json.Serialization.JsonIgnore] public bool AfterHandover;
 
