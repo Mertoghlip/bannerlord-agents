@@ -47,6 +47,7 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--orders-begun") return OrdersBegunAlone(args);   // orders that haven't begun and lords who can't come, their checks alone
             if (args.Length > 0 && args[0] == "--front-wakes") return FrontWakesUnitAlone(args);   // what wakes a front I handed to my lieutenant, its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--front-card") return FrontCardUnitAlone(args);   // the card of a front handed to my lieutenant, its checks alone
+            if (args.Length > 0 && args[0] == "--front-own") return FrontOwnAlone();   // the builder's own checks of a front's card alone, with the older guard order the whole test has by then
             if (args.Length > 0 && args[0] == "--front-talk-unit") return FrontTalkUnitAlone(args);   // a front in my lieutenant's hands, as it goes in the game, its checks alone
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
             if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);

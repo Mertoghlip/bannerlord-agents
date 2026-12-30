@@ -55,6 +55,14 @@ namespace SmokeTest
 
         private static FrontCard FrontOf(string json) => FrontCard.Read(JObject.Parse(json), FrontMade(), out _);
 
+        private static int FrontOwnAlone()
+        {
+            Library.SwapForTest("defend", ToolDef.FromJson(System.IO.File.ReadAllText(System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Fixtures", "defend-0.15.json")), "defend"));
+            FrontCardChecks();
+            Console.WriteLine(_failures == 0 ? "\nALL OF THESE CHECKS PASSED" : "\n" + _failures + " CHECK(S) FAILED");
+            return _failures == 0 ? 0 : 1;
+        }
+
         /// <summary>The card of a task I hand over, how it begins, changes and ends, and which orders it allows (unit front-card).</summary>
         private static void FrontCardChecks()
         {
@@ -408,7 +416,13 @@ namespace SmokeTest
             Check(Of(Strikes("defend", "", strict), "strike_below") == 0.4 && Of(Strikes("harass", "", strict), "strike_below") == 0.4 && Of(Strikes("harass", "", strict), "raid_below") == 0.4 && Of(Strikes("adjust", ", \"storm\": 2", strict), "strike_below") == null
                   && Of(Strikes("defend", ", \"strike_below\": \"always\"", strict), "strike_below") == 0.4 && Of(FrontJudged("{\"do\": \"goto\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"then\": {\"do\": \"defend\", \"at\": \"town_R1\"}}", strict).Order["then"], "strike_below") == 0.4,
                   "front limit: with a card stricter than the usual odds they are written, in a next order too; new numbers for an order under way only where they are named");
-            Check(new[] { "defend", "harass" }.All(v => Library.Get(v).Settings["strike_below"].Default == FrontRules.StrikeBelow) && Library.Get("harass").Settings["raid_below"].Default == FrontRules.RaidBelow, "front limit: the usual odds are those of the order library");
+            // out of the module itself: in the whole test the library holds an older guard order by now, whose usual odds are 0.7 (Fixtures/defend-0.15.json)
+            ToolDef Shipped(string verb)
+            {
+                System.Reflection.Assembly module = typeof(Library).Assembly;
+                using (var r = new System.IO.StreamReader(module.GetManifestResourceStream(module.GetManifestResourceNames().Single(x => x.EndsWith(".Tools.Library." + verb + ".json", StringComparison.OrdinalIgnoreCase))))) return ToolDef.FromJson(r.ReadToEnd(), verb);
+            }
+            Check(new[] { "defend", "harass" }.All(v => Shipped(v).Settings["strike_below"].Default == FrontRules.StrikeBelow) && Shipped("harass").Settings["raid_below"].Default == FrontRules.RaidBelow, "front limit: the usual odds are those of the order library");
             JObject asked = JObject.Parse("{\"do\": \"besiege\", \"lord\": \"Osven\", \"at\": \"town_MM3\", \"pull_back\": 3}");
             string was = asked.ToString();
             FrontRules.Judge(asked, FrontOf(FrontWritten), FrontMade());
