@@ -34,6 +34,11 @@
   says: A siege of the holding comes first, then an enemy marching on it, whom he strikes if his bar allows, then danger to himself, then other enemies to strike, then the holding's food, and last his loop.
   uses: [guard.marched-on, guard.danger]
   note: This is the order within his guard. Help in a fight we would win comes before all of it, as under any order (orders.which-first). Dec 24, 2026.
+- id: guard.looks-first
+  kind: rule
+  says: A guard looks at all this from the moment he gets his order, before he rides anywhere. That holds for a first order, for one that follows another, and for one given anew or with other numbers.
+  uses: [guard.first-things]
+  note: "Dec 30, 2026, from my own game: until then he first rode toward the first stop of his loop for an hour. A guard order given with other numbers begins anew, so a lord who sheltered rode out for that hour. One carried over a load goes on in the step it was in."
 - id: guard.stay-hours
   kind: setting
   says: How long a guard stays at each stop of his loop.
@@ -190,6 +195,11 @@
 - id: guard.caught-inside
   kind: rule
   says: A guard who is inside the holding when a siege begins stays there and stands it with the defenders. The agent is told.
+- id: guard.inside-already
+  kind: rule
+  says: A guard who is inside the holding when he gets his order, and it is besieged, stands the siege from that moment, like one whom the siege caught there. He comes out only as such a guard does.
+  uses: [guard.caught-inside, guard.looks-first, guard.comes-out]
+  note: "Dec 30, 2026, from my own game: at Dale and Westoft five lords were given their guard anew during the siege, and rode out of the gate."
 - id: guard.shelter-at
   kind: setting
   says: How many times our side by him the danger must be before a guard takes shelter.
