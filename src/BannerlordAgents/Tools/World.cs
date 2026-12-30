@@ -1202,7 +1202,15 @@ namespace BannerlordAgents.Tools
             res.Who.Sort((a, b) => a.Eta.CompareTo(b.Eta));
             res.Strength = res.Who.Sum(c => c.Strength);
             res.Ours = OursAt(at, who, px, py, hours);
-            if (at != null && Siege(at.Id) is SiegeRow g && g.BesiegerFaction == Realm) { res.Defenders = g.Defenders; res.DefenderMen = g.DefenderMen; }
+            if (at != null && Siege(at.Id) is SiegeRow g && g.BesiegerFaction == Realm)
+            {
+                // the garrison, the militia and the lords inside: what the game's storm test counts, and no fewer than are there (it counts half with the human player inside)
+                double inside = Math.Max(0, at.GarrisonStrength) + Math.Max(0, at.MilitiaStrength);
+                int men = Math.Max(0, at.Garrison) + Math.Max(0, at.Militia);
+                foreach (PartyRow r in S.Parties) if (r.InSettlement == at.Id && r.Kind == "lord" && !r.Attached && !Own(r)) { inside += StrengthOf(r); men += MenOf(r); }
+                res.Defenders = Math.Max(g.Defenders, inside);
+                res.DefenderMen = Math.Max(g.DefenderMen, men);
+            }
             return res;
         }
 

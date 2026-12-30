@@ -796,6 +796,12 @@ namespace BannerlordAgents.Tools
             }
             if (settings.Keys.Any(OfTheStorm)) t.Memory[ChangedKey] = hours;
             StormRuleNow(t);   // a siege's storm rule with its new numbers, not at the next hour's step
+            // an army that gathered without a next order stands ready in an order that is done; hours given to it now count from when it had gathered (gather.stands-end), so it goes home by them
+            if (t.Finished && !t.Left && Ours(t, "gather") && t.Order.Then == null && string.Equals(t.State, "ready", StringComparison.OrdinalIgnoreCase) && t.Def.States.ContainsKey("stand") && t.Settings.TryGetValue("stand_hours", out double stand) && stand > 0)
+            {
+                t.Finished = false;
+                t.State = "stand";
+            }
             Diag.Event("tool", "adjusted", new { id, tool = t.Def.Name, lord = t.Order.Lord, settings = new Dictionary<string, double>(t.Settings) });
             // a move that takes a number from the settings (a patrol's radius) is made again with the new one
             Snapshot s0 = t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm);
@@ -6540,7 +6546,12 @@ namespace BannerlordAgents.Tools
                             double ours = SideOf(force, force.Waiting.Concat(force.Coming), out double theirs, out _);
                             return theirs / Math.Max(1, ours);
                         }
-                    case "relief_line": { ReliefForce force = ForceFor(H(a[0])); return force != null && force.Speaker?.Order.Party == _t.Order.Party ? force.Line ?? (force.Line = ReliefLine(force)) : null; }
+                    case "relief_line": { ReliefForce force = ForceFor(H(a[0])); 
+                            if (force == null) return null;
+                            // an order an agent wrote for a lord who waits to break that siege says the line for him, where no relief order of ours speaks for all
+                            if (force.Speaker == null && _t.Def.Own && force.Waiting.Any(r => r.Id == (_w.Lead(Me) ?? Me)?.Id)) { force.Speaker = _t; string own = ReliefLine(force); force.Speaker = null; return own; }
+                            return force.Speaker?.Order.Party == _t.Order.Party ? force.Line ?? (force.Line = ReliefLine(force)) : null;
+                        }
                     case "prep_hours": return Nan(_w.PrepHours(Id(a[0])));
                     case "storm_text": return _w.StormText(Id(a[0]));
                     // what a lord's last sale brought, if he made it while this order ran (0.9.4, the sell order's call-back)
