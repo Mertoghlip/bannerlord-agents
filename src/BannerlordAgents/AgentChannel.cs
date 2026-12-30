@@ -789,6 +789,12 @@ namespace BannerlordAgents
             if (_before > 0) Diag.Event("agent", "poke numbers carry on", new { realm = Realm, from = _before + 1 });
         }
 
+        /// <summary>The highest number a poke to this agent has had in this campaign, also when none was sent yet in this session, where LastPoke knows none (Dec 30, RetreatRest). Worker thread.</summary>
+        public int HighestPoke
+        {
+            get { EnsureBefore(null); return Math.Max(_before, _next - 1); }
+        }
+
         // ---------- what the agent reads ----------
 
         /// <summary>The newest poke the agent answered this session (-1 before its first answer).</summary>
@@ -1436,7 +1442,7 @@ namespace BannerlordAgents
             AgentChannel.Answering?.Invoke(f);
             if (orders.Count == 0) { if (theirs == null && !(ans?.Diplomacy > 0) && !(ans?.Letters > 0) && !(ans?.Watches > 0)) Line("file " + name + " (poke #" + poke + "): no orders in it; nothing changes"); return; }
             // ontology:begin read-answer
-            foreach (AgentChannel.AgentOrder o in orders.Where(x => x.Unread == null)) { Attach(o, theirs); OwnNumbers(o); }
+            foreach (AgentChannel.AgentOrder o in orders.Where(x => x.Unread == null)) { Attach(o, theirs); OwnNumbers(o); NotAhead(o, poke); }
             // what can't be read is refused by itself, and the rest goes on (Dec 26, orders.read-alone)
             foreach (AgentChannel.AgentOrder o in orders.Where(x => x.Unread != null)) Receipt(o, "refused", o.Unread, Diag.Hours);
             orders = orders.Where(o => o.Unread == null).ToList();
@@ -1639,6 +1645,18 @@ namespace BannerlordAgents
             }
         }
         // ontology:end read-answer
+
+        /// <summary>
+        /// An order, or one of its next ones, that names a poke nobody has sent yet counts as an answer to the poke of the answer it stands in (Dec 30): by that number an order is told from one given
+        /// before a retreat (RetreatRest).
+        /// </summary>
+        private void NotAhead(AgentChannel.AgentOrder o, int answers)
+        {
+            int highest = HighestPoke;
+            if (o.Poke > highest) o.Poke = answers;
+            for (JObject then = o.Then; then != null; then = then["then"] as JObject)
+                if ((int?)then["poke"] > highest) then["poke"] = answers;
+        }
 
         /// <summary>What became of one tool of an answer, in receipts.log, the orders' record, the episode index and the chronicle.</summary>
         public void ToolReceipt(int poke, string file, int index, Tools.OwnLibrary.Taken r, double hours)

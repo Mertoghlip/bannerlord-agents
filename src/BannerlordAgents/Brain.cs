@@ -389,6 +389,7 @@ namespace BannerlordAgents
             double behind = Background.OrdersBehind;
             Latest = s;
             Roads.Known = s.Roads != null;
+            if (RetreatRest.Unnumbered(s.Hours).Count > 0) Orders.NumberRests(s.Hours);   // normally done at once after the retreat (Orders.RetreatMade)
             Timed(ms, "calibrate", () => Forecast.Calibrate(s));
             if (s.Sight != null) Timed(ms, "sight check", () => Audit.PlayerSight(s.Sight, s.Hours));
             // each agent's own hour, on its realm's view of the copy (since 0.9 every agent the same way)

@@ -70,6 +70,8 @@ namespace BannerlordAgents
         /// <summary>Game's thread, from the hook: null leaves the decision to the game's own test; else whether to storm now.</summary>
         public static bool? Decide(BesiegerCamp camp)
         {
+            // an army that has retreated from me doesn't storm the place I am in, whatever its order says, nor without one (Dec 30, battle-retreat.rest-no-storm)
+            if (Orders.KeepsFromStorm(camp)) return false;
             if (Rules.IsEmpty) return null;
             string leader = camp?.LeaderParty?.StringId;   // his order alone decides (besiege.leader-decides)
             StormRule r = For(leader);
