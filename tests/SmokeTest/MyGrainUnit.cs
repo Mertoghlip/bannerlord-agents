@@ -583,12 +583,10 @@ namespace SmokeTest
             _check(To(Girion) == 7 && To(Brand) == 0 && Grain(Me) == 493, "lieutenant.grain-sure: only what I say yes to is sent, not what I left before (" + ShownAll + ")");
         }
 
-        /// <summary>As the button's checks find the window: open or not, and whether the game would take us for being on the map.</summary>
+        /// <summary>As the button's checks find the window: open or not, and whether the map counts as up.</summary>
         private static string TheWindow()
         {
-            string map;
-            try { map = LieutenantWindow.OnMap().ToString(); } catch (Exception e) { map = e.GetType().Name; }
-            return "IsOpen " + LieutenantWindow.IsOpen + ", its layer " + (Field(typeof(LieutenantWindow), "_layer").GetValue(null) == null ? "none" : "a bare one") + ", OnMap " + map;
+            return "IsOpen " + LieutenantWindow.IsOpen + ", its layer " + (Field(typeof(LieutenantWindow), "_layer").GetValue(null) == null ? "none" : "a bare one") + ", MapUp " + (LieutenantWindow.MapUp == null ? "null" : LieutenantWindow.MapUp().ToString());
         }
 
         private void TheButton()
@@ -610,19 +608,24 @@ namespace SmokeTest
                 Box box = Boxes.Count > before ? Boxes[Boxes.Count - 1] : null;
                 Next();
                 _check(box != null && (none ? box.Tells : box.Whom != null) && Boxes.Count == before + 1 && Stand == stand, "contract, the button: with no window open " + wanted + " comes within the call itself, once (" + Shown(box) + ", " + (Boxes.Count - before) + "; before the call: " + was + "; after it: " + TheWindow() + ")");
-                // as if the window were open: the game's screens aren't here, so its layer is a bare one, and only what closes it can be seen
-                Game();
-                if (none) SetGrain(Me, 0);
-                vm = new LieutenantVM();
-                view.SetValue(null, vm);
-                layer.SetValue(null, System.Runtime.Serialization.FormatterServices.GetUninitializedObject(layer.FieldType));
-                vm.InputText = "half a sentence";
+                // as if the window were open: the game's screens aren't here, so its layer is a bare one, only what closes it can be seen, and that the map is up is said by its own door
+                void WindowOpens(bool map)
+                {
+                    Game();
+                    if (none) SetGrain(Me, 0);
+                    vm = new LieutenantVM();
+                    view.SetValue(null, vm);
+                    layer.SetValue(null, System.Runtime.Serialization.FormatterServices.GetUninitializedObject(layer.FieldType));
+                    vm.InputText = "half a sentence";
+                    LieutenantWindow.MapUp = () => map;
+                }
                 try
                 {
+                    WindowOpens(true);
                     was = TheWindow();
                     stand = Stand;
                     before = Boxes.Count;
-                    // outside the game a frame closes the window by itself, for there is no map; so I look before one has run whether it is shut or something in it was asked for
+                    // a frame may close the window for reasons of its own; so I look before one has run whether it is shut or something in it was asked for
                     List<FieldInfo> marks = typeof(LieutenantWindow).GetFields(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).Where(f => f.FieldType == typeof(bool) && !f.IsLiteral && !f.IsInitOnly).ToList();
                     List<bool> were = marks.Select(f => (bool)f.GetValue(null)).ToList();
                     vm.ExecuteGrain();
@@ -638,8 +641,23 @@ namespace SmokeTest
                     string how = " (before the call: " + was + "; after it: " + called + "; after LieutenantWindow.Frame(): " + framed + ")";
                     _check(asked && !LieutenantWindow.IsOpen, "contract, the button: with the window open, it closes in the next frame" + how);
                     _check(box != null && (none ? box.Tells : box.Whom != null) && Boxes.Count == before + 1 && Stand == stand, "contract, the button: and " + wanted + " comes in that same frame, once: " + Shown(box) + ", " + (Boxes.Count - before) + how);
+                    // the map isn't up yet: it waits until it is, and comes once
+                    WindowOpens(false);
+                    before = Boxes.Count;
+                    vm.ExecuteGrain();
+                    for (int i = 0; i < 4; i++) { LieutenantWindow.Frame(); Next(); }
+                    int early = Boxes.Count - before;
+                    was = TheWindow();
+                    LieutenantWindow.MapUp = () => true;
+                    LieutenantWindow.Frame();
+                    int then = Boxes.Count - before;
+                    box = Boxes.Count > before ? Boxes[Boxes.Count - 1] : null;
+                    for (int i = 0; i < 4; i++) { Next(); LieutenantWindow.Frame(); }
+                    Next();
+                    _check(early == 0, "contract, the button: the map isn't up: no box comes, however many frames pass (" + early + "; " + was + ")");
+                    _check(then == 1 && box != null && (none ? box.Tells : box.Whom != null) && Boxes.Count == before + 1, "contract, the button: once it is up, " + wanted + " comes with the next frame, one and not two (" + then + ", then " + (Boxes.Count - before) + ": " + Shown(box) + "; " + TheWindow() + ")");
                 }
-                finally { view.SetValue(null, null); layer.SetValue(null, null); }
+                finally { view.SetValue(null, null); layer.SetValue(null, null); LieutenantWindow.MapUp = null; }
             }
         }
 
