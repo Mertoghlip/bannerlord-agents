@@ -13,9 +13,6 @@ namespace BannerlordAgents
     /// </summary>
     internal static class FrontReading
     {
-        /// <summary>The setting lieutenant.task-around (10 to 150).</summary>
-        internal const double Around = 45;
-
         // ---------- which task ----------
 
         /// <summary>One task as it is read: its card, the hour before, the news not taken yet, and the order news heard already. A load or another task begins a new one, so nothing old gets in.</summary>
@@ -103,7 +100,7 @@ namespace BannerlordAgents
             var v = new FrontView { Hours = w.Hours };
             if (card == null) return v;
             List<float[]> spots = card.Hold.Concat(card.Take).Concat(card.Places).Distinct().Select(w.Holding).Where(h => h != null).Select(h => new[] { h.X, h.Y }).ToList();
-            bool InArea(float x, float y) => spots.Any(p => (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y) <= Around * Around);
+            bool InArea(float x, float y) => spots.Any(p => (p[0] - x) * (p[0] - x) + (p[1] - y) * (p[1] - y) <= FrontRules.Around * FrontRules.Around);
             Places(w, card, v, InArea);
             Lords(w, card, v, before);
             foreach (var h in w.Hosts())

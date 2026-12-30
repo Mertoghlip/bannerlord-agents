@@ -30,8 +30,8 @@ namespace BannerlordAgents
     /// </summary>
     internal static class FrontRules
     {
-        /// <summary>lieutenant.task-around, in map units.</summary>
-        public const double Around = 45;
+        /// <summary>The setting lieutenant.task-around (10 to 150), in map units: how far from a place of its card a task's area reaches.</summary>
+        internal static double Around = 45;
         private const string PullBack = "pull_back", GiveUp = "give_up_odds";
 
         private static HashSet<string> Set(params string[] words) => new HashSet<string>(words, StringComparer.Ordinal);

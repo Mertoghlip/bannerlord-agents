@@ -12,11 +12,11 @@ namespace BannerlordAgents
     internal sealed class FrontClock
     {
         /// <summary>The settings lieutenant.task-answers-an-hour (5 to 200) and lieutenant.task-kept-for-danger (0 to 100).</summary>
-        internal const int AnswersAnHour = 30, KeptForDanger = 10;
+        internal static int AnswersAnHour = 30, KeptForDanger = 10;
         /// <summary>The settings lieutenant.task-gathers-news (1 to 48) and lieutenant.task-quiet (6 to 240), in hours of the game.</summary>
-        internal const double GathersHours = 6, QuietHours = 24;
+        internal static double GathersHours = 6, QuietHours = 24;
         /// <summary>The setting lieutenant.task-waits (20 to 600), in seconds of real time.</summary>
-        internal const double WaitsSeconds = 180;
+        internal static double WaitsSeconds = 180;
 
         /// <summary>Why it looks (Due), in the words front\chat.json uses.</summary>
         internal const string ForDanger = "danger", ForNews = "news", ForQuiet = "quiet", Again = "again";

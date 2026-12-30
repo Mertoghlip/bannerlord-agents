@@ -42,6 +42,8 @@ namespace BannerlordAgents
         /// <summary>How many orders or lords a line names before it only counts them.</summary>
         internal const int MostNamed = 6;
         internal const int MostPlaces = 40, MostEnemies = 40;
+        /// <summary>How many of those on the way to a place a line names before it only counts them.</summary>
+        internal const int MostComing = 8;
 
         // ---------- when a report is due ----------
 
@@ -190,6 +192,7 @@ namespace BannerlordAgents
                 lines.Add(h.Name + " [" + id + "] (" + h.Kind + ", " + what + "): " + string.Join("; ", parts) + ".");
             }
             if (places.Count > MostPlaces) lines.Add("And " + (places.Count - MostPlaces) + " more places of the card; the report has them.");
+            lines.AddRange(OnTheWay(w, card.Lords));
             bool Near(PartyRow r) => places.Select(w.Holding).Any(h => h != null && (h.X - r.X) * (h.X - r.X) + (h.Y - r.Y) * (h.Y - r.Y) <= around * around);
             List<PartyRow> foes = w.Enemies.Where(r => r.Kind == "lord" && !r.Attached && w.Visible(r) && Near(r)).OrderByDescending(World.StrengthOf).ToList();
             foreach (PartyRow r in foes.Take(MostEnemies))
@@ -199,6 +202,77 @@ namespace BannerlordAgents
             foreach (FrontView.Host h in view?.Hosts ?? new List<FrontView.Host>())
                 lines.Add("AN ENEMY HOST GATHERS" + (h.Place != null ? " near " + w.Name(h.Place) + " [" + h.Place + "]" : "") + ": " + Count(h.Lords.Count, "lord") + (h.Men > 0 ? ", " + Text.N(h.Men) + " men" : "") + ", strength " + Text.N((int)h.Strength) + ": " + Named(h.Lords.Select(l => w.Name(l))) + ".");
             return lines;
+        }
+
+        /// <summary>
+        /// For each place the task's lords besiege, gather at or ride to: who of ours is there, who is on the way and when each arrives, and the strength of all of them together
+        /// (lieutenant.task-on-the-way). All of ours bound there count, not only the task's own; an army once.
+        /// </summary>
+        private static List<string> OnTheWay(World w, IEnumerable<string> lords)
+        {
+            var his = new HashSet<string>(lords, StringComparer.Ordinal);
+            List<PartyRow> ours = w.S.Parties.Where(r => r.Kind == "lord" && w.Own(r)).ToList(), mine = ours.Where(r => r.Leader != null && his.Contains(r.Leader)).ToList();
+            var places = new List<string>();
+            foreach (PartyRow r in mine)
+            {
+                PartyRow lead = GoesWith(w, r);
+                if (lead.Besieging != null) places.Add(lead.Besieging);
+                else if (Rides(lead) is string to) places.Add(to);
+            }
+            foreach (ToolInstance t in Agents.Serving(w.Realm)?.Tools.Values.ToList() ?? new List<ToolInstance>())
+            {
+                if (t.Finished || t.Order.At == null) continue;
+                List<PartyRow> on = mine.Where(r => r.Id == t.Order.Party || t.Order.Lords.Contains(r.Id)).ToList();
+                // one who stands on guard inside the place already rides nowhere
+                if (on.Any(r => r.InSettlement != t.Order.At || t.Def?.Name == "gather")) places.Add(t.Order.At);
+            }
+            return places.Distinct().Select(p => OnTheWay(w, p, ours)).Where(x => x != null).ToList();
+        }
+
+        /// <summary>The lord he goes with, on the way to that one's army too; himself when he goes with nobody.</summary>
+        private static PartyRow GoesWith(World w, PartyRow r) => r.ArmyLeader != null && r.ArmyLeader != r.Id && w.Party(r.ArmyLeader) is PartyRow lead ? lead : r;
+
+        /// <summary>The place he rides to as the game has it, whatever his order; null for one who only rides about a place.</summary>
+        private static string Rides(PartyRow r) => r.Doing == "PatrolAroundPoint" ? null : Views.Toward(r);
+
+        /// <summary>The line of one place; null when nobody of ours is there or bound there.</summary>
+        private static string OnTheWay(World w, string place, List<PartyRow> ours)
+        {
+            if (!w.Locate(place, out float x, out float y, out _, out _)) return null;
+            const double close = 6;   // as near as World counts a lord as being at a place (OursAt)
+            HashSet<string> bound = Runner.BoundFor(w, place, null);
+            bool There(PartyRow r) => r.Besieging == place || r.InSettlement == place || (r.X - x) * (r.X - x) + (r.Y - y) * (r.Y - y) <= close * close;
+            bool Bound(PartyRow r) => bound.Contains(r.Id) || r.Besieging == place || Rides(r) == place;
+            int Heads(PartyRow r) => 1 + ours.Count(m => m.Attached && m.ArmyLeader == r.Id);
+            string Who(PartyRow r) => (r.Name ?? r.Id) + (Heads(r) > 1 ? "'s army of " + Heads(r) + " lords" : "");
+            var here = new List<PartyRow>();
+            var coming = new List<KeyValuePair<PartyRow, double>>();
+            var cannot = new List<string>();
+            foreach (PartyRow r in ours)
+            {
+                if (r.Attached) continue;   // counted with his army
+                if (There(r)) { here.Add(r); continue; }
+                PartyRow lead = GoesWith(w, r);
+                if (!Bound(r) && (ReferenceEquals(lead, r) || !There(lead) && !Bound(lead))) continue;
+                string why = r.InBattle ? "in a fight" : r.Besieging != null ? "besieging " + w.Name(r.Besieging) : r.InSettlement != null && w.Besieged(w.Holding(r.InSettlement)) ? "shut in at " + w.Name(r.InSettlement) : null;
+                double hours = why == null ? w.HoursFor(r, place) : double.NaN;
+                if (double.IsNaN(hours)) cannot.Add(Who(r) + " (" + (why ?? "no way there") + ")");
+                else coming.Add(new KeyValuePair<PartyRow, double>(r, hours));
+            }
+            if (here.Count + coming.Count + cannot.Count == 0) return null;
+            coming = coming.OrderBy(c => c.Value).ToList();
+            string N(double strength) => Text.N((int)Math.Round(strength));
+            double there = here.Sum(World.StrengthOf);
+            string line = "Ours at " + w.Name(place) + ": " + (here.Count == 0 ? "no lord there now" : Count(here.Sum(Heads), "lord") + " there now, strength " + N(there)) + ".";
+            if (coming.Count > 0)
+            {
+                List<string> named = coming.Take(MostComing).Select(c => Who(c.Key) + " (" + N(World.StrengthOf(c.Key)) + ", " + GrainGifts.HoursText(c.Value) + ")").ToList();
+                int more = coming.Skip(MostComing).Sum(c => Heads(c.Key));
+                line += " On the way: " + (more > 0 ? string.Join(", ", named) + " and " + more + " more, the last in " + GrainGifts.HoursText(coming[coming.Count - 1].Value) : Named(named, MostComing)) + "."
+                        + " All together strength " + N(there + coming.Sum(c => World.StrengthOf(c.Key))) + ".";
+            }
+            if (cannot.Count > 0) line += " Bound there, but not counted, for they can't get there now: " + Named(cannot, MostComing) + ".";
+            return line;
         }
     }
 }

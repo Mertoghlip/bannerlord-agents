@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using BannerlordAgents;
+using BannerlordAgents.Tools;
 using Newtonsoft.Json.Linq;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Party;
@@ -37,6 +38,18 @@ namespace SmokeTest
         private static void FrontWords()
         {
             FrontNews News(string kind, string text, bool danger = false) => new FrontNews { Hours = 100, Kind = kind, Text = text, Danger = danger };
+            double waited = FrontClock.WaitsSeconds;
+            try
+            {
+                var clock = new FrontClock();
+                DateTime real = new DateTime(2026, 12, 30, 12, 0, 0);
+                clock.Add(News("siege", "x", true));
+                clock.Looked(100, real);
+                bool before = clock.Overdue(real.AddSeconds(61));
+                FrontClock.WaitsSeconds = 60;
+                Check(!before && clock.Overdue(real.AddSeconds(61)), "front: a setting of the clock can be set, and holds at once");
+            }
+            finally { FrontClock.WaitsSeconds = waited; }
             FrontOrder Order(string state, string why = null, int run = 0) => new FrontOrder { Chat = 4, Index = 1, Lord = "lord_a", Words = "Beleg: defend Dale", State = state, Why = why, Run = run };
             Check(FrontReports.Due(3, 100, 172, new FrontNews[0]) && !FrontReports.Due(3, 100, 171, new FrontNews[0]) && FrontReports.Due(3, 100, 101, new[] { News("siege", "x") }) && !FrontReports.Due(3, 100, 101, new[] { News("order", "x"), News("food", "x") })
                   && FrontReports.Due(3, 100, 101, new[] { News("food", "x", true) }) && FrontReports.Due(3, 100, 101, new[] { News("order", "The siege of Nanduhirion was broken.") }) && !FrontReports.Due(3, 100, 101, new[] { News("order", "Imák reached Dale.") }), "front: lieutenant.task-reports: a report is due after the card's days, and at once for a siege or a danger, for an order only when it tells of such a thing");
@@ -90,7 +103,7 @@ namespace SmokeTest
                 Bridge.CampaignId = Campaign1;
                 World();
                 Ready();
-                foreach (Action part in new Action[] { ShownAndBegun, NotOnAnOldYes, ByItsWatches, AnOrder, OnTheDoor, WithTheLimit, OverTheCard, NotAllAtOnce, WhatIOrder, CalledToMyArmy, InThePanel, TheLastLord, OneDies, TakenBackByTheButton, TakenBackInWords, AfterAFight, NoOrderAfterwards, ChangedMeanwhile, ChangedWhileItWaits, NotTwice, OneMessageForAnother, NoAnswer, Unreadable, Reports, AQuestion, ItEnds, Told, TheCardChanges, AChangeOfItsOwn, WithTheSave, SavedWhileItWaits, DangerOverALoad, AnHour, FromAnotherLoad, WithoutTheFile, InTheOrdersFile, TheWindow, NextOrders, OldSieges })
+                foreach (Action part in new Action[] { ShownAndBegun, NotOnAnOldYes, ByItsWatches, AnOrder, OnTheDoor, WithTheLimit, OverTheCard, NotAllAtOnce, WhatIOrder, CalledToMyArmy, InThePanel, TheLastLord, OneDies, TakenBackByTheButton, TakenBackInWords, AfterAFight, NoOrderAfterwards, ChangedMeanwhile, ChangedWhileItWaits, NotTwice, OneMessageForAnother, NoAnswer, Unreadable, Reports, AQuestion, ItEnds, Told, TheCardChanges, AChangeOfItsOwn, WithTheSave, SavedWhileItWaits, DangerOverALoad, AnHour, OnTheWay, FromAnotherLoad, WithoutTheFile, InTheOrdersFile, TheWindow, NextOrders, OldSieges })
                 {
                     FrontTalk.GivenForTest = null;
                     _given.Clear();
@@ -880,6 +893,80 @@ namespace SmokeTest
             {
                 Background.Ask(() => { Brain.OnHour(s); return true; }, 20000, out bool _);
                 Quiet();
+            }
+
+            /// <summary>A made-up hour: Girion besieges Dale with another of ours, and the rest are on the road to them, as at Dale on Summer 16, 1091.</summary>
+            private void OnTheWay()
+            {
+                var card = new FrontCard { Take = { "town_dale" }, Hold = { "castle_mine" }, Lords = { "lord_girion" } };
+                Dictionary<int, ToolInstance> orders = Agents.Serving("player_k").Tools;
+                Snapshot s = null;
+                PartyRow Ours(string id, float x, float strength)
+                {
+                    var r = new PartyRow { Id = "p_" + id, Leader = "lord_" + id, Name = id, Faction = "player_k", Kind = "lord", Men = 200, Strength = strength, Speed = 4, X = x, Y = 100, Doing = "Hold" };
+                    s.Parties.Add(r);
+                    s.PartyById[r.Id] = r;
+                    return r;
+                }
+                void Holding(string id, string kind, string faction, float x)
+                {
+                    var h = new SettlementRow { Id = id, Name = id, Kind = kind, Faction = faction, X = x, Y = 100, Gx = x, Gy = 100 };
+                    s.Settlements.Add(h);
+                    s.SettlementById[id] = h;
+                }
+                string Line(string place) => string.Join(" // ", FrontReports.Area(Runner.WorldFor(s), card, null, 45).Where(x => x.StartsWith("Ours at " + place)));
+                void Anew()
+                {
+                    s = Hour(112001, false);
+                    Holding("town_dale", "town", "mordor", 200);
+                    Holding("castle_shut", "castle", "player_k", 190);
+                    s.SettlementById["castle_shut"].BesiegedBy = "mordor";
+                    s.SettlementById["town_dale"].BesiegedBy = "player_k";
+                    PartyRow girion = s.PartyById["p_girion"];
+                    girion.X = 200; girion.InSettlement = null; girion.Besieging = "town_dale"; girion.Strength = 1000;
+                    Ours("elsewhere", 170, 5000);   // nobody sent him
+                    Ours("camped", 201, 500).Besieging = "town_dale";
+                    orders.Clear();
+                }
+                try
+                {
+                    Anew();
+                    string alone = Line("town_dale");
+                    _check(alone == "Ours at town_dale: 2 lords there now, strength 1,500.", "lieutenant.task-on-the-way: with nobody on the way only who is there is told, also one the task doesn't have (" + alone + ")");
+
+                    var siege = new ToolOrder { At = "town_dale", Party = "p_girion" };
+                    for (int i = 10; i >= 1; i--) siege.Lords.Add(Ours("r" + i, 200 - 8 * i, 100 + i).Id);
+                    PartyRow led = Ours("chief", 196 - 8 * 11, 300), with = Ours("marcher", 196 - 8 * 11, 200), called = Ours("called", 207, 50), fights = Ours("fighter", 180, 700), shut = Ours("shut", 190, 700), lost = Ours("lost", 90000, 700);
+                    led.ArmyLeader = with.ArmyLeader = led.Id; with.Attached = true; led.ArmyStrength = 500; led.ArmyMen = 400; led.ArmyParties = 2;
+                    called.ArmyLeader = "p_girion";
+                    fights.InBattle = true;
+                    shut.InSettlement = "castle_shut";
+                    foreach (PartyRow r in new[] { led, with, fights, shut, lost }) siege.Lords.Add(r.Id);
+                    orders[900] = new ToolInstance { Id = 900, Order = siege };
+                    string line = Line("town_dale"), first = GrainGifts.HoursText(Runner.WorldFor(s).HoursFor(s.PartyById["p_r1"], "town_dale")), last = GrainGifts.HoursText(Runner.WorldFor(s).HoursFor(led, "town_dale"));
+                    int[] at = new[] { "called (50, ", "r1 (101, " + first, "r2 (102, ", "r7 (107, " }.Select(x => line.IndexOf(x, StringComparison.Ordinal)).ToArray();
+                    _check(line.StartsWith("Ours at town_dale: 2 lords there now, strength 1,500. On the way: ") && at.All(x => x > 0) && at.SequenceEqual(at.OrderBy(x => x)) && !line.Contains("r8 (") && first != last,
+                           "who is on the way is told with his strength and his hours, the nearest first, eight by name; one called to the army that lies there is one of them (" + line + ")");
+                    _check(line.Contains(" and 5 more, the last in " + last + "."), "the others as a number, each lord of an army in it, with the hours of the last (" + last + ")");
+                    _check(line.Contains(" All together strength " + Text.N(1500 + 50 + Enumerable.Range(1, 10).Sum(i => 100 + i) + 500) + "."), "all of them together, an army once, and nobody whom no order takes there");
+                    _check(line.Contains("fighter (in a fight)") && line.Contains("shut (shut in at castle_shut)") && line.Contains("lost (no way there)"), "one who can't get there is named as that and isn't counted");
+
+                    Anew();
+                    s.PartyById["p_girion"].Besieging = null;
+                    s.PartyById["p_girion"].X = 100;
+                    s.PartyById["p_girion"].InSettlement = "castle_mine";
+                    orders[900] = new ToolInstance { Id = 900, Order = new ToolOrder { At = "castle_mine", Party = "p_girion" } };
+                    string guard = Line("");
+                    orders[900].Def = new ToolDef { Name = "gather" };
+                    orders[900].Order.Lords.Add(Ours("late", 130, 400).Id);
+                    string gathers = Line("castle_mine");
+                    orders[900] = new ToolInstance { Id = 900, Order = new ToolOrder { At = "town_dale", Party = "p_girion" } };
+                    s.PartyById["p_girion"].InSettlement = null;
+                    string rides = Line("town_dale");
+                    _check(guard == "" && gathers.Contains("1 lord there now, strength 1,000. On the way: late (400, ") && gathers.Contains("All together strength 1,400.") && rides.Contains("On the way: lord_girion (1,000, "),
+                           "a place where he gathers or rides to has such a line, one he only guards has none (" + guard + " | " + gathers + " | " + rides + ")");
+                }
+                finally { orders.Clear(); }
             }
 
             private void AnHour()

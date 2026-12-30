@@ -513,6 +513,7 @@ namespace BannerlordAgents
         private static void Ask(DateTime real)
         {
             if (_atLoad && _ask != "begin" && _ask != "words") return;   // until an hour has run the realm's picture is that of the game that was left
+            if (Clock.Overdue(real)) Clock.Failed(real);   // the first time it is asked once more, the second time it is given up
             string why = null;
             if (_ask == "load") why = "again";
             else if (_ask == "changed") { if (Clock.Left(real) > 0) why = Clock.DangerWaits(real) ? "danger" : "news"; }
