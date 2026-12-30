@@ -345,6 +345,7 @@ namespace BannerlordAgents
             LeftAwaited.Clear();
             _lostAtLoad = 0;
             CarryOn.LieutenantTold();
+            CarryOn.OldSiegesTold();   // every message since the load had them (SiegesWithoutLimit)
             LieutenantGold.LoadTold();
         }
 
