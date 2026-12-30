@@ -306,7 +306,7 @@
   says: In a siege camp that I lead no lord leaves by himself, neither for a limit for pulling back nor for hunger.
   uses: [besiege.pulls-back, besiege.hungry-goes]
   because: [decision.i-decide]
-  note: "Whatever number his order names. Once I am gone from the camp they count again from the next hour on. The older bar for withdrawing before a relief acts there as before."
+  note: "Whatever number his order names. Once I am gone from the camp they count again from the next hour on, and the count begins at nothing. The older bar for withdrawing before a relief acts there as before."
 - id: besiege.pulls-back-told
   kind: rule
   says: Of a siege lifted by that limit the agent is told how many lords and men were counted, their strength beside our side's, the nearest of them with their hours and where they stand, the defenders apart, and where our lord goes.
