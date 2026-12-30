@@ -45,8 +45,6 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--safer-options") return SaferOptionsAlone(args);   // the safer options of besiege, relieve and gather, their checks alone
             if (args.Length > 0 && args[0] == "--order-starts") return OrderStartsAlone(args);   // the numbers my lieutenant's orders start with, their checks alone
             if (args.Length > 0 && args[0] == "--orders-begun") return OrdersBegunAlone(args);   // orders that haven't begun and lords who can't come, their checks alone
-            if (args.Length > 0 && args[0] == "--front-card") return FrontCardAlone(args);   // the card of a front handed to my lieutenant, its checks alone
-            if (args.Length > 0 && args[0] == "--front-wakes") return FrontWakesAlone(args);   // what wakes a front I handed to my lieutenant, its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--front-wakes") return FrontWakesUnitAlone(args);   // what wakes a front I handed to my lieutenant, its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--front-card") return FrontCardUnitAlone(args);   // the card of a front handed to my lieutenant, its checks alone
             if (args.Length > 0 && args[0] == "--front-talk-unit") return FrontTalkUnitAlone(args);   // a front in my lieutenant's hands, as it goes in the game, its checks alone
@@ -341,8 +339,6 @@ namespace SmokeTest
             SaferOptionsTests(root);   // Dec 30: a limit for pulling back, the food for the way home, a relief that asks and an army that stands ready
             OrderStartsTests(root);   // Dec 30: the numbers my lieutenant's orders start with where they name none
             OrdersBegunTests(root);   // Dec 30: an order, a gathering or a storm that hasn't begun, and a lord who can't come any more
-            FrontCardTests(root);   // Dec 30: the card of a front handed to my lieutenant: how it begins, changes and ends, and which orders it lets through
-            FrontWakesTests(root);   // Dec 30: what wakes a front I handed to my lieutenant, how many answers it may use, and the game slowing down for a danger
             FrontWakesUnitTests(root);   // Dec 30: what wakes a front I handed to my lieutenant, how many answers it may use, and the game slowing down for a danger
             FrontCardUnitTests(root);   // Dec 30: the card of a front handed to my lieutenant: how it begins, changes and ends, and which orders it lets through
             FrontTalkUnitTests(root);   // Dec 30: a front I hand over to my lieutenant, in the game: my yes, its orders and mine, taking it back, its reports, saves

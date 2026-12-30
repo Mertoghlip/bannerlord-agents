@@ -69,7 +69,7 @@ namespace BannerlordAgents
                 ["lords"] = new JArray(v.Lords.Select(l => With("id", l.Id, "name", l.Name, "besieging", l.Besieging, "in_battle", l.InBattle, "leads", l.Leads, "prisoner", l.Prisoner, "men", l.Men, "strength", l.Strength,
                     "near", l.Near, "food", l.FoodDays, "party", l.Party, "army", l.Army, "in_army", l.InArmy, "inside", l.Inside, "attacked", l.Attacked == null ? null : l.Attacked == true ? "yes" : "no", "small", l.Small, "side", l.Side,
                     "near_men", l.NearMen, "near_lords", l.NearLords, "reached", l.Reached, "told", l.Told, "fought", l.Fought))),
-                ["places"] = new JArray(v.Places.Select(p => With("id", p.Id, "name", p.Name, "ours", p.Ours, "besieged", p.Besieged, "by_us", p.BesiegedByUs, "host_near", p.HostNear, "food", p.FoodDays, "shut", p.Shut))),
+                ["places"] = new JArray(v.Places.Select(p => With("id", p.Id, "name", p.Name, "ours", p.Ours, "besieged", p.Besieged, "by_us", p.BesiegedByUs, "host_near", p.HostNear, "food", p.FoodDays, "shut", p.Shut, "besiegers", p.Besiegers, "told", p.Told))),
                 ["hosts"] = new JArray(v.Hosts.Select(h => With("place", h.Place, "place_name", h.PlaceName, "lords", h.Lords, "men", h.Men, "strength", h.Strength, "x", h.X, "y", h.Y, "told", h.Told)))
             };
         }
@@ -95,7 +95,7 @@ namespace BannerlordAgents
                     Places = Rows("places").Select(p => new FrontView.Place
                     {
                         Id = (string)p["id"], Name = (string)p["name"], Ours = (bool?)p["ours"] ?? false, Besieged = (bool?)p["besieged"] ?? false, BesiegedByUs = (bool?)p["by_us"] ?? false, HostNear = (bool?)p["host_near"] ?? false,
-                        FoodDays = Num(p["food"], double.PositiveInfinity), Shut = Num(p["shut"], double.NaN)
+                        FoodDays = Num(p["food"], double.PositiveInfinity), Shut = Num(p["shut"], double.NaN), Besiegers = Num(p["besiegers"], 0), Told = Num(p["told"], double.NaN)
                     }).ToList(),
                     Hosts = Rows("hosts").Select(h => new FrontView.Host
                     {
@@ -189,6 +189,7 @@ namespace BannerlordAgents
                 {
                     Id = h.Id, Name = h.Name, Ours = ours, Besieged = w.Besieged(h), BesiegedByUs = w.OurSiege(h),
                     FoodDays = ours && w.Besieged(h) ? FoodOf(w.Siege(h.Id)) : double.PositiveInfinity,
+                    Besiegers = ours && w.Besieged(h) ? w.S.Parties.Where(r => r.Kind == "lord" && r.Besieging == h.Id && !r.Attached && !w.Own(r) && !w.Ally(r.Faction)).Sum(World.StrengthOf) : 0,
                     // only for what is held: the way of a host is dear to work out, and only there must lords stay (lieutenant.task-keeps-places)
                     HostNear = ours && card.Hold.Contains(h.Id) && w.HostNear(h.Id, Safer.ReachHours) != null
                 });

@@ -133,6 +133,15 @@ namespace SmokeTest
             Says(Place(2, true, true, food: 2), Place(1, true, true, food: 2.5), "nothing", "once");
             Says(Place(1, true, true), null, "siege!", "a held place besieged at the first look is told");
             Says(Place(1, true, false, true, "prize"), null, "nothing", "what is no danger isn't");
+            // those who besiege a held place: told again at twice what they were when it was told last, over a save too
+            FrontView By(double h, double strength, bool besieged = true, string id = "keep") { FrontView v = Place(h, besieged, true, id: id); v.Places[0].Besiegers = strength; return v; }
+            FrontView camp = By(2, 3000), more = By(3, 5900), twice = By(4, 6000), later = By(5, 11900);
+            Says(camp, By(1, 0, false), "siege!", "its besiegers are told with their strength");
+            Says(more, camp, "nothing", "a siege of it that grows, but not to twice, isn't told again");
+            Says(twice, FrontReading.Kept(Newtonsoft.Json.Linq.JObject.Parse(FrontReading.ToJson(more).ToString())), "siege!", "one that is twice what it was when it was told is, after a load as well");
+            Says(later, twice, "nothing", "and is counted from there");
+            Says(By(6, 12000, id: "other"), By(5, 3000, id: "other"), "nothing", "elsewhere in its area a siege that grows is none");
+            Says(By(3, 4000), Place(2, true, true), "nothing", "one whose strength wasn't known has grown from nothing known");
 
             // hosts
             FrontView Host(double h, int men, params string[] lords) => new FrontView { Hours = h, Hosts = { new FrontView.Host { Place = "keep", Lords = lords.ToList(), Men = men } } };

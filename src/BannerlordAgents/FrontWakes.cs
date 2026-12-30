@@ -52,8 +52,10 @@ namespace BannerlordAgents
             public bool HostNear;
             /// <summary>Ours: how many days its food would last under a siege.</summary>
             public double FoodDays = double.PositiveInfinity;
-            /// <summary>The last hour it was seen under siege (as Lord.Fought).</summary>
-            internal double Shut = double.NaN;
+            /// <summary>The strength of those who besiege it (0: not known).</summary>
+            public double Besiegers;
+            /// <summary>The last hour it was seen under siege (as Lord.Fought), and what the besiegers had when the siege was told last (as Lord.Told).</summary>
+            internal double Shut = double.NaN, Told = double.NaN;
         }
 
         internal sealed class Host
@@ -120,6 +122,7 @@ namespace BannerlordAgents
         {
             if (before == null || kept == null || ReferenceEquals(before, kept)) return;
             foreach (FrontView.Lord l in before.Lords.Where(l => double.IsNaN(l.Told))) l.Told = kept.Lords.FirstOrDefault(x => x.Id == l.Id)?.Told ?? double.NaN;
+            foreach (FrontView.Place p in before.Places.Where(p => double.IsNaN(p.Told))) p.Told = kept.Places.FirstOrDefault(x => x.Id == p.Id)?.Told ?? double.NaN;
             foreach (FrontView.Host h in before.Hosts.Where(h => double.IsNaN(h.Told))) h.Told = kept.Hosts.FirstOrDefault(x => Same(x, h))?.Told ?? double.NaN;
         }
 
@@ -256,7 +259,15 @@ namespace BannerlordAgents
                 string name = p.Name ?? p.Id;
                 bool held = card?.Hold != null && card.Hold.Contains(p.Id), theirs = p.Besieged && !p.BesiegedByUs;
                 bool same = b != null && b.Besieged && p.Besieged && b.BesiegedByUs == p.BesiegedByUs;   // the siege that stood there an hour ago
-                if (theirs && held && !same) tell("siege", name + ", which the task holds, is besieged.", null, p.Id, true);
+                if (theirs && held)
+                {
+                    // a danger: told again once those who besiege it have grown (lieutenant.task-told-again)
+                    double last = !same ? double.NaN : !double.IsNaN(b.Told) ? b.Told : b.Besiegers > 0 ? b.Besiegers : p.Besiegers;
+                    bool grown = same && last > 0 && p.Besiegers >= last * Grown - 1e-9;
+                    if (!same) tell("siege", name + ", which the task holds, is besieged" + (p.Besiegers > 0 ? ", by strength " + N(p.Besiegers) : "") + ".", null, p.Id, true);
+                    else if (grown) tell("siege", "Those who besiege " + name + ", which the task holds, have grown to twice what they were when it was told last: strength " + N(p.Besiegers) + ".", null, p.Id, true);
+                    p.Told = !same || grown || !(last > 0) ? p.Besiegers > 0 ? p.Besiegers : double.NaN : last;
+                }
                 if (b == null) continue;
                 if (b.Besieged && !same)
                 {

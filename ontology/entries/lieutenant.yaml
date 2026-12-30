@@ -462,7 +462,7 @@
   kind: rule
   says: What lasts is told to a task once, when it begins. A danger or an enemy host is told again when it was over in between, or when it has grown by a set share since it was last told.
   uses: [lieutenant.task-news, lieutenant.task-danger, lieutenant.task-host, lieutenant.task-grown]
-  note: "What was told is kept with the save: after a load a danger or a host is told again only when it has grown by that share since."
+  note: "What was told is kept with the save: after a load a danger or a host is told again only when it has grown by that share since. For the siege of a place it holds that is the strength of those who besiege it."
 - id: lieutenant.task-grown
   kind: setting
   says: To how many times its strength when last told a danger or an enemy host must have grown before a task is told of it again.
