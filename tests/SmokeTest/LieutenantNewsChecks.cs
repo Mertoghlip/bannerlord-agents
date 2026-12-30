@@ -48,7 +48,7 @@ namespace SmokeTest
             var unnamed = new List<string>();
             int all = 0;
             // grave though the order goes on, or not grave though nothing of the order says so: sorted by hand
-            var goesOn = new Regex(@"^(A relief |Decide on the storm|\S+ (holds off besieging|storms|lifts the siege|lifted the siege|holds the storm|is (still|now|strong)|pulls back from the siege|leaves the siege of \S+ for want of food))|is besieged by|, besieged by|is now under siege|^The limit at which ");
+            var goesOn = new Regex(@"^(A relief |Decide on the storm|\S+ (holds off besieging|storms|lifts the siege|lifted the siege|holds the storm|is (still|now|strong)|does not set out for|pulls back from the siege|leaves the siege of \S+ for want of food))|is besieged by|, besieged by|is now under siege|^The limit at which | What should they do\?");
             // the order ends there, and he is safely home: what brought him there was told already
             var home = new Regex(@"^\S+ is inside \S+, home from the siege of ");
             System.Reflection.Assembly mod = typeof(OrderNews).Assembly;
@@ -115,6 +115,14 @@ namespace SmokeTest
                 (false, "The order \"Imák recruits\" ended: nothing left to recruit within reach, ranks at 71%; its next order starts."),
                 (false, "The order \"Imák supply Erebor\" ended: Erebor needs no food: it has 390 of 400, about 12 days under siege; its next order starts."),
                 (false, "The order \"Imák defend Erebor\" ended: called to your army."),
+                (false, "The order \"Imák goto Orc Keep\" ended: arrived."),
+                (false, "The order \"Imák station_recruit Erebor\" ended: volunteers are within reach, but he has too little gold: 3,075 and the cheapest of them costs 90."),
+                (true, "Elrond, Elladan and Thorin wait to break the siege of Sirannon. Our side: 3,100, with the 940 inside who would come out beside them. Theirs: 9,800 (the camp 9,800), 316% of ours. The order strikes once our side is 1 times theirs: 6,700 is missing. The relief has waited 24 hours. What should they do? Give them another order, order more lords there, or adjust strike_at or wait_hours; until then they wait on."),
+                (true, "The storm of Nanduhirion has not begun, 12 hours after his order's own rule for it was met: the storm guard holds it."),
+                (true, "One of the lords whom Imák's besiege order waits for at Nanduhirion can't come any more: Táli was taken prisoner. Of the 6 it names 5 are there or can still come. The others wait on."),
+                (false, "Imák has not set out on his defend order (Dale), 26 hours after it was given: he is shut in at Erebor. He is 9 from there. His order goes on."),
+                (false, "Nobody whom Imák waits for at Nanduhirion is there or on his way, 26 hours after his order: Táli is shut in at Erebor. Imák waits on for 10 hours more. His order goes on."),
+                (false, "The storm of Nanduhirion has begun: it is being fought now."),
                 (false, "The order \"Imák raids Fiskvik\" ended: Fiskvik has been looted."),
                 (true, "Your siege camp at Nanduhirion is attacked: Bolga and 12 more struck. Theirs 13 lords, strength 19,949, yours 35 lords, strength 16,815. Nobody leaves this battle until it is over."),
                 (false, "The order \"Imák defend Erebor\" ended: replaced by a Party AI Controls order of the lieutenant's."),
@@ -156,14 +164,14 @@ namespace SmokeTest
             // a message that says itself what it is goes by that, whatever its words (contract safer-orders; camp_attacked is still to come)
             var kinds = new (string News, bool Grave)[]
             {
-                ("camp_attacked", true), ("pulled_back", true), ("gather_broken_off", true), ("storm_not_begun", true), ("relief_asks", true), ("lord_lost", true), ("hungry_home", true), ("not_begun", true), ("storm_begun", false), ("went_home", false)
+                ("camp_attacked", true), ("pulled_back", true), ("gather_broken_off", true), ("storm_not_begun", true), ("relief_asks", true), ("lord_lost", true), ("hungry_home", true), ("not_begun", false), ("storm_begun", false), ("went_home", false)
             };
             OrderNews.Line Of(string news, double hours) => new OrderNews.Line { Hours = hours, Kind = "tool", Text = "Imák tells of the matter " + news + ".", Party = "p1", Place = "town_E1", News = news };
             List<string> amissKinds = kinds.Where(k => OrderNews.Grave(Of(k.News, 1)) != k.Grave).Select(k => k.News).ToList();
             string order = string.Join(" ", OrderNews.Together(kinds.Reverse().Select((k, i) => Of(k.News, 10 + i % 2))).Select(g => kinds.First(k => g.Text.Contains(k.News + ".")).News));
             Check(amissKinds.Count == 0 && !OrderNews.Grave(new OrderNews.Line { Kind = "tool", Text = "Imák's storm of Nanduhirion has begun; its next order does not start.", News = "storm_begun" }) && OrderNews.Grave(new OrderNews.Line { Kind = "tool", Text = "Imák was taken prisoner.", News = "a kind nobody knows" }),
                   "contract safer-orders: what a message says of its own kind sorts it; an unknown kind goes by its words: " + string.Join(" ", amissKinds));
-            Check(Regex.IsMatch(order, "^(?:(?:camp_attacked|pulled_back|gather_broken_off) ){3}(?:(?:storm_not_begun|relief_asks) ){2}(?:(?:lord_lost|hungry_home) ){2}not_begun (?:(?:storm_begun|went_home) ?){2}$"), "lieutenant.news-grave: and has its place among the grave: " + order);
+            Check(Regex.IsMatch(order, "^(?:(?:camp_attacked|pulled_back|gather_broken_off) ){3}(?:(?:storm_not_begun|relief_asks) ){2}(?:(?:lord_lost|hungry_home) ){2}(?:(?:not_begun|storm_begun|went_home) ?){3}$"), "lieutenant.news-grave: and has its place among the grave: " + order);
         }
 
         // ---------- drawn together ----------

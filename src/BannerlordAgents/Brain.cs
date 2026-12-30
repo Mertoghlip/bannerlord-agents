@@ -159,6 +159,7 @@ namespace BannerlordAgents
             MarkLoad(loadedAt, agents);
             Tools.Runner.Reset();
             HostBook.Reset();
+            SightBook.Reset();
             WakeRules.Reset();
             Writes.Reset();
             Outcomes.Reset();
@@ -411,7 +412,7 @@ namespace BannerlordAgents
                 Timed(ms, "orders", () => Tools.Runner.OnHour(v, ag));
                 Timed(ms, "look", () => Observe(v, v.Watched, v.WatchedSees, v.HostileToWatched, false));
                 // the enemy hosts it sees, for their numbers and their growth (Dec 30): every hour, also those no report is written in. No wake comes of it (reports.host-whose)
-                Guarded("the enemy hosts of the hour", () => Timed(ms, "hosts", () => HostBook.Note(Tools.Runner.WorldFor(v))));
+                Guarded("the enemy hosts of the hour", () => Timed(ms, "hosts", () => { Tools.World w = Tools.Runner.WorldFor(v); HostBook.Note(w); SightBook.Note(w); }));
                 Timed(ms, "front", () => FrontReading.Hour(v, ag));
                 // the realm's numbers at each day's start, for the episode index (0.13, C4)
                 if (ag.On && !ag.Config.IsLieutenant) Episodes.MaybeDay(v);
@@ -1160,11 +1161,13 @@ namespace BannerlordAgents
             }
 
             m.SeenLastHour = new HashSet<string>(sees.Keys);
+            ILookup<string, string> marching = s.Parties.Where(p => p.Attached && p.ArmyLeader != null && p.ArmyLeader != p.Id).ToLookup(p => p.ArmyLeader, p => p.Id);
             foreach (KeyValuePair<string, Sighting> kv in sees)
             {
                 if (!s.PartyById.TryGetValue(kv.Key, out PartyRow r) || r.Attached || r.Faction == fid) continue;
                 if (r.Kind != "lord" && r.Kind != "bandit") continue;
                 m.LastSeen[r.Id] = Views.Party(s, r, kv.Value, hostile.Contains(r.Faction ?? "") ? "enemy" : "neutral", null, fid);
+                if (marching.Contains(r.Id)) m.LastSeen[r.Id].With = marching[r.Id].ToList();
             }
             foreach (string id in m.LastSeen.Where(x => s.Hours - x.Value.SeenHours > ForgetHours).Select(x => x.Key).ToList())
             {

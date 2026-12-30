@@ -184,6 +184,8 @@ namespace BannerlordAgents
             // what each realm's agent knows of the enemy hosts from before (Dec 30, reports.host-kept)
             JObject hosts = HostBook.KeepForSave();
             if (hosts.Count > 0) o["hosts"] = hosts;
+            JObject sightings = SightBook.KeepForSave();   // and where it last saw the enemies out of its sight (orders.sightings-kept)
+            if (sightings.Count > 0) o["sightings"] = sightings;
             if (!Files.Overwrite(file, o.ToString(Formatting.None), patient: true))
             {
                 Diag.Alarm("orders_file_not_written", "The orders file of the save " + save + " could not be written (" + file + "), so a load of that save carries no order on.", true, new { save, file });
@@ -222,6 +224,7 @@ namespace BannerlordAgents
                     Told.Clear();
                     Watches.SetPending(null);
                     HostBook.AtLoad(null);
+                    SightBook.AtLoad(null);
                     foreach (string realm in realms) Told[realm] = " " + NoFileForAgent(why, grain.TryGetValue(realm, out int g) ? g : 0);
                 });
                 return;
@@ -232,7 +235,8 @@ namespace BannerlordAgents
             Background.Post("watches carried on", () => Watches.SetPending(watches));
             // and what was written down of the enemy hosts (Dec 30): none in a save from before
             var hosts = o["hosts"] as JObject;
-            Background.Post("enemy hosts carried on", () => HostBook.AtLoad(hosts));
+            var sightings = o["sightings"] as JObject;
+            Background.Post("enemy hosts carried on", () => { HostBook.AtLoad(hosts); SightBook.AtLoad(sightings); });
             var tools = new List<KeyValuePair<JObject, JObject>>();
             var refused = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             void Refuse(string realm, string what) { if (realm == null) return; if (!refused.TryGetValue(realm, out List<string> l)) refused[realm] = l = new List<string>(); l.Add(what); }
@@ -364,7 +368,10 @@ namespace BannerlordAgents
 
         /// <summary>For the lieutenant, with my next words until it has answered some that carried it (Lieutenant.LoadNotes, LoadTold); null: nothing to tell.</summary>
         internal static string LieutenantNote => _lieutenantNote;
-        internal static void LieutenantTold() { _lieutenantNote = null; OldSieges.Clear(); }
+        internal static void LieutenantTold() => _lieutenantNote = null;
+
+        /// <summary>My lieutenant has been told of its sieges from before the limit (SiegesWithoutLimit): called once an answer to a message that listed them is taken, so that no other news of the load uses that one telling up.</summary>
+        internal static void OldSiegesTold() => OldSieges.Clear();
 
         // ---- the lieutenant's sieges from before the limit for pulling back (Dec 30, lieutenant.old-sieges) ----
 
@@ -372,7 +379,7 @@ namespace BannerlordAgents
 
         /// <summary>
         /// A line for each siege order of my lieutenant's that this load carried on and that was given before orders had a limit for pulling back (it goes on as it was given, without one): the lord, the
-        /// place and his withdraw_on_relief. Game's thread. Empty when there is none. It fills at a load (AtLoad) and empties at the next one, or with LieutenantTold, which Lieutenant.LoadTold calls once
+        /// place and his withdraw_on_relief. Game's thread. Empty when there is none. It fills at a load (AtLoad) and empties at the next one, or with OldSiegesTold, once
         /// an answer to a message that told of the load is taken. A save made while it is empty says so (sieges_told), and a load of that save leaves it empty.
         /// </summary>
         internal static List<string> SiegesWithoutLimit() => OldSieges.ToList();

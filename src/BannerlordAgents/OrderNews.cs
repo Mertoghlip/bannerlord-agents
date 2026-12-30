@@ -120,6 +120,8 @@ namespace BannerlordAgents
                 "{lord} lifts the siege of {at} by your bar: the relief",
                 "{lord} pulls back from the siege of {at} by your limit:",
                 "The limit at which {lord} would pull back from the siege of {at} is reached:",
+                "{lord} gives up gathering his army at {at} by his limit for pulling back:",
+                "{lord}'s army no longer stands ready at {at}, by its limit for pulling back:",
                 "{lord} lifted the siege of {at}, but no castle or town of yours is free",
                 "The siege of {at} is given up: ~ is needed to help ~, fighting {foe}^",
                 "The siege of {at} is given up for the fight against {foe}, which {lord} cannot reach in time",
@@ -128,7 +130,13 @@ namespace BannerlordAgents
             Sort(Topic.Storm,
                 "{lord} holds the storm of {at} (the storm guard)",
                 "Decide on the storm of {at}:~ long enough for every lord of other realms",
-                "Decide on the storm of {at}:");
+                "Decide on the storm of {at}:",
+                "The storm of {at} has not begun, ~ hours after",
+                // a relief of ours that waits before a besieged place and asks what to do
+                "~ to break the siege of {at}. Our side: ~ All who are ordered there, however late they come, fall short of that",
+                "~ to break the siege of {at}. Our side: ~ The relief has waited ~ What should they do?",
+                "~ All who are ordered there, however late they come, fall short of that",
+                "~ The relief has waited ~ hours. What should they do?");
             // a lord or an army of ours attacked, as those tell it who ride there or turn back, beaten, taken or gone. A fight is one by its enemy and the place where it is fought, whomever of ours
             // they name in it: many bands go by the same name ("Gundabad Orc Raiders"). Those who turn back name no place, so there the lord they leave tells one fight from another
             Sort(Topic.Lords,
@@ -136,6 +144,8 @@ namespace BannerlordAgents
                 "{lord} rides with all haste to relieve {friend}, fighting {foe}^",
                 "{lord} turns back from helping {friend} against {foe}:",
                 "{lord} leaves the siege of {at} for want of food.",
+                "~ of the lords whom {lord}'s {tool} order waits for at {at} can't come any more:",
+                "~ of the lords whom {lord}'s {tool} order waits for can't come any more:",
                 "{friend}, whom {lord} followed, is gone (",
                 "{friend}, whom {lord} backed as a reserve, is gone (",
                 "{friend}'s party is gone, so {lord} could not join its army",
@@ -145,6 +155,9 @@ namespace BannerlordAgents
                 "{at}, where {lord} was gathering his army, is besieged by {foe} (",
                 "{at}, where {lord} was gathering his army, is besieged",
                 "{at}, where {lord} was gathering his army, is lost",
+                "{at}, where {lord}'s army stood ready, is lost",
+                "{at}, where {lord}'s army stood ready, is besieged",
+                "{lord} does not set out for {at} by his limit for pulling back",
                 "{at} is besieged by strength ~. {lord} goes at the camp:",
                 "{at} is besieged by strength ~, with {lord} inside",
                 "{at} is besieged by strength ~, and its besiegers are out of your sight, so {lord} can't weigh",
@@ -159,6 +172,7 @@ namespace BannerlordAgents
                 "{at} is besieged (your realm does not see by whom) while {lord} is outside it, so his garrison",
                 "{at} is besieged (your realm does not see by whom) while {lord} is outside it, so he cannot garrison",
                 "{at} is now under siege. {lord} is strong enough",
+                "{lord} is strong enough to attack the siege camp at {at}, but stays in place by his limit",
                 "{at} is now under siege, and {lord} is still too weak",
                 "{lord} is strong enough and sets out now to attack the siege camp at {at}.",
                 "{lord} is now strong enough and sets out to attack the siege camp at {at}.",
@@ -207,8 +221,10 @@ namespace BannerlordAgents
                 "{lord} waited ~ hours at {at}, and his army",
                 "{lord}'s army has formed at {at} with every lord~ It has no next order",
                 "{lord}'s army has formed at {at} with every lord",
-                "{lord} gathers an army at {at}, but his order does not say");
+                "{lord} gathers an army at {at}, but his order does not say",
+                "{lord}'s army has stood ready at {at} for ~ hours without another order");
             Sort(Topic.Siege,
+                "The storm of {at} has begun:",
                 "{lord}'s storm of {at} is clear:",
                 "{lord} set out for the walls of {at} ~ and no siege camp of yours stands there yet",
                 "{lord} joins your siege camp at {at} for the storm",
@@ -274,6 +290,9 @@ namespace BannerlordAgents
                 "~ lords no longer march in {friend}'s army",
                 "~ no order of the ruler's own left in Party AI Controls");
             Sort(Topic.Held,
+                "{lord} has not set out on his {tool} order",
+                "Nobody whom {lord} waits for at {at} is there or on his way",
+                "Nobody whom {lord} waits for is there or on his way",
                 "{lord} has not moved for ~ hours, ~ from {at};",
                 "{lord} is held in a raid of {at} that the game began");
         }
@@ -292,16 +311,16 @@ namespace BannerlordAgents
                                       // the end of a recruiting round is never grave, whatever ended it: a place besieged or a lord beaten is news of its own
                                       Recruits = Rule(@"\b(?:recruits?|fills the ranks)\b"),
                                       // the only reasons that say it was done, or that I or my lieutenant wanted something else: any other left it undone
-                                      WhyDone = Rule(@"^(?:called to|joined|handed over|released by|replaced by|the ranks are full|three days at|the target is)[ ,]|\bneeds no food\b| was taken\b| has been looted\b| is no longer an enemy|\bled by the game\b|\bis done\b");
+                                      WhyDone = Rule(@"^(?:arrived\b|volunteers are within reach\b|nothing left to recruit\b)|^(?:called to|joined|handed over|released by|replaced by|the ranks are full|three days at|the target is)[ ,]|\bneeds no food\b| was taken\b| has been looted\b| is no longer an enemy|\bled by the game\b|\bis done\b");
 
         // what an order says of a watch: the parties it names, without their numbers and what they do
         private static readonly Regex Sees = Rule(@"^(?<lord>.+?)(?:, keeping watch at (?<at>.+?)(?:, sees |: )|'s screen near (?<at>.+?) sees )(?<seen>.+)$");
 
-        /// <summary>The kinds of message that say themselves what they are (Line.News, contract safer-orders), and camp_attacked, still to come: a battle at a camp of ours.</summary>
+        /// <summary>The kinds of message that say themselves what they are (Line.News, contract safer-orders). An order that hasn't begun yet and an army that went home after standing ready aren't grave.</summary>
         private static readonly Dictionary<string, Topic> Kinded = new Dictionary<string, Topic>(StringComparer.Ordinal)
         {
             ["camp_attacked"] = Topic.Relief, ["pulled_back"] = Topic.Relief, ["gather_broken_off"] = Topic.Relief, ["relief_asks"] = Topic.Storm, ["storm_not_begun"] = Topic.Storm,
-            ["lord_lost"] = Topic.Lords, ["hungry_home"] = Topic.Lords, ["not_begun"] = Topic.Failed, ["storm_begun"] = Topic.Siege, ["went_home"] = Topic.Guard
+            ["lord_lost"] = Topic.Lords, ["hungry_home"] = Topic.Lords, ["not_begun"] = Topic.Held, ["storm_begun"] = Topic.Siege, ["went_home"] = Topic.Guard
         };
 
         // whom a sign must happen to: anyone; anyone but surely the enemy; surely the enemy

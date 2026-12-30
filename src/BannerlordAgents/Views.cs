@@ -101,6 +101,17 @@ namespace BannerlordAgents
         /// <summary>The holding its doing names (going to, besieging, raiding, defending, patrolling around), when it names one: for the dashboard and the "ask the way" tool.</summary>
         public string Toward;
         public int Men, ArmyMen, ArmyParties;
+        /// <summary>The parties that marched in its army when it was last seen (Dec 30, World.SeenLately): none of them stands where he was seen before as well. In no file an agent reads.</summary>
+        [Newtonsoft.Json.JsonIgnore] public List<string> With;
+        /// <summary>The same army without some of its lords, who are known to be elsewhere now.</summary>
+        internal ViewParty Without(int lords, int men, float strength)
+        {
+            var v = (ViewParty)MemberwiseClone();
+            v.ArmyParties = Math.Max(1, ArmyParties - lords);
+            v.ArmyMen = ArmyMen > 0 ? Math.Max(Men, ArmyMen - men) : 0;
+            v.Strength = Math.Max(0, Strength - strength);
+            return v;
+        }
         public float Strength, X, Y, NearDistance, HoldingDistance;
         /// <summary>One of the realm's own armies (module 0.28.0): its cohesion and the game's change a day (PartyRow.ArmyCohesion; -1: none shown).</summary>
         public float Cohesion = -1f, CohesionPerDay;
@@ -382,7 +393,8 @@ namespace BannerlordAgents
                 v.Borders = Borders(s, fid, v, hostile);
             }
             // the enemy hosts (Dec 30), from the realm's own sight and its whole memory of the lords seen lately, which the view's own list cuts at 25
-            v.Hosts = Hosts.Told(new Tools.World(s, fid, sees, mem?.LastSeen));
+            try { v.Hosts = Hosts.Told(new Tools.World(s, fid, sees, mem?.LastSeen)); }
+            catch (Exception e) { Diag.Error("the enemy hosts of a report", e); }   // no report is lost over them
             // who the human player is and how his battles are fought (0.17.3): for every realm, told in plain words
             v.HumanPlayer = InPerson.Lines(s, fid);
             v.Clocks = Clocks(s, fid, sees, allies, v.ClockItems);

@@ -45,6 +45,8 @@ namespace BannerlordAgents.Tools
         public string Name, About, End;
         /// <summary>For a state that ends the order: the holding of ours where he goes on guard afterwards, when he does (Runner.GoOnGuard; null: the nearest that will do).</summary>
         public Expr GuardAt;
+        /// <summary>For a state that ends the order: the army he leads breaks up as it does, and each of its lords goes home too ("breaks_up", Dec 30, orders.goes-home; ours only).</summary>
+        public bool BreaksUp;
         public ActionDef Do;
         public readonly List<TransitionDef> When = new List<TransitionDef>();
     }
@@ -217,6 +219,8 @@ namespace BannerlordAgents.Tools
             ["nearest_own_fort"] = 0, ["engines_fight"] = 1, ["hours_unchanged"] = 0,
             // Dec 30 (safer orders): the enemies who could be there within so many hours, wherever they are now, and our side beside them
             ["reach_strength"] = 2, ["reach_men"] = 2, ["reach_count"] = 2, ["reach_side"] = 2, ["reach_text"] = 2,
+            // and the order's lords who can't come any more, all that a relief of a siege can still bring, and the relief's state in one line
+            ["lords_can_come"] = 0, ["lost_text"] = 0, ["can_bring"] = 1, ["can_bring_odds"] = 1, ["relief_line"] = 1,
             // the days of food left beyond the way home, and whether the human player leads a siege camp
             ["food_past_home"] = 0, ["my_camp"] = 1
         };
@@ -233,6 +237,11 @@ namespace BannerlordAgents.Tools
             ["reach_strength"] = "reach_strength(x, hours): the strength of the enemy lords and armies within reach of x, a castle, town, village or party: every one in view who could be there within that many hours by his own march, wherever he is now and whatever he does, also inside his own castles and towns, and those on their way there from farther off; one out of view counts for a day where he was last seen. Not counted: those inside x itself, and those who besiege, are shut in or fight elsewhere",
             ["reach_men"] = "reach_men(x, hours): their men", ["reach_count"] = "reach_count(x, hours): how many lords they are",
             ["reach_side"] = "reach_side(x, hours): your side held against them: your lords at x, and those whose order takes them there who could be there within the same hours",
+            ["lords_can_come"] = "lords_can_come(): how many of the order's lords are at its place or can still come there. A lord can't come any more when he is dead or taken, leads no party, is shut in by a siege somewhere else, or has an order (or marches in an army) that takes him elsewhere",
+            ["lost_text"] = "lost_text(): those of the order's lords who can't come any more, in words, each with why; none when all can",
+            ["can_bring"] = "can_bring(h): the strength of all that your realm can still bring to break the siege of its castle or town h, however late: the lords whose order is to break it or to gather for that, wherever they stand, those who ride with them, and the garrison and lords inside when they would come out beside them; an army counts once",
+            ["can_bring_odds"] = "can_bring_odds(h): the enemy's side in a battle at that siege camp, as a share of can_bring(h): above 1 all of them together would still be the weaker. The enemies are those who would be in the battle if it began now; none when h is not besieged",
+            ["relief_line"] = "relief_line(h): how the relief of h stands, in one line: who waits to break that siege, both sides, what is missing, how long the food inside lasts, and who of yours and of the enemy could still come, and by when. Only for one of the lords whose relieve orders wait there, who speaks for them all; none for every other lord",
             ["reach_text"] = "reach_text(x, hours): how many and how strong they are and the nearest of them in words, with their hours and where they stand, and apart from them the defenders of a place you besiege",
             ["food_past_home"] = "food_past_home(): the days of his food left after his march to nearest_own_fort(), below 0 when it doesn't last the way: what he carries himself, and the grain on its way to him that arrives before that is gone; none when there is no such place",
             ["my_camp"] = "my_camp(x): whether the human player leads the siege camp at x (for a party: at the place it besieges)",
@@ -422,7 +431,8 @@ namespace BannerlordAgents.Tools
                 foreach (JProperty p in states.Properties())
                 {
                     if (!(p.Value is JObject so)) { d.Problems.Add("state " + p.Name + " is not an object"); continue; }
-                    var st = new StateDef { Name = p.Name, About = (string)so["about"], End = (string)so["end"] };
+                    var st = new StateDef { Name = p.Name, About = (string)so["about"], End = (string)so["end"], BreaksUp = (bool?)so["breaks_up"] ?? false };
+                    if (st.BreaksUp && (d.Own || st.End == null)) d.Problems.Add("state " + p.Name + ", breaks_up: only a state of our own orders that ends one can say it");
                     string doText = (string)so["do"];
                     if (doText != null) st.Do = d.ParseAction(doText, "state " + p.Name);
                     if (so["guard_at"] != null) st.GuardAt = d.Parse(Text(so["guard_at"]), "state " + p.Name + ", guard_at");
@@ -830,6 +840,9 @@ namespace BannerlordAgents.Tools
             sb.AppendLine("- **then**: an order can carry a next order, started as soon as the first one finishes, e.g. gather, then relieve. It starts when the first one was carried out, also when a lord lost sight of the enemy it named for good; it does not when that order failed or was broken off (an army that broke up before it formed, a raid given up, a place lost).");
             sb.AppendLine("- **An order that is over** never hands its lord back to the game. His next order starts, or an order that ends with him standing leaves him there; otherwise he goes on guard: a defend order, with its usual numbers, at the nearest holding of yours that is not under siege, not one he has just given up, and would hold with him inside if an enemy marches on it (a village never does). You are told once, why his order ended and where he guards; with no such holding he holds where he is. The guard order is his own doing, marked so in your list of orders, and any order of yours replaces it. "
                           + "The same goes for a lord out of an army that a join, a gather or an add of yours brought him into, once it breaks up or its leader is lost (one message for all its lords), for a next order the game refuses, an order that could not be carried over a load, and a tool of yours stopped for being too slow.");
+            sb.AppendLine();
+            sb.AppendLine("An order that doesn't begin: when a lord has not set out some hours after his order (he is neither at what it names nor any nearer to it), when nobody a gathering or a siege waits for is there or on his way, or when a storm you allowed isn't being fought, you are told once, with what holds it as far as it is known. "
+                          + "And you are told at once when a lord whom a gathering, a siege or an order of your own still waits for can't come any more, with why and until when the others wait. These orders all go on as they are.");
             sb.AppendLine();
             sb.AppendLine("Every move and tool also takes caution (default " + ToolDef.Num(Caution.Default) + "), danger_radius (default " + ToolDef.Num(DangerRadius.Default)
                           + ") and danger_hours (default " + ToolDef.Num(DangerHours.Default) + "): " + Caution.About + "; how close counts: " + DangerHours.About + ". Lords holding your orders do not flee by themselves: with caution 0 they stand, whatever comes.");
