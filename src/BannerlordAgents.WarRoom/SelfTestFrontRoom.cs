@@ -212,6 +212,15 @@ namespace BannerlordAgents.WarRoom
             Check(first.Contains("besieged by Grub") && !first.Contains("besieged by Snaga") && !first.Contains("Dale had a feast") && first.Contains("Grub was seen near Northgate") && first.Contains("garrison 300") && !first.Contains("garrison 900") && first.Contains(new string('R', 170)) && first.Contains("DIPLOMACY")
                   && !first.Contains("Rhun: at war") && !next.Contains(new string('R', 170)) && !next.Contains("Grub was seen near Northgate"), "of the realm's report only what names its lords, places and enemies, the rest by its name; what it explains, and old news, once");
             Check(b.Fronts.First().Session == b.Fronts.Last().Session && b.Fronts.All(c => c.Session != null), "all in one conversation");
+            // the question that stands, and a field nobody here knows: whole, under its own name; one that is empty isn't there
+            JsonObject more = b.Message(3, "news", 108);
+            more["question"] = "Shall Harl stay?";
+            more["weather_there"] = new JsonArray("Snow at Northgate.", "The ford is frozen.");
+            more["nothing_new"] = null;
+            b.Answer(room, more);
+            string third = b.Fronts.Last().Prompt;
+            Check(third.Contains("STILL OPEN") && third.Contains("Shall Harl stay?") && !next.Contains("STILL OPEN"), "its question that still stands is shown to it, and none when there is none");
+            Check(third.Contains("WEATHER THERE\n- Snow at Northgate.\n- The ford is frozen.") && !third.Contains("NOTHING NEW") && !third.Contains("LOAD ID"), "a field nobody here knows reaches it whole");
             // the game may write its lists as plain text too
             Check(string.Join("|", FrontRoom.Lines(JsonNode.Parse("\"a\\nb\""))) == "a|b" && string.Join("|", FrontRoom.Lines(JsonNode.Parse("[\"a\\nb\", {\"Hours\": 2200000, \"Text\": \"c\", \"Danger\": true}]"))) == "- a|  b|- DANGER: " + Program.When(2200000) + ": c" && FrontRoom.Lines(null).Count == 0,
                   "a text, a list and news as the game writes them");
