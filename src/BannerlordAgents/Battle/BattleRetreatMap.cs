@@ -278,17 +278,14 @@ namespace BannerlordAgents.Battle
         private static void Done(MapEvent me, Noted n, List<Row> rows)
         {
             var made = new Made { Battle = n.Battle, Hours = CampaignTime.Now.ToHours, Parties = Saved(rows) };
+            foreach (Row r in rows) made.Ids.Add(r.Party.Party.MobileParty?.StringId);
             made.Told = BattleSaved.Told(made.Parties);
-            var rest = new Dictionary<string, string>(StringComparer.Ordinal);   // the lords' parties that are left, each with its realm
-            foreach (Row r in rows)
-            {
-                MobileParty mp = r.Party.Party.MobileParty;
-                made.Ids.Add(mp?.StringId);
-                if (mp != null && mp.IsLordParty && BattleSaved.Stay(r.Saved) > 0) rest[mp.StringId] = mp.MapFaction?.StringId;
-            }
             Last = made;
             Log.Line("the battle agent: a retreat in the open was made: " + made.Told);
-            // RetreatRest.Made(rest.Keys, id => rest[id], realm => int.MaxValue, Hero.MainHero?.MapFaction?.StringId, made.Hours, hours);   // hours: battle_retreat_rest
+            var left = new Dictionary<string, MobileParty>(StringComparer.Ordinal);   // the lords' parties that are left
+            foreach (Row r in rows)
+                if (r.Party.Party.MobileParty is MobileParty mp && mp.IsLordParty && mp.StringId != null && BattleSaved.Stay(r.Saved) > 0) left[mp.StringId] = mp;
+            // RetreatRest.Made(left.Keys, id => left[id].MapFaction?.StringId, realm => int.MaxValue, Hero.MainHero?.MapFaction?.StringId, made.Hours, hours);   // hours: battle_retreat_rest
             if (me.IsRaid) Watch(me, rows);
         }
 
