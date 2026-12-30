@@ -37,6 +37,9 @@ namespace BannerlordAgents.WarRoom
         private readonly HashSet<string> _told = new HashSet<string>(StringComparer.Ordinal);
         private string _toldLoad;
 
+        /// <summary>The last line of order news, which only counts what isn't shown (the module's OrderNews.Told): word for word the same it can stand for other pieces, so it is never taken for told.</summary>
+        private static readonly Regex Counts = new Regex(@"^(?:Your watches: )?(?:And )?\d[\d,. ]* more (?:lines?|since)\b", RegexOptions.CultureInvariant);
+
         private static IEnumerable<string> OfTheLoad(JsonObject chat)
             => new[] { "notes", "letters", "refused", "order_news" }.SelectMany(k => (chat[k] as JsonArray)?.Select(Str).Where(x => x != null) ?? Enumerable.Empty<string>()).Concat(chat["not_in_save"] is JsonObject lost ? new[] { lost.ToJsonString() } : new string[0]);
 
@@ -99,7 +102,7 @@ namespace BannerlordAgents.WarRoom
             if (chat["not_in_save"] is JsonObject lost && _told.Contains(lost.ToJsonString())) chat.Remove("not_in_save");
             foreach (string key in new[] { "notes", "letters", "refused", "order_news" })
                 if (chat[key] is JsonArray told)
-                    for (int i = told.Count - 1; i >= 0; i--) if (Str(told[i]) is string one && _told.Contains(one)) told.RemoveAt(i);
+                    for (int i = told.Count - 1; i >= 0; i--) if (Str(told[i]) is string one && _told.Contains(one) && !(key == "order_news" && Counts.IsMatch(one))) told.RemoveAt(i);
             JsonObject answer = a.Answer;
             JsonArray List(string key) => answer[key] as JsonArray ?? new JsonArray();
             // the game's own rule (LieutenantRules.Gate, WatchProposal): an answer to the watches gives nothing, and what it would give waits as a proposal

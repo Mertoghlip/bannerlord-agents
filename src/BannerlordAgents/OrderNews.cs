@@ -133,9 +133,9 @@ namespace BannerlordAgents
                 "Decide on the storm of {at}:",
                 "The storm of {at} has not begun, ~ hours after",
                 // a relief of ours that waits before a besieged place and asks what to do
-                "~ to break the siege of {at}. Our side: ~ All who are ordered there, however late they come, fall short of that",
+                "~ to break the siege of {at}. Our side: ~ All whose orders are to break this siege, however late they come, fall short of that",
                 "~ to break the siege of {at}. Our side: ~ The relief has waited ~ What should they do?",
-                "~ All who are ordered there, however late they come, fall short of that",
+                "~ All whose orders are to break this siege, however late they come, fall short of that",
                 "~ The relief has waited ~ hours. What should they do?");
             // a lord or an army of ours attacked, as those tell it who ride there or turn back, beaten, taken or gone. A fight is one by its enemy and the place where it is fought, whomever of ours
             // they name in it: many bands go by the same name ("Gundabad Orc Raiders"). Those who turn back name no place, so there the lord they leave tells one fight from another
@@ -178,6 +178,7 @@ namespace BannerlordAgents
                 "{lord} is now strong enough and sets out to attack the siege camp at {at}.",
                 "{lord} is still too weak to attack the siege camp at {at}.",
                 "{lord} waited ~ hours for enough strength to relieve {at}, is still too weak, and gives up",
+                "{lord} waited ~ hours to relieve {at}, is held by his limit for pulling back to the end, and gives up",
                 "{lord} comes out of {at} at the camp of {foe} that besieges it",
                 "{lord} holds back from {foe}'s camp: it is storming {at} now",
                 "{at}, where {lord} meant to shelter, is besieged or lost");
@@ -308,7 +309,7 @@ namespace BannerlordAgents
         // its reasons that are no "done" (lieutenant.news-grave): he is beaten or taken, the place is lost or shut in, or it ended undone
         private static readonly Regex WhyBeaten = Rule(@"taken prisoner|\bdied\b|\bbeaten\b|party is gone"), WhyLost = Rule(@" fell to | is no longer yours or an ally's| is under siege"),
                                       WhyFailed = Rule(@"\bcould not\b|\bcannot\b|the lord is no longer in |joined another lord's army|can no longer give recruits|no food to spare|is no castle or town|\brefused\b|\bfailed\b"),
-                                      // the end of a recruiting round is never grave, whatever ended it: a place besieged or a lord beaten is news of its own
+                                      // a recruiting round (Round)
                                       Recruits = Rule(@"\b(?:recruits?|fills the ranks)\b"),
                                       // the only reasons that say it was done, or that I or my lieutenant wanted something else: any other left it undone
                                       WhyDone = Rule(@"^(?:arrived\b|volunteers are within reach\b|nothing left to recruit\b)|^(?:called to|joined|handed over|released by|replaced by|the ranks are full|three days at|the target is)[ ,]|\bneeds no food\b| was taken\b| has been looted\b| is no longer an enemy|\bled by the game\b|\bis done\b");
@@ -377,7 +378,7 @@ namespace BannerlordAgents
         }
 
         // said beside what an order ended with: the next one, which counted on it, doesn't start; and he is shut in
-        private static readonly Regex NextLost = Rule(@"\b(?:[Ii]ts|the) next order does not start"), ShutIn = Rule(" stays inside .+? while it is besieged"),
+        private static readonly Regex NextLost = Rule(@"\b(?:[Ii]ts|the) next order (?:does not start|was refused)"), ShutIn = Rule(" stays inside .+? while it is besieged"),
                                       GoesOn = Rule(@" goes on guard at (?<to>.+?)(?: \[|,|\.| until )| (?<to>holds where he is)| stays (?<to>inside .+?) while it is besieged");
 
         /// <summary>What comes of it for him, beside what happened: the next order that doesn't start, and where he goes on guard. Each is a thing of its own to know, so lines that differ in it stay apart.</summary>
@@ -417,11 +418,11 @@ namespace BannerlordAgents
             {
                 Match order = OrderWords.Match(end.Groups["order"].Value);
                 string lord = l.Lord ?? Named(order, "lord"), what = order.Success ? Named(order, "what") : Without(end.Groups["order"].Value, l.Lord);
-                return new Reading { About = Recruits.IsMatch(Regex.Split(end.Groups["order"].Value, ", then ")[0]) ? Topic.Rest : Why(l, end.Groups["why"].Value), Lord = lord, Key = "ended|" + what + "|" + Bare(Without(end.Groups["why"].Value, lord)) };
+                return new Reading { About = Round(l, Regex.Split(end.Groups["order"].Value, ", then ")[0], end.Groups["why"].Value), Lord = lord, Key = "ended|" + what + "|" + Bare(Without(end.Groups["why"].Value, lord)) };
             }
             Match over = Over.Match(text);
             if (over.Success)
-                return new Reading { About = Recruits.IsMatch(over.Groups["tool"].Value) ? Topic.Rest : Why(l, over.Groups["why"].Value), Lord = Named(over, "lord"), Key = "over|" + over.Groups["tool"].Value + "|" + l.Place + "|" + Bare(Without(over.Groups["why"].Value, Named(over, "lord"))) };
+                return new Reading { About = Round(l, over.Groups["tool"].Value, over.Groups["why"].Value), Lord = Named(over, "lord"), Key = "over|" + over.Groups["tool"].Value + "|" + l.Place + "|" + Bare(Without(over.Groups["why"].Value, Named(over, "lord"))) };
             foreach (Sentence s in Sentences)
             {
                 Match m = s.In(text);
@@ -448,6 +449,9 @@ namespace BannerlordAgents
         }
 
         private static string Without(string text, string name) => string.IsNullOrEmpty(name) ? text : text.Replace(name, "");
+
+        /// <summary>The end of a recruiting round is no failed order, whatever ended it, unless its lord was beaten or taken: that is the news of him (lieutenant.news-grave).</summary>
+        private static Topic Round(Line l, string order, string why) => !Recruits.IsMatch(order) ? Why(l, why) : WhyBeaten.IsMatch(why) ? Topic.Lords : Topic.Rest;
 
         private static Topic Why(Line l, string why) => WhyLost.IsMatch(why) ? Topic.Lost : WhyBeaten.IsMatch(why) ? Topic.Lords : WhyFailed.IsMatch(why) ? Topic.Failed : WhyDone.IsMatch(why) ? Topic.Over : ByItsWords(l, why) ?? Topic.Failed;
 
