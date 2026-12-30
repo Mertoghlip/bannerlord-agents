@@ -342,12 +342,12 @@
   kind: rule
   says: A task begins only in an answer to words I typed after I could read its card, and only as that card had it. A card that differs in anything is shown to me first and waits for my yes.
   uses: [lieutenant.task-card, lieutenant.unread-proposal, lieutenant.my-word]
-  note: "A lord I ordered away after the card was shown doesn't come with it when I say yes: the task begins without him, and I am told that a word of mine brings him back. The same holds for a changed card that waits."
+  note: "A lord I ordered away after the card was shown doesn't come with it when I say yes: the task begins without him, and I am told that a word of mine brings him back. The same holds for a changed card that waits. When words out of a file are among those an answer is to, a yes begins nothing: the card stays and waits for a yes of its own, as with my gold and my grain."
 - id: lieutenant.task-changed
   kind: rule
   says: What I change in a running task by words I typed holds at once, and I am shown the changed card. A change that my lieutenant thinks of itself waits for my yes.
   uses: [lieutenant.task-card]
-  note: "A plain yes that I typed makes a change that waits hold as well. A place on the card that has fallen since doesn't stand in the way of my change."
+  note: "A plain yes that I typed makes a change that waits hold as well. A place on the card that has fallen since doesn't stand in the way of my change. After a refused order, as after a watch's wake, a change is shown to me and waits for my yes."
 - id: lieutenant.task-most
   kind: setting
   says: How many tasks run at the same time.
