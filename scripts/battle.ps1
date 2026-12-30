@@ -15,7 +15,7 @@
   scripts\battle.ps1 my-off      it stays out
 
   scripts\battle.ps1          shows what is set, and what the last battles left
-  scripts\battle.ps1 review   the last battle that is over, to be read: what the enemy's agent was told, asked and ordered
+  scripts\battle.ps1 review   the last battle that is over, to be read: what the enemy's agent was told, asked and ordered; not what it and its realm's agent say to each other. With -All that too
   scripts\battle.ps1 my-review   the same for my lieutenant
 
   An ordinary PowerShell window refuses scripts. This works in every one, from the repository's folder:
@@ -23,7 +23,7 @@
 
   It only writes battle.txt in %LOCALAPPDATA%\BannerlordAgents\battle; the game reads it as each battle opens, so nothing has to be restarted. Other lines of the file stay as they are.
 #>
-param([ValidateSet('trial', 'agent', 'sieges', 'siege-trial', 'off', 'my-marks', 'my-talk', 'my-orders', 'my-off', 'review', 'my-review', 'show')][string]$Do = 'show')
+param([ValidateSet('trial', 'agent', 'sieges', 'siege-trial', 'off', 'my-marks', 'my-talk', 'my-orders', 'my-off', 'review', 'my-review', 'show')][string]$Do = 'show', [switch]$All)
 
 $ErrorActionPreference = 'Stop'
 $folder = Join-Path $env:LOCALAPPDATA 'BannerlordAgents\battle'
@@ -42,7 +42,7 @@ function Set-Line([string]$key, [string]$value) {
 if ($Do -in 'review', 'my-review') {
     $exe = @((Join-Path $PSScriptRoot '..\build\Modules\BannerlordAgents\BattleRoom\BattleRoom.exe'), 'C:\Program Files (x86)\Steam\steamapps\common\Mount & Blade II Bannerlord\Modules\BannerlordAgents\BattleRoom\BattleRoom.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $exe) { Write-Host 'The battle room''s program is missing.'; exit 1 }
-    $page = if ($Do -eq 'review') { & $exe review } else { & $exe review --for lieutenant }
+    $page = if ($Do -eq 'review' -and $All) { & $exe review --all } elseif ($Do -eq 'review') { & $exe review } else { & $exe review --for lieutenant }
     if ($LASTEXITCODE -ne 0) { Write-Host $page; exit 1 }
     Write-Host $page
     Start-Process $page

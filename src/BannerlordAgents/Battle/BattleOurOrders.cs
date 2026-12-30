@@ -30,7 +30,7 @@ namespace BannerlordAgents.Battle
  ""start"": ""charge"",
  ""steps"": {
   ""charge"": {""order"": {""do"": ""charge"", ""target"": ""=target""}, ""rules"": [
-   {""if"": ""gone(target) or losses(target) - before >= size * (1 - beaten) or seconds_in_step > time"", ""go_on"": ""gather""}]},
+   {""if"": ""gone(target) or losses(target) - before >= size * (1 - beaten) or (not (losses(target) >= 0) and men(target) <= size * beaten) or seconds_in_step > time"", ""go_on"": ""gather""}]},
   ""gather"": {""order"": {""do"": ""go"", ""at"": ""=place""}, ""rules"": [
    {""if"": ""done"", ""end"": ""the strike is over and it has gathered""}]}}}",
 

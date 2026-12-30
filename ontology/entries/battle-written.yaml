@@ -50,7 +50,7 @@
   value: 0.5
   min: 0
   max: 0.95
-  note: "Reworded by the battle agent's chat on Dec 30, 2026: a formation whose fallen are replaced one by one never sinks to half its men, and a strike would always run its whole time. It holds for both ways of new men; so men moved out of the target no longer count as beaten either."
+  note: "Reworded by the battle agent's chat on Dec 30, 2026: a formation whose fallen are replaced one by one never sinks to half its men, and a strike would always run its whole time. It holds for both ways of new men; so men moved out of the target no longer count as beaten either. Where it isn't known how many it has lost, those who still stand there count, as before."
 - id: battle-written.lost-of-theirs
   kind: rule
   says: Written orders and what I ask my lieutenant to tell me can ask how many men a formation of either side has lost so far, fallen or fled off the field, counted for the formation they stood in last.

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using BannerlordAgents.Battle;
 using BannerlordAgents.WarRoom;
 using Newtonsoft.Json;
@@ -16,7 +17,8 @@ namespace BannerlordAgents.BattleRoom
         internal const string FileName = "review.html";
 
         /// <summary>The page's path; null with the reason when there is none.</summary>
-        internal static string Write(string folder, out string fault)
+        /// <remarks>all: also what the enemy's agent and its realm's agent say to each other, which otherwise never reaches me (battle-word.not-for-me).</remarks>
+        internal static string Write(string folder, out string fault, bool all = false)
         {
             fault = null;
             var b = new Battle(folder);
@@ -24,13 +26,24 @@ namespace BannerlordAgents.BattleRoom
             { fault = "that battle isn't over yet; what the enemy's agent asks and plans is only shown afterwards"; return null; }
             b.ReadTo(int.MaxValue, out _);
             if (b.Wakes.Count == 0) { fault = "nothing was asked in that battle"; return null; }
-            string page = Compose(b), path = Path.Combine(folder, FileName);
+            string page = Compose(b, all), path = Path.Combine(folder, FileName);
             Disk.Replace(path, page);
             return path;
         }
 
-        internal static string Compose(Battle b)
+        internal const string NotShown = "What its realm's agent and it say to each other isn't shown here (-All shows it).";
+        /// <summary>The parts of a message in which its realm's agent speaks, each up to the next head of the message's own.</summary>
+        private static readonly Regex Heard = new Regex(@"^(THE WORD OF YOUR REALM'S AGENT|THE PLAN OF YOUR REALM'S AGENT|WHAT YOUR REALM'S AGENT HAD)[^\n]*\n[\s\S]*?(?=^(?:THE WORD OF YOUR REALM'S AGENT|THE PLAN OF YOUR REALM'S AGENT|WHAT YOUR REALM'S AGENT HAD|WHY|Why: |YOUR |THEIR |ORDERS IN FORCE|THE GROUND|THE FIELD|THE BATTLE|WHAT HAS CHANGED|WHAT BECAME|Asked: |Answer )|\z)", RegexOptions.Multiline);
+        private static readonly Regex Speaks = new Regex(@"realm|against_word|at all costs|\b(?:the|its|a) word\b", RegexOptions.IgnoreCase);
+
+        /// <summary>A text without what the two agents say to each other: its parts in a message, and each line in which it is spoken of. Nothing marks the place.</summary>
+        internal static string Hide(string text, bool all)
+            => all || text == null ? text : string.Join("\n", Heard.Replace(text.Replace("\r\n", "\n"), "").Split('\n').Where(l => !Speaks.IsMatch(l)));
+
+        internal static string Compose(Battle b, bool all = true)
         {
+            // my lieutenant's battles have nothing of the kind
+            all |= b.Wakes.Values.Any(w => w["said"] != null || w["war"] != null);
             JObject over = Js.ReadFile(b.OverPath, out _);
             bool mine = b.Wakes.Values.Any(w => w["said"] != null || w["war"] != null);
             var sb = new StringBuilder();
@@ -38,8 +51,9 @@ namespace BannerlordAgents.BattleRoom
             sb.Append("<h1>").Append(mine ? "My lieutenant in a battle" : "The enemy's agent in a battle").Append("</h1>\n<p class=\"about\">");
             sb.Append(E(string.Join(", ", new[] { Js.Str(b.About["kind"]), Js.Str(b.About["place"]), Js.Str(b.About["date"]), Js.Str(b.About["realm"]) }.Where(s => !string.IsNullOrWhiteSpace(s)))));
             sb.Append(". ").Append(E(b.Ended(over) is string r ? "It ended after " + Js.N(Js.Num(over["t"])) + " s: " + End(r, mine) + "." : "Its end wasn't noted.")).Append("</p>\n");
+            if (!all) sb.Append("<p class=\"small\">").Append(E(NotShown)).Append("</p>\n");
             List<KeyValuePair<int, JObject>> wakes = b.Wakes.ToList();
-            for (int i = 0; i < wakes.Count; i++) One(sb, b, wakes[i].Key, wakes[i].Value, i + 1 < wakes.Count ? wakes[i + 1].Value : null);
+            for (int i = 0; i < wakes.Count; i++) One(sb, b, wakes[i].Key, wakes[i].Value, i + 1 < wakes.Count ? wakes[i + 1].Value : null, all);
             return sb.Append("</main></html>\n").ToString();
         }
 
@@ -58,12 +72,12 @@ namespace BannerlordAgents.BattleRoom
             return r;
         }
 
-        private static void One(StringBuilder sb, Battle b, int n, JObject wake, JObject next)
+        private static void One(StringBuilder sb, Battle b, int n, JObject wake, JObject next, bool all)
         {
             string kind = Js.Str(wake["kind"]), name = n.ToString("000"), talk = Path.Combine(b.Folder, "talk");
             double t = Js.Num(wake["t"]);
             JObject file = Js.ReadFile(b.AnswerPath(n), out _), said = file?["answer"] as JObject;
-            sb.Append("<section>\n<h2><span class=\"t\">").Append(kind == "opening" ? "loading" : double.IsNaN(t) ? "" : Js.N(t) + " s").Append("</span> ").Append(E(Js.Str(wake["said"]) is string words ? "I: " + words : string.Join("; ", Js.Lines(wake["why"])))).Append("</h2>\n");
+            sb.Append("<section>\n<h2><span class=\"t\">").Append(kind == "opening" ? "loading" : double.IsNaN(t) ? "" : Js.N(t) + " s").Append("</span> ").Append(E(Js.Str(wake["said"]) is string words ? "I: " + words : string.Join("; ", Js.Lines(wake["why"]).Where(l => all || !Speaks.IsMatch(l))))).Append("</h2>\n");
 
             // the answer first: what it did, and why
             if (file == null) sb.Append("<p class=\"no\">No answer.</p>\n");
@@ -77,10 +91,10 @@ namespace BannerlordAgents.BattleRoom
                 if (lines.Count > 0) { sb.Append("<ul class=\"orders\">"); foreach (string l in lines) sb.Append("<li>").Append(E(l)).Append("</li>"); sb.Append("</ul>\n"); }
                 else if (Js.Str(said?["say"]) == null) sb.Append("<p class=\"small\">It ordered nothing.</p>\n");
                 foreach (string f in a.Faults) sb.Append("<p class=\"no\">Not understood: ").Append(E(f)).Append("</p>\n");
-                if (a.Note != null) sb.Append("<p class=\"note\">Its note: ").Append(E(a.Note)).Append("</p>\n");
+                if (Hide(a.Note, all) is { Length: > 0 } its) sb.Append("<p class=\"note\">Its note: ").Append(E(its)).Append("</p>\n");
                 sb.Append("<p class=\"small\">Answered in ").Append(Js.N(Js.Num(file["seconds"]), 1)).Append(" s.</p>\n");
             }
-            List<string> last = Js.Lines(next?["last"]);
+            List<string> last = Js.Lines(next?["last"]).Where(l => all || !Speaks.IsMatch(l)).ToList();
             if (last.Count > 0) { sb.Append("<p class=\"small\">What became of it:</p><ul class=\"last\">"); foreach (string l in last) sb.Append("<li>").Append(E(l)).Append("</li>"); sb.Append("</ul>\n"); }
 
             if (Js.ReadText(Path.Combine(talk, name + "-questions.txt")) is string asked) Fold(sb, "What it asked, and what it was told (" + asked.Split('\n').Count(l => l.StartsWith("ASKED ", StringComparison.Ordinal)) + ")", asked, true);
@@ -88,9 +102,9 @@ namespace BannerlordAgents.BattleRoom
                 sb.Append("<details><summary>The picture it got</summary><img loading=\"lazy\" alt=\"The field from above at ").Append(Js.N(t)).Append(" s\" src=\"talk/").Append(E(Path.GetFileName(png))).Append("\"></details>\n");
             foreach (string part in new[] { name, name + "b" })
             {
-                if (Js.ReadText(Path.Combine(talk, part + "-message.txt")) is string message) Fold(sb, part == name ? "Everything it was told" : "Asked once more, because its answer couldn't be read", message, false);
-                if (Js.ReadText(Path.Combine(talk, part + "-thinking.txt")) is string thought) Fold(sb, "What it thought", thought, false);
-                if (Js.ReadText(Path.Combine(talk, part + "-reply.txt")) is string reply) Fold(sb, "Its answer as it wrote it", reply, false);
+                if (Js.ReadText(Path.Combine(talk, part + "-message.txt")) is string message) Fold(sb, part == name ? "Everything it was told" : "Asked once more, because its answer couldn't be read", Hide(message, all), false);
+                if (Js.ReadText(Path.Combine(talk, part + "-thinking.txt")) is string thought) Fold(sb, "What it thought", Hide(thought, all), false);
+                if (Js.ReadText(Path.Combine(talk, part + "-reply.txt")) is string reply) Fold(sb, "Its answer as it wrote it", Hide(reply, all), false);
             }
             sb.Append("</section>\n");
         }

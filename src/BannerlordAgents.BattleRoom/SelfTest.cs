@@ -937,6 +937,7 @@ namespace BannerlordAgents.BattleRoom
             LeftOnTheMap();
             Attacks();
             NewMen();
+            NotForMe();
             // written in a battle: into the folder only when it is over
             string root = NewRoot("written"), battle = "20260112-000000";
             Room room = NewRoom(root, out _);
@@ -1091,6 +1092,23 @@ namespace BannerlordAgents.BattleRoom
             Check(Role.Enemy.Instructions("English", b) == Room.Instructions("English", false, false) && !b.MayRetreat, "with both switched off it is the text for a fight to the death");
         }
 
+        /// <summary>The page of a battle that is over leaves out what the two agents say to each other, and says the same line whether there was anything or not (battle-word.not-for-me).</summary>
+        private static void NotForMe()
+        {
+            const string message = "THE BATTLE\nField battle.\nYou lead the army of Rhûn, the attacker.\n\nTHE WORD OF YOUR REALM'S AGENT FOR THIS BATTLE\n- For the whole realm, given D: \"Secret one.\"\n\nWHAT YOUR REALM'S AGENT HAD THESE LORDS DOING\n- Zaya: secret two\n\nTHE PLAN OF YOUR REALM'S AGENT FOR THE CAMPAIGN\n[the-plan, written D]\nSecret three.\nSecret four.\n\nYOUR FORMATIONS\n| infantry | 800 |\n\nWhy: the armies meet\nThe losses in your realm's word are passed since 90 s.\n";
+            string hidden = Review.Hide(message, false);
+            Check(!hidden.Contains("Secret", StringComparison.OrdinalIgnoreCase) && !hidden.Contains("realm") && hidden.Contains("the attacker.") && hidden.Contains("| infantry | 800 |") && hidden.Contains("Why: the armies meet") && Review.Hide(message, true) == message, "what is left of a message: " + hidden);
+            foreach (string word in new[] { null, "For the whole realm: secret." })
+            {
+                var b = new Battle(NewRoot("review" + (word == null ? "-none" : "")));
+                JObject w = Wake("x", 1, "opening");
+                if (word != null) { w["word"] = new JArray(word); w["why"] = new JArray("the losses in your realm's word are reached", "the armies meet"); }
+                b.Take(1, w);
+                string page = Review.Compose(b, false);
+                Check(page.Contains("isn&#39;t shown here (-All shows it).") && !page.Contains("realm&#39;s word"), "the same line, whether there was a word or not");
+            }
+        }
+
         public static class WithTheWord { public static bool BehindFormations => true; public static bool StormDefenders = true; }
         public static class WithoutIt { public static bool Other => true; }
         public static class Off { public static bool BehindFormations => false; }
@@ -1120,11 +1138,17 @@ namespace BannerlordAgents.BattleRoom
             BattleWritten strike = BattleWritten.Ours("strike");
             var order = new BattleOrder { Do = "rules", Rules = "strike", Formation = "foot", Target = "their foot" };
             BattleMoment Now(double t, int men, int lost) => new BattleMoment { T = t, Own = { new BattleFormation { Name = "foot", Men = 100, At = new double[] { 0, 0 } } }, Theirs = { new BattleFormation { Name = "their foot", Men = men, Losses = lost, At = new double[] { 50, 0 } } } };
+            BattleMoment Unknown(double t, int men) { BattleMoment m = Now(t, men, 0); m.Theirs[0].Losses = null; return m; }
             BattleRunner run = BattleRunner.Start(strike, order, Now(0, 100, 20), out string refused);
             Check(refused == null && run != null, "a strike begins: " + refused);
             run.Look(Now(1, 100, 20), false); run.Look(Now(5, 100, 69), false);
             string still = run.Step;
             run.Look(Now(6, 100, 70), false);
+            BattleRunner blind = BattleRunner.Start(strike, order, Unknown(0, 100), out _);
+            blind.Look(Unknown(1, 100), false); blind.Look(Unknown(5, 51), false);
+            string on = blind.Step;
+            blind.Look(Unknown(6, 50), false);
+            Check(on == "charge" && blind.Step == "gather", "where it isn't known, those who stand there count: " + on + ", " + blind.Step);
             Check(still == "charge" && run.Step == "gather", "it ends once half as many have fallen as stood there, however many have joined: " + still + ", " + run.Step);
         }
 

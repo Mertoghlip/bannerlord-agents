@@ -301,6 +301,8 @@ namespace BannerlordAgents
             if (w != null) foreach (string id in Tools.Runner.Ids(w)) if (id != null) yield return id;
             // what its commander's reports name: its own lords stood there. A flagged line would come onto the ruler's screen, and nothing of a report may (battle-word.not-for-me)
             foreach (string id in BattleReportDesk.Ids(realm)) yield return id;
+            // and the page of its words to its commander: the list of ids it has named begins anew at a load, but the words stand on
+            foreach (string id in BattleReports.Ids(BattleWordWay.Page(s, realm))) yield return id;
             // the holding of a siege or a battle the realm sees (0.11.3: a siege seen by its camp, the walls just beyond sight, flagged the place's id)
             foreach (SiegeRow g in s.Sieges) if (g.Besieger != null && sees.ContainsKey(g.Besieger)) yield return g.Settlement;
             foreach (BattleRow b in s.Battles) if (b.Settlement != null && b.Attackers.Parties.Concat(b.Defenders.Parties).Any(sees.ContainsKey)) yield return b.Settlement;

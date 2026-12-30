@@ -87,7 +87,9 @@ namespace BannerlordAgents
             Diag.Count("fog:flagged reports");
             Diag.Event("fog", "leak", new { which, faction = v.Faction, lines = problems.Count, problems = problems.Take(20).ToList() });
             Diag.Alarm("fog_leak", "Fog check: the " + which + " for " + v.FactionName + " shows " + (problems.Count == 1 ? "something" : problems.Count + " things") + " the realm could not know"
-                                   + (problems.Count == 1 ? ": " : "; the first: ") + problems[0] + ".", true);
+                                   + (problems.Count == 1 ? ": " : "; the first: ") + problems[0] + ".", true,
+                // never the line itself on the screen: it is what an agent I play against reads (Dec 30, 2026: lines of a rival's plan stood there)
+                onScreen: "Fog check: a report for " + v.FactionName + " shows something the realm could not know; the line is in the log.");
         }
 
         /// <summary>A report's size, in tokens (about four characters each), section by section.</summary>

@@ -1280,7 +1280,7 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 **In the later runs.** 356 alarms in the doctrine run and 262 in the facts run, almost all at the 70–72-hour edge. Two more causes of false flags: receipts that quote back ids the agent itself wrote (a watch naming Naltûr; a gift to our own Svana, whose party has another id), since `Known` takes our own lords only from party rows (`Brain.cs:203-208`) and leaves out ids the agent named; and parties destroyed while a book was built in steps (`Brain.cs:258-262`). One flag in the facts run was a real leak: entry 51.
 
-**Effect.** None on play, but a real leak would be buried in the noise.
+**Effect.** None on play, but a real leak would be buried in the noise. In my own game the alarm showed me the flagged line itself, and on Dec 30, 2026 that was part of a rival's plan. Since 0.45.0 the screen only says that the check found something; the line stands in the log.
 
 **Fix to make.** Take the known list from the same copy of the memory the pages are built from, add trail ids, and count flagged books apart from flagged lines.
 

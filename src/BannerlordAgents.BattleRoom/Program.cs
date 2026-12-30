@@ -36,7 +36,7 @@ namespace BannerlordAgents.BattleRoom
                         Console.WriteLine("  ask --recording <file> --t <s> --out <folder>   the same, and one real call for it");
                         Console.WriteLine("  once --wake <file>                              answers one wake file with a real call");
                         Console.WriteLine("  rehearse --recording <file> --out <folder>      a whole recorded battle through the room, with made-up answers; --real asks the model");
-                        Console.WriteLine("  review [--battle <folder>] [--for lieutenant]   a battle that is over, to be read message by message: review.html in its folder; without a folder the last one");
+                        Console.WriteLine("  review [--battle <folder>] [--for lieutenant] [--all]   a battle that is over, to be read message by message: review.html in its folder; without a folder the last one");
                         Console.WriteLine("  selftest                                        its own checks, without a real call");
                         return args.FirstOrDefault() is "help" or "--help" or "-h" ? 0 : 2;
                 }
@@ -83,7 +83,7 @@ namespace BannerlordAgents.BattleRoom
             if (folder == null && role != null && Directory.Exists(role.Root()))
                 folder = Directory.EnumerateDirectories(role.Root()).Where(d => System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(d), @"^\d{8}-\d{6}")).OrderByDescending(d => d, StringComparer.Ordinal).FirstOrDefault();
             if (folder == null || !Directory.Exists(folder)) { Console.Error.WriteLine("There is no battle to read yet."); return 2; }
-            string path = Review.Write(Path.GetFullPath(folder), out string fault);
+            string path = Review.Write(Path.GetFullPath(folder), out string fault, args.Contains("--all"));
             Console.WriteLine(path ?? fault);
             return path == null ? 1 : 0;
         }
