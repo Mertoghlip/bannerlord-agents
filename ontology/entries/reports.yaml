@@ -121,7 +121,7 @@
   kind: rule
   says: Of each host the report says how far it stands from our nearest siege camp and from our nearest castle or town, both named, in map units and in hours of march.
   uses: [reports.host]
-  note: The hours at the pace of its strongest lord.
+  note: "The hours at the pace of its strongest lord. A village of ours it would reach sooner than any castle or town is named as well, and an army of ours that is nearer than the siege camp."
 - id: reports.host-whose
   kind: rule
   says: Every agent reads of the hosts its own realm sees, and of nothing it doesn't see. A host wakes no agent of a realm.

@@ -1100,6 +1100,15 @@ namespace BannerlordAgents.Tools
 
         public Reach WithinADay(PartyRow party, double hours = double.NaN) => WithinADay(party?.Id, hours);
 
+        private Dictionary<string, int> _marching;
+
+        /// <summary>How many lords a party in sight is: an army's leader with those who march with him. The game's own number of an army counts those it has called who aren't there yet as well, and each of them is counted where he is.</summary>
+        private int LordsWith(PartyRow r)
+        {
+            if (_marching == null) _marching = S.Parties.Where(p => p.Attached && p.Kind == "lord" && p.ArmyLeader != null && p.ArmyLeader != p.Id).GroupBy(p => p.ArmyLeader).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+            return 1 + (_marching.TryGetValue(r.Id, out int with) ? with : 0);
+        }
+
         /// <summary>
         /// Is a battle fought at the siege of a place: a storm or a sally, which name the place, or one outside the walls, which the game gives no place at all: there a lord who besieges it is
         /// among the fighters (at Nanduhirion the count of who could come fell to nobody the hour the relief struck).
@@ -1151,7 +1160,7 @@ namespace BannerlordAgents.Tools
                 bool heading = here || (at != null && Views.Toward(e) == at.Id);
                 if (!InTime(SeenOf(e), e.X, e.Y, heading, out double hrs)) continue;
                 res.Who.Add(new Comer { Id = e.Id, Name = e.Name ?? e.Id, Doing = Views.Doing(S, e), Strength = StrengthOf(e), Eta = hrs, Heading = heading });
-                res.Lords += Math.Max(1, e.ArmyParties);
+                res.Lords += LordsWith(e);
                 res.Men += MenOf(e);
             }
             foreach (KeyValuePair<string, ViewParty> kv in SeenLately())
