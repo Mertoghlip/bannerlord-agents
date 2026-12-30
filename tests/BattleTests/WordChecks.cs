@@ -168,7 +168,7 @@ namespace BattleTests
             pages["plan/river"] = Page("At Osgiliathan we cross.\n" + small, "Autumn 1, 1089, 09:00", Now - 90);
             heads = Read(Folder(pages), near: new[] { "Osgiliath" }).Split('\n').Where(l => l.StartsWith("[")).ToArray();
             Check(heads.Length > 1 && heads[1].StartsWith("[newest,"), "contract 1: a word that only begins with the place's name doesn't name it (" + string.Join(" ", heads) + ")");
-            got = Read(Folder(new JObject { ["plan/the-plan"] = Page(Lines("a", 7900)), ["plan/b"] = Page(Lines("b", 3000), "Autumn 3, 1089, 14:00", Now - 1), ["plan/c"] = Page(Lines("c", 3000), "Autumn 2, 1089, 14:00", Now - 9) }), near: null);
+            got = Read(Folder(new JObject { ["plan/the-plan"] = Page(Lines("a", 7950)), ["plan/b"] = Page(Lines("b", 3000), "Autumn 3, 1089, 14:00", Now - 1), ["plan/c"] = Page(Lines("c", 3000), "Autumn 2, 1089, 14:00", Now - 9) }), near: null);
             Check(got.TrimEnd().EndsWith("Left out for their length: b (Autumn 3, 1089, 14:00), c (Autumn 2, 1089, 14:00)") && !got.Contains("[b,") && !got.Contains("(cut here)"), "contract 1: not even its first line finds room: it is left out whole, and named with its date (" + Flat(got.Substring(Math.Max(0, got.Length - 160))) + ")");
             string one = string.Concat(Enumerable.Repeat("bridge ", 2000));
             got = Read(Folder(new JObject { ["plan/the-plan"] = Page(one) }));
@@ -185,7 +185,7 @@ namespace BattleTests
             for (int k = 0; k < 300; k++)
             {
                 var pages = new JObject(); int n = 1 + rnd.Next(7);
-                for (int i = 0; i < n; i++) pages["plan/" + (i == 0 ? "the-plan" : "p" + i)] = Page(string.Join("\n", Enumerable.Range(0, 1 + rnd.Next(60)).Select(l => "p" + i + "l" + l + " " + new string('x', rnd.Next(120)))), "Autumn " + (1 + i) + ", 1089, 14:00", Now - i);
+                for (int i = 0; i < n; i++) pages["plan/" + (i == 0 ? "the-plan" : "p" + i)] = Page(string.Join("\n", Enumerable.Range(0, 1 + rnd.Next(60)).Select(l => "p" + i + "l" + l + " x" + new string('x', rnd.Next(120)))), "Autumn " + (1 + i) + ", 1089, 14:00", Now - i);
                 string got = Read(Folder(pages)).TrimEnd(); string[] lines = got.Split('\n');
                 int cuts = lines.Count(l => l == "(cut here)"), counted = string.Join("\n", lines.Where(l => l != "(cut here)" && !l.StartsWith("Left out for"))).TrimEnd().Length;
                 string[] shown = lines.Where(l => l.StartsWith("[")).Select(l => l.Substring(1, l.IndexOf(',') - 1)).ToArray(), left = lines.Last().StartsWith("Left out for their length: ") ? Regex.Matches(lines.Last(), @"\b(the-plan|p\d+)\b").Select(m => m.Value).ToArray() : new string[0];
@@ -265,7 +265,7 @@ namespace BattleTests
             string longer = Folder(new JObject { ["plan/the-plan"] = Page(Lines("a", 6000)), ["plan/b"] = Page(Lines("b", 6000), hours: Now - 1), ["plan/c"] = Page("At Osgiliath.\n" + Lines("c", 1000), hours: Now - 70) });
             using (var t = new Talking("enemy"))
             {
-                string part = N(Part(t.Ask(A(1, "opening", longer)), PlanHead));
+                string part = N(t.Ask(A(1, "opening", longer)));   // the pages have blank lines between them, so the whole message is looked at
                 Check(part.IndexOf("[c,", StringComparison.Ordinal) is int c && c > 0 && (part.IndexOf("[b,", StringComparison.Ordinal) is int b && (b < 0 || b > c)), "battle-talk.plan-cut: too long a plan: the page that names the battle's place comes before a newer one (" + string.Join(" ", part.Split('\n').Where(l => l.StartsWith("["))) + ")");
             }
         }
@@ -314,9 +314,18 @@ namespace BattleTests
             {
                 t.Ask(A(1, "opening", null, Word1));
                 t.Fails = 1;
+                string retry = N(t.Ask(A(2, "field", null, Word2))), next = N(t.Ask(A(3, "event")));
+                Check(Under(retry, Word2) || Under(next, Word2), "contract 5: the message that held a new word got no answer, and the room asks once more by itself: that one has it (" + Flat(Part(retry, WordHead)) + ")");
+            }
+            using (var t = new Talking("enemy"))
+            {
+                t.Ask(A(1, "opening", null, Word1));
+                t.Fails = 6;
+                int had = t.Messages.Count;
                 t.Ask(A(2, "field", null, Word2));
+                t.Fails = 0;
                 string next = N(t.Ask(A(3, "event")));
-                Check(Under(next, Word2), "contract 5: the message that held a new word got no answer: the next one has it (" + Flat(Part(next, WordHead)) + ")");
+                Check(Under(next, Word2), "contract 5: nothing came at all: the next message has it (" + (t.Messages.Count - had) + " messages; " + Flat(Part(next, WordHead)) + ")");
             }
             using (var t = new Talking("enemy"))
             {

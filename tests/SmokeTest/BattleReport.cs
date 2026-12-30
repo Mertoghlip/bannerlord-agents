@@ -406,7 +406,7 @@ namespace SmokeTest
                 string[] lines = (b.Page("rhun") ?? "").Replace("\r", "").TrimEnd().Split('\n');
                 string[] rows = lines.Where(l => l.StartsWith("- ")).ToArray();
                 Check(lines[0] == "YOUR COMMANDER'S REPORTS ON BATTLES AGAINST THE HUMAN PLAYER (newest first)" && rows.Length == 10 && lines.Last() == "(2 older battles are left out here.)", "battle-report.page-most: twelve battles of this realm: the newest ten, and how many are left out (" + rows.Length + "; " + lines.Last() + ")");
-                Check(rows[0].Contains("place B13") && rows[1].Contains("place B12") && rows[9].Contains("place B03") == false && rows[9].Contains("place B0") && !rows.Any(r => r.Contains("place B05")), "battle-report.page: the newest first, and none of another realm (" + rows[0].Substring(0, 40) + " ... " + rows[9].Substring(0, 40) + ")");
+                Check(rows[0].Contains("place B13") && rows[1].Contains("place B12") && rows[9].Contains("place B03") && !rows.Any(r => r.Contains("place B05")), "battle-report.page: the newest first, and none of another realm (" + rows[0].Substring(0, 40) + " ... " + rows[9].Substring(0, 40) + ")");
                 Check(rows[0] == "- " + BattleReports.Text(b.Held.First(r => r.Battle == "B13")) && rows[0].Contains("It was narrow."), "battle-report.page: whole, with the commander's words, also those not told yet");
                 Check((b.Page("mordor") ?? "").Contains("place B05"), "battle-report.page: the other realm has its own");
             }
