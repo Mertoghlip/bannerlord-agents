@@ -138,7 +138,7 @@ internal sealed class BattleReportBook
 |---|---|
 | before the battle, also in the same hour | nothing of it: not in `Held`, `Due` or `Page`, and words that come later are thrown away |
 | after the battle, before the message | the report goes out anew, with the words if they are known by now, and wakes as at first |
-| after code's part was told, before the words were | only the words, without waking |
+| after code's part was told, before the words were | only the words, as `Due` has them |
 | after both were told | nothing more |
 
 ## 5. To the realm's agent
