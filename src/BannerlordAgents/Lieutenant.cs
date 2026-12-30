@@ -644,8 +644,6 @@ namespace BannerlordAgents
                 Run = RunTags.Id, Arm = RunTags.Arm, OrdersWaiting = WaitingOrders, AnswersWaiting = WaitingAnswers,
                 // Dec 23: the last answer of the lieutenant's taken before these words (-1: none in this load); the war room tells it what an answer taken since gave
                 AnswerTaken = _lastAnswered,
-                // Dec 30: its sieges carried on from a save made before there was a limit for pulling back, a line for each, until an answer to a message that said so is taken (LoadTold)
-                SiegesWithoutLimit = CarryOn.SiegesWithoutLimit() is List<string> old && old.Count > 0 ? old : null,
                 // the orders the loaded save did not hold (0.19.2), until an answer to a message that said so is taken (LoadTold)
                 NotInSave = _lostAtLoad > 0 ? new { Save = _lostSave, Orders = _lostAtLoad, Answers = _lostAnswersAtLoad } : null,
                 // Dec 24: my purse as I write, for gifts of my gold, and those agreed to that wait for the clock (LieutenantGold)
@@ -657,7 +655,9 @@ namespace BannerlordAgents
                 // Dec 30: what the game said of orders since the last message it answered, drawn together, the gravest first (OrderNews.ForLieutenant)
                 OrderNews = orderNews,
                 // Dec 30: a front in its hands, or a card that waits for my yes: how it stands and all it did, reported and asked since the last message it answered (FrontTalk)
-                Front = FrontTalk.NotesFor(n) is List<string> front && front.Count > 0 ? front : null
+                Front = FrontTalk.NotesFor(n) is List<string> front && front.Count > 0 ? front : null,
+                // Dec 30 (lieutenant.old-sieges): sieges the loaded save holds from before orders had a limit for pulling back, until an answer to a message that said so is taken (LoadTold)
+                SiegesWithoutLimit = CarryOn.SiegesWithoutLimit() is List<string> old && old.Count > 0 ? old : null
             };
             Thinking = true;
             Sent(n, fromFile || inBattle);
@@ -1520,7 +1520,7 @@ namespace BannerlordAgents
             });
         }
 
-        /// <summary>What kind of message an order sent, where it says so itself (contract safer-orders).</summary>
+        /// <summary>What kind of message an order sent, where it says so itself (contract safer-orders); null: it goes by its text.</summary>
         private static string KindOf(Trigger t) => t.News;
 
         /// <summary>For the sentences nobody has sorted, of orders my lieutenant wrote itself: which of the lords and holdings they name are ours, so that a beaten enemy isn't taken for one of us.</summary>

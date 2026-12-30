@@ -47,7 +47,7 @@ In the records folder, `%LOCALAPPDATA%\BannerlordAgents\`:
 | Path | What it holds |
 |---|---|
 | `data\<campaign id>\saves.jsonl` | a history note per save, found again at its load by name and hour (0.9.1, [docs/MEMORY.md](../docs/MEMORY.md)) |
-| `data\<campaign id>\orders\<save>.json` | the orders, wage caps and watches in force at that save, carried on at its load (0.13.5, `CarryOn`, [docs/TOOLS.md](../docs/TOOLS.md)). Since Dec 30 also `hosts`, what each realm's agent knows of the enemy hosts from before (`HostBook`), by realm id: `next` (the next host's number), `last` (the look of the last hour) and `notes` (one every six hours, for two days and a little more); a look has `hours`, `sight` (the places of others the realm could look over then) and `hosts`, each with its `id`, `place`, `count` (lords), `men`, `strength` and `lords` (party ids) |
+| `data\<campaign id>\orders\<save>.json` | the orders, wage caps and watches in force at that save, carried on at its load (0.13.5, `CarryOn`, [docs/TOOLS.md](../docs/TOOLS.md)). Since Dec 30 an order also has `starts` (which of its options my starting values put in), its run `limit` (the hours running in which its limit for pulling back was met), and the file `sieges_told` (my lieutenant knows of its sieges from before that limit, or there are none). It also has `hosts`, what each realm's agent knows of the enemy hosts from before (`HostBook`), by realm id: `next` (the next host's number), `last` (the look of the last hour) and `notes` (one every six hours, for two days and a little more); a look has `hours`, `sight` (the places of others the realm could look over then) and `hosts`, each with its `id`, `place`, `count` (lords), `men`, `strength` and `lords` (party ids) |
 | `data\<campaign id>\pokes_<realm id>.number` | the realm's newest poke number, so numbers carry on across loads |
 | `data\<campaign id>\wake_<realm id>.jsonl` | every line of news with how the wake rule sorted it, and each wake (0.15, [docs/WARROOM.md](../docs/WARROOM.md)) |
 | `data\<campaign id>\takings.jsonl` | each won battle's loot and prisoners by lord (0.9.4) |
@@ -281,7 +281,7 @@ A movement counts as a decision once it has held for a quarter of an in-game hou
 | Event | `type`: "event", `kind` (entered, left, attacked, joined_your_army, realm_decided, vassal_order_ended), `text`, `hours`, `date` |
 | Click | `type`: "click", `hours`, `wall`, `behavior` (the game's own name), `settlement`, `party`, `x`, `y` |
 | Order | `type`: "order", `event` (issued, arrived, reissued, ended), `id` (numbered per session), `source`, `poke`, `hours`, `lord`, `lord_name`, `verb` (the current move), `tool` (for the agent's and the console's orders), `place`, `target`, `reissued`, `text` |
-| Notice | `id`, `hours`, `kind` (as the trigger kinds above, plus `released` and `army_formed`, which only go into the chronicle), `text`, `factions` (the realms told), `party`, `place` (the holding it is about), `quiet`, `record_only` |
+| Notice | `id`, `hours`, `kind` (as the trigger kinds above, plus `released` and `army_formed`, which only go into the chronicle), `text`, `factions` (the realms told), `party`, `place` (the holding it is about), `quiet`, `record_only`; since Dec 30 `news` and `reason`, an order's news of a kind of its own and in one word why (`pulled_back`, `near`), null for all else |
 
 ## Agent channel
 
