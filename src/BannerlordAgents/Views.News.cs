@@ -95,6 +95,7 @@ namespace BannerlordAgents
                 OthersSection(sb, v, t);
                 HoldingsSection(sb, v, t);
             }
+            HostsSection(sb, v);
             if (x?.Facts != null && t.IsTheatre) sb.AppendLine().AppendLine("READY-MADE FACTS").AppendLine(LookupFile.Replace(x.Facts, "look_up $1"));
             ListsSection(sb, v, x);
             OrdersSection(sb, x, ids, t);
@@ -520,6 +521,8 @@ namespace BannerlordAgents
             }
             foreach (ViewHolding h in v.Holdings) L("holdings").Add(Item(HoldingLine(h), AreaOf(h.X, h.Y)));
             foreach (ViewHolding h in v.Frontier) L("holdings").Add(Item("- ENEMY " + FrontierLine(h).Substring(2), AreaOf(h.X, h.Y)));
+            // the enemy hosts first (Dec 30), marked as such: the war room sorts this list by the word a line begins with
+            foreach (HostLine h in v.Hosts) L("enemies").Add(Item("- HOST " + h.Text, AreaOf(h.X, h.Y)));
             foreach (ViewParty p in v.Seen)
             {
                 var sb = new StringBuilder(SeenLine(p)).AppendLine();
@@ -569,7 +572,7 @@ namespace BannerlordAgents
 
             var heads = new Dictionary<string, string>
             {
-                ["lords"] = "YOUR LORDS AND ARMIES", ["holdings"] = "YOUR HOLDINGS, AND THE ENEMY'S NEAR YOUR LANDS", ["enemies"] = "IN VIEW, SEEN EARLIER AND THE ENEMY ARMIES' TRAILS",
+                ["lords"] = "YOUR LORDS AND ARMIES", ["holdings"] = "YOUR HOLDINGS, AND THE ENEMY'S NEAR YOUR LANDS", ["enemies"] = (v.Hosts.Count > 0 ? "ENEMY HOSTS, " : "") + "IN VIEW, SEEN EARLIER AND THE ENEMY ARMIES' TRAILS",
                 ["sieges"] = "SIEGES AND BATTLES, run ahead by the game's own clock", ["orders"] = "YOUR ORDERS IN FORCE", ["captives"] = "YOUR CAPTURED LORDS, by where they are held",
                 ["allies"] = "ALLIES AND JOINT PLANS", ["diplomacy"] = "DIPLOMACY, AS YOUR RULER'S SCREENS SHOW IT", ["votes"] = "OPEN VOTES AND OFFERS", ["purse"] = "YOUR PURSE",
                 ["realm"] = "YOUR REALM IN SUM, AND THE ENEMY REALMS", ["history"] = v.NewsFromChronicle ? "RECENT HISTORY, LAST TWO DAYS (from your chronicle)" : "NEWS, LAST TWO DAYS"
@@ -578,6 +581,7 @@ namespace BannerlordAgents
             {
                 ["lords"] = v.Forces.Any(p => p.Arrives != null) ? MarchNote : null,
                 ["holdings"] = WallsNote + "\n" + FoodNote.Replace("(his look-up file names his clan)", "(look_up on him names his clan)"),
+                ["enemies"] = v.Hosts.Count > 0 ? Hosts.Note : null,
                 ["sieges"] = v.Clocks.Count > 0 ? ClocksNote : null
             };
             return new
@@ -599,6 +603,7 @@ namespace BannerlordAgents
             foreach (ViewParty f in v.Forces) { sb.AppendLine(LordLine(f)); JoinerLines(sb, v, f); MemberLines(sb, f.Members); }
             foreach (ViewHolding h in v.Holdings) sb.AppendLine(HoldingLine(h));
             foreach (ViewHolding h in v.Frontier) sb.AppendLine(FrontierLine(h));
+            foreach (HostLine h in v.Hosts) sb.AppendLine(h.Text);
             foreach (ViewParty p in v.Seen) { sb.AppendLine(SeenLine(p)); JoinerLines(sb, v, p); }
             foreach (ViewParty p in v.LastSeen) sb.AppendLine(LastSeenLine(p, v.Hours));
             foreach (ViewTrail tr in v.Trails) sb.AppendLine(TrailHead(tr, v.Hours) + ": " + string.Join(" -> ", TrailSteps(tr)));

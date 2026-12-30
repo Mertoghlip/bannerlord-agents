@@ -47,7 +47,7 @@ In the records folder, `%LOCALAPPDATA%\BannerlordAgents\`:
 | Path | What it holds |
 |---|---|
 | `data\<campaign id>\saves.jsonl` | a history note per save, found again at its load by name and hour (0.9.1, [docs/MEMORY.md](../docs/MEMORY.md)) |
-| `data\<campaign id>\orders\<save>.json` | the orders, wage caps and watches in force at that save, carried on at its load (0.13.5, `CarryOn`, [docs/TOOLS.md](../docs/TOOLS.md)) |
+| `data\<campaign id>\orders\<save>.json` | the orders, wage caps and watches in force at that save, carried on at its load (0.13.5, `CarryOn`, [docs/TOOLS.md](../docs/TOOLS.md)). Since Dec 30 also `hosts`, what each realm's agent knows of the enemy hosts from before (`HostBook`), by realm id: `next` (the next host's number), `last` (the look of the last hour) and `notes` (one every six hours, for two days and a little more); a look has `hours`, `sight` (the places of others the realm could look over then) and `hosts`, each with its `id`, `place`, `count` (lords), `men`, `strength` and `lords` (party ids) |
 | `data\<campaign id>\pokes_<realm id>.number` | the realm's newest poke number, so numbers carry on across loads |
 | `data\<campaign id>\wake_<realm id>.jsonl` | every line of news with how the wake rule sorted it, and each wake (0.15, [docs/WARROOM.md](../docs/WARROOM.md)) |
 | `data\<campaign id>\takings.jsonl` | each won battle's loot and prisoners by lord (0.9.4) |
@@ -233,6 +233,7 @@ Enemy lords further off are still listed in the report; the trace logs each one 
 | `others_in_view` | caravans, villagers and other small neutral parties in view (counted, not listed) |
 | `last_seen` | parties seen earlier and now out of sight, up to 72 hours back; at most 25, cut in the same order as `seen` (bandits and neutrals first), never an enemy army (0.7) |
 | `trails` | each enemy army's trail (0.6.4), as the realm saw it: `id`, `lord`, `name`, `faction_name`, `army_men`, `army_parties`, `strength`, `in_view`, `last_seen_hours`, and `points` oldest first, each with `hours`, `x`, `y`, `near`, `near_distance`, `nearest_holding`, `holding_distance`, `doing`, and `after_gap` (hours out of sight just before it). A point is added when the army's course changes, after 10 map units, every 6 hours, or when it comes back into sight; points older than 48 hours go, 12 at most; only trails of 2 points or more are listed |
+| `hosts` | (Dec 30) the enemy hosts named, the strongest first, then one line that counts the rest: `text` (the report's line), `x`, `y` |
 | `frontier` | enemy castles and towns within 60 map units of the realm's holdings; the garrison is known only when in sight (`garrison` is -1 otherwise) |
 | `news` | notices from the last two days, as text |
 

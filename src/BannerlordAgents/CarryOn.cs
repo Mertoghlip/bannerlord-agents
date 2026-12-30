@@ -177,6 +177,9 @@ namespace BannerlordAgents
             if (garrisonPlans != null) o["garrison_plans"] = garrisonPlans.Value;
             // the gifts of grain under way (Dec 30, GrainGifts): out of their givers' inventories in the save, so what is not written here is lost at a load of it
             if (grain != null && grain.Count > 0) o["grain"] = grain;
+            // what each realm's agent knows of the enemy hosts from before (Dec 30, reports.host-kept)
+            JObject hosts = HostBook.KeepForSave();
+            if (hosts.Count > 0) o["hosts"] = hosts;
             if (!Files.Overwrite(file, o.ToString(Formatting.None), patient: true))
             {
                 Diag.Alarm("orders_file_not_written", "The orders file of the save " + save + " could not be written (" + file + "), so a load of that save carries no order on.", true, new { save, file });
@@ -212,6 +215,7 @@ namespace BannerlordAgents
                 {
                     Told.Clear();
                     Watches.SetPending(null);
+                    HostBook.AtLoad(null);
                     foreach (string realm in realms) Told[realm] = " " + NoFileForAgent(why, grain.TryGetValue(realm, out int g) ? g : 0);
                 });
                 return;
@@ -220,6 +224,9 @@ namespace BannerlordAgents
             var watches = new Dictionary<string, JArray>(StringComparer.Ordinal);
             if (o["watches"] is JObject wo) foreach (JProperty p in wo.Properties()) if (p.Value is JArray wa) watches[p.Name] = wa;
             Background.Post("watches carried on", () => Watches.SetPending(watches));
+            // and what was written down of the enemy hosts (Dec 30): none in a save from before
+            var hosts = o["hosts"] as JObject;
+            Background.Post("enemy hosts carried on", () => HostBook.AtLoad(hosts));
             var tools = new List<KeyValuePair<JObject, JObject>>();
             var refused = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             void Refuse(string realm, string what) { if (realm == null) return; if (!refused.TryGetValue(realm, out List<string> l)) refused[realm] = l = new List<string>(); l.Add(what); }
