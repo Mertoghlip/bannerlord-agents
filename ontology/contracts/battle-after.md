@@ -1,6 +1,6 @@
 # Contract: battle-after
 
-Names and shapes only. What must happen is in the entries. All of it is in the battle room.
+Names and shapes only. What must happen is in the entries. All of it is in the battle room. Since 0.45.0 a session's answer also has `reports`, the commander's words to its realm's agent (contract battle-report, section 6).
 
 ## The agent's folder
 

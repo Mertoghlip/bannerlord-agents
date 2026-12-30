@@ -575,12 +575,14 @@ namespace BannerlordAgents.BattleRoom
                 Say("the conversation has grown to " + talk.Tokens + " tokens; a new one begins");
                 lock (_gate) { if (job.Dead) return; talk.Renew(); talk.LastTold = b.Between(0, n).Select(w => w.Key).DefaultIfEmpty(0).Max(); talk.Save(); }
             }
+            string plan = null;   // read once for a message, and only for one that has it
             while (true)
             {
                 bool first = !talk.Started;
+                if (plan == null && (first || kind == "opening" || b.FreshPlan(n))) plan = Plan(b);
                 string message = _role.Compose(b, n, wake, new Page.Extra
                 {
-                    LastTold = talk.LastTold, First = first, Memory = first ? Opening(memory) : null, Plan = Plan(b), Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
+                    LastTold = talk.LastTold, First = first, Memory = first ? Opening(memory) : null, Plan = plan, Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
                     Map = ready.Map, Picture = ready.Pictures.Count > 0, Notes = first ? Notes(b, n) : new List<string>(),
                     Written = first ? WrittenIn(b, n).Where(w => OrderFault(new[] { w.Value }, _role == LieutenantRole.One)(w.Value["definition"]?.ToString(Formatting.None) ?? "") == null).Select(w => w.Key + ": " + w.Value["definition"].ToString(Formatting.None)).ToList() : new List<string>()
                 });
@@ -693,13 +695,43 @@ namespace BannerlordAgents.BattleRoom
         private static string For(bool garrison, bool retreat, string text)
             => string.Join("\n", text.Split('\n').Select(l => (was: l, now: ForSome.Replace(l, m => (m.Groups[1].Value switch { "retreat" => retreat, "no retreat" => !retreat, "garrison" => garrison, _ => !retreat && !garrison }) ? m.Groups[2].Value : ""))).Where(l => l.now.Length > 0 || l.was.Length == 0).Select(l => l.now));
 
+        /// <summary>Lines that hold for one way of new men alone begin with {{behind}} or {{old way}}: those of the way of this battle stay, without the mark.</summary>
+        internal static string OneWay(string text, bool behind)
+        {
+            string stays = behind ? "{{behind}}" : "{{old way}}", goes = behind ? "{{old way}}" : "{{behind}}";
+            return string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(goes, StringComparison.Ordinal)).Select(l => l.StartsWith(stays, StringComparison.Ordinal) ? l.Substring(stays.Length) : l));
+        }
+
         /// <summary>garrison: it commands a stormed castle's garrison, which fights to the end (battle-siege.told-to-the-end). retreat: it may retreat (battle-retreat.where-allowed); a garrison never may.</summary>
-        internal static string Instructions(string language, bool garrison = false, bool retreat = true)
+        /// <remarks>attack: the numbers of what is asked of an attacker (about.attack, contract battle-attack); null when nothing is, and then not a word of it stands there.</remarks>
+        /// <remarks>newMen: they come behind their formation (contract battle-new-men), else the game's old way.</remarks>
+        internal static string Instructions(string language, bool garrison = false, bool retreat = true, JObject attack = null, bool newMen = false)
         {
             using Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("BannerlordAgents.BattleRoom.Instructions.md");
             using var r = new StreamReader(s, Encoding.UTF8);
-            string text = For(garrison, retreat && !garrison, r.ReadToEnd().Replace("\r\n", "\n").Trim()).Replace("{{our orders}}", OurOrders()).Replace("{{spot near}}", Js.N(BattleSpotWait.Near)) + "\n";
+            string text = For(garrison, retreat && !garrison, OneWay(r.ReadToEnd().Replace("\r\n", "\n").Trim(), newMen))
+                .Replace("\n{{attacker}}", attack == null ? "" : "\n\n" + Attacker(attack, retreat && !garrison)).Replace("\n{{a wait}}", attack == null ? "" : "\n \"waits\": {\"for\": \"<what you wait for>\", \"seconds\": <how long>},")
+                .Replace("{{our orders}}", OurOrders()).Replace("{{spot near}}", Js.N(BattleSpotWait.Near)) + "\n";
             return string.Equals(language, "English", StringComparison.OrdinalIgnoreCase) ? text : text + "\nWrite \"note\", \"why\", \"notes\" and \"summary\" in " + language + ". Everything else in an answer stays as it is described here.\n";
+        }
+
+        /// <summary>What is asked of an attacker, with the numbers of this battle: facts and the rule, and no word on how to attack.</summary>
+        private static string Attacker(JObject n, bool retreat)
+        {
+            string N(string k, double usual) => Js.N(Js.Num(n[k]) is double v && !double.IsNaN(v) ? v : usual);
+            var usually = new BattleAttackNumbers();
+            string after = N("idle_after", usually.IdleAfter), lost = N("idle_losses", usually.IdleLosses), men = N("enough_men", usually.EnoughMen), run = N("retreat_men", usually.RetreatMen), near = N("nearer", usually.Nearer),
+                most = N("wait_most", usually.WaitMost), waits = N("waits_most", usually.WaitsMost), again = N("asks_again", usually.AsksAgain);
+            string or = retreat ? " or a retreat" : "", neither = retreat ? "neither an attack nor a retreat" : "no attack", does = retreat ? "attacks or retreats" : "attacks";
+            return "You are the attacker\n"
+                + "- Your side came to fight, and the other side needn't come to you. Waiting takes no field. You attack and try to take it" + (retreat ? ", or you retreat" : "") + ". What you do before an attack, such as gathering men, falling back or shooting, is there to prepare one.\n"
+                + "- You stand idle when for " + after + " s no attack was under way with at least " + men + "% of your men on the field, and the other side lost less than " + lost + "% of all its men in that time. An attack is under way in a formation that is in contact, "
+                + "whose order is a charge, an advance, a \"storm\" or a \"strike\", or that takes a ram or a tower along. In a written order the step it is in counts. A march to a place at least " + near + " m nearer to their closest formation than it stands is no attack: "
+                + "it only stops the count while it lasts" + (retreat ? ", and so does a retreat of at least " + run + "% of your men" : "") + ".\n"
+                + "- When you stand idle, you are woken and asked for an attack" + or + ". " + (retreat ? "An answer retreats when after it at least " + run + "% of your men on the field are on a \"retreat\"; the others can cover them. " : "")
+                + (waits == "0" ? "" : "Instead you can wait: \"waits\" says what for and for how many seconds, " + most + " at most, and when they are over you are asked again. There can be " + waits + " such waits until you attack again, or until the other side has lost as much as said above. "
+                    + "An answer to such a question that only marches nearer counts as one of them.") + "\n"
+                + "- An answer to such a question that brings none of this is told so, and " + again + " s later you are asked once more. If that answer brings " + neither + ", the game's own AI takes your army over. It leads until an answer of yours " + does + ".";
         }
 
         /// <summary>The written orders that are always there, from the module's own code: what each needs, does and can be set to.</summary>
@@ -812,13 +844,20 @@ namespace BannerlordAgents.BattleRoom
             Disk.Keep("The calls' record", () => Disk.Append(Path.Combine(_root, "calls.jsonl"), line.ToString(Formatting.None) + "\n"));
         }
 
-        /// <summary>The plan of the realm's agent, from the file the module names; cut at 8,000 characters.</summary>
+        /// <summary>
+        /// The plan of the realm's agent, out of the folder the module names (contract battle-word, section 1): what it has really written, or that there is none. Null where the realm has no
+        /// agent. A wake from before 0.45.0 names a file in that folder instead.
+        /// </summary>
         private string Plan(Battle b)
         {
-            string path = Js.Str(b.About["plan_file"]);
-            if (!string.IsNullOrWhiteSpace(path) && !Path.IsPathFullyQualified(path)) { Say("the realm's plan isn't read: \"" + path + "\" is no full path"); return null; }
-            string text = string.IsNullOrWhiteSpace(path) ? null : Js.ReadText(path)?.Trim();
-            return string.IsNullOrEmpty(text) ? null : text.Length > 8000 ? text.Substring(0, 8000) + "\n(cut here)" : text;
+            string folder = Js.Str(b.About["plan_folder"]), file = Js.Str(b.About["plan_file"]);
+            if (string.IsNullOrWhiteSpace(folder)) folder = string.IsNullOrWhiteSpace(file) ? null : Path.GetDirectoryName(file.Trim());
+            if (string.IsNullOrWhiteSpace(folder)) return null;
+            if (!Path.IsPathFullyQualified(folder)) { Say("the realm's plan isn't read: \"" + folder + "\" is no full path"); return null; }
+            Dictionary<string, string> names = (b.About["names"] as JObject)?.Properties().Where(p => Js.Str(p.Value) != null).ToDictionary(p => p.Name, p => Js.Str(p.Value));
+            string plan = BattlePlan.Read(folder, b.Hours, Js.Str(b.About["load"]), new[] { "place", "place_id", "leader", "leader_id" }.Select(k => Js.Str(b.About[k])), names);
+            if (plan == BattlePlan.Unreadable) Say("the plan of the realm's agent can't be read: " + folder);
+            return plan;
         }
 
         // ---------- the memory, and the session after a battle ----------
@@ -983,11 +1022,24 @@ namespace BannerlordAgents.BattleRoom
                 if (answer["orders"] == null && answer["write"] != null) answer["orders"] = answer["write"];   // the name a battle's answer has for the same thing
                 if (answer["orders"] is JObject single) answer["orders"] = new JArray(single);
                 if (answer["orders"] is JArray list) answer["orders"] = new JArray(list.Select(o => o is JObject w ? WithName(w) : o.DeepClone()));
+                // first the words for the realm's agent: once the session counts as done nobody asks for them again
+                List<ReportWords> words = Reports.Read(answer, Reports.Of(battles));
+                foreach (ReportWords w in words) Put(Path.Combine(battles.First(b => b.Name == w.Battle).Folder, "report.json"), ReportFile(w));
+                if (words.Count > 0) Say("words for the realm's agent on " + string.Join(", ", words.Select(w => w.Battle)));
                 List<string> lines = memory.SessionDone(waiting, answer, OrderFault(Js.Rows(answer["orders"])));
                 Say("the session for " + string.Join(", ", waiting) + " is done in " + Js.N(job.Clock.Elapsed.TotalSeconds) + " s" + (lines.Count > 0 ? ": " + string.Join("; ", lines) : ""));
                 _lastSign = DateTime.UtcNow;
                 return true;
             }
+        }
+
+        private static string ReportFile(ReportWords w)
+        {
+            var o = new JObject { ["battle"] = w.Battle };
+            if (w.Why != null) o["why"] = w.Why;
+            if (w.Next != null) o["next"] = w.Next;
+            o["at"] = DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
+            return o.ToString(Formatting.None);
         }
 
         /// <summary>

@@ -180,6 +180,8 @@ namespace BannerlordAgents
         public Snapshot Latest;
         /// <summary>Its own watches (0.18, Watches): what wakes it besides the locked wakes, when its folder says wake = self. Worker.</summary>
         public readonly List<Watch> Watches = new List<Watch>();
+        /// <summary>Its words to the commander of its army in battles against me (battle-word). The helper changes them; the game's thread reads only what stands.</summary>
+        public readonly BattleWordBook Words = new BattleWordBook();
         /// <summary>The hour of the question book last written on the war room's asking (0.18.1, Brain.FreshBook): asked again within it, the book stands. Worker.</summary>
         public double FreshBookHours = double.NaN;
 

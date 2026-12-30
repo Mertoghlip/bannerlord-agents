@@ -19,6 +19,8 @@ namespace BannerlordAgents.Battle
         /// <summary>In a siege: the height of the ground its men stand on. On a wall and in the yard below it the same metres are two places.</summary>
         public double? Z;
         // only its own
+        /// <summary>Of either side: how many of its men have fallen or fled off the field so far, for written orders (battle-written.lost-of-theirs).</summary>
+        public int? Losses;
         public int? Had, Fallen, Fled, Running, Arrows, Shields, Spears, Javelins, Mounted, Morale;
         public bool? Shooting;
         public string Order, Captain;
@@ -214,13 +216,27 @@ namespace BannerlordAgents.Battle
     /// <summary>What is known when a battle opens.</summary>
     internal sealed class BattleAbout
     {
-        public string Kind, Side, Realm, Place, Date, Campaign, Load, PlanFile, Terrain, Walls;
+        public string Kind, Side, Realm, Place, Date, Campaign, Load, Terrain, Walls;
+        /// <summary>The memory folder of the realm's agent for this campaign, its full path: the battle room reads the plan there (BattlePlan). Null without such an agent.</summary>
+        public string PlanFolder;
+        /// <summary>The lord who leads its side, null when a garrison does; and the castle, town or village the battle is at, null in the open.</summary>
+        public string Leader, LeaderId, PlaceId;
+        /// <summary>True when the realm of the lord who leads has an agent that is switched on; else null, and then left out.</summary>
+        public bool? RealmAgent;
+        /// <summary>Id to name, for what the realm's agent has written: every castle, town, village and living lord, and the spots around the battle. Null on my own side.</summary>
+        public Dictionary<string, string> Names;
         public bool Siege;
         public double Hours;
         public List<BattleLord> Lords = new List<BattleLord>(), TheirLords = new List<BattleLord>();
         public int OwnMen, TheirMen;
         /// <summary>What the realm's agent had these lords doing, a line each.</summary>
         public List<string> TheirOrders;
+        /// <summary>An army that attacks me in the open may retreat, and what is left of it stays on the map (battle_retreat_open).</summary>
+        public bool OpenRetreat = true;
+        /// <summary>How new men come (BattleNewMen.Way): "behind" their formation, or null for the old way.</summary>
+        public string NewMen;
+        /// <summary>What is asked of it as the attacker, in numbers; null when nothing is.</summary>
+        public BattleAttackNumbers Attack;
         /// <summary>Battles the agent's memory holds that don't stand in the save now played.</summary>
         public List<string> Undone = new List<string>();
     }
@@ -231,6 +247,10 @@ namespace BannerlordAgents.Battle
         public string Battle, Kind, Asks;
         public double T;
         public List<string> Why = new List<string>(), Last = new List<string>(), Changes = new List<string>();
+        /// <summary>The word of the realm's agent, a line each: with the first wake, and again only when it changed. Null: nothing of it in this wake.</summary>
+        public List<string> Word;
+        /// <summary>Once the losses in the word are reached, for the wakes after the one that said so; else null.</summary>
+        public string WordPassed;
         public BattleAbout About;
         public BattleFrameOfReference Frame;
         public BattleGround Ground;

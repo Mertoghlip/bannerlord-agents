@@ -44,6 +44,12 @@ namespace ShapedBench
             Group("the words of an order for a line", OrderWordsChecks.All);
             Group("an error of ours", OneOrderChecks.All);
             Group("a retreat of the whole army", RetreatChecks.All);
+            Group("an attacker attacks or retreats", AttackChecks.All);
+            Group("a word of its realm's agent", WordChecks.All);
+            Group("an army that retreated in the open, on the map", SavedChecks.All);
+            Group("a battle's report to the realm's agent", ReportChecks.All);
+            Group("a battle's report as I leave the field", ReportFieldChecks.All);
+            Group("a battle's report made on the map", ReportMapChecks.All);
             Group("which way they look", LookChecks.All);
             Group("which floor and which edge of a wall", WallEdgeChecks.All);
             Group("one edge for the archers", OneEdgeChecks.All);

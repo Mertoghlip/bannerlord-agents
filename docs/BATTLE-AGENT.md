@@ -30,11 +30,42 @@ The loading waits at most 3 minutes once both armies stand there, and never beyo
 |---|---|---|
 | the agent storms a castle or town | allowed | whoever ran on its order and whoever never came in stays with the army; the storm is called off and the siege goes on |
 | its own castle or town is stormed | to the death | nobody who ran stays with it |
-| in the open: field, village, siege camp, a sally from either side | to the death | the game takes the whole beaten army off the map, also those who ran and those who never came in |
+| its army attacks me in the open: in the field, at a bridge or ford, at a village, at my siege camp from outside | allowed | the army is left on the map, see below |
+| it defends in the open, or comes out of a besieged place; also a relief army beside whom a garrison fights | to the death | the game takes the whole beaten army off the map, also those who ran and those who never came in; after a sally the place falls as well |
 
 To the death means that "retreat" is neither offered nor accepted. The agent is told at the start which kind it is in and what running and losing bring there. Once a battle in which the agent serves is declared decided, no new men of the enemy's side come in any more, in any kind of battle.
 
 The log of a full retreat: `the enemy's whole army retreats`, `the battle is decided during the full retreat`, and `the full retreat is at its end`, with how many got off, fell, and never came in.
+
+**A retreat in the open** is made when my victory is declared while the agent's whole army is on a retreat. The game then does what it does in the battles it works out by itself: nobody who got away is caught, and the army is set down on the map out of my reach. Whoever ran on the order or never came in stays with his lord. Ordinary men who were knocked down become prisoners, as after any battle I win; a lord who was knocked down stays with his party while it has a healthy man left. About half of the food and goods stay on the field. For 12 hours that army keeps away from me (`battle_retreat_rest`), unless its realm's agent gives a new order after it has heard of the retreat. When it can't be carried out on the map, the battle ends as one that was lost, and the log says why: `the retreat could not be carried out on the map`.
+
+## As the attacker it attacks or it retreats
+
+An army that attacks me has come to fight, and I needn't come to it. So its agent is told that waiting takes no field, and when it stands idle it is asked for an attack or a retreat. It stands idle when for three minutes no attack was under way with at least a quarter of its men on the field, and I have lost less than 2% of all my men in that time. An attack is contact, a charge, an advance, a storm, a strike at a gate, or a ram or tower on its way. A march to a place nearer to me only stops the clock while it lasts.
+
+Asked so, it may wait instead, twice between two attacks and three minutes each at most, when it says what for: `"waits": {"for": "the new men", "seconds": 120}`. An answer that only marches nearer counts as one of these waits. If an answer brings neither an attack nor a retreat, it is told so and asked once more a minute later. If that answer brings neither as well, the game's AI takes the army and attacks, until an answer of the agent attacks or retreats. Code gives no order here: it only asks, and hands over. At a sally the same is asked, but there is no retreat.
+
+The log says when it is asked, what it answered, and when the game's AI took over: `the battle agent: as the attacker ...`.
+
+## Its realm's agent: the plan, and a word for a battle
+
+The commander isn't the agent that leads the realm on the campaign map. It hears of that one in two ways, both with its first message. The rules are the ontology's entries `battle-word` and `battle-talk.plan-...`; names and wording stand in [battle-word.md](../ontology/contracts/battle-word.md).
+
+**The plan** is what the realm's agent has really written: all pages of its plan, the main one first, with their dates. The battle room reads them in that agent's memory folder; the game only says where it lies. Ids get their names beside them. More than 8,000 characters are cut at the end of a line, and pages that find no room are named. When there is no plan, or it can't be read, the commander reads that.
+
+**The word** is what the realm's agent tells it for battles against me: free text and, if it likes, losses at which to retreat, or "at all costs". It stands in any answer of the realm's agent, under `battle_word`, and is for the whole realm, for one lord whenever he leads the army, or for one place. A place can be a spot on the map, for a bridge has no name of its own.
+
+- It counts from the moment the answer is read, also while the clock stands still. Nothing ever waits for one.
+- Of several that fit only one counts: the leading lord's, else the place's (for a battle no more than 6 from it on the map), else the realm's. The commander reads that one alone, or that none was given.
+- It is looked for three times: as the battle opens, when the field is there, and when the fight begins. A change is told with the next message. What stands as the fight begins holds to the end.
+- It binds the commander like an order. When it goes against it, it says why in `against_word`.
+- **Losses** are the fallen, the wounded among them, and those who panic and run off the field with no heart left. Who leaves it on an order to retreat isn't lost. A share is one of all men of its side, those still to come included. When they are reached the commander is woken once, and from then on each message says since when they are passed. No order comes of it: what to do is the commander's to decide.
+- **At all costs** there is no "retreat": it is refused with that reason in all its forms, and an attacker who stands idle is asked for an attack alone.
+- Where the battle itself allows no retreat, losses in a word don't hold, and the commander is told so.
+
+The realm's agent reads what became of each word as it does for an order, and has a page of those in force (`plan/battle-words`). They are kept beside each save: a load brings back exactly those that stood then.
+
+None of it shows on my screen, and my lieutenant hears nothing of it. The log has one line as the fight begins (`the battle agent: the word that holds is ...`, or `no word holds`) and one when the losses are reached. Nothing of this part has run in the game yet.
 
 ## Switching it on
 
@@ -56,6 +87,11 @@ The log of a full retreat: `the enemy's whole army retreats`, `the battle is dec
 | `battle_any_enemy` | off | it commands any enemy army, also one whose realm has no agent |
 | `battle_least_gap`, `battle_quiet_most`, `battle_silence` | 20, 120, 60 | seconds: when it is woken, and when it counts as silent |
 | `battle_lost_share`, `battle_army_share`, `battle_least_lost` | 0.25, 0.15, 10 | heavy losses since the last wake: the share of a formation, the share of the whole army, and so many men at least. They wake it each time anew |
+| `battle_attack` | on | the agent is asked for an attack or a retreat when it stands idle as the attacker |
+| `battle_attack_idle`, `battle_attack_losses` | 180, 2 | it counts as idle after so many seconds without an attack, unless I have lost so many percent of my men in that time |
+| `battle_attack_wait`, `battle_attack_waits` | 180, 2 | how many seconds one wait may last, and how many there may be between two attacks |
+| `battle_retreat_open` | on | an army that attacks me in the open may retreat, and what is left of it stays on the map. off: to the death, as in 0.44 |
+| `battle_retreat_rest` | 12 | for so many hours an army that retreated keeps away from me (0 to 72) |
 | `battle_room`, `battle_room_fresh` | empty, 15 | the battle room's program if it lies elsewhere; seconds without a sign of life until it counts as gone |
 
 ## Trying it, in this order
@@ -120,6 +156,19 @@ My lieutenant can use them for my own men (docs/LIEUTENANT.md "In a battle" has 
 - While I place my men as the attacker the game hides the enemy from me, and my side then knows nothing of them either.
 
 **After a battle** `scripts\battle.ps1 review` opens a page with everything the enemy's agent was told, asked and ordered, and `my-review` the same for my lieutenant. During a battle there is no such page.
+
+## What its realm's agent learns of a battle
+
+After a battle the agent led against me, the agent that plays its realm on the campaign map reads how it went and, in the commander's own words, why ([contract](../ontology/contracts/battle-report.md), rules `battle-report.*`).
+
+- **What the game counted** goes at the realm's next hour on the map: where and when, both sides' men, who fell, ran or never came in, what it cost the realm, how it ended, and from when on the game's own AI led. A battle that wasn't won wakes that agent at once; one it won opens its next message.
+- **The commander's words**, why it went so and what it would take next time, are asked for in the look back, for each battle by itself. They go along when they are there by then. Else they come later, and for a battle that wasn't won they wake that agent within 6 hours of the map if no message has gone before. Nobody waits for them, and a look back that fails takes nothing from the rest.
+- **In place of the news.** That realm's agent no longer reads the game's own line on such a battle. Every other realm reads its lines as before, and so does a realm whose agent is off.
+- **A load.** The campaign's `battle_reports.jsonl` keeps the battle, the words and the moment each was told apart. A save from before a battle knows nothing of it, also in the same hour. A save from between the battle and its report tells it anew.
+- **When I fight one battle in several goes**, each go the agent served in has a report. The result and its cost stand in the last.
+- Nothing of it comes onto my screen or to my lieutenant. The log says when a report is made, and the realm's agent has all of them on its page `intelligence/commander-reports`, the newest ten whole.
+
+In the code: `BattleAgent.Tell` notes what the field knows as I leave it, `BattleReportMap` makes the report when the battle has ended on the map, `BattleReportDesk` brings it to the agent, and `BattleReports.cs` has the sentences and the book. In the battle room `Reports.cs` asks for the words and reads them.
 
 ## The battle room
 

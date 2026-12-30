@@ -48,14 +48,22 @@ namespace BannerlordAgents.BattleRoom
                 : double.IsNaN(t) ? "" : ", " + Js.N(t) + " s into the battle").Append('\n');
             List<string> why = Js.Lines(wake["why"]);
             if (why.Count > 0) sb.Append("Why: ").Append(string.Join("; ", why)).Append('\n');
+            if (Js.Str(wake["word_passed"]) is string passed && passed.Trim().Length > 0) sb.Append(passed.Trim()).Append('\n');
             if (x.First) Lines(sb, "YOUR OWN NOTES FROM THIS BATTLE SO FAR", x.Notes);
             if (x.First) Lines(sb, "WRITTEN ORDERS YOU MADE IN THIS BATTLE; THEY CAN BE USED", x.Written);
             foreach (KeyValuePair<int, JObject> m in x.Missed) Missed(sb, m.Key, m.Value);
             Lines(sb, "WHAT BECAME OF YOUR LAST ANSWER", Js.Lines(wake["last"]));
             Lines(sb, "WHAT HAS CHANGED SINCE THE LAST WAKE", Js.Lines(wake["changes"]));
 
-            if (kind == "opening" || (x.First && b.About.Count > 0)) About(sb, b, x.Plan, true);
-            else Sent(sb, b.Fresh(n, "their_orders") ? Js.Lines(b.About["their_orders"]) : new List<string>(), b.Fresh(n, "plan_file") ? x.Plan : null);
+            bool whole = kind == "opening" || (x.First && b.About.Count > 0);
+            // a conversation that begins here gets the newest word there is; in one under way it stands when no message told it yet: this wake has it, or one that was never answered
+            List<string> word = b.Word(whole || x.First ? -1 : Math.Min(x.LastTold >= 0 ? x.LastTold : n - 1, n - 1), n);
+            if (whole) About(sb, b, x.Plan, true, word);
+            else
+            {
+                Lines(sb, WordHead, word);
+                Sent(sb, b.Fresh(n, "their_orders") ? Js.Lines(b.About["their_orders"]) : new List<string>(), b.FreshPlan(n) ? x.Plan : null);
+            }
             if (kind == "opening")
             {
                 sb.Append("\nThe field is still loading. Nothing can be ordered yet. The next wake shows the field and asks for the plan.\n");
@@ -90,8 +98,10 @@ namespace BannerlordAgents.BattleRoom
 
         // ---------- who fights ----------
 
-        /// <summary>means: with what running and losing bring there (battle-retreat.told-at-start); my lieutenant isn't told that.</summary>
-        internal static void About(StringBuilder sb, Battle b, string plan, bool means = false)
+        private const string WordHead = "THE WORD OF YOUR REALM'S AGENT FOR THIS BATTLE";
+
+        /// <summary>means: with what running and losing bring there (battle-retreat.told-at-start); my lieutenant isn't told that. word: that of its realm's agent, a line each; he never has one.</summary>
+        internal static void About(StringBuilder sb, Battle b, string plan, bool means = false, List<string> word = null)
         {
             JObject a = b.About;
             sb.Append("\nTHE BATTLE\n");
@@ -101,10 +111,11 @@ namespace BannerlordAgents.BattleRoom
             sb.Append("You lead the army of ").Append(S("realm") ?? "your realm").Append(S("side") is string side ? ", the " + side : "").Append(".\n");
             Lords(sb, "Your lords", a["lords"], "Your men", a["own_men"]);
             Lords(sb, "Their lords", a["their_lords"], "Their men", a["their_men"]);
-            if (means) sb.Append(BattleRetreat.Means(S("kind"), S("side"), b.Siege)).Append('\n');
+            if (means) sb.Append(BattleRetreat.Means(S("kind"), S("side"), b.Siege, b.OpenRetreat, b.Attack != null)).Append('\n');
             if (S("terrain") is string ground) sb.Append("Kind of ground: ").Append(ground).Append(".\n");
             if (S("walls") is string walls) sb.Append("Walls: ").Append(walls).Append(".\n");
             if (S("engines") is string engines) sb.Append("Engines: ").Append(engines).Append(".\n");
+            if (word != null) Lines(sb, WordHead, word);
             Sent(sb, Js.Lines(a["their_orders"]), plan);
         }
 
@@ -140,7 +151,7 @@ namespace BannerlordAgents.BattleRoom
             bool blind = l.Theirs.Count > 0 && l.Theirs.All(r => l.B(r) == null);
             sb.Append("\nTHEIR FORMATIONS").Append(blind || (placing && l.Theirs.Count == 0) ? " (where they stand is not known before the fight begins)" : "").Append('\n');
             if (l.Theirs.Count == 0) sb.Append(placing ? "not known\n" : "none\n");
-            else l.TheirTable(sb, l.Theirs);
+            else l.TheirTable(sb, l.Theirs, b.NewMenBehind);
 
             if (moment["general"] is JObject gen && (Js.Str(gen["name"]) != null || gen["at"] != null))
                 sb.Append("\nYour general: ").Append(Js.Str(gen["name"]) ?? "?").Append(Js.Pair(gen["at"]) is double[] at ? " at " + Js.At(at) : "").Append('\n');
@@ -167,7 +178,7 @@ namespace BannerlordAgents.BattleRoom
         internal static void Rows(StringBuilder sb, Battle b, JObject moment, FieldMap map, Func<JObject, bool> which, bool mine)
         {
             var l = new Laid(b, moment, map);
-            if (!mine) { l.TheirTable(sb, l.Theirs.Where(which).ToList()); return; }
+            if (!mine) { l.TheirTable(sb, l.Theirs.Where(which).ToList(), b.NewMenBehind); return; }
             List<JObject> rows = l.Own.Where(which).ToList();
             l.OwnTable(sb, rows);
             foreach (JObject r in rows) sb.Append("Its order: ").Append(Js.Str(r["order"]) is string o && o.Trim().Length > 0 ? o.Trim() : "none, it holds its ground").Append('\n');
@@ -206,9 +217,9 @@ namespace BannerlordAgents.BattleRoom
                 ("stands on", r => On(B(r), G, F, r)), ("where", r => Js.Str(r["where"])), ("in contact with", r => Js.Lines(r["contact"]) is { Count: > 0 } c ? string.Join(", ", c) : B(r) == null ? null : "-"), ("nearest of theirs", r => Near(r, B(r), _blocks.Values, false))
             });
 
-            public void TheirTable(StringBuilder sb, List<JObject> rows) => Table(sb, rows, new (string, Func<JObject, string>)[]
+            public void TheirTable(StringBuilder sb, List<JObject> rows, bool refilled = false) => Table(sb, rows, new (string, Func<JObject, string>)[]
             {
-                ("name", r => Js.Str(r["name"])), ("kind", Kind), ("men", r => Num(r, "men")), ("front at", r => B(r) is { } q ? Js.At(q.Front) : null), ("faces", r => Js.Pair(r["facing"]) is double[] d ? Js.At(d, 1) : null), ("wide x deep, m", Size), ("its men stand", r => Stand(B(r), false)),
+                ("name", r => Js.Str(r["name"])), ("kind", Kind), ("men", r => Num(r, "men")), ("lost so far", r => refilled ? Num(r, "losses") : null), ("front at", r => B(r) is { } q ? Js.At(q.Front) : null), ("faces", r => Js.Pair(r["facing"]) is double[] d ? Js.At(d, 1) : null), ("wide x deep, m", Size), ("its men stand", r => Stand(B(r), false)),
                 ("shape", r => Js.Str(r["shape"])), ("moves", r => B(r) == null ? null : Moves(r)), ("stands on", r => On(B(r), G, F, r)), ("where", r => Js.Str(r["where"])), ("nearest of yours", r => Near(r, B(r), _blocks.Values, true))
             }, false);
         }

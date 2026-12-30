@@ -16,10 +16,10 @@ namespace BannerlordAgents.BattleRoom
         /// Its own text, into which the parts that hold for both sides (what each order does, written orders, spots, places) are taken from the enemy's agent's as they stand there:
         /// {{part: heading}}. So a fact put right for one is put right for the other.
         /// </summary>
-        internal override string Instructions(string language)
+        internal override string Instructions(string language, bool newMen = false)
         {
-            string both = Room.Instructions("English").Replace("\r\n", "\n");
-            string text = Regex.Replace(Resource("LieutenantInstructions.md"), @"\{\{part: ([^}]+)\}\}", m => Part(both, m.Groups[1].Value.Trim())).Replace("{{siege orders}}", Room.OurOrders(BattleSiegeOrders.Names));
+            string both = Room.Instructions("English", newMen: newMen).Replace("\r\n", "\n");
+            string text = Regex.Replace(Room.OneWay(Resource("LieutenantInstructions.md").Replace("\r\n", "\n"), newMen), @"\{\{part: ([^}]+)\}\}", m => Part(both, m.Groups[1].Value.Trim())).Replace("{{siege orders}}", Room.OurOrders(BattleSiegeOrders.Names));
             return text.Trim() + "\n" + (string.Equals(language, "English", StringComparison.OrdinalIgnoreCase) ? "" : "\nWrite \"say\", also the one in \"tell\", and \"note\" in " + language + ". Everything else in an answer stays as it is described here.\n");
         }
 

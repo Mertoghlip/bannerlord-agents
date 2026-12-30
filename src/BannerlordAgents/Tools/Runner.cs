@@ -24,6 +24,8 @@ namespace BannerlordAgents.Tools
         /// those rules (Runner.StepDone, which makes "arrived" true) instead of ending the tool, as it does for the supply order itself.
         /// </summary>
         public bool Step;
+        /// <summary>It goes at its party to fight it, whatever its verb (Dec 30, Runner.Strikes): the game's side holds such a one back from me as it does an attack (Orders.GoesAtMe).</summary>
+        public bool Fights;
 
         public bool Same(Move o) => Verb == o.Verb && Place == o.Place && Party == o.Party && Math.Abs(R - o.R) < 0.01f && Math.Abs(R0 - o.R0) < 0.01f
                                     && ((Verb != "toward" && Verb != "post" && Verb != "shadow") || (Math.Abs(X - o.X) < 1f && Math.Abs(Y - o.Y) < 1f));
@@ -149,6 +151,8 @@ namespace BannerlordAgents.Tools
         /// <summary>An attack on the human player (0.17.3, CloseIn): the party it closes in on, the one it has struck, and since when its lord has been in position.</summary>
         public string CloseOn, Struck;
         public double CloseSince = double.NaN;
+        /// <summary>His move at the player was held back when it was last looked at, since his army has retreated from him (Dec 30, Issue): it waits as Pending. Not saved: the first hour after a load sees it anew.</summary>
+        public bool Rested;
         /// <summary>
         /// Dec 24: a run that ended with its lord standing at a place he was sent to (goto, gather's meeting place, harass's post): the move that took him there, and
         /// whether he is on his way back to it after a shelter or a food trip, or because the same order was given again.
@@ -648,6 +652,7 @@ namespace BannerlordAgents.Tools
                 // defend once more: Lothuial's brace at Lasgalor, Nov 8 20:50)
                 Move mv = m.Value;
                 mv.Step = IsStep(t);
+                mv.Fights = Strikes(t, mv);
                 t.Current = mv;
                 t.HasCurrent = true;
                 MoveSink(id, mv);
@@ -928,10 +933,14 @@ namespace BannerlordAgents.Tools
             }
             if (o.Signature() == t.Order.Signature())
             {
+                t.Order.Poke = Math.Max(t.Order.Poke, o.Poke);   // as the game's side takes it (Orders.GiveTool)
+                bool waited = t.Storm?.HoldBy?.Contains(AfterRetreat) == true;
+                if (waited) StormRuleNow(t);   // and with it the storm may be free again (Dec 30, battle-retreat.rest-new-order)
+                waited = waited && t.Storm?.HoldBy?.Contains(AfterRetreat) != true;
                 List<string> adjusted = t.Def.Settings.Values.Where(sd => t.Settings.TryGetValue(sd.Name, out double now) && Math.Abs(now - Given(o, sd)) > 1e-9)
                                          .Select(sd => sd.Name + " " + ToolDef.Num(t.Settings[sd.Name])).ToList();
                 Diag.Event("tool", "given again", new { id, tool = t.Def.Name, lord = t.Order.Lord, state = t.State, same = true, adjusted });
-                NoteForReceipt(id, "that siege order goes on where it stands, not started over" + (adjusted.Count > 0 ? ", with what was adjusted since (" + string.Join(", ", adjusted) + ")" : "") + NowDoing(id));
+                NoteForReceipt(id, "that siege order goes on where it stands, not started over" + (adjusted.Count > 0 ? ", with what was adjusted since (" + string.Join(", ", adjusted) + ")" : "") + NowDoing(id) + (waited ? ". Its storm waits no longer for " + AfterRetreat : ""));
                 return;
             }
             var had = new Dictionary<string, double>(t.Settings, StringComparer.OrdinalIgnoreCase);
@@ -1119,6 +1128,7 @@ namespace BannerlordAgents.Tools
             // leave a besieger be; his relief bars decide)
             bool camped = behind && t.Order.InCamp;
             NoteAside(t, w);
+            NoteRested(t, w, scope);
             NoteSight(t, w);
             KnowsUnled(t, w);
             KnowsAsked(t, w);
@@ -1133,6 +1143,7 @@ namespace BannerlordAgents.Tools
             if (free && t.GoingBack) Back(t, me, w);
             if (free && !t.Finished)
             {
+                BackToRound(t, me, w, scope);
                 mark = Stopwatch.GetTimestamp();
                 shared = Scope.Shared;
                 Rules(t, scope, w);
@@ -1144,6 +1155,7 @@ namespace BannerlordAgents.Tools
                 }
                 WithWhom(t, me, w);
                 own += Stopwatch.GetTimestamp() - mark - (Scope.Shared - shared);
+                SaidLate(t, w, scope);
                 // an attack on the human player closes in and strikes together (0.17.3)
                 if (!t.Finished && t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null && t.Sally == null) CloseIn(t, me, w, scope);
             }
@@ -1451,6 +1463,9 @@ namespace BannerlordAgents.Tools
         }
         // ontology:end storm-held
 
+        /// <summary>What holds a storm of the place the player is in, by a lord whose army has retreated from him.</summary>
+        private const string AfterRetreat = "the rest after his army's retreat";
+
         private static StormRule StormRuleOf(ToolInstance t, World w = null)
         {
             if (!Besieges(t)) return null;
@@ -1520,6 +1535,15 @@ namespace BannerlordAgents.Tools
                     rule.Hold = true;
                 }
             }
+            // the player is inside, and his army has retreated from him (Dec 30, battle-retreat.rest-no-storm): no storm meanwhile, though the camp stands and may go up
+            if (w != null && Rests(t, w) && w.HeIsIn(t.Order.At))
+            {
+                string till = Text.When(w.Party(t.Order.Party).RestsTill), why = "his army has retreated from " + (Named(w, w.S.PlayerParty) ?? "an enemy") + ", and orders from before that against him rest until " + till, ends = "it ends then, or with a new order";
+                rule.HoldBy = rule.Hold ? rule.HoldBy + " and " + AfterRetreat : AfterRetreat;
+                rule.HoldWhy = rule.Hold ? rule.HoldWhy + "; and " + why : why;
+                rule.HoldEnds = rule.Hold ? rule.HoldEnds + "; the rest: " + ends : ends;
+                rule.Hold = true;
+            }
             return rule;
         }
 
@@ -1547,7 +1571,8 @@ namespace BannerlordAgents.Tools
         /// <summary>The hours in which help, a shelter or a food trip kept him from his order (the language's hours_aside): those since the last look, when that one left him aside.</summary>
         private static void NoteAside(ToolInstance t, World w)
         {
-            if (t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null && t.Sally == null) return;
+            // and those in which his attack on the player rests after a retreat (Dec 30, battle-retreat.rest-after)
+            if (t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null && t.Sally == null && !t.Rested && !RestsNow(t, w, out _)) return;
             t.Memory[AsideKey] = AsideHours(t) + (double.IsNaN(t.AskedAt) ? 1 : Math.Max(0, w.Hours - t.AskedAt));   // the first look after a load: the hour since the save's
         }
 
@@ -1598,6 +1623,122 @@ namespace BannerlordAgents.Tools
         {
             m = t.HasPending ? t.Pending : t.Current;
             return t.HasPending || t.HasCurrent;
+        }
+
+        /// <summary>The same for whoever counts on him: with his attack on the player resting (RestsNow) he makes no move, he holds.</summary>
+        private static bool MoveNow(ToolInstance t, World w, out Move m)
+        {
+            bool has = MoveNow(t, out m);
+            if (RestsNow(t, w, out _)) m = new Move { Verb = "hold" };
+            return has;
+        }
+
+        // ---------- an army that has retreated from the player keeps away from him for a while (Dec 30, contract retreat-rest) ----------
+
+        /// <summary>Do this order's attacks on the player rest: his lord's army has retreated from him, the time isn't up, and the order answers no message sent since (RetreatRest, by the hour's copy)?</summary>
+        private static bool Rests(ToolInstance t, World w)
+        {
+            PartyRow me = w.Party(t.Order.Party);
+            if (me == null || !(me.RestsTill > w.Hours)) return false;
+            // a copy made before the helper had put the message number in
+            int last = me.RestsPoke == int.MaxValue && RetreatRest.Of(me.Id, w.Hours) is RetreatRest.Row now ? now.Poke : me.RestsPoke;
+            return t.Order.Poke <= last;
+        }
+
+        /// <summary>Does it rest from this enemy: the player, or one attacked together with him (World.HisSide)?</summary>
+        private static bool RestsFrom(ToolInstance t, World w, string enemy) => enemy != null && Rests(t, w) && w.HisSide().Contains(enemy);
+
+        /// <summary>Would the move he is about to be given, or the one in force, lead him at the player while his order rests (his: that move)?</summary>
+        private static bool RestsNow(ToolInstance t, World w, out Move his)
+        {
+            his = default;
+            return Rests(t, w) && MoveNow(t, out his) && AtHim(t, his, w);
+        }
+
+        private static bool AtHim(ToolInstance t, Move m, World w) => m.Verb == "defend" ? w.HeBesieges(m.Place) : m.Verb == "raid" ? w.HeIsAt(m.Place) : Strikes(t, m) && w.HisSide().Contains(m.Party);
+
+        // until when his order's own step at the player was last held back, whether it was at the last look, and what a rule said of a step that rests (its state, and the words before they are filled in):
+        // under names no rule can write, and into a save with the rest of its memory
+        private const string RestedKey = "(rested until)", RestsKey = "(rests)", LateKey = "(said when the rest is over)";
+
+        /// <summary>Would this state's own step lead him at the player while his order rests? A guard or harasser doesn't wait for him, he goes back to his round (BackToRound).</summary>
+        private static bool StepRests(ToolInstance t, string state, World w, Scope scope)
+            => Rests(t, w) && !GuardOrHarass(t) && state != null && t.Def.States.TryGetValue(state, out StateDef st) && st.Do != null && AtHim(t, Resolve(t, st.Do, scope, w, new List<string>()), w);
+
+        /// <summary>
+        /// The hours in which his order's own step at the player is held back count for no limit of the order that runs on hours, and those begin anew when the rest is over (battle-retreat.rest-after): its
+        /// hours_running and hours_in_state count from there (HoursOf), and our attack's count of coming no closer begins as at its start. Its rules go on, so an enemy gone or peace ends it all the same.
+        /// </summary>
+        private static void NoteRested(ToolInstance t, World w, Scope scope)
+        {
+            // (a relief whose siege somebody else leads by now goes at that one, and weighs him first)
+            bool other = Ours(t, "relieve") && w.Holding(t.Order.At) is SettlementRow at && w.Besieged(at) && at.Besieger != null && !w.HisSide().Contains(at.Besieger);
+            if (!t.Finished && StepRests(t, t.State, w, scope) && !other)
+            {
+                t.Memory[RestedKey] = Math.Min(w.Party(t.Order.Party).RestsTill, w.Hours + 1);   // when it ends before the next look, that long
+                t.Memory[RestsKey] = 1.0;
+            }
+            else if (t.Memory.Remove(RestsKey) || t.Rested) Anew(t, w, scope);   // Rested without a look in between: the game's side held him (Waits), and it is over already
+        }
+
+        /// <summary>
+        /// The rest is over: he weighs the fight again before he moves, for his army is a beaten one now. Our relief weighs only before it sets out, so it begins at its first step again; our attack and our
+        /// hunt weigh each hour, from this one on (HoursOf). A relief whose siege is over ends by its own rule.
+        /// </summary>
+        private static void Anew(ToolInstance t, World w, Scope scope)
+        {
+            bool relief = Ours(t, "relieve");
+            if (t.Finished || !(relief ? t.Def.States[t.State].Do?.Verb == "engage" && w.Besieged(w.Holding(t.Order.At)) : Ours(t, "engage"))) return;
+            foreach (KeyValuePair<string, Expr> kv in t.Def.Init) t.Memory[kv.Key] = kv.Value.Eval(scope);
+            if (!relief) return;
+            t.Memory.Remove(LateKey);   // it says anew what he does
+            string from = t.State;
+            bool aside = t.Shelter != null || t.SupplyAt != null || t.ReliefOf != null || t.Sally != null, had = t.HasPending;
+            Move pending = t.Pending;
+            Enter(t, t.Def.Start, scope, w);
+            if (aside) { t.Pending = pending; t.HasPending = had; }   // what keeps him from his order goes on; afterwards he takes up this step (Resume)
+            Log(t, from, t.State, "the rest after his army's retreat is over");
+        }
+
+        /// <summary>Since when the hours of a limit of his order count: since it was given or its step began, or since its own step at the player rested last.</summary>
+        private static double CountsFrom(ToolInstance t, double since) => t.Memory.TryGetValue(RestedKey, out object v) && v is double until && until > since ? until : since;
+
+        /// <summary>A rule had something to say of a step that rests after a retreat ("sets out now"): it is said once he does.</summary>
+        private static void SaidLate(ToolInstance t, World w, Scope scope)
+        {
+            if (!t.Memory.TryGetValue(LateKey, out object v) || StepRests(t, t.State, w, scope)) return;
+            t.Memory.Remove(LateKey);
+            // not when his order has gone on to something else meanwhile
+            if (!t.Finished && v is Dictionary<string, object> late && t.Def.States.TryGetValue(late["state"] as string ?? "", out StateDef then) && then.Do?.ToString() == t.Def.States[t.State].Do?.ToString()) Poke(t, Template.Fill(late["say"] as string, scope, x => Show(x, w)), w);
+        }
+
+        /// <summary>
+        /// Does this move go at its party to fight it: an attack, the closing in before one (CloseIn), or an attacking order's ride to where he was last seen? A shadow that only trails him doesn't.
+        /// </summary>
+        private static bool Strikes(ToolInstance t, Move m)
+            => m.Party != null && (m.Verb == "engage" || ((m.Verb == "toward" || m.Verb == "shadow") && t.CloseOn == m.Party) || (m.Verb == "toward" && t.Def.States.Values.Any(s => s.Do?.Verb == "engage")));
+
+        /// <summary>The game's side has made him hold instead of the move at the player that is in force here (Orders.Rests): it waits here too, and is tried again each hour (Issue).</summary>
+        public static void Waits(int id)
+        {
+            if (!ById.TryGetValue(id, out ToolInstance t) || !t.HasCurrent || !(t.Current.Verb == "defend" || Strikes(t, t.Current))) return;
+            if (!t.HasPending) { t.Pending = t.Current; t.HasPending = true; }
+            t.Current = new Move { Verb = "hold" };
+            t.Rested = true;
+        }
+
+        /// <summary>
+        /// A guard or harasser who was striking at the player when his army retreated from him is back on his round, as after an enemy he has lost from sight: by his order's own rule for that. Whom he
+        /// leaves alone meanwhile stands in his order's own table (Scope.Left).
+        /// </summary>
+        private static void BackToRound(ToolInstance t, PartyRow me, World w, Scope scope)
+        {
+            if (!Rests(t, w) || !GuardOrHarass(t) || me.InBattle || !t.Def.States.TryGetValue(t.State, out StateDef st) || st.Do?.Verb != "engage" || !w.HisSide().Contains(Resolve(t, st.Do, scope, w).Party ?? "")) return;
+            string from = t.State;
+            TransitionDef back = st.When.FirstOrDefault(r => string.Equals(r.Go, t.Def.Start, StringComparison.OrdinalIgnoreCase));
+            for (int i = 0; back != null && i < back.Set.Count; i++) Remember(t, back.Set[i].Key, back.SetAt[i], back.Set[i].Value, scope);
+            Enter(t, t.Def.Start, scope, w);
+            Log(t, from, t.State, "his army has retreated from the enemy he was striking");
         }
 
         /// <summary>
@@ -1654,7 +1795,14 @@ namespace BannerlordAgents.Tools
                 if (fired == null) return;
                 for (int i = 0; i < fired.Set.Count; i++) Remember(t, fired.Set[i].Key, fired.SetAt[i], fired.Set[i].Value, scope);
                 // what a rule says as it ends the order goes out with where its lord goes from there (Finish), in one message
+                scope.Telling = true;
                 string says = fired.Poke != null ? Template.Fill(fired.Poke, scope, v => Show(v, w)) : null;
+                scope.Telling = false;
+                if (says != null && !string.Equals(fired.Go, t.State, StringComparison.OrdinalIgnoreCase) && StepRests(t, fired.Go, w, scope))
+                {
+                    t.Memory[LateKey] = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase) { ["state"] = t.Def.States[fired.Go].Name, ["say"] = fired.Poke };
+                    says = null;
+                }
                 bool ends = t.Def.States.TryGetValue(fired.Go, out StateDef last) && last.End != null && !string.Equals(fired.Go, t.State, StringComparison.OrdinalIgnoreCase);
                 if (says != null && !ends) Poke(t, says, w, fired.News, fired.Reason);
                 if (says != null) t.SaidAt = w.Hours;
@@ -1774,10 +1922,12 @@ namespace BannerlordAgents.Tools
         /// The very order its lord already holds, given again (Dec 24): when that order had ended with him standing at a place and he isn't there any more, nor on an
         /// errand he comes back from, he goes back there, and the receipt says so.
         /// </summary>
-        public static void SameAgain(int id)
+        /// <param name="poke">The message it answers now, when that is a later one than the order's own.</param>
+        public static void SameAgain(int id, int poke = -1)
         {
             if (!ById.TryGetValue(id, out ToolInstance t)) return;
             t.Order.ByItself = null;   // a guard he went on by himself is the agent's order from now on
+            if (poke > t.Order.Poke) NewerNow(t, poke);
             if ((t.Nowhere || t.GuardDue != null) && !t.Left)
             {
                 // that order was over, and he only held for want of a holding to guard: it starts anew
@@ -1808,6 +1958,35 @@ namespace BannerlordAgents.Tools
             if (!t.GoingBack) return;
             NoteForReceipt(id, t.Order.LordName + " is not at " + (t.Stand.Place != null ? w.Name(t.Stand.Place) : "his post") + " any more, so he goes back there");
             Issue(t, w);
+        }
+
+        /// <summary>
+        /// The order answers a later message now. If its attack on the player rested after a retreat and no longer does by that, he goes at him at once, also out of a shelter from him
+        /// (battle-retreat.rest-new-order).
+        /// </summary>
+        private static void NewerNow(ToolInstance t, int poke)
+        {
+            Snapshot s = t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm);
+            PartyRow me = s?.Watched != null && t.Order.Party != null && s.PartyById.TryGetValue(t.Order.Party, out PartyRow r) ? r : null;
+            World w = me != null && (t.Rested || me.RestsTill > s.Hours) ? WorldFor(s, t) : null;
+            var scope = w == null ? null : new Scope(t, w);
+            bool rested = w != null && (t.Rested || Rests(t, w)), step = rested && (t.Rested || StepRests(t, t.State, w, scope));
+            t.Order.Poke = poke;
+            if (!rested || Rests(t, w) || t.Finished || t.Left || me.Attached || !t.Entered) return;
+            string him = Named(w, w.S.PlayerParty) ?? "the enemy his army retreated from";
+            t.Memory.Remove(RestsKey);
+            if (step) Anew(t, w, scope);
+            t.Memory.Remove(LateKey);   // the receipt says it
+            if (t.Shelter != null && t.ShelterFrom != null && w.HisSide().Contains(t.ShelterFrom)) { EndShelter(t); Resume(t, scope, w); }
+            if (t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null && t.Sally == null)
+            {
+                if (Ours(t, "relieve")) FireRules(t, scope, w);   // it weighs first, as one just given does
+                if (!t.Finished) CloseIn(t, me, w, scope);
+            }
+            Issue(t, w);
+            bool goes = !t.Finished && MoveNow(t, out Move now) && AtHim(t, now, w), relief = Ours(t, "relieve");
+            if (goes || (relief && step) || GuardOrHarass(t))
+                NoteForReceipt(t.Id, (t.Order.LordName ?? t.Order.Lord) + (goes ? " goes at " + him + " again now" : relief ? " weighs the fight anew, and doesn't set out yet" : " may strike at " + him + " again") + ": this order ends " + AfterRetreat + " for him");
         }
 
         /// <summary>
@@ -2006,6 +2185,7 @@ namespace BannerlordAgents.Tools
                 string holds = HeldBy(t, me, w, out reason, out told);
                 if (holds != null) return holds;
                 if (w.Hours - t.BeginHeld < 3) return null;   // let go an hour or two ago: his way has just begun
+                if (w.Hours - CountsFrom(t, t.BeginAt) < Safer.BeginHours - 1e-6) return null;   // and one that rested after a retreat has all of these hours anew
                 if (t.NoWay == null) t.NoWay = HasNoWay(t, me, w);
                 told = !double.IsNaN(t.StallTold);
                 if (t.NoWay == true) { reason = "no_way"; return "there is no way by land to it from where he stands"; }
@@ -2164,6 +2344,12 @@ namespace BannerlordAgents.Tools
             {
                 reason = "help";
                 return "he rides to help in a fight" + (Named(w, t.ReliefTarget) is string at ? " against " + at : "");
+            }
+            if (t != null && RestsNow(t, w, out _))
+            {
+                reason = "rest";
+                told = true;   // with the report of the battle (RetreatRest.Sentence)
+                return "his army has retreated from " + (Named(w, w.S.PlayerParty) ?? "the enemy") + " and keeps away from him until " + Text.When(me.RestsTill);
             }
             if (t != null && MoveNow(t, out Move strike) && strike.Verb == "engage" && StormHolds(t, strike, w))
             {
@@ -2407,7 +2593,7 @@ namespace BannerlordAgents.Tools
                 foreach (TransitionDef tr in st.When.Where(x => x.If != null && !string.Equals(x.Go, st.Name, StringComparison.OrdinalIgnoreCase)))
                     foreach (KeyValuePair<string, Expr> x in tr.If.Reached(Clocks))
                     {
-                        double at = (string.Equals(x.Key, "hours_running", StringComparison.OrdinalIgnoreCase) ? t.Started : t.StateSince) + Expr.Number(x.Value.Eval(scope));
+                        double at = CountsFrom(t, string.Equals(x.Key, "hours_running", StringComparison.OrdinalIgnoreCase) ? t.Started : t.StateSince) + Expr.Number(x.Value.Eval(scope));
                         if (at > w.Hours && !(until > at)) until = at;
                     }
             }
@@ -2519,6 +2705,8 @@ namespace BannerlordAgents.Tools
 
         // since when the storm is allowed by the order's own rule (-1: that it hasn't begun was told), whether the agent was told so since the last storm, and the last change of its numbers dealt with
         private const string StormSinceKey = "(storm allowed)", StormToldKey = "(storm told)", StormSeenKey = "(storm change seen)";
+        // until when the storm waited for the rest after a retreat (Dec 30, battle-retreat.rest-no-storm): the hours of a storm that doesn't begin count from there
+        private const string StormRestedKey = "(storm rested until)";
 
         /// <summary>
         /// A storm that was allowed and isn't being fought Safer.BeginHours later is told of, with what holds it or what the order still waits for. Allowed: the rule of the order that decides is met and
@@ -2541,6 +2729,8 @@ namespace BannerlordAgents.Tools
                 if (w.Storming(at)) { t.Memory[StormSeenKey] = changed; t.Memory[StormToldKey] = 0.0; t.Memory.Remove(StormSinceKey); }
                 return;
             }
+            // what keeps it from beginning is the rest, of which the agent was told with the report of the battle
+            if (t.Storm.Hold && t.Storm.HoldBy?.Contains(AfterRetreat) == true) { t.Memory[StormRestedKey] = w.Hours; t.Memory.Remove(StormSinceKey); return; }
             string decides = Decider(w.S, w.Realm, at);
             bool mine = decides == t.Order.Party;
             string waits = null;
@@ -2550,7 +2740,7 @@ namespace BannerlordAgents.Tools
             if (!met || game || t.Storm.Hold) t.Memory.Remove(StormSinceKey);
             else if (!t.Memory.ContainsKey(StormSinceKey)) t.Memory[StormSinceKey] = w.Hours;
             double since = change ? changed : Kept(t, StormSinceKey);
-            if (!(since > 0) || w.Hours - since < Safer.BeginHours - 1e-6) return;
+            if (!(since > 0) || w.Hours - Math.Max(since, Kept(t, StormRestedKey)) < Safer.BeginHours - 1e-6) return;
             string reason, why;
             if (!mine)
             {
@@ -3008,10 +3198,14 @@ namespace BannerlordAgents.Tools
 
         private static void Issue(ToolInstance t, World w)
         {
+            if (t.Rested && t.Left) { t.HasPending = t.Rested = false; return; }   // the order has just ended with an attack still waiting: nobody makes that one
+            // his army has retreated from the player: a move at him rests, the one under way too, and waits as one at a storming camp does (Dec 30, battle-retreat.goes-away)
+            t.Rested = RestsNow(t, w, out Move his);
+            if (t.Rested) { t.Pending = his; t.HasPending = true; }
             if (!t.HasPending) return;
             t.HasPending = false;
             Move m = t.Pending;
-            if (m.Verb == "engage" && !UnderWay(t, m) && StormJoinHeld(t, m, w))
+            if (t.Rested || (m.Verb == "engage" && !UnderWay(t, m) && StormJoinHeld(t, m, w)))
             {
                 // held while the storm is fought: the attack stays waiting and is tried again each hour, so it goes once the storm is over
                 t.Pending = m;
@@ -3020,6 +3214,7 @@ namespace BannerlordAgents.Tools
             }
             if (UnderWay(t, m)) return;
             m.Step = IsStep(t);
+            m.Fights = Strikes(t, m);
             t.Current = m;
             t.HasCurrent = true;
             t.MoveDone = false;
@@ -3524,7 +3719,7 @@ namespace BannerlordAgents.Tools
                 var near = new List<KeyValuePair<Fray, Helper>>();
                 foreach (ReliefPlan p in _reliefPlans)
                 {
-                    if (p.Foes.Contains(r.Id) || !w.CanReachWithin(w.SeenOf(r), p.X, p.Y, p.EndsIn, out Common.MarchTime m)) continue;
+                    if (p.Foes.Contains(r.Id) || RestsFrom(x, w, p.Enemy) || !w.CanReachWithin(w.SeenOf(r), p.X, p.Y, p.EndsIn, out Common.MarchTime m)) continue;
                     var h = new Helper { Order = x, Row = r, Hours = m.Hours };
                     // 0.25.0 (item 24): a rider already sent keeps going while he can still get there before it ends; a new one needs time to spare
                     if (x.ReliefOf == p.Battle.Key) { p.Riding.Add(h); near = null; break; }
@@ -3618,12 +3813,12 @@ namespace BannerlordAgents.Tools
         /// <summary>Has he set out to attack together with others (orders.attack-together): his present move goes at an enemy, and so does another lord's, near enough in time that they count each other?</summary>
         private static bool StrikesWithOthers(ToolInstance t, PartyRow me, World w)
         {
-            if (t.Finished || !MoveNow(t, out Move m) || m.Verb != "engage" || m.Party == null || w.Party(m.Party) == null) return false;
+            if (t.Finished || !MoveNow(t, w, out Move m) || m.Verb != "engage" || m.Party == null || w.Party(m.Party) == null) return false;
             string at = GoesAt(w, m.Party);
             double mine = double.NaN, window = w.Holding(at) != null ? Library.HoursBehind.Default : Library.JoinHours.Default;
             foreach (ToolInstance o in InForceOf(w))
             {
-                if (o.Id == t.Id || o.Left || o.Finished || o.ReliefOf != null || !MoveNow(o, out Move n) || n.Verb != "engage" || n.Party == null || GoesAt(w, n.Party) != at) continue;
+                if (o.Id == t.Id || o.Left || o.Finished || o.ReliefOf != null || !MoveNow(o, w, out Move n) || n.Verb != "engage" || n.Party == null || GoesAt(w, n.Party) != at) continue;
                 PartyRow r = w.Party(o.Order.Party);
                 if (r == null || r.Attached) continue;
                 if (double.IsNaN(mine)) mine = w.HoursFor(me, m.Party);
@@ -3700,7 +3895,7 @@ namespace BannerlordAgents.Tools
             foreach (KeyValuePair<ToolInstance, PartyRow> kv in rows)
             {
                 PartyRow r = kv.Value;
-                if (kv.Key.Finished || kv.Key.ReliefOf != null || r.Attached || r.InBattle || !MoveNow(kv.Key, out Move m) || m.Verb != "engage") continue;
+                if (kv.Key.Finished || kv.Key.ReliefOf != null || r.Attached || r.InBattle || !MoveNow(kv.Key, w, out Move m) || m.Verb != "engage") continue;
                 PartyRow foe = w.Party(m.Party);
                 foe = w.Lead(foe) ?? foe;
                 if (foe == null || w.InPerson(foe.Id) || AtFriendlySiege(w, foe) || OursAgainst(w, foe) != null) continue;
@@ -3873,16 +4068,16 @@ namespace BannerlordAgents.Tools
         private static double SideBy(ToolInstance t, PartyRow me, World w, List<PartyRow> danger, List<PartyRow> with, bool outside = false)
         {
             // on a chase it is our side in that fight (guard.side)
-            if (!outside && !t.Finished && t.ReliefOf == null && t.Sally == null && MoveNow(t, out Move m) && m.Verb == "engage" && w.Party(m.Party) is PartyRow prey && !w.InPerson(prey.Id)
+            if (!outside && !t.Finished && t.ReliefOf == null && t.Sally == null && MoveNow(t, w, out Move m) && m.Verb == "engage" && w.Party(m.Party) is PartyRow prey && !w.InPerson(prey.Id)
                 && (w.Lead(prey) ?? prey).Besieging == null) return new Scope(t, w).SideAt((w.Lead(prey) ?? prey).Id, with);
             // the lords of a camp of ours count beside one who stands in it; one still on his way there has them only as the rule for help would send them
             foreach (PartyRow r in w.Friends(me, me.X, me.Y, JoinHoursOf(t), me.Besieging, null, outside)) with.Add(r);
             // riding at a siege camp: those who go at the same camp and would be there within Library.HoursBehind of him
-            if (!outside && !t.Finished && t.ReliefOf == null && MoveNow(t, out Move at) && at.Verb == "engage" && at.Party != null && w.Holding(GoesAt(w, at.Party)) is SettlementRow camp)
+            if (!outside && !t.Finished && t.ReliefOf == null && MoveNow(t, w, out Move at) && at.Verb == "engage" && at.Party != null && w.Holding(GoesAt(w, at.Party)) is SettlementRow camp)
             {
                 double mine = w.HoursFor(me, at.Party);
                 foreach (ToolInstance o in InForceOf(w))
-                    if (o.Id != t.Id && !o.Left && !o.Finished && o.ReliefOf == null && MoveNow(o, out Move n) && n.Verb == "engage" && n.Party != null && GoesAt(w, n.Party) == camp.Id && w.Party(o.Order.Party) is PartyRow r
+                    if (o.Id != t.Id && !o.Left && !o.Finished && o.ReliefOf == null && MoveNow(o, w, out Move n) && n.Verb == "engage" && n.Party != null && GoesAt(w, n.Party) == camp.Id && w.Party(o.Order.Party) is PartyRow r
                         && !r.Attached && !with.Any(x => x.Id == r.Id) && Math.Abs(w.HoursFor(r, at.Party) - mine) <= Library.HoursBehind.Default) with.Add(r);
             }
             double side = World.StrengthOf(me) + with.Sum(World.StrengthOf);
@@ -3927,10 +4122,11 @@ namespace BannerlordAgents.Tools
             var set = new HashSet<string>(StringComparer.Ordinal);
             BattleRow ride = null;
             string camp = null;
-            bool trails = MoveNow(t, out Move m) && m.Verb == "shadow" && w.Party(m.Party) is PartyRow p && w.HostileFaction(p.Faction);
+            // the player, for one whose army has retreated from him, is no business of his order's meanwhile but a danger like any other enemy (Dec 30, battle-retreat.goes-away)
+            bool trails = MoveNow(t, out Move m) && m.Verb == "shadow" && w.Party(m.Party) is PartyRow p && w.HostileFaction(p.Faction) && !RestsFrom(t, w, m.Party);
             foreach (string foe in StepFoes(t, scope, w))
             {
-                if (trails && foe == m.Party) continue;
+                if ((trails && foe == m.Party) || RestsFrom(t, w, foe)) continue;
                 set.UnionWith(scope.InFight(foe));
                 PartyRow f = w.Party(foe);
                 f = w.Lead(f) ?? f;
@@ -4224,6 +4420,7 @@ namespace BannerlordAgents.Tools
             foreach (ToolInstance o in InForceOf(w))
             {
                 if (o == t || o.Finished || o.Shelter != null || o.SupplyAt != null) continue;
+                if (Rests(o, w) && !Rests(t, w)) continue;   // he keeps away from him, and this one doesn't
                 bool aimed = o.CloseOn == target || o.Struck == target || (o.HasCurrent && o.Current.Verb == "engage" && o.Current.Party == target)
                              || (o.HasPending && o.Pending.Verb == "engage" && o.Pending.Party == target);
                 if (!aimed) continue;
@@ -4276,6 +4473,15 @@ namespace BannerlordAgents.Tools
             if (!t.Def.States.TryGetValue(t.State, out StateDef st) || st.Do?.Verb != "engage") { t.CloseOn = t.Struck = null; return; }
             Move m = Resolve(t, st.Do, scope, w);
             if (m.Verb != "engage" || !w.InPerson(m.Party)) { if (t.CloseOn != null) { t.Pending = m; t.HasPending = true; } t.CloseOn = t.Struck = null; return; }
+            if (RestsFrom(t, w, m.Party))
+            {
+                // his army has retreated from him: he doesn't close in either, and begins with that anew when the time is up
+                t.CloseOn = t.Struck = null;
+                t.CloseSince = double.NaN;
+                t.Pending = m;
+                t.HasPending = true;
+                return;
+            }
             string target = m.Party;
             if (t.Struck == target) { if (!(t.HasCurrent && t.Current.Same(m))) { t.Pending = m; t.HasPending = true; } return; }
             if (t.CloseOn != target) { t.CloseOn = target; t.CloseSince = double.NaN; }
@@ -4367,7 +4573,7 @@ namespace BannerlordAgents.Tools
         private static bool StaysIn(ToolInstance t, SettlementRow h, World w)
         {
             if (!t.Finished && w.Hours <= t.Started) return false;
-            if (!MoveNow(t, out Move m) || m.Verb == null || m.Verb == "hold" || m.Verb == "wait") return true;
+            if (!MoveNow(t, w, out Move m) || m.Verb == null || m.Verb == "hold" || m.Verb == "wait") return true;
             return m.Place == h.Id && m.Verb != "patrol";   // near it too: he is inside it already
         }
 
@@ -4391,7 +4597,7 @@ namespace BannerlordAgents.Tools
             SettlementRow h = w.Holding(t.Sally);
             string foe = h != null && w.Besieged(h) ? h.Besieger : null;
             if (me.InBattle && foe != null) return true;
-            if (foe != null && scope.OddsAt(foe) <= Math.Max(SallyBar(t), BreakOff))
+            if (foe != null && !RestsFrom(t, w, foe) && scope.OddsAt(foe) <= Math.Max(SallyBar(t), BreakOff))
             {
                 if (t.HasCurrent && t.Current.Verb == "engage" && t.Current.Party == foe) return true;
                 t.Pending = new Move { Verb = "engage", Party = foe };
@@ -4410,7 +4616,7 @@ namespace BannerlordAgents.Tools
         private static bool OwnShelterBesieged(ToolInstance t, PartyRow me, World w, Scope scope)
         {
             SettlementRow haven = me.InBattle ? null : w.Holding(ShelteredIn(t, w));
-            if (haven == null || haven.Id == t.Order.At || !w.Besieged(haven) || haven.Besieger == null || scope.OddsAt(haven.Besieger) > SallyBar(t)) return false;
+            if (haven == null || haven.Id == t.Order.At || !w.Besieged(haven) || haven.Besieger == null || RestsFrom(t, w, haven.Besieger) || scope.OddsAt(haven.Besieger) > SallyBar(t)) return false;
             Log(t, t.State, "at the camp", "the odds at the camp are under his bar");
             t.Sally = haven.Id;
             t.Pending = new Move { Verb = "engage", Party = haven.Besieger };
@@ -4471,7 +4677,7 @@ namespace BannerlordAgents.Tools
                 SettlementRow haven = w.Holding(t.Shelter);
                 if (haven != null && inside?.Id == haven.Id && w.Besieged(haven))
                 {
-                    if (caution > 0 && haven.Besieger != null && !me.InBattle && scope.OddsAt(haven.Besieger) <= SallyBar(t))
+                    if (caution > 0 && haven.Besieger != null && !me.InBattle && !RestsFrom(t, w, haven.Besieger) && scope.OddsAt(haven.Besieger) <= SallyBar(t))
                     {
                         if (!t.Tried) Poke(t, t.Order.LordName + " comes out of " + w.Name(haven.Id) + " at the camp of " + w.Name(haven.Besieger) + " that besieges it: the enemies who could be in that fight by its middle or its end are "
                                                  + Math.Round(100 * scope.OddsAt(haven.Besieger)) + "% of your side's " + Text.N((int)scope.SideAt(haven.Besieger)) + " there. The order resumes once the siege is over.", w);
@@ -5044,6 +5250,7 @@ namespace BannerlordAgents.Tools
                  : t.Sally != null ? "attacking the camp that besieges " + w.Name(t.Sally) + " out of his shelter there (resumes once the siege is over)"
                  : t.SupplyAt != null ? "buying food at " + w.Name(t.SupplyAt) + " (resumes after)"
                  : t.GoingBack ? "going back to " + (t.Stand.Place != null ? w.Name(t.Stand.Place) : "his post")
+                 : RestsNow(t, w, out _) ? "holding where he is, away from " + (Named(w, w.S.PlayerParty) ?? "the enemy his army retreated from") + ", until " + Text.When(w.Party(t.Order.Party).RestsTill) + " (his army has retreated from him; then this order goes on)"
                  : st?.About != null ? Template.Fill(st.About, scope, v => Show(v, w)) : (t.State ?? "starting");
         }
 
@@ -5118,6 +5325,16 @@ namespace BannerlordAgents.Tools
             private string Id(object v) => v as string;
             private SettlementRow H(object v) => _w.Holding(v as string);
 
+            /// <summary>What is worked out now is said to somebody, no rule goes by it: hours are the true ones then (HoursOf).</summary>
+            public bool Telling;
+
+            /// <summary>The hours since then, as a limit counts them: anew since his order's own step at the player rested last (CountsFrom), and none meanwhile.</summary>
+            private double HoursOf(double since)
+            {
+                double from = Telling ? since : CountsFrom(_t, since);
+                return from > since ? Math.Max(0, _w.Hours - from) : _w.Hours - since;
+            }
+
             private double ArmyCount(bool comingOnly)
             {
                 PartyRow me = Me;
@@ -5143,8 +5360,9 @@ namespace BannerlordAgents.Tools
                     case "food_days": return me != null && me.FoodDays >= 0 ? (double)me.FoodDays : (object)null;
                     // map units an hour over a day, night counted, by the game's marching rules (0.11.6: defend's early shelter)
                     case "pace": return me != null ? _w.PerHour(me) : (object)null;
-                    case "hours_in_state": return _w.Hours - _t.StateSince;
-                    case "hours_running": return _w.Hours - _t.Started;
+                    case "hours_in_state": return HoursOf(_t.StateSince);
+                    // after a rest it stands at 1 at least: the first hour is for the other lords of the same answer, and he weighs the fight again before he moves (Anew)
+                    case "hours_running": return !Telling && CountsFrom(_t, _t.Started) > _t.Started && !_t.Memory.ContainsKey(RestsKey) ? Math.Max(1, HoursOf(_t.Started)) : HoursOf(_t.Started);
                     // Dec 7 (KNOWN-FAULTS 8, run 20261205-1200-C2: Alenon led an army of about 1,750 under a guard order for 16 days and never weighed an enemy):
                     // marching in another lord's army (or called into it, on his way); an army's own leader is not in_army (leads_army says he leads one)
                     case "in_army": return me?.ArmyLeader != null && me.ArmyLeader != me.Id;
@@ -5187,10 +5405,22 @@ namespace BannerlordAgents.Tools
                         }
                     case "next_order": return _t.Order.Then != null ? OrderInFull(_t.Order.Then) : null;
                     case "can_recruit": return me != null && me.Gold >= 0 ? me.RecruitBar == null : (object)null;
+                    case "left": if (GuardOrHarass(_t) && Rests(_t, _w) && _t.Memory.TryGetValue("left", out object left) && left is Dictionary<string, object> alone) return Left(alone, me.RestsTill); break;
                 }
                 if (_t.Settings.TryGetValue(name, out double v)) return v;
                 if (_t.Memory.TryGetValue(name, out object o)) return o;
                 return null;
+            }
+
+            /// <summary>
+            /// Whom a guard or harasser leaves alone (his order's table, each with its hour), the player and those attacked together with him among them until his army has kept away from him long enough
+            /// (Dec 30, battle-retreat.goes-away). Not written into the table: a new number for the order, or a load of an earlier save, ends it at once.
+            /// </summary>
+            private Dictionary<string, object> Left(Dictionary<string, object> own, double till)
+            {
+                var table = new Dictionary<string, object>(own, StringComparer.OrdinalIgnoreCase);
+                foreach (string id in _w.HisSide()) if (!(table.TryGetValue(id, out object until) && Expr.Number(until) > till)) table[id] = till;
+                return table;
             }
 
             private static object OffersAt(PartyRow r, string place) => r?.Offers != null && place != null && r.Offers.TryGetValue(place, out int n) ? (double)n : (object)null;
@@ -5898,7 +6128,7 @@ namespace BannerlordAgents.Tools
                     if (!visited.Add(t.State)) break;
                 }
                 // an attack about to be given while the camp storms the place is held back until the storm is over (StormHolds); one already under way rides on
-                return MoveNow(t, out Move m) && m.Verb == "engage" && Of(s, m.Party) && !(t.HasPending && !UnderWay(t, m) && StormHolds(t, m, _w));
+                return MoveNow(t, _w, out Move m) && m.Verb == "engage" && Of(s, m.Party) && !(t.HasPending && !UnderWay(t, m) && StormHolds(t, m, _w));
             }
 
             /// <summary>The tried order takes its step's move, when the step has one; false when the step ends the order.</summary>

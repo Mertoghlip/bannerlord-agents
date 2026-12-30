@@ -16,9 +16,11 @@ namespace BannerlordAgents.BattleRoom
             if (!string.IsNullOrWhiteSpace(memory)) sb.Append(memory.Trim()).Append("\n\n");
             sb.Append(battles.Count == 1 ? "THE BATTLE IS OVER. This is the session after it: look back at it.\n" : "THIS IS THE SESSION FOR " + battles.Count + " BATTLES THAT ARE OVER: look back at them.\n");
             foreach (Battle b in battles) One(sb, b, battles.Count > 1, !(known && b == here));
+            List<string> reports = Reports.Of(battles);
             sb.Append("\nAsked: what you want to know in later battles. Each battle has a conversation of its own, and a new one begins with your written orders and your summary, and nothing else of this. Answer with one JSON object and nothing before or after it (nobody reads words outside it):\n")
-              .Append("{\"notes\": \"what you write down about ").Append(battles.Count == 1 ? "this battle" : "these battles").Append("\", \"summary\": \"the new summary of all your notes; it replaces the old one\"}\n")
+              .Append("{").Append(Reports.Example(reports)).Append("\"notes\": \"what you write down about ").Append(battles.Count == 1 ? "this battle" : "these battles").Append("\", \"summary\": \"the new summary of all your notes; it replaces the old one\"}\n")
               .Append("The notes are kept but not shown to you again; the summary is. Left out, the old summary stays. Keep the summary under 6,000 characters.\n")
+              .Append(reports.Count == 0 ? "" : Reports.Ask(reports) + "\n")
               .Append("The written orders in your folder are shown whole at the beginning of each battle, those you wrote in this battle included. To add, change or throw away one, put \"orders\" into the same object: [{\"name\": \"...\", \"definition\": {a written order}}, {\"name\": \"...\", \"drop\": true}].\n");
             return sb.ToString();
         }
@@ -32,6 +34,7 @@ namespace BannerlordAgents.BattleRoom
             string result = b.Ended(over);
             sb.Append("\nHOW IT ENDED\n").Append(result ?? "not known").Append(double.IsNaN(t) ? "" : ", " + Js.N(t) + " s into the battle").Append(".\n");
             if (Js.Str(over["retreat"]) is string ran && ran.Trim().Length > 0) sb.Append(ran.Trim()).Append('\n');
+            if (Js.Str(over["saved"]) is string left && left.Trim().Length > 0) sb.Append(left.Trim()).Append('\n');
 
             // the orders and what became of them: what each answer said, and what the next wake reported of it
             sb.Append("\nYOUR ORDERS AND WHAT BECAME OF THEM\n");

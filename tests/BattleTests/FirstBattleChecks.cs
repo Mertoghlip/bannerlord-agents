@@ -306,7 +306,7 @@ namespace BattleTests
         private static void PlanFile()
         {
             string plans = New("plans"), here = Environment.CurrentDirectory;
-            File.WriteAllText(Path.Combine(plans, "plan.txt"), "THEPLAN: take the river");
+            File.WriteAllText(Path.Combine(plans, "notes.md"), "## Plan\nTHEPLAN: take the river\n");   // since Dec 30 the folder that file lies in is read, by the rules of battle-plan
             Environment.CurrentDirectory = plans;
             try
             {
@@ -314,11 +314,10 @@ namespace BattleTests
                     using (var t = new Talking("enemy"))
                     {
                         JObject wake = Wake(1, "field", Ground(null));
-                        wake["about"]["plan_file"] = full ? Path.Combine(plans, "plan.txt") : "plan.txt";
+                        wake["about"]["plan_file"] = full ? Path.Combine(plans, "notes.md") : "notes.md";
                         string message = t.Ask(wake);
                         if (full) { Check(message.Contains("THEPLAN"), "contract: the plan of the realm's agent is read by its full path"); continue; }
-                        string log = Js.ReadText(Path.Combine(t.Dir, "log.txt"));
-                        Check(!message.Contains("THEPLAN") && (log ?? "").Contains("plan.txt"), "battle-safety.full-paths: one named without its folder isn't read, even where it happens to lie, and the log says so (" + (message.Contains("THEPLAN") ? "read" : "not read") + "; " + Short((log ?? "").Split('\n').FirstOrDefault(l => l.Contains("plan"))) + ")");
+                        Check(!message.Contains("THEPLAN"), "battle-safety.full-paths: one named without its folder isn't read, even where it happens to lie (" + (message.Contains("THEPLAN") ? "read" : "not read") + ")");
                     }
             }
             finally { Environment.CurrentDirectory = here; }

@@ -74,7 +74,11 @@ namespace BannerlordAgents.WarRoom
         /// <summary>When each watch ended, as the game said it ("Your watch "x" ended: ..."), with the date of the poke that said so.</summary>
         private readonly Dictionary<string, string> _watchEnded = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        private static readonly Regex ReceiptRefusal = new Regex(@"^(?:\d\d:\d\d:\d\d\s+)?poke #(?<poke>-?\d+), (?<file>\S+) (?<what>order|watch|tool|letter|diplomacy) (?<i>\d+) \((?<who>.*)\): REFUSED\. (?<why>.*)$", RegexOptions.Compiled);
+        private static readonly Regex ReceiptRefusal = new Regex(@"^(?:\d\d:\d\d:\d\d\s+)?poke #(?<poke>-?\d+), (?<file>\S+) (?<what>order|watch|tool|letter|diplomacy|word) (?<i>\d+) \((?<who>.*)\): REFUSED\. (?<why>.*)$", RegexOptions.Compiled);
+        /// <summary>
+        /// A word to its commander that was kept, changed or ended (battle-word): the receipt gives the agent's own text back, and whatever stands in that is no refusal.
+        /// </summary>
+        private static readonly Regex WordStands = new Regex(@"^(?:\d\d:\d\d:\d\d\s+)?poke #-?\d+, \S+ word \d+ \((?:(?!\): REFUSED\. ).)*\): (?:KEPT|CHANGED|ENDED)\. ", RegexOptions.Compiled);
         private static readonly Regex WatchEndedLine = new Regex("Your watch \"(?<name>[a-z0-9_]+)\" ended: (?<why>[^\\n]+)", RegexOptions.Compiled);
 
         /// <summary>Where the receipts stand now: refusals before this are not the agent's to hear about again (the war room's start).</summary>
@@ -123,7 +127,7 @@ namespace BannerlordAgents.WarRoom
             foreach (string raw in text.Split('\n'))
             {
                 string l = raw.TrimEnd('\r').Trim();
-                if (l.Length == 0) continue;
+                if (l.Length == 0 || WordStands.IsMatch(l)) continue;
                 Match m = ReceiptRefusal.Match(l);
                 if (m.Success)
                 {
@@ -307,6 +311,18 @@ namespace BannerlordAgents.WarRoom
             }
             return refused;
         }
+
+        // ---------- which words call a review ----------
+
+        /// <summary>
+        /// A wake's reasons without the reports of its commander's battles: these may hold any word, also one that calls a strategy review (Config.CouncilAfter), and call none by it. The words
+        /// they are known by are the game's (BattleReports.Text and Later).
+        /// </summary>
+        internal static string WithoutReports(string why)
+            => why == null || !(why.Contains(ReportMark, StringComparison.Ordinal) || why.Contains(LaterMark, StringComparison.Ordinal)) ? why
+                : string.Join("\n", why.Split('\n').Where(l => !l.Contains(ReportMark, StringComparison.Ordinal) && !l.TrimStart('-', ' ').StartsWith(LaterMark, StringComparison.Ordinal)));
+
+        private const string ReportMark = "which the human player fought in person: ", LaterMark = "Your commander on the battle ";
 
         // ---------- reviews before routine wakes ----------
 

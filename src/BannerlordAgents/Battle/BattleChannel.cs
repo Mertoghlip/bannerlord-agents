@@ -48,6 +48,8 @@ namespace BannerlordAgents.Battle
         public string Result, Recording;
         /// <summary>What became of the retreat of its whole army, for the look back; null without one.</summary>
         public string Retreat;
+        /// <summary>What is left of its army on the map after a retreat in the open; null when none was made there.</summary>
+        public string Saved;
         public BattleMoment Moment;
     }
 

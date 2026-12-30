@@ -1280,7 +1280,7 @@ There is a second way to the same false notice. A lord away on a side trip (a re
 
 **In the later runs.** 356 alarms in the doctrine run and 262 in the facts run, almost all at the 70–72-hour edge. Two more causes of false flags: receipts that quote back ids the agent itself wrote (a watch naming Naltûr; a gift to our own Svana, whose party has another id), since `Known` takes our own lords only from party rows (`Brain.cs:203-208`) and leaves out ids the agent named; and parties destroyed while a book was built in steps (`Brain.cs:258-262`). One flag in the facts run was a real leak: entry 51.
 
-**Effect.** None on play, but a real leak would be buried in the noise.
+**Effect.** None on play, but a real leak would be buried in the noise. In my own game the alarm showed me the flagged line itself, and on Dec 30, 2026 that was part of a rival's plan. Since 0.45.0 the screen only says that the check found something; the line stands in the log.
 
 **Fix to make.** Take the known list from the same copy of the memory the pages are built from, add trail ids, and count flagged books apart from flagged lines.
 
@@ -1842,6 +1842,20 @@ The save's files are to be repaired, with the game closed and copies made first,
 **How often.** Two of the ten control runs. No run of the series ended with fewer than 19 towns and castles, so the ranking of the twenty is as it was.
 
 **Fix to make.** An empty page means no borders and nothing held. The enemies' strength then comes from the last page that still named them, and the day of that page is told beside it. The doc's own counting does it this way already.
+
+## 96. The enemy's commander read an empty form instead of its realm's plan (repaired Dec 30 for 0.45.0, tested outside the game only; my own game)
+
+**What happens.** As a battle opens, the agent that commands the army I fight gets the plan of its realm's agent. It got "(not set yet)" under every heading: the notes' empty form, 102 bytes.
+
+**Example.** The first battle at the bridge, Dec 30, 2026. It was so in all three realms that have an agent.
+
+**Cause.** `BattleAgent.About` handed over `notes.md`. An agent that works from files writes its plan on pages (`plan/the-plan` and others, in `pages.json`), and its notes stay as they were made.
+
+**How often.** In every battle since the first one with a commander, for every realm whose agent works from files.
+
+**Repair.** The battle room reads the pages of the plan out of that agent's folder (`BattlePlan`), each under its name and date, with the names beside the ids. The notes are read only when no page holds a plan. An empty form counts as no plan, and then the commander reads that its realm's agent has written none.
+
+**How to check it.** The first message of a battle (`talk\001-message.txt` in its folder) has the plan as the realm's agent wrote it, or the sentence that there is none.
 
 # Small wording faults
 

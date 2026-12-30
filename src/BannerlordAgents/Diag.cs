@@ -261,12 +261,12 @@ namespace BannerlordAgents
         /// A serious alarm also shows on screen (at most one a minute) and writes the black box the first time.
         /// "direct" writes without the helper, for when the helper itself is stuck.
         /// </summary>
-        public static void Alarm(string code, string text, bool serious = false, object data = null, bool direct = false)
+        public static void Alarm(string code, string text, bool serious = false, object data = null, bool direct = false, string onScreen = null)
         {
             AlarmState st = Alarms.GetOrAdd(code, c => new AlarmState { Code = c, First = DateTime.Now });
             int n = Interlocked.Increment(ref st.Count);
             st.Last = DateTime.Now;
-            st.LastText = text;
+            st.LastText = onScreen ?? text;   // the console's health page prints it
             if (serious) st.Serious = true;
             Event("alarm", code, new { text, n, serious, data });
             if (n <= 3 || n % 10 == 0)
@@ -279,7 +279,7 @@ namespace BannerlordAgents
             if (n == 1 || (DateTime.Now - st.LastScreen).TotalMinutes >= 10)
             {
                 st.LastScreen = DateTime.Now;
-                Screen(text);
+                Screen(onScreen ?? text);
             }
             if (n == 1)
             {

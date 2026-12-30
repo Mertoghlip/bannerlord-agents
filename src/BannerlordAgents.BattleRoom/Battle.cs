@@ -146,6 +146,15 @@ namespace BannerlordAgents.BattleRoom
             return Wakes.TryGetValue(n, out JObject now) && Has(now) && !Wakes.Any(w => w.Key < n && Has(w.Value));
         }
 
+        /// <summary>This wake is the first to say where the plan of its realm's agent lies (plan_file: a wake from before 0.45.0).</summary>
+        public bool FreshPlan(int n) => Fresh(n, "plan_folder") || Fresh(n, "plan_file");
+
+        /// <summary>The newest word of its realm's agent among the wakes after one number and up to another, a line each; empty when none of them has one.</summary>
+        public List<string> Word(int after, int upTo)
+        {
+            lock (Wakes) return Wakes.Where(w => w.Key > after && w.Key <= upTo).Select(w => Js.Lines(w.Value["word"])).LastOrDefault(l => l.Count > 0) ?? new List<string>();
+        }
+
         /// <summary>How it ended, in the words of now: battles from before 0.39.0 can hold the game's own word (battle-after.end-in-words). Null when that isn't known.</summary>
         public string Ended(JObject over)
         {
@@ -165,7 +174,13 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>The agent of this battle holds a castle or town that is stormed.</summary>
         public bool Garrison => Siege && Js.Str(About["side"]) == "defender";
         /// <summary>The agent of this battle may retreat (battle-retreat.where-allowed).</summary>
-        public bool MayRetreat => BattleRetreat.Not(Siege, Js.Str(About["side"]) == "attacker") == null;
+        public bool MayRetreat => BattleRetreat.Not(Js.Str(About["kind"]), Js.Str(About["side"]), Siege, OpenRetreat) == null;
+        /// <summary>A retreat in the open leaves its army on the map; false only when that is switched off.</summary>
+        public bool OpenRetreat => About["open_retreat"] == null || Js.Yes(About["open_retreat"]);
+        /// <summary>New men come behind their formation, a mod of mine brings them (contract battle-new-men).</summary>
+        public bool NewMenBehind => Js.Str(About["new_men"]) == BattleNewMen.Behind;
+        /// <summary>What is asked of it as the attacker, in numbers; null when nothing is (contract battle-attack, section 6).</summary>
+        public JObject Attack => About["attack"] as JObject;
 
         /// <summary>
         /// The map's own files, read once for the battle. They are trusted only when their heights agree with the game's at the points the wake brings (ground.points, or its

@@ -69,6 +69,141 @@
   "on": "2026-12-25",
   "text": "af93d86b8199eadc"
  },
+ "battle-attack.acts": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "bb2b0ed399616205"
+ },
+ "battle-attack.ai-attacks": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "8089e207a9356cd0"
+ },
+ "battle-attack.asked": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "1999badbe4ccbc5d"
+ },
+ "battle-attack.asks-again": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "654167c1fa52cdbb"
+ },
+ "battle-attack.count-anew": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "94ad2d852affc611"
+ },
+ "battle-attack.enough-men": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "b10a99c68cce45eb"
+ },
+ "battle-attack.handed-over": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "acec73e4dfbc02e2"
+ },
+ "battle-attack.idle": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "0b121fd37f3e9ca9"
+ },
+ "battle-attack.idle-after": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "d5fed27a8085ebf1"
+ },
+ "battle-attack.idle-losses": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "d484a51c4957112d"
+ },
+ "battle-attack.leads-again": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "d62264944de79f21"
+ },
+ "battle-attack.log": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "e3f2938ad7e0704c"
+ },
+ "battle-attack.march-is-wait": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "e7df9489708650b3"
+ },
+ "battle-attack.march-nearer": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "b2fb724c78641b7a"
+ },
+ "battle-attack.may-wait": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "b6b95db5d5bd1189"
+ },
+ "battle-attack.nearer": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "f7747d795c48b409"
+ },
+ "battle-attack.no-asking": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "847873a0bf5a18c5"
+ },
+ "battle-attack.not-known": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "748799a962001789"
+ },
+ "battle-attack.or-retreat": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "13a25d1a5a6c2b6d"
+ },
+ "battle-attack.put-off": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "9f16dc0d833f2537"
+ },
+ "battle-attack.retreat-men": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "03a641e537f8c355"
+ },
+ "battle-attack.sally": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "1c851ba4d060d4b2"
+ },
+ "battle-attack.told": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "486508883de1a197"
+ },
+ "battle-attack.told-again": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "72fc2143a1768d71"
+ },
+ "battle-attack.under-way": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "f791339036e51b0a"
+ },
+ "battle-attack.wait-most": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "37f70ea503854199"
+ },
+ "battle-attack.waits-most": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "8fe23a83f6986ce2"
+ },
  "battle-forming.captain-stays": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -300,14 +435,14 @@
   "text": "48f535a90ea3723e"
  },
  "battle-game.new-men-go": {
-  "by": "command-center",
-  "on": "2026-12-25",
-  "text": "9111d2cfbc002cc4"
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "ead84234854b754f"
  },
  "battle-game.new-men-trickle": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "ba0a3501f40e6b10"
+  "on": "2026-12-30",
+  "text": "3a243962bcaf67ff"
  },
  "battle-game.no-deployment": {
   "by": "battle-agent",
@@ -405,9 +540,9 @@
   "text": "24e8a59987c0384d"
  },
  "battle-game.split-archers": {
-  "by": "command-center",
-  "on": "2026-12-25",
-  "text": "bf5350b4681b2223"
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "a62729ad2150c4a2"
  },
  "battle-game.split-fails-silently": {
   "by": "command-center",
@@ -883,6 +1018,11 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "cac7a6c1a3d3c4c4"
+ },
+ "battle-lieutenant.sees-their-losses": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "3800b5fc9eb41102"
  },
  "battle-lieutenant.sees-theirs": {
   "by": "owner",
@@ -1974,10 +2114,160 @@
   "on": "2026-12-25",
   "text": "944aeae2ad6353f0"
  },
+ "battle-report.asked": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "f2ec1d065b65e33c"
+ },
+ "battle-report.broken-off": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "310fe2f16a4b97ae"
+ },
+ "battle-report.code-part": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "6efd9fd8c57d0765"
+ },
+ "battle-report.ending": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "a07fe0fdb01f710a"
+ },
+ "battle-report.gives-away": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "8a6a2ebc3dba6d96"
+ },
+ "battle-report.goes-up": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "d7d6a19388e215cb"
+ },
+ "battle-report.hours-fly": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "4d1fbfd2fd0f3680"
+ },
+ "battle-report.instead": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "c454fb19fb69f40e"
+ },
+ "battle-report.kept": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "73ad7b82dd935669"
+ },
+ "battle-report.look-back-takes": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "b740ef4b1a7b7ff6"
+ },
+ "battle-report.message-first": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "e03cac70fa426f67"
+ },
+ "battle-report.never-answered": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "d3ddf0daffd3cd0b"
+ },
+ "battle-report.no-report": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "8f37a98d98f57409"
+ },
+ "battle-report.nobody-waits": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "502be3d6fd53cd09"
+ },
+ "battle-report.others-rest": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "089d5facc55fb820"
+ },
+ "battle-report.page": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "0e63af6d7b699524"
+ },
+ "battle-report.page-most": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "52cd933d7ac179e2"
+ },
+ "battle-report.rests": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "ab6627b34009594d"
+ },
+ "battle-report.several-goes": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "6b94a8581e3a1436"
+ },
+ "battle-report.together": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "f58148cfa6d58dc3"
+ },
+ "battle-report.told-again": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "210502d2f20a42de"
+ },
+ "battle-report.two-parts": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "3d05ec2a31bf2351"
+ },
+ "battle-report.undone": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "4e241b7de62aab23"
+ },
+ "battle-report.wakes": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "34e0ca59730661ac"
+ },
+ "battle-report.word-kept": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "ab6f6e6139d250ca"
+ },
+ "battle-report.words-cut": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "d6fcc5397f0f3fa5"
+ },
+ "battle-report.words-later": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "ce707a1ba0a6620f"
+ },
+ "battle-report.words-most": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "cefc58ddbfe47057"
+ },
+ "battle-report.words-wait": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "cecffb28feede498"
+ },
  "battle-retreat.army-gone": {
   "by": "battle-agent",
-  "on": "2026-12-28",
-  "text": "dd012336459d47d6"
+  "on": "2026-12-30",
+  "text": "e4ff2161750cefa1"
+ },
+ "battle-retreat.attacks-if-told": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "42efe61e1b722930"
  },
  "battle-retreat.broke-lost": {
   "by": "battle-agent",
@@ -1989,10 +2279,30 @@
   "on": "2026-12-28",
   "text": "9b0d3fa75ac2d6e9"
  },
+ "battle-retreat.camp-stormed": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "a3246f3578ebd100"
+ },
+ "battle-retreat.fails-as-before": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "5d13d62c3fbe8ded"
+ },
  "battle-retreat.full": {
   "by": "battle-agent",
   "on": "2026-12-28",
   "text": "d7b2015aa97c03e5"
+ },
+ "battle-retreat.goes-away": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "a517c8c5c8e40848"
+ },
+ "battle-retreat.knocked-down": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "9649334d4abcf2bc"
  },
  "battle-retreat.last-fallen": {
   "by": "battle-agent",
@@ -2009,10 +2319,40 @@
   "on": "2026-12-28",
   "text": "f0d0f2bf360effcb"
  },
+ "battle-retreat.left-before": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "34b7217aea17731b"
+ },
+ "battle-retreat.lord-dead": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "8cedfb7abdcdc963"
+ },
+ "battle-retreat.lord-dies": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "95974cb349ce71c8"
+ },
+ "battle-retreat.lord-down": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "de42444b007aff69"
+ },
  "battle-retreat.lords-away": {
   "by": "battle-agent",
   "on": "2026-12-28",
   "text": "8f04da40ca2edc10"
+ },
+ "battle-retreat.made": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "c13b7f63ca661629"
+ },
+ "battle-retreat.no-lord-no-party": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "1498b409330e6faf"
  },
  "battle-retreat.nobody-after": {
   "by": "battle-agent",
@@ -2026,18 +2366,18 @@
  },
  "battle-retreat.notes-mended": {
   "by": "battle-agent",
-  "on": "2026-12-28",
-  "text": "83783ef61d15a258"
+  "on": "2026-12-30",
+  "text": "ec59c4a9136de918"
  },
  "battle-retreat.open-to-the-death": {
   "by": "battle-agent",
-  "on": "2026-12-28",
-  "text": "1242f381d6c1ebed"
+  "on": "2026-12-30",
+  "text": "43bbee92884555b0"
  },
  "battle-retreat.own-retreat": {
   "by": "battle-agent",
-  "on": "2026-12-28",
-  "text": "4e54e5fd896f2787"
+  "on": "2026-12-30",
+  "text": "7fde407627010bb7"
  },
  "battle-retreat.place-falls": {
   "by": "battle-agent",
@@ -2048,6 +2388,46 @@
   "by": "battle-agent",
   "on": "2026-12-28",
   "text": "b76d7414ed5dadb0"
+ },
+ "battle-retreat.rest": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "85ff1d07dc641124"
+ },
+ "battle-retreat.rest-after": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "c507636b053430dd"
+ },
+ "battle-retreat.rest-load": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "48c9529f0b370dc1"
+ },
+ "battle-retreat.rest-new-order": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "e67a51f2dcf250f1"
+ },
+ "battle-retreat.rest-no-storm": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "1f91c3cac900c236"
+ },
+ "battle-retreat.rest-whom": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "5f36a5bf6fd5622b"
+ },
+ "battle-retreat.sally-counts": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "06943e89d6716300"
+ },
+ "battle-retreat.saves": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "fbff5f5c88b4f911"
  },
  "battle-retreat.stands-alone": {
   "by": "battle-agent",
@@ -2061,8 +2441,8 @@
  },
  "battle-retreat.told-after": {
   "by": "battle-agent",
-  "on": "2026-12-28",
-  "text": "581a5f7e9dc40298"
+  "on": "2026-12-30",
+  "text": "e6dec71bfba94aa6"
  },
  "battle-retreat.told-at-start": {
   "by": "battle-agent",
@@ -2074,10 +2454,20 @@
   "on": "2026-12-28",
   "text": "7ff0380ba5b5ea79"
  },
+ "battle-retreat.what-i-get": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "29337b2444106aec"
+ },
  "battle-retreat.where-allowed": {
   "by": "battle-agent",
-  "on": "2026-12-28",
-  "text": "54893cbf051cddf2"
+  "on": "2026-12-30",
+  "text": "a01ccd747ab52003"
+ },
+ "battle-retreat.with-garrison": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "9f0432fe6810e4b8"
  },
  "battle-safety.ai-first": {
   "by": "battle-agent",
@@ -3351,8 +3741,8 @@
  },
  "battle-siege.on-foot": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "59f80484159e78c9"
+  "on": "2026-12-30",
+  "text": "2d78bf93aa08569b"
  },
  "battle-siege.only-with-ai": {
   "by": "battle-agent",
@@ -3776,8 +4166,13 @@
  },
  "battle-talk.causes": {
   "by": "battle-agent",
-  "on": "2026-12-26",
+  "on": "2026-12-30",
   "text": "7befff08a3d69168"
+ },
+ "battle-talk.causes-more": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "299d4c37ae55969c"
  },
  "battle-talk.causes-siege": {
   "by": "battle-agent",
@@ -3839,6 +4234,11 @@
   "on": "2026-12-26",
   "text": "a91cda568837b6f5"
  },
+ "battle-talk.ids-named": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "540d4e922cfacf78"
+ },
  "battle-talk.knows-facts-only": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -3889,6 +4289,16 @@
   "on": "2026-12-26",
   "text": "d80af5d2cc7f5c77"
  },
+ "battle-talk.new-men-told": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "e35f386d772b12d6"
+ },
+ "battle-talk.new-men-way": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "67bb2e071a1d04d3"
+ },
  "battle-talk.new-when-long": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -3923,6 +4333,36 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "bf52af5b5508a803"
+ },
+ "battle-talk.plan-cut": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "933d605f76502e68"
+ },
+ "battle-talk.plan-hour": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "55c3a95c5eaff55c"
+ },
+ "battle-talk.plan-most": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "329fd0897f6a8408"
+ },
+ "battle-talk.plan-none": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "7c002721257d1b8c"
+ },
+ "battle-talk.plan-notes": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "765ee4a8708fb956"
+ },
+ "battle-talk.plan-pages": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "ef4339ec3f3ea263"
  },
  "battle-talk.quiet-most": {
   "by": "command-center",
@@ -3963,6 +4403,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "8d776525daa4be86"
+ },
+ "battle-talk.their-losses": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "796481897b0b2d28"
  },
  "battle-talk.there-within": {
   "by": "battle-agent",
@@ -4006,8 +4451,8 @@
  },
  "battle-talk.where-new-men": {
   "by": "battle-agent",
-  "on": "2026-12-26",
-  "text": "9b8b8a3cc8006671"
+  "on": "2026-12-30",
+  "text": "64d9cf506110c99d"
  },
  "battle-talk.whole-answer": {
   "by": "battle-agent",
@@ -4021,8 +4466,183 @@
  },
  "battle-talk.whom-it-plays": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "de17c2ca27a9b5e9"
+  "on": "2026-12-30",
+  "text": "06e97d436dfc9a9d"
+ },
+ "battle-word.answered": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "5c914c4cdf07f61f"
+ },
+ "battle-word.at-all-costs": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "91ede01673059b65"
+ },
+ "battle-word.at-once": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "5cbeaac1f87fcefd"
+ },
+ "battle-word.binds": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "d0993996fd422aac"
+ },
+ "battle-word.clock-stands": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "7e817acaecec4174"
+ },
+ "battle-word.costs-attack": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "bda91b082d99291d"
+ },
+ "battle-word.goes-before": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "f8b6f6b331e002cb"
+ },
+ "battle-word.holds": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "8a7324fe4258f057"
+ },
+ "battle-word.instructions": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "010620bb5cd3de28"
+ },
+ "battle-word.leading-realm": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "438658c38dee3e33"
+ },
+ "battle-word.limits": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "8837ecff97c4f6f7"
+ },
+ "battle-word.longest": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "cc37000368254045"
+ },
+ "battle-word.losses": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "e4519522abb5083f"
+ },
+ "battle-word.lost-men": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "8ff3eef641383832"
+ },
+ "battle-word.most": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "d78b74d583fb9828"
+ },
+ "battle-word.no-file": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "ad633768e8e11413"
+ },
+ "battle-word.no-retreat-there": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "05e6ca5328871f84"
+ },
+ "battle-word.nobody-waits": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "6d61251581c83616"
+ },
+ "battle-word.not-both": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "8dd2ca8acc52f061"
+ },
+ "battle-word.not-for-me": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "ab5a2ce56ba64cd5"
+ },
+ "battle-word.one-counts": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "7b740960a184dfea"
+ },
+ "battle-word.only-a-wake": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "81690fa4486d1a27"
+ },
+ "battle-word.only-realms": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "a21afad2f26004f2"
+ },
+ "battle-word.page": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "4037e9fdce2da450"
+ },
+ "battle-word.place-fits": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "44fcfdff450bf649"
+ },
+ "battle-word.place-near": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "779568ee6492f9c3"
+ },
+ "battle-word.reached": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "f8bbbdbd0114f36b"
+ },
+ "battle-word.refused": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "1b05c53c9665735e"
+ },
+ "battle-word.stands": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "443bddd7b0ffe31a"
+ },
+ "battle-word.talk": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "cea327d6fa39fef7"
+ },
+ "battle-word.told": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "28e0a23dc3441726"
+ },
+ "battle-word.told-changed": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "dc435894f1110212"
+ },
+ "battle-word.whom-for": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "f34189040ea40a7c"
+ },
+ "battle-word.with-the-save": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "b767e7e76143dbe4"
+ },
+ "battle-word.word": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "5ed422a3fa306252"
  },
  "battle-words.agent": {
   "by": "command-center",
@@ -4174,6 +4794,11 @@
   "on": "2026-12-25",
   "text": "ef25d6f8cdf08633"
  },
+ "battle-written.lost-of-theirs": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "ebdba4ae63deb75d"
+ },
  "battle-written.name-beside": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -4261,8 +4886,8 @@
  },
  "battle-written.strike-beaten": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "3a423e9180915ec0"
+  "on": "2026-12-30",
+  "text": "e77ff5051bcd90cb"
  },
  "battle-written.strike-gathers": {
   "by": "battle-agent",
@@ -6516,8 +7141,8 @@
  },
  "mods.crossing-own-bank": {
   "by": "my-game",
-  "on": "2026-12-29",
-  "text": "583a19a1512dd3d8"
+  "on": "2026-12-30",
+  "text": "97fb655366d7ce74"
  },
  "mods.crossing-parts": {
   "by": "my-game",
@@ -6584,6 +7209,11 @@
   "on": "2026-12-30",
   "text": "797086a1dca009f7"
  },
+ "mods.gap-from-behind": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "6da15fb0d7ef01b0"
+ },
  "mods.garrison-discounts": {
   "by": "command-center",
   "on": "2026-12-30",
@@ -6611,8 +7241,8 @@
  },
  "mods.guards-closed": {
   "by": "my-game",
-  "on": "2026-12-26",
-  "text": "f2858e344448dca2"
+  "on": "2026-12-30",
+  "text": "9e0b345fb0762f69"
  },
  "mods.guards-in-the-hall": {
   "by": "my-game",
@@ -6699,6 +7329,141 @@
   "on": "2026-12-26",
   "text": "6c28d7622f5002a1"
  },
+ "mods.new-men-back": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "6f80acc9ca17667d"
+ },
+ "mods.new-men-behind": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "6737a2b0432ab8c5"
+ },
+ "mods.new-men-by-side": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "aa88cc713fdf2d5e"
+ },
+ "mods.new-men-camp": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "a5a1a0131c7d5f6e"
+ },
+ "mods.new-men-castle-room": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "9de86c0372273edc"
+ },
+ "mods.new-men-enemy": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "6f7f47d73d4c9d06"
+ },
+ "mods.new-men-enemy-near": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "43fde8c010ce9958"
+ },
+ "mods.new-men-enough": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "9047ff36b0943c3c"
+ },
+ "mods.new-men-frame": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "b333dac092bf7283"
+ },
+ "mods.new-men-gap": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "a1ff11b64d2c8517"
+ },
+ "mods.new-men-gone": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "9809ad121965fab4"
+ },
+ "mods.new-men-inside": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "c8e5decb0e4fe355"
+ },
+ "mods.new-men-into": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "5bf1945840feacac"
+ },
+ "mods.new-men-kind": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "75330352a6a7241f"
+ },
+ "mods.new-men-mine": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "cc367315ccf79249"
+ },
+ "mods.new-men-most": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "b93475388c3bba73"
+ },
+ "mods.new-men-nobody": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "c483af2b80198c53"
+ },
+ "mods.new-men-nobody-stands": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "5f8a425af3ee3c53"
+ },
+ "mods.new-men-order": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "0e53b7e0626cd858"
+ },
+ "mods.new-men-place": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "30a790a3dc4c8384"
+ },
+ "mods.new-men-replace": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "1cc7b10f9f49e396"
+ },
+ "mods.new-men-room": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "0a08ec59cd5c902c"
+ },
+ "mods.new-men-stack": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "dacfc57571de434a"
+ },
+ "mods.new-men-storm": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "3c6161d9436d1a56"
+ },
+ "mods.new-men-switch": {
+  "by": "my-game",
+  "on": "2026-12-30",
+  "text": "9a98b08fa2af12b3"
+ },
+ "mods.new-men-wait": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "240804b708bb514b"
+ },
+ "mods.open-place": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "8b4329867fb2e1ae"
+ },
  "mods.pay-limit": {
   "by": "command-center",
   "on": "2026-12-30",
@@ -6718,6 +7483,11 @@
   "by": "command-center",
   "on": "2026-12-30",
   "text": "5444e2be66837013"
+ },
+ "mods.sides-wait": {
+  "by": "command-center",
+  "on": "2026-12-30",
+  "text": "6a75074d536b1a3b"
  },
  "mods.stays-in-the-saddle": {
   "by": "my-game",

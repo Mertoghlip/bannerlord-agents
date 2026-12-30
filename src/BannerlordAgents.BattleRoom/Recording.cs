@@ -76,7 +76,7 @@ namespace BannerlordAgents.BattleRoom
                 ["kind"] = Js.Str(Header["kind"]) == "field" ? "field battle" : Js.Str(Header["kind"]), ["siege"] = Siege, ["side"] = own["side"], ["realm"] = own["realm"], ["place"] = Header["place"], ["date"] = date,
                 ["lords"] = new JArray(new JObject { ["name"] = own["general"], ["men"] = own["men"] }),
                 ["their_lords"] = new JArray(TheirTeams.Select(x => new JObject { ["name"] = x["general"], ["men"] = x["men"] })),
-                ["own_men"] = own["men"], ["their_men"] = TheirTeams.Sum(x => N(x["men"])), ["plan_file"] = null, ["their_orders"] = new JArray(), ["terrain"] = null, ["walls"] = null, ["campaign"] = "test", ["hours"] = Header["hours"], ["load"] = Header["load"], ["undone"] = new JArray()
+                ["own_men"] = own["men"], ["their_men"] = TheirTeams.Sum(x => N(x["men"])), ["their_orders"] = new JArray(), ["terrain"] = null, ["walls"] = null, ["campaign"] = "test", ["hours"] = Header["hours"], ["load"] = Header["load"], ["undone"] = new JArray()
             };
             var ground = new JObject { ["scene"] = Header["scene"], ["folder"] = sceneFolder, ["edge"] = Header["boundary"] ?? new JArray(), ["zone"] = kind == "field" ? Zone(moment) : null, ["siege"] = Siege, ["things"] = ThingsAt(Js.Num(Frame["t"])) };
             if (survey && Survey() is JObject s) ground["survey"] = s;

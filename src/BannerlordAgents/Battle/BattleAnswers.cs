@@ -119,8 +119,14 @@ namespace BannerlordAgents.Battle
         /// <summary>Written orders I told it to remember, by name.</summary>
         public List<string> Keep = new List<string>();
         public List<BattleTell> Tell = new List<BattleTell>();
+        /// <summary>As the attacker: what it waits for before it attacks, and how long (contract battle-attack, section 4). Null without.</summary>
+        public BattleWaits Waits;
+        /// <summary>The wake it answers; -1: none.</summary>
+        internal int Wake = -1;
+        /// <summary>Why it goes against the word of its realm's agent (contract battle-word, section 6). It gives no order. Null without.</summary>
+        public string AgainstWord;
         /// <summary>There was something in it, orders or not.</summary>
-        internal bool Asks => Leads || Engines.Count + Write.Count > 0 || Note != null;
+        internal bool Asks => Leads || Engines.Count + Write.Count > 0 || Note != null || Waits != null;
         /// <summary>It says something to do: with it the agent leads.</summary>
         public bool Leads => Men.Count + Place.Count + Orders.Count > 0;
     }
@@ -162,6 +168,11 @@ namespace BannerlordAgents.Battle
                 if (o == null) { a.Faults.Add("the answer is no JSON object"); return a; }
                 a.Note = Text(Field(o, "note"));
                 if (mine) Mine(o, a);
+                else
+                {
+                    if (Field(o, "waits") is JToken w8) Guard(a, "waits", () => Wait(w8, a));
+                    a.AgainstWord = Text(Field(o, "against_word"));
+                }
                 foreach (JObject w in Rows(o, "write", a))
                 {
                     string name = Text(Field(w, "name"));
@@ -195,6 +206,15 @@ namespace BannerlordAgents.Battle
             }
             catch (Exception e) { a.Faults.Add("the answer could not be read: " + e.Message); }
             return a;
+        }
+
+        /// <summary>A wait with one half missing is kept, so that the agent is told what it needs; one that can't be read is a fault.</summary>
+        private static void Wait(JToken t, BattleAnswer a)
+        {
+            JToken s = t is JObject w ? Field(w, "seconds") : null;
+            double? n = s == null ? 0 : Number(s);
+            if (!(t is JObject o) || n == null) { a.Faults.Add("\"waits\" needs \"for\" and \"seconds\", a number"); return; }
+            a.Waits = new BattleWaits { For = Text(Field(o, "for")), Seconds = n.Value };
         }
 
         private static void Mine(JObject o, BattleAnswer a)

@@ -114,6 +114,10 @@ namespace BannerlordAgents
 
         public static string Line(object o) => JsonConvert.SerializeObject(o, Options);
 
+        /// <summary>The same as an object, and back again: its strings stay as they are, also those that look like a time (Raw).</summary>
+        public static Newtonsoft.Json.Linq.JObject Object(object o) => Newtonsoft.Json.Linq.JObject.FromObject(o, JsonSerializer.Create(Options));
+        public static T As<T>(Newtonsoft.Json.Linq.JObject o) => o.ToObject<T>(JsonSerializer.Create(Options));
+
         /// <summary>Reads back what Line wrote (the test run's run.json).</summary>
         public static T Read<T>(string text) => JsonConvert.DeserializeObject<T>(text, Options);
 

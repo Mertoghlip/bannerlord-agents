@@ -426,6 +426,7 @@ namespace BannerlordAgents
                 if (p.IsDisorganized) r.DisorganizedUntil = Math.Round(p.DisorganizedUntilTime.ToHours, 2);
                 r.Aggressiveness = (float)Math.Round(p.Aggressiveness, 3);
                 BattleEnds.Fill(r);
+                if (RetreatRest.Of(p.StringId, CampaignTime.Now.ToHours) is RetreatRest.Row rest) { r.RestsTill = rest.Until; r.RestsPoke = rest.Poke; }   // an army that has retreated from me
             }
             return r;
         }

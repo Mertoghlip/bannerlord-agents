@@ -86,11 +86,12 @@ namespace BannerlordAgents
 
         /// <summary>
         /// The lane of an order's news that names its own sort (Dec 30, safer orders: wakes.pulled-back, wakes.asked, wakes.not-begun, besiege.camp-attacked), for every agent alike. What isn't here comes with the
-        /// next message, as word of an order that hasn't begun does.
+        /// next message, as word of an order that hasn't begun does. And the report of a battle its commander didn't win against the human player, and the
+        /// commander's own words on it when they come later (battle-report.wakes; BattleReportDesk).
         /// </summary>
         public static readonly Dictionary<string, string> NewsLanes = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["pulled_back"] = Now, ["gather_broken_off"] = Now, ["camp_attacked"] = Now, ["relief_asks"] = Wait, ["lord_lost"] = Wait, ["went_home"] = Wait, ["hungry_home"] = Wait,
+            ["pulled_back"] = Now, ["gather_broken_off"] = Now, ["camp_attacked"] = Now, ["battle_lost"] = Now, ["battle_words"] = Wait, ["relief_asks"] = Wait, ["lord_lost"] = Wait, ["went_home"] = Wait, ["hungry_home"] = Wait,
             ["not_begun"] = Digest, ["storm_not_begun"] = Digest, ["storm_begun"] = Digest
         };
 

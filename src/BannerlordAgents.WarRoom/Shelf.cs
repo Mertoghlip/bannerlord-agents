@@ -71,9 +71,11 @@ namespace BannerlordAgents.WarRoom
         /// <summary>Pages of the agent's folders that the game (or the handover, or the chronicler) writes: the agent's answers cannot write them.</summary>
         public static readonly HashSet<string> Reserved = new HashSet<string>(StringComparer.Ordinal)
         {
-            "plan/watches", "plan/plan-check", "intelligence/sightings", "intelligence/enemy-holdings", "intelligence/human-player-record", "intelligence/chances-to-strike",
+            "plan/watches", "plan/plan-check", BattleWords, "intelligence/sightings", "intelligence/enemy-holdings", "intelligence/human-player-record", "intelligence/commander-reports", "intelligence/chances-to-strike",
             "notes/handover", "plan/contents", "plan/changes", "notes/contents", "notes/changes", "intelligence/contents", "intelligence/changes"
         };
+        /// <summary>What the agent has told the commander of its army for battles against the human player: the look-up battle_words of the game (battle-word.page).</summary>
+        internal const string BattleWords = "plan/battle-words";
         private static readonly Dictionary<string, string> About = new Dictionary<string, string>
         {
             ["lords"] = "your lords and armies: where each is and is heading, strength, ranks, food, gold, and the order each holds and who gave it (kept by the game)",
@@ -1100,6 +1102,10 @@ namespace BannerlordAgents.WarRoom
                 string human = _s.Sections.TryGetValue("YOUR ENEMY, THE HUMAN PLAYER", out string hp) ? hp : "";
                 pages["intelligence/human-player-record"] = new Page { Title = "The human player's record", Desc = "kept by the game: his battles and who won", Body = human.Length > 0 ? human : "Not known yet in this game session." };
                 facts.Add(new Fact { Key = "human", Value = Hash(Regex.Replace(human, @"\d+ (hours?|days?) ago", "")), Page = "intelligence/human-player-record", Weight = 2, Say = (o, n) => o != null ? "the human player's record changed" : null });
+                // what the commander of its armies told of its battles with him (battle-report.page): the game's look-up commander_reports
+                string reports = BookPage(x, "commander_reports") ?? "";
+                pages["intelligence/commander-reports"] = new Page { Title = "Your commander's reports", Desc = "kept by the game: the battles your commander led against the human player, how each went and why", Body = reports.Length > 0 ? reports : "No report yet." };
+                facts.Add(new Fact { Key = "commander-reports", Value = Hash(reports), Page = "intelligence/commander-reports", Weight = 2, Say = (o, n) => o != null ? "your commander's reports changed" : null });
             }
             if (!NoChancesPage)
             {
@@ -1253,6 +1259,13 @@ namespace BannerlordAgents.WarRoom
                 if (!string.IsNullOrWhiteSpace(x.Why)) _s.FiredPoke = x.Poke;
             }
             pages["plan/watches"] = new Page { Title = "Your watches and check-ins", Desc = "kept by the game: each watch, whether each condition holds now, its check-in and its end", Body = watches.Length > 0 ? watches + "\n\nYour next strategy review: " + (x.NextReview.Length > 0 ? x.NextReview : "none set (only a big event calls one)") + "." : "No watch set." };
+            // its words to the commander of its army: no page where nobody plays in person
+            if (!NoHumanPlayer)
+            {
+                string words = BookPage(x, "battle_words") ?? "";
+                pages[BattleWords] = new Page { Title = "Your words to your commander", Desc = "kept by the game: each word in force for battles against the human player, whom it is for, when it was given and how long it holds", Body = words.Length > 0 ? words : "No word is in force." };
+                facts.Add(new Fact { Key = "battlewords", Value = Hash(words), Page = BattleWords, Weight = 2, Say = (o, n) => o != null ? "your words to your commander changed" : null });
+            }
             // the plan's check: names it gives that no longer fit, orders it never mentions, watches it never names
             var check = new StringBuilder();
             var findings = new List<string>();
@@ -1393,7 +1406,7 @@ namespace BannerlordAgents.WarRoom
         private static int Order(string key)
         {
             string p = key.Substring(key.IndexOf('/') + 1);
-            string[] first = { "index", "the-plan", "by-front", "in-sum", "record", "the-war-so-far", "sightings", "order-results", "watches", "plan-check", "lessons", "handover" };
+            string[] first = { "index", "the-plan", "by-front", "in-sum", "record", "the-war-so-far", "sightings", "order-results", "watches", "battle-words", "plan-check", "lessons", "handover" };
             int i = Array.IndexOf(first, p);
             return i >= 0 ? i : 100;
         }

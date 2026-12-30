@@ -23,7 +23,7 @@ namespace SmokeTest
                 var bench = new BattleRetreatBenchPure();
                 foreach (Action part in new Action[]
                 {
-                    bench.Where, bench.WhatItBrings, bench.OtherWords, bench.OneOrder, bench.WhatFollows, bench.Written, bench.LikeTheGarrison,
+                    bench.Where, bench.Capitals, bench.NotKnown, bench.WhatItBrings, bench.OneOrder, bench.WhatFollows, bench.Written, bench.LikeTheGarrison,
                     bench.Becomes, bench.StandsOn, bench.CalledOff, bench.Anew, bench.Declares, bench.DeclaredWithoutOne, bench.Ends, bench.WhoCounts, bench.IsTold, bench.ToldAsWon, bench.StillToCome, bench.OddNumbers, bench.ByChance,
                     bench.DecidedDuringIt, bench.DecidedAsBefore
                 })
@@ -39,32 +39,76 @@ namespace SmokeTest
         {
             // ---------- where it is allowed ----------
 
-            private const string Garrison = "a garrison fights to the end: there is no \"retreat\" here", Open = "this battle is fought to the end: there is no \"retreat\" here";
-            private const string Storm = "storm of a castle or town", Field = "field battle", Sally = "sally from a besieged place", Camp = "battle at a siege camp";
+            private const string Garrison = "a garrison fights to the end: there is no \"retreat\" here", Open = "this battle is fought to the end: there is no \"retreat\" here",
+                                 WithAGarrison = "the men of a besieged place fight on your side, and it falls when your side loses: there is no \"retreat\" here";
+            private const string Storm = "storm of a castle or town", Field = "field battle", Village = "battle at a village", Sally = "sally from a besieged place", Camp = "battle at a siege camp";
 
             private const string Storms = "Here you may retreat. Men who run off the field on a \"retreat\" stay with your army on the map, and so do those who never came in, the wounded and your lords. "
                                           + "Lost are the fallen and those who panic and run. When your whole army has retreated the storm is called off, and the siege goes on with the men who are left.";
+            private const string MayInTheOpen = "Take the field, and it is yours: the beaten army is gone from the map, and its lords are caught or without a party. Here you may retreat. When your whole army has retreated, the battle is lost and the field is the other side's, with what you came for. Left to you on the map are the men who ran on a \"retreat\" and those who never came in, with their lords. Gone are the fallen, those who were knocked down, for they become prisoners, those who panic and run, about half of your food and goods, some gold and much of your men's courage, and the prisoners you had. A lord who was knocked down stays with his party while it has a healthy man left. When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in.";
             private const string Walls = "This battle is fought to the end: a garrison has no \"retreat\". When you lose it the place falls, and nobody of its garrison is left to your side, also not those who ran.";
             private const string InTheOpen = "This battle is fought to the end: there is no \"retreat\" here. When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. "
                                              + "Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more.";
-            private const string FallsWithIt = " The castle or town you came out of falls with it.", SiegeOver = " Your siege is over then.";
+            private const string FallsWithIt = " Men of a besieged castle or town fight on your side, and it falls with this battle.", SiegeOver = " Your siege is over then.", EitherWay = " If the siege there is yours, it is over either way.";
 
             private static string Q(string s) => s == null ? "nothing" : "\"" + s + "\"";
 
             public void Where()
             {
-                foreach (var (what, storm, attacker, want) in new[]
+                foreach (var (what, kind, side, siege, want) in new[]
                 {
-                    ("it storms a castle or town: it may retreat", true, true, null), ("its own walls are stormed: to the death", true, false, Garrison),
-                    ("in the open, and it attacks: to the death", false, true, Open), ("in the open, and it defends: to the death", false, false, Open)
+                    ("it storms a castle or town: it may retreat", Storm, "attacker", true, null), ("its own walls are stormed: to the death", Storm, "defender", true, Garrison),
+                    ("it attacks me in the open field, at a bridge or a ford: it may retreat", Field, "attacker", false, null), ("it attacks me at a village: it may retreat", Village, "attacker", false, null),
+                    ("it comes at my siege camp from outside: it may retreat", Camp, "attacker", false, null),
+                    ("I attack it in the open field: to the death", Field, "defender", false, Open), ("I attack it at a village: to the death", Village, "defender", false, Open),
+                    ("I come at its siege camp from outside: to the death", Camp, "defender", false, Open), ("I come out of the place it besieges: to the death", Sally, "defender", false, Open)
                 })
                 {
-                    string got = BattleRetreat.Not(storm, attacker);
+                    string got = BattleRetreat.Not(kind, side, siege);
                     Check(got == want, "battle-retreat.where-allowed: " + what + " (" + Q(got) + ")");
                 }
-                Check(BattleRetreat.InTheOpen == Open, "contract 1: the reason in the open has the contract's words (" + Q(BattleRetreat.InTheOpen) + ")");
+                string sally = BattleRetreat.Not(Sally, "attacker", false);
+                Check(sally == WithAGarrison, "battle-retreat.with-garrison: a garrison comes out against me, alone or beside an army that relieves it: no retreat for either, and the reason is the place that would fall (" + Q(sally) + ")");
+                foreach (string kind in new[] { null, "", Storm, Field, "Something new" })
+                    Check(BattleRetreat.Not(kind, "attacker", true) == null && BattleRetreat.Not(kind, "defender", true) == Garrison, "contract 1: where a castle or town is stormed the word for the kind changes nothing, " + Q(kind) + " (" + Q(BattleRetreat.Not(kind, "attacker", true)) + ", " + Q(BattleRetreat.Not(kind, "defender", true)) + ")");
+                Check(BattleRetreat.InTheOpen == Open && BattleRetreat.WithAGarrison == WithAGarrison, "contract 1: the two reasons in the open have the contract's words (" + Q(BattleRetreat.InTheOpen) + ", " + Q(BattleRetreat.WithAGarrison) + ")");
                 Check(BattleGarrison.NoRetreat == Garrison, "contract 1: the garrison's reason stays as it was (" + Q(BattleGarrison.NoRetreat) + ")");
             }
+
+            /// <summary>What the module calls a battle can come with other capitals.</summary>
+            public void Capitals()
+            {
+                foreach (string kind in new[] { Storm, Field, Village, Sally, Camp })
+                    foreach (string side in new[] { "attacker", "defender" })
+                        foreach (bool siege in new[] { true, false })
+                        {
+                            string plain = BattleRetreat.Not(kind, side, siege), loud = BattleRetreat.Not(kind.ToUpperInvariant(), char.ToUpperInvariant(side[0]) + side.Substring(1), siege);
+                            Check(plain == loud, "contract 1: " + side + ", " + kind + (siege ? ", stormed" : "") + ": capitals change nothing (" + Q(plain) + ", " + Q(loud) + ")");
+                        }
+            }
+
+            /// <summary>Where the kind or the side isn't known there is no retreat, and nothing is told of one.</summary>
+            public void NotKnown()
+            {
+                foreach (string kind in new[] { "raid", "ambush", "", " ", null, "Something new" })
+                    foreach (string side in new[] { "attacker", "defender", "", null, "both" })
+                    {
+                        string got = BattleRetreat.Not(kind, side, false), told = BattleRetreat.Means(kind, side, false);
+                        Check(got == Open, "battle-attack.not-known: a battle called " + Q(kind) + ", its side " + Q(side) + ": no retreat (" + Q(got) + ")");
+                        Check(told == InTheOpen, "battle-attack.not-known: the same: it is told of a fight to the death, and not that it is the attacker (" + (told == InTheOpen ? "as it should be" : Differs(InTheOpen, told)) + ")");
+                    }
+                foreach (string kind in new[] { Field, Village, Camp, Sally })
+                    foreach (string side in new[] { "", null, "both", "attackers" })
+                    {
+                        string got = BattleRetreat.Not(kind, side, false);
+                        Check(got == Open, "battle-attack.not-known: " + kind + ", and its side is " + Q(side) + ": no retreat (" + Q(got) + ")");
+                    }
+                foreach (string side in new[] { "", null, "both" })
+                    Check(BattleRetreat.Not(Storm, side, true) != null, "battle-attack.not-known: a storm, and its side is " + Q(side) + ": no retreat (" + Q(BattleRetreat.Not(Storm, side, true)) + ")");
+            }
+
+            /// <summary>What an attacker is told first is the unit battle-attack's; here only what comes after it is looked at, and that nobody else is told anything before it.</summary>
+            private static string AfterTheBeginning(string got, bool attacks) => attacks && got != null && Regex.Match(got, "Take the field, and it is yours:|Here you may retreat\\.|This battle is fought to the end:") is Match m && m.Success ? got.Substring(m.Index) : got;
 
             /// <summary>Every kind of battle, from both sides: the whole sentences.</summary>
             public void WhatItBrings()
@@ -72,15 +116,16 @@ namespace SmokeTest
                 foreach (var (what, kind, side, siege, want) in new[]
                 {
                     ("it storms a castle or town", Storm, "attacker", true, Storms), ("its own walls are stormed", Storm, "defender", true, Walls),
-                    ("a field battle, it attacks", Field, "attacker", false, InTheOpen), ("a field battle, it defends", Field, "defender", false, InTheOpen),
-                    ("it comes out of a place I besiege", Sally, "attacker", false, InTheOpen + FallsWithIt), ("I come out of a place it besieges", Sally, "defender", false, InTheOpen + SiegeOver),
-                    ("I go at its siege camp", Camp, "defender", false, InTheOpen + SiegeOver), ("it goes at my siege camp", Camp, "attacker", false, InTheOpen)
+                    ("a field battle, it attacks", Field, "attacker", false, MayInTheOpen), ("a field battle, it defends", Field, "defender", false, InTheOpen),
+                    ("at a village, it attacks", Village, "attacker", false, MayInTheOpen), ("at a village, it defends", Village, "defender", false, InTheOpen),
+                    ("a garrison is on its side and comes out", Sally, "attacker", false, InTheOpen + FallsWithIt), ("I come out of a place it besieges", Sally, "defender", false, InTheOpen + SiegeOver),
+                    ("I go at its siege camp", Camp, "defender", false, InTheOpen + SiegeOver), ("it goes at my siege camp, or I come at its own from outside while it storms", Camp, "attacker", false, MayInTheOpen + EitherWay)
                 })
                 {
-                    string got = BattleRetreat.Means(kind, side, siege);
+                    string whole = BattleRetreat.Means(kind, side, siege), got = AfterTheBeginning(whole, side == "attacker");
                     Check(got == want, "battle-retreat.told-at-start: " + what + ": it is told whether it may retreat there, and what running and losing bring, word for word (" + (got == want ? "as it should be" : Differs(want, got)) + ")");
-                    bool may = BattleRetreat.Not(siege, side == "attacker") == null;
-                    Check(got != null && got.StartsWith("Here you may retreat.") == may && got.StartsWith("This battle is fought to the end:") == !may, "contract 1: " + what + ": what it is told and what is refused say the same (" + (may ? "allowed" : "refused") + "; " + Q(got?.Split('.')[0]) + ")");
+                    bool may = BattleRetreat.Not(kind, side, siege) == null;
+                    Check(whole != null && whole.Contains("Here you may retreat.") == may && whole.Contains("This battle is fought to the end:") == !may, "contract 1: " + what + ": what it is told and what is refused say the same (" + (may ? "allowed" : "refused") + "; " + Q(got?.Split('.')[0]) + ")");
                 }
             }
 
@@ -92,19 +137,6 @@ namespace SmokeTest
                 return "from letter " + i + " on it says " + Q(got.Substring(i, Math.Min(90, got.Length - i))) + " and not " + Q(want.Substring(i, Math.Min(90, want.Length - i)));
             }
 
-            /// <summary>A kind it doesn't know is a battle in the open: the agent is never told of a retreat that is then refused.</summary>
-            public void OtherWords()
-            {
-                foreach (string kind in new[] { "battle at a village", "raid", "ambush", "", " ", null, "Something new" })
-                    foreach (string side in new[] { "attacker", "defender" })
-                    {
-                        string got = BattleRetreat.Means(kind, side, false);
-                        Check(got == InTheOpen, "contract 1: a battle called " + Q(kind) + ", " + side + ": counts as a field battle (" + (got == InTheOpen ? "as it should be" : Differs(InTheOpen, got)) + ")");
-                    }
-                string none = BattleRetreat.Means(Field, null, false);
-                Check(none == InTheOpen, "contract 1: and when nobody knows its side, too (" + (none == InTheOpen ? "as it should be" : Differs(InTheOpen, none)) + ")");
-            }
-
             // ---------- one order ----------
 
             private static BattleOrder O(string what, BattleOrder then = null) => new BattleOrder { Formation = "infantry", Do = what, Then = then };
@@ -112,7 +144,7 @@ namespace SmokeTest
 
             public void OneOrder()
             {
-                foreach (string why in new[] { Open, Garrison })
+                foreach (string why in new[] { Open, Garrison, WithAGarrison })
                     foreach (string how in new[] { "retreat", "Retreat", " retreat ", "RETREAT" })
                     {
                         string got = BattleRetreat.Not(O(how), why);
@@ -120,7 +152,7 @@ namespace SmokeTest
                     }
                 foreach (string how in new[] { "fall back", "stop", "charge", "go", "advance", "follow", "rules", "", null })
                     Check(BattleRetreat.Not(O(how), Open) == null, "battle-retreat.none-there: " + Q(how) + " is no retreat, and nothing is refused (" + Q(BattleRetreat.Not(O(how), Open)) + ")");
-                Check(BattleRetreat.Not(O("retreat"), null) == null, "battle-retreat.where-allowed: where it storms nothing is refused (" + Q(BattleRetreat.Not(O("retreat"), null)) + ")");
+                Check(BattleRetreat.Not(O("retreat"), null) == null, "battle-retreat.where-allowed: where it may retreat nothing is refused (" + Q(BattleRetreat.Not(O("retreat"), null)) + ")");
                 Check(BattleRetreat.Not((BattleOrder)null, Open) == null && BattleRetreat.Not((BattleOrder)null, null) == null, "contract 1: no order throws nothing");
             }
 
@@ -139,7 +171,7 @@ namespace SmokeTest
                     Check(cut == should && Chain(o) == left, "battle-retreat.none-there: " + what + ": " + (should ? "it goes, with all that would follow it" : "nothing is taken away") + " (" + before + " became " + Chain(o) + ", " + cut + ")");
                     Check(!BattleRetreat.Cut(o, Open), "battle-retreat.none-there: " + what + ": looked at again there is nothing left to cut");
                     o = order(); cut = BattleRetreat.Cut(o, null);
-                    Check(!cut && Chain(o) == before, "battle-retreat.where-allowed: " + what + ", where it storms: nothing is taken away (" + Chain(o) + ", " + cut + ")");
+                    Check(!cut && Chain(o) == before, "battle-retreat.where-allowed: " + what + ", where it may retreat: nothing is taken away (" + Chain(o) + ", " + cut + ")");
                 }
                 Check(!BattleRetreat.Cut(null, Open) && !BattleRetreat.Cut(null, null), "contract 1: no order, nothing to cut");
             }
@@ -154,10 +186,12 @@ namespace SmokeTest
                 Check(with != null, "contract 1: a written order with a retreat can be read, and is kept for other battles (" + string.Join("; ", f ?? new List<string>()) + ")");
                 string no = with == null ? null : BattleRetreat.Not(with, Open);
                 Check(no == "its step \"b\" gives \"retreat\", and " + Open, "battle-retreat.none-there: in the open it can't be started, and the step is named (" + Q(no) + ")");
-                Check(with != null && BattleRetreat.Not(with, null) == null, "battle-retreat.where-allowed: where it storms it can (" + Q(with == null ? null : BattleRetreat.Not(with, null)) + ")");
+                Check(with != null && BattleRetreat.Not(with, null) == null, "battle-retreat.where-allowed: where it may retreat it can (" + Q(with == null ? null : BattleRetreat.Not(with, null)) + ")");
                 BattleWritten without = W(Without, out f);
                 Check(without != null && BattleRetreat.Not(without, Open) == null, "battle-retreat.none-there: one that only speaks of a retreat gives none (" + (without == null ? string.Join("; ", f) : Q(BattleRetreat.Not(without, Open))) + ")");
                 foreach (string name in BattleWritten.OurNames.ToList()) Check(BattleRetreat.Not(BattleWritten.Ours(name), Open) == null, "battle-retreat.none-there: our own \"" + name + "\" gives none and can be used in the open (" + Q(BattleRetreat.Not(BattleWritten.Ours(name), Open)) + ")");
+                string beside = with == null ? null : BattleRetreat.Not(with, WithAGarrison);
+                Check(beside == "its step \"b\" gives \"retreat\", and " + WithAGarrison, "battle-retreat.with-garrison: nor where a garrison fights beside it, and that reason is named (" + Q(beside) + ")");
                 Check(BattleRetreat.Not((BattleWritten)null, Open) == null, "contract 1: no written order throws nothing");
             }
 

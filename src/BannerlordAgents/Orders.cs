@@ -51,6 +51,8 @@ namespace BannerlordAgents
             /// <summary>A patrol's least distance from its holding's gate (0.19, a tool's standoff); 0 keeps it at a quarter of Radius.</summary>
             public float Radius0;
             public bool HasPoint;
+            /// <summary>The move goes at its target to fight it, whatever its verb (Runner's Move.Fights): the closing in before an attack, or the ride to where he was last seen.</summary>
+            public bool Fights;
             /// <summary>A tool order: its runner instance and its name (0 and null for a plain vassal order).</summary>
             public int ToolId;
             public string Tool;
@@ -204,6 +206,8 @@ namespace BannerlordAgents
             KeepDue = false;
             Joined.Clear();
             LetGo.Clear();
+            RetreatRest.Reset();
+            _unnumbered = false;
             AfterRelease.Clear();
             Toggled.Clear();
             LastCulprit.Clear();
@@ -542,7 +546,9 @@ namespace BannerlordAgents
             if (same != null)
             {
                 int run = same.ToolId;
-                Background.PostFirst("same order given again", () => Runner.SameAgain(run));   // sends him back to the place he stood at, if he isn't there; the receipt says so
+                // it is the answer to a later message now (Dec 30, battle-retreat.rest-new-order: by that an attack on me goes on after a retreat); a late answer's older number changes nothing
+                int poke = same.Poke = Math.Max(same.Poke, o.Poke);
+                Background.PostFirst("same order given again", () => Runner.SameAgain(run, poke));   // sends him back to the place he stood at, if he isn't there; the receipt says so
                 status = "applied";
                 a.ToolRun = same.ToolId;
                 Diag.Count("order:kept as it was");
@@ -564,7 +570,7 @@ namespace BannerlordAgents
                     running.Signature = sig;
                     running.HasNext = o.Then != null;
                     running.ToolText = text;
-                    running.Poke = o.Poke;
+                    running.Poke = verySame ? Math.Max(running.Poke, o.Poke) : o.Poke;   // the very same one, late, takes no older number
                     int tid = running.ToolId;
                     o.Id = tid;
                     a.ToolRun = tid;
@@ -1106,6 +1112,9 @@ namespace BannerlordAgents
             o.ArrivedAt = -1;
             o.ReissueTimes.Clear();
             o.StuckAlarmed = o.FightAlarmed = false;
+            o.Fights = m.Fights;
+            // an order from before his army's retreat doesn't lead him at me, neither in the retreat's own hour nor right after a load, before the runner has the hour's copy (Dec 30, RetreatRest)
+            if (RetreatRest.Holds(o.Party.StringId, o.Poke, CampaignTime.Now.ToHours) && GoesAtMe(o)) Rests(o);
             // the supply move (0.13.19): its holding stays while Place becomes a market on the way; it starts by choosing
             if (o.Verb == "supply")
             {
@@ -1124,6 +1133,148 @@ namespace BannerlordAgents
             {
                 Active.Remove(o);
                 Changed();
+            }
+        }
+
+        // ---------- an army that has retreated from me keeps away from me for a while (Dec 30, contract retreat-rest, battle-retreat.goes-away) ----------
+
+        /// <summary>
+        /// An army has retreated from me in the open: the lords' parties of its side that are left keep away from me for these hours, whatever becomes of their army or their orders, unless their realm's
+        /// agent orders anew (RetreatRest). The game's own word for it serves those without an order of ours. My realm's parties are never taken in. Game's thread, once the game has ended the battle
+        /// (it sends the retreating parties a short way off then), and before the agent is told of it. Nothing in it reaches the game as an error.
+        /// </summary>
+        internal static void RetreatMade(IEnumerable<MobileParty> parties, double hours)
+        {
+            try
+            {
+                if (parties == null || !(hours > 0)) return;
+                double now = CampaignTime.Now.ToHours;
+                List<MobileParty> lords = parties.Where(p => p != null && p.IsActive && p.IsLordParty && p != MobileParty.MainParty).Distinct().ToList();
+                var realms = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (MobileParty p in lords) realms[p.StringId] = p.MapFaction?.StringId;
+                // every order they hold counts as old until the helper, whose the message numbers are, has put the right one in; a realm without an agent has none
+                RetreatRest.Made(realms.Keys.ToList(), id => realms[id], realm => Agents.Of(realm)?.Channel == null ? -1 : int.MaxValue, MobileParty.MainParty?.MapFaction?.StringId, now, hours);
+                if (RetreatRest.Unnumbered(now).Count > 0) Background.PostFirst("message numbers after a retreat", () => NumberRests(now));
+                lords.RemoveAll(p => RetreatRest.Of(p.StringId, now) == null);
+                StopAtMe(lords, hours);
+                // the game sends the retreating parties off as it ends the battle, perhaps only after this and over the hold just given: once the clock runs they are held once more
+                if (lords.Count > 0) Background.ToMain.Enqueue(() => StopAtMe(lords, 0));
+            }
+            catch (Exception e) { Diag.Error("keeping an army that has retreated away from me", e); }
+        }
+
+        /// <summary>Those of these lords whose order would lead them at me hold where they are; the runner keeps the attack and tries it again each hour. hours: the game's own word too, 0 without.</summary>
+        private static void StopAtMe(List<MobileParty> lords, double hours)
+        {
+            double now = CampaignTime.Now.ToHours;
+            foreach (MobileParty p in lords)
+            {
+                try
+                {
+                    if (!p.IsActive || p == MobileParty.MainParty) continue;
+                    if (hours > 0) p.Ai.SetDoNotAttackMainParty((int)Math.Ceiling(hours));
+                    HandOrder o = HeldBy(p);
+                    if (o == null || !RetreatRest.Holds(p.StringId, o.Poke, now)) continue;
+                    if (GoesAtMe(o))
+                    {
+                        Rests(o);
+                        Apply(o);
+                        o.BestDistance = float.MaxValue;
+                        o.LastProgressAt = now;
+                    }
+                    else if (hours <= 0 && o.Verb == "hold" && p.DefaultBehavior != AiBehavior.Hold) Apply(o);
+                }
+                catch (Exception e) { Diag.Error("holding a lord whose army has retreated", e); }
+            }
+        }
+
+        /// <summary>This order's move at me rests: he holds instead, and the runner hears of it.</summary>
+        private static void Rests(HandOrder o)
+        {
+            Diag.Count("order:rests after a retreat");
+            Diag.Event("order", "rests after a retreat", new { id = o.Id, tool = o.Tool, lord = o.Lord?.StringId, poke = o.Poke, verb = o.Verb, target = o.Target?.StringId, place = o.Place?.StringId });
+            o.Verb = "hold";
+            o.Place = null;
+            o.Target = null;
+            o.Step = o.Fights = false;
+            int run = o.ToolId;
+            if (run > 0) Background.PostFirst("an attack rests", () => Runner.Waits(run));
+        }
+
+        /// <summary>Does this move lead him at me: at one of those WithMe, or to a place I besiege, to defend it?</summary>
+        private static bool GoesAtMe(HandOrder o) => o.Verb == "defend" ? IBesiege(o.Place) : o.Verb == "raid" ? IAmAt(o.Place) : (o.Verb == "engage" || o.Fights) && WithMe(o.Target);
+
+        /// <summary>I stand in this village or so near to it that I would be drawn into a fight there: raiding it would lead an army that has just retreated from me straight back at me.</summary>
+        private static bool IAmAt(Settlement s)
+            => s != null && MobileParty.MainParty is MobileParty me && (me.CurrentSettlement == s || me.Position.ToVec2().Distance(s.Position.ToVec2()) <= RetreatRest.Near);
+
+        private static readonly System.Reflection.MethodInfo KeepsOff = typeof(MobilePartyAi).GetProperty(nameof(MobilePartyAi.DoNotAttackMainPartyUntil))?.GetSetMethod(true);
+
+        /// <summary>
+        /// A new order leads a lord at me whose army had retreated from me: the game's own word that he leaves me alone, given at the retreat, is taken back for him and all who march with him.
+        /// While it stands a lord who has reached me only talks, and lets me go (HeroHelper.WillLordAttack). Without a retreat of his nothing is touched.
+        /// </summary>
+        private static void MayFightMe(HandOrder o)
+        {
+            double now = CampaignTime.Now.ToHours;
+            if (RetreatRest.Of(o.Party.StringId, now) == null || RetreatRest.Holds(o.Party.StringId, o.Poke, now)) return;
+            foreach (MobileParty p in new[] { o.Party }.Concat(o.Party.AttachedParties))
+                if (p?.Ai != null && p.Ai.DoNotAttackMainPartyUntil.IsFuture) KeepsOff?.Invoke(p.Ai, new object[] { CampaignTime.Now });
+        }
+
+        /// <summary>My own party, and every party of an army I ride in (battle-retreat.rest-whom).</summary>
+        private static bool Mine(MobileParty p) => p != null && MobileParty.MainParty is MobileParty me && (p == me || (me.Army != null && p.Army == me.Army));
+
+        /// <summary>One who is attacked together with me: one of mine, one in the camp at a place I besiege myself, or one who fights on the side of one of mine now (the runner's World.HisSide).</summary>
+        private static bool WithMe(MobileParty p)
+            => p != null && (Mine(p) || IBesiege(p.BesiegedSettlement) || p.Party?.MapEventSide?.Parties.Any(x => Mine(x.Party?.MobileParty)) == true);
+
+        /// <summary>Do I, or does one of my army, stand in the camp that besieges this place?</summary>
+        private static bool IBesiege(Settlement s)
+            => s != null && MobileParty.MainParty is MobileParty me && (me.BesiegedSettlement == s || me.Army?.Parties.Any(p => p.BesiegedSettlement == s) == true);
+
+        /// <summary>
+        /// Game's thread, from the storm's hook (StormGate): am I inside the place whose camp is led by a lord whose army has retreated from me, and does his order, if he has one, still rest? Then there
+        /// is no storm; the camp stands (battle-retreat.rest-no-storm).
+        /// </summary>
+        internal static bool KeepsFromStorm(TaleWorlds.CampaignSystem.Siege.BesiegerCamp camp)
+        {
+            MobileParty leader = camp?.LeaderParty;
+            if (leader == null || !(RetreatRest.Of(leader.StringId, CampaignTime.Now.ToHours) is RetreatRest.Row r) || (HeldBy(leader) is HandOrder o && o.Poke > r.Poke)) return false;
+            Settlement s = camp.SiegeEvent?.BesiegedSettlement;
+            return s != null && MobileParty.MainParty is MobileParty me && (me.CurrentSettlement == s || me.Army?.Parties.Any(p => p.CurrentSettlement == s) == true);
+        }
+
+        /// <summary>
+        /// Game's thread: what the agent of a realm reads of its lords who retreated from me: until when its orders against me rest, and which storm waits as long; null when none do (RetreatRest.Sentence).
+        /// After RetreatMade.
+        /// </summary>
+        internal static string RestSentence(string realm)
+        {
+            var storms = new List<string>();
+            foreach (MobileParty p in (IEnumerable<MobileParty>)MobileParty.MainParty?.Army?.Parties ?? new[] { MobileParty.MainParty })
+                if (p?.CurrentSettlement?.SiegeEvent?.BesiegerCamp is TaleWorlds.CampaignSystem.Siege.BesiegerCamp camp && camp.LeaderParty?.MapFaction?.StringId == realm && KeepsFromStorm(camp)) storms.Add(Names.Settlement(p.CurrentSettlement));
+            return RetreatRest.Sentence(realm, Names.Hero(Hero.MainHero), CampaignTime.Now.ToHours, storms);
+        }
+
+        // said once a load that a realm's message number can't be had
+        private static volatile bool _unnumbered;
+
+        /// <summary>
+        /// Worker: each realm whose army has just retreated gets the highest number a message to its agent has had, instead of int.MaxValue, by which every order counts as old. At once after the retreat,
+        /// at each hour's look as long as one is missing, and after a load.
+        /// </summary>
+        internal static void NumberRests(double now)
+        {
+            foreach (string realm in RetreatRest.Unnumbered(now))
+            {
+                try { RetreatRest.Number(realm, Agents.Of(realm)?.Channel?.HighestPoke ?? -1); }
+                catch (Exception e)
+                {
+                    if (_unnumbered) continue;
+                    _unnumbered = true;
+                    Log.Line("the number of the last message to the agent of " + realm + " can't be read (" + e.Message + "), so none of its orders leads the lords who retreated against the player yet; tried again every hour");
+                }
             }
         }
 
@@ -2617,6 +2768,7 @@ namespace BannerlordAgents
         private static void Apply(HandOrder o)
         {
             MobileParty p = o.Party;
+            if (GoesAtMe(o)) MayFightMe(o);
             var nav = MobileParty.NavigationType.Default;
             Witness.Ours = true;
             try

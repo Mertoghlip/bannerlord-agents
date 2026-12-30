@@ -31,6 +31,8 @@ namespace BannerlordAgents.Battle
         }
 
         internal bool Waiting { get; private set; }
+        /// <summary>A wake could go out now.</summary>
+        internal bool Free(double t) => !Waiting && t - _sent >= _gap;
 
         /// <summary>Formations the agent emptied itself (all their men moved out): their end is no news.</summary>
         internal void Emptied(string name) { name = name?.Trim() ?? ""; _known.Remove(name); _emptied.Add(name); }
@@ -124,7 +126,8 @@ namespace BannerlordAgents.Battle
         internal bool Silent(double t) => Waiting && (t - _heard > _silence || t - _sent > Math.Max(_silence, LongestAnswer));
 
         /// <summary>What changed on the field between two moments, a line each; nothing for what is as it was.</summary>
-        internal static List<string> Changes(BattleMoment before, BattleMoment now)
+        /// <remarks>refilled: the fallen are replaced one by one, so of theirs too it is told how many were lost and how many joined.</remarks>
+        internal static List<string> Changes(BattleMoment before, BattleMoment now, bool refilled = false)
         {
             var c = new List<string>();
             if (before == null || now == null) return c;
@@ -150,6 +153,11 @@ namespace BannerlordAgents.Battle
                 BattleFormation f = now.TheirsBy(b.Name);
                 if (BattleMoment.Gone(f)) { c.Add(b.Name + " is gone (it had " + b.Men + " men)"); continue; }
                 if (f.Men < 0 || b.Men < 0) { }
+                else if (refilled && Up(b.Losses, f.Losses) is int gone && gone > 0)
+                {
+                    int came = Math.Max(0, f.Men - b.Men + gone);
+                    c.Add(b.Name + ": " + gone + " men lost" + (came > 0 ? ", " + came + " joined" : "") + " (" + f.Men + " now)");
+                }
                 else if (f.Men < b.Men) c.Add(b.Name + ": " + (b.Men - f.Men) + " men fewer (" + f.Men + " left)");
                 else if (f.Men > b.Men) c.Add(b.Name + ": " + (f.Men - b.Men) + " men more (" + f.Men + " now)");
                 Moved(b, f, c);

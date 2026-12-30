@@ -26,9 +26,9 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>The settings before its own battleroom.txt is read.</summary>
         internal virtual Settings Fresh() => new Settings();
         /// <summary>What it is told once, at the beginning of a conversation.</summary>
-        internal virtual string Instructions(string language) => Room.Instructions(language);
+        internal virtual string Instructions(string language, bool newMen = false) => Room.Instructions(language, newMen: newMen);
         /// <summary>The same for one battle: what the enemy's agent reads goes by whether it may retreat there, and whether it commands a stormed garrison.</summary>
-        internal string Instructions(string language, Battle b) => ReferenceEquals(this, Enemy) ? Room.Instructions(language, b.Garrison, b.MayRetreat) : Instructions(language);
+        internal string Instructions(string language, Battle b) => ReferenceEquals(this, Enemy) ? Room.Instructions(language, b.Garrison, b.MayRetreat, b.Attack, b.NewMenBehind) : Instructions(language, b.NewMenBehind);
         /// <summary>One wake in words.</summary>
         internal virtual string Compose(Battle b, int n, JObject wake, Page.Extra x) => Page.Compose(b, n, wake, x);
         /// <summary>What a new conversation is told of earlier battles.</summary>

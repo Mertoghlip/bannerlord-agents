@@ -1,0 +1,151 @@
+# The commander's report: What a realm's agent learns after a battle that its commander led against me, when it learns it, and what a load does to it.
+- id: battle-report.goes-up
+  kind: rule
+  says: After each battle in which it served, the commander's report goes into the conversation of its realm's agent, and to no other realm's.
+  uses: [battle-words.agent, battle-word.leading-realm]
+  because: [battle-word.talk]
+- id: battle-report.two-parts
+  kind: rule
+  says: "A report has two parts: what code knows of the battle and, in the commander's own words, why it went as it did and what it would take next time."
+  uses: [battle-report.code-part, battle-report.goes-up]
+  because: [battle-word.talk]
+- id: battle-report.code-part
+  kind: rule
+  says: "Code's part says where, when and what kind of battle it was, which side it was on and who led it, the men of both sides, how many fell, ran or never came in, what it cost the realm in men and lords, and how it ended."
+  uses: [battle-report.ending]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center. Men and lords lost stand there because the report takes the place of the line that told them until now."
+- id: battle-report.rests
+  kind: rule
+  says: After a retreat in the open the report also says until when the orders of its realm's agent against me rest for the lords who were there, and that a new order goes at once.
+  uses: [battle-report.code-part, battle-retreat.rest-after, battle-retreat.rest-new-order]
+  note: Settled by the command center on Dec 30, 2026.
+- id: battle-report.others-rest
+  kind: rule
+  says: When lords of other realms retreated beside them, the agent of each of these realms reads one line with its next message, until when its orders against me rest for them. It doesn't get the report.
+  uses: [battle-report.rests, battle-report.goes-up]
+  note: Settled by the command center on Dec 30, 2026.
+- id: battle-report.word-kept
+  kind: rule
+  says: "It also says which word counted in the battle and what became of it: whether its losses were reached and when, whether the commander retreated, and why it went against the word if it did."
+  uses: [battle-word.one-counts, battle-word.binds]
+  note: Settled by the battle agent's chat on Dec 30, 2026, with the command center.
+- id: battle-report.ending
+  kind: rule
+  says: A battle is lost, broken off, won or without a winner, by the game's own result on the map. When I left the field before it was decided, that is said as well.
+  uses: [battle-report.broken-off]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: if I leave, both armies stand as they are, and the game counts it so."
+- id: battle-report.broken-off
+  kind: term
+  says: "Broken off: my victory was declared while the commander's whole army was on a retreat by its orders, and the map left it its men."
+  uses: [battle-retreat.full, battle-retreat.saves, battle-retreat.fails-as-before]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center. When the game's own AI withdraws, that is no retreat of the commander's, and the battle counts as lost."
+- id: battle-report.asked
+  kind: rule
+  says: The commander is asked for its words to the realm's agent in its look back at the battle. When it looks back at several battles at once, it is asked for each one by itself.
+  uses: [battle-after.session, battle-report.two-parts]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: a battle's words must be able to come or be undone alone."
+- id: battle-report.look-back-takes
+  kind: fact
+  says: The commander's look back begins 8 seconds after a battle's end. In three battles it then took 33, 41 and 45 seconds.
+  known_from: seen
+  where: "Room.SessionDelay; the battle room's log, the sessions for Dec 25 at 19:05, Dec 26 at 21:11 and Dec 27 at 12:10, 2026"
+  version: 0.44.0
+- id: battle-report.together
+  kind: rule
+  says: "The report goes at the realm's next hour on the map after the battle, and nothing holds it back. If the commander's words are there by then, both parts go together. Else code's part goes alone."
+  uses: [battle-report.two-parts]
+  because: [battle-report.look-back-takes, battle-report.hours-fly]
+  note: "Settled anew by the command center on Dec 30, 2026, on the campaign agents' reading: before that code's part waited a minute and a half for the words, which is half a day or more on the map."
+- id: battle-report.words-wait
+  kind: setting
+  says: How long the commander's words on a battle that wasn't won may lie before they wake the realm's agent by themselves.
+  value: 6
+  min: 1
+  max: 48
+  unit: hours
+  note: Hours of the map, from when they came.
+- id: battle-report.hours-fly
+  kind: fact
+  says: While I travel, a minute and a half on the clock is 13 hours of the map or more, and two days in fast-forward.
+  known_from: read
+  where: Campaign.TickMapTime; at the pace my game is set to
+  version: 1.4.8
+- id: battle-report.words-later
+  kind: rule
+  says: "Words that come after code's part has gone go along with the next message. For a battle that wasn't won they wake the realm's agent themselves when no message has gone within a set time. For a won one they never do."
+  uses: [battle-report.together, battle-report.words-wait]
+  note: "Settled anew by the command center on Dec 30, 2026: the reasons are what my words asked for."
+- id: battle-report.wakes
+  kind: rule
+  says: A battle that is lost, broken off or without a winner wakes the realm's agent with its report. The report on a won one stands in its next message.
+  uses: [battle-report.ending, battle-report.goes-up, wakes.listed]
+  because: [battle-word.talk]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center. Until now a battle won at a heavy price woke it at once too; that ends for battles its commander reports on."
+- id: battle-report.never-answered
+  kind: rule
+  says: Of a battle in which the commander never answered, code's part goes alone and at once. It says that the game's own AI led the army.
+  uses: [battle-report.together, battle-after.none]
+  note: Settled by the battle agent's chat on Dec 30, 2026, with the command center.
+- id: battle-report.instead
+  kind: rule
+  says: For the commander's realm the report takes the place of the news lines the game writes of that battle. Other realms that fought in it read those as before.
+  uses: [battle-report.goes-up]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, on the campaign agents' advice: no battle is told twice."
+- id: battle-report.no-report
+  kind: rule
+  says: Where the realm has no agent, or its agent is switched off, there is neither a word nor a report. Then, and when a report can't be made, the game's news lines go out as they always did.
+  uses: [battle-report.instead]
+  note: Settled by the battle agent's chat on Dec 30, 2026.
+- id: battle-report.several-goes
+  kind: rule
+  says: When I fight one battle of the map in several goes, each go the commander served in has a report of its own. The result on the map, and what it cost, stand in the last one.
+  uses: [battle-report.ending]
+  note: "Settled by the battle agent's chat on Dec 30, 2026: I can leave the field and come back, and each time the commander has a conversation and a look back of its own."
+- id: battle-report.kept
+  kind: rule
+  says: Each battle, the commander's words on it and the moment each was told are written down with campaign, hour and load in a file among the campaign's own records. No line in it is ever changed.
+  uses: [battle-report.two-parts]
+  note: Settled by the battle agent's chat on Dec 30, 2026, with the command center.
+- id: battle-report.undone
+  kind: rule
+  says: A battle that a load undoes has no report any more, also when its words come only afterwards. Whether it stands is asked of the history the save holds, by the time on the clock and not by the hour alone.
+  uses: [battle-report.kept, battle-talk.earlier-save, memory.own-campaign]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, on the campaign agents' advice: by the hour alone, a save made just before a battle would count it as fought."
+- id: battle-report.told-again
+  kind: rule
+  says: What the realm's agent was told only after the save I load, it is told again, as if for the first time, when the battle itself stands in that save. Words known by then go along.
+  uses: [battle-report.undone]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, on the campaign agents' advice: its conversation goes back to that save, and else it would never learn why it lost."
+- id: battle-report.page
+  kind: rule
+  says: The reports stand, whole, on a page that the game keeps for the realm's agent, the newest battle first and no more than a set number of them.
+  uses: [battle-report.page-most, battle-report.two-parts]
+  note: Settled by the battle agent's chat on Dec 30, 2026.
+- id: battle-report.page-most
+  kind: setting
+  says: How many battles the page of the reports shows at most.
+  value: 10
+  min: 1
+  max: 100
+  unit: battles
+- id: battle-report.words-most
+  kind: setting
+  says: How long each of the commander's two answers to its realm's agent may be, why it went so and what it would take next time.
+  value: 600
+  min: 100
+  max: 3000
+  unit: characters
+- id: battle-report.words-cut
+  kind: rule
+  says: An answer that is longer than that is cut at the end of a word, and marked as cut.
+  uses: [battle-report.words-most]
+  note: "Settled by the battle agent's chat on Dec 30, 2026: the text stands in the realm's history and in its message, and to ask again would cost another call."
+- id: battle-report.gives-away
+  kind: rule
+  says: Code's part tells nothing that the realm's lords couldn't know from having fought there, and never where I was on the field. The commander's own words go up as they are.
+  uses: [battle-report.code-part, battle-talk.not-where-i-am]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, on the campaign agents' advice: the commander isn't told where I am, so it can't give it away."
+- id: battle-report.nobody-waits
+  kind: rule
+  says: Neither the game nor any agent waits for a report or for the commander's words. If the look back fails or never comes, code's part has gone all the same.
+  uses: [battle-report.together, battle-after.none]

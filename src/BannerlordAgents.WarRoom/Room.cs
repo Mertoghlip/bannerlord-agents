@@ -764,7 +764,7 @@ namespace BannerlordAgents.WarRoom
                 }
                 _recentOrders.RemoveAll(x => (DateTime.Now - x.Key).TotalSeconds > RecentOrderSeconds);
                 if (!_c.Council || _c.Conversation) return;
-                string reasons = Section(pokeText, "WHY YOU ARE ASKED NOW") + "\n" + Section(pokeText, "WHAT CHANGED SINCE YOUR LAST ANSWER");
+                string reasons = WithoutReports(Section(pokeText, "WHY YOU ARE ASKED NOW") + "\n" + Section(pokeText, "WHAT CHANGED SINCE YOUR LAST ANSWER"));
                 foreach (string w in _c.CouncilAfter)
                 {
                     int i = reasons.IndexOf(w, StringComparison.OrdinalIgnoreCase);
@@ -1633,6 +1633,7 @@ namespace BannerlordAgents.WarRoom
             ("enemy-holdings, human-player-record and chances-to-strike", "enemy-holdings and chances-to-strike"),
             ("enemy-holdings and human-player-record, kept by the game", "enemy-holdings, kept by the game"),   // the facts-only instructions (war room 0.20.5)
             ("YOUR ENEMY, THE HUMAN PLAYER is intelligence/human-player-record; ", ""),
+            ("; where your commander led it: The human player", ""),
             ("; for the human player, your record of battles with him, the bar you judge him by and how sure you are of it, and his habits", ""),
         };
 
@@ -1664,6 +1665,9 @@ namespace BannerlordAgents.WarRoom
 
         // ---------- the answer ----------
 
+        /// <summary>What an answer tells the commander of the realm's army for battles against the human player (contract battle-word, section 2).</summary>
+        internal const string BattleWordKey = "battle_word";
+
         /// <summary>
         /// JSON out of an agent's words, read whole. An object with the same name twice shows only when it is first looked into, as an ArgumentException nobody waits for (Dec 26: past every catch, or once
         /// the orders were given, so that it could end the war room). Here it is a JsonException like any other text that is no JSON.
@@ -1687,30 +1691,44 @@ namespace BannerlordAgents.WarRoom
         {
             answer = null;
             if (string.IsNullOrWhiteSpace(text)) return "the answer was empty";
-            // every complete top-level object in the text; the last one that reads (an answer may correct itself) wins
-            JsonObject o = null;
+            // every complete top-level object in the text; the last one that reads (an answer may correct itself) wins. One that has nothing but words for a battle
+            // never wins over one with orders before it: its words are put behind that one's, where a second for the same realm, lord or place replaces the first
+            JsonObject o = null, word = null;
             string lastError = "there is no JSON object in it";
             foreach (string candidate in Objects(text).Reverse())
             {
                 try
                 {
-                    if (ReadWhole(candidate) is JsonObject found && (found["orders"] != null || found["poke"] != null)) { o = found; break; }
+                    if (ReadWhole(candidate) is JsonObject found)
+                    {
+                        if (found["orders"] != null || found["poke"] != null) { o = found; break; }
+                        if (found[BattleWordKey] != null) word ??= found;
+                    }
                 }
                 catch (JsonException e) { lastError = "it is not valid JSON (" + e.Message + ")"; }
+            }
+            if (o == null) o = word;
+            else if (word != null)
+            {
+                var words = new JsonArray();
+                foreach (JsonNode n in new[] { o[BattleWordKey], word[BattleWordKey] })
+                    if (n is JsonArray some) foreach (JsonNode x in some) words.Add(x?.DeepClone());
+                    else if (n != null) words.Add(n.DeepClone());
+                o[BattleWordKey] = words;
             }
             if (o == null) return lastError == "there is no JSON object in it" ? Unbalanced(text) ?? lastError : lastError;
             // one order written straight into the answer (Dec 26: it counted as an answer with no orders, and nobody was told)
             if (o["orders"] == null && o["lord"] != null && o["do"] != null)
             {
                 var alone = (JsonObject)o.DeepClone();
-                foreach (string k in new[] { "poke", "review_in", "council_in" }) alone.Remove(k);   // the answer's own numbers, none of the order's
+                foreach (string k in new[] { "poke", "review_in", "council_in", BattleWordKey }) alone.Remove(k);   // the answer's own numbers, none of the order's
                 o["orders"] = new JsonArray(alone);
             }
             if (o["orders"] == null) o["orders"] = new JsonArray();
             if (o["orders"] is JsonObject single) o["orders"] = new JsonArray(single.DeepClone());   // one order without its list (Dec 26)
             if (o["orders"] is not JsonArray list) return "\"orders\" is not a list";
             // one tool, act, letter or watch written without its list is a list of one (a watch since 0.18, the others since Dec 26: they were dropped without a word)
-            foreach (string k in new[] { "tools", "diplomacy", "letters", "watch" })
+            foreach (string k in new[] { "tools", "diplomacy", "letters", "watch", BattleWordKey })
                 if (o[k] is JsonObject { Count: > 0 } || o[k] is JsonValue v && v.ToString().Trim().Length > 0) o[k] = new JsonArray(o[k].DeepClone());
             int i = 0;
             foreach (JsonNode n in list)
@@ -1878,7 +1896,7 @@ namespace BannerlordAgents.WarRoom
             var file = new JsonObject { ["poke"] = number, ["orders"] = answer["orders"]?.DeepClone() ?? new JsonArray() };
             if (suffix != null) file["kind"] = suffix;
             if (call != null) file["call"] = call;
-            foreach (string k in new[] { "tools", "diplomacy", "letters", "watch" })
+            foreach (string k in new[] { "tools", "diplomacy", "letters", "watch", BattleWordKey })
                 if (answer[k] is JsonArray list && list.Count > 0) file[k] = list.DeepClone();
             if (answer["note"] != null) file["note"] = answer["note"].DeepClone();
             else if (answer["plan"] != null) file["note"] = answer["plan"].DeepClone();

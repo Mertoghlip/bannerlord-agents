@@ -37,6 +37,11 @@
     <Compile Include="..\BannerlordAgents\Battle\BattleBlocks.cs" Link="Module\BattleBlocks.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleStops.cs" Link="Module\BattleStops.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleRetreat.cs" Link="Module\BattleRetreat.cs" />
+    <!-- the plan of the realm's agent: read here and never in the game (contract battle-word, section 1) -->
+    <Compile Include="..\BannerlordAgents\Battle\BattlePlan.cs" Link="Module\BattlePlan.cs" />
+    <Compile Include="..\BannerlordAgents\Battle\BattleSaved.cs" Link="Module\BattleSaved.cs" />
+    <Compile Include="..\BannerlordAgents\Battle\BattleAttack.cs" Link="Module\BattleAttack.cs" />
+    <Compile Include="..\BannerlordAgents\Battle\BattleNewMen.cs" Link="Module\BattleNewMen.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleGarrison.cs" Link="Module\BattleGarrison.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleSiegeSides.cs" Link="Module\BattleSiegeSides.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleSiegeOrders.cs" Link="Module\BattleSiegeOrders.cs" />
@@ -44,6 +49,7 @@
     <Compile Include="..\BannerlordAgents\Battle\BattleWatch.cs" Link="Module\BattleWatch.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleRunner.cs" Link="Module\BattleRunner.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleOurOrders.cs" Link="Module\BattleOurOrders.cs" />
+    <Compile Include="..\BannerlordAgents\BattleReportCut.cs" Link="Module\BattleReportCut.cs" />
     <Compile Include="..\BannerlordAgents\Tools\Expr.cs" Link="Module\Expr.cs" />
   </ItemGroup>
 

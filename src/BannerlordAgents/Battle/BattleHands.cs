@@ -130,7 +130,7 @@ namespace BannerlordAgents.Battle
         internal void Take(BattleAnswer a, Func<BattleMoment> now, BattleGround ground)
         {
             foreach (string f in a.Faults) Tell("not understood: " + f);
-            foreach (KeyValuePair<string, string> w in a.Write) Keep(w.Key, w.Value);
+            KeepWritten(a);
             foreach (BattleMove m in a.Men) Queue(m, now);
             foreach (BattleEngineOrder e in a.Engines)
             {
@@ -143,8 +143,10 @@ namespace BannerlordAgents.Battle
                 Seek(order, now, ground);
                 _todo.Enqueue(_ => { string no = Give(order, now(), ground); if (string.IsNullOrEmpty(no)) Carried(); Tell(order.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no)); return true; });
             }
+            // in how many answers a "retreat" was refused for the word, not how often
+            _todo.Enqueue(_ => { if (_refusedForWord) Refused++; _refusedForWord = false; return true; });
             bool retreats = a.Orders.Any(o => BattleText.Same(o.Do, "retreat"));
-            _todo.Enqueue(_ => { _answered = true; _sweep |= retreats; return true; });
+            _todo.Enqueue(_ => { _answered = true; _sweep |= retreats; Answered(a); return true; });
         }
 
         /// <summary>In this frame the last order of an answer was given; and that answer sent somebody off the field, so whoever had come meanwhile is looked for once.</summary>
@@ -612,8 +614,9 @@ namespace BannerlordAgents.Battle
             if (no != null) return no;
             Formation f = _field.By(o.Formation);
             if (f == null || f.CountOfUnits == 0) return "there is no formation called \"" + o.Formation + "\" with men in it";
-            if (BattleRetreat.Not(o, NoRetreat) is string end) return end;
+            if (BattleRetreat.Not(o, NoRetreat) is string end) return Refuse(end);
             bool cut = BattleRetreat.Cut(o, NoRetreat);
+            if (cut) Refuse(NoRetreat);
             string key = Key(o);
             Held was = _held[f.Index];
             // also when the rest is what it does already: else it would go on counting on the retreat
@@ -660,7 +663,15 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>Why the agent's army has no "retreat" in this battle (battle-retreat.none-there); null when it may retreat. My lieutenant's men always may.</summary>
-        private string NoRetreat => Book != null ? null : BattleRetreat.Not(Castle != null, Castle?.Storms == true);
+        private string NoRetreat => Book != null ? null : (Castle != null ? BattleRetreat.Not(BattleKinds.Storm, Castle.Storms ? "attacker" : "defender", true) : BattleRetreat.Not(About?.Kind, About?.Side, false, About?.OpenRetreat != false)) ?? AtAllCosts;
+
+        /// <summary>BattleWord.NoRetreat once the fight has begun under a word that says "at all costs"; else null. Where the battle allows no retreat its own reason goes before it.</summary>
+        internal string AtAllCosts;
+        /// <summary>In how many answers a "retreat" was refused for that word.</summary>
+        internal int Refused { get; private set; }
+        private bool _refusedForWord;
+        /// <summary>Gives the reason back, and notes when it is the word's.</summary>
+        private string Refuse(string why) { _refusedForWord |= AtAllCosts != null && why.EndsWith(AtAllCosts, StringComparison.Ordinal); return why; }
 
         /// <summary>It stays: at the castle's place it holds, else where it stands. was: what it did until now.</summary>
         private void Rest(Formation f, Held h, Held was)
@@ -741,6 +752,13 @@ namespace BannerlordAgents.Battle
         private const double RuleMs = 1.0;
         private const int SlowLooks = 3;
 
+        /// <summary>The written orders an answer brings, once: it may have been weighed before it is carried out (Would).</summary>
+        internal void KeepWritten(BattleAnswer a)
+        {
+            foreach (KeyValuePair<string, string> w in a.Write) Keep(w.Key, w.Value);
+            a.Write.Clear();
+        }
+
         /// <summary>A written order of the agent's own, new or changed: checked as a whole before it can ever run.</summary>
         internal void Keep(string name, string definition, bool quiet = false)
         {
@@ -756,7 +774,7 @@ namespace BannerlordAgents.Battle
         private string Start(BattleOrder o, Formation f, string key, BattleMoment now, BattleGround ground)
         {
             if (!Shelf.TryGetValue(o.Rules.Trim(), out BattleWritten def)) def = BattleWritten.Ours(o.Rules);
-            if (BattleRetreat.Not(def, NoRetreat) is string end) return end;
+            if (BattleRetreat.Not(def, NoRetreat) is string end) return Refuse(end);
             BattleRunner r = BattleRunner.Start(def, o, now, out string refused, ground, Castle?.Storms);
             if (r == null) return refused;
             BattleRun first = r.Look(now, false);

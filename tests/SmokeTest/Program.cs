@@ -45,6 +45,7 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--safer-options") return SaferOptionsAlone(args);   // the safer options of besiege, relieve and gather, their checks alone
             if (args.Length > 0 && args[0] == "--order-starts") return OrderStartsAlone(args);   // the numbers my lieutenant's orders start with, their checks alone
             if (args.Length > 0 && args[0] == "--orders-begun") return OrdersBegunAlone(args);   // orders that haven't begun and lords who can't come, their checks alone
+            if (args.Length > 0 && args[0] == "--retreat-rest") return RetreatRestAlone(args);   // an army that has retreated from me keeps away from me, its checks alone
             if (args.Length > 0 && args[0] == "--front-wakes") return FrontWakesUnitAlone(args);   // what wakes a front I handed to my lieutenant, its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--front-card") return FrontCardUnitAlone(args);   // the card of a front handed to my lieutenant, its checks alone
             if (args.Length > 0 && args[0] == "--front-own") return FrontOwnAlone();   // the builder's own checks of a front's card alone, with the older guard order the whole test has by then
@@ -315,8 +316,11 @@ namespace SmokeTest
             BattleFirstBattleUnitTests();   // Dec 26: what my first battle against the agent changes
             TheirAgentUnitTests(root);   // the enemy's agent on the game's own types, from its first message to the end
             BattleRetreatBenchTests(root);   // Dec 28: where the enemy's agent may retreat, and its whole army on a retreat, on the same bench
+            BattleIdleBenchTests(root);   // Dec 30: the enemy's agent attacks me and stands idle, on the same bench
             BattleStopsUnitTests(root);   // what I read when a limit ends an agent in a battle, and my own numbers for my formations
             BattleRetreatUnitTests();   // Dec 28: which battles the enemy's agent may retreat from, and a full retreat led to its end
+            BattleSavedUnitTests();   // Dec 30: what a retreat made in the open leaves of the army on the map
+            BattleAttackUnitTests();   // Dec 30: as the attacker the enemy's agent attacks or retreats, and is asked for it when it stands idle
             DaleUnitTests();   // what the storm of Dale changed: engines that wait, a garrison that fights to the end
             BattleLinesUnitTests();   // what I read of a line my lieutenant gave, and what in an order had no use
             SimpleOrdersTests(root);
@@ -340,6 +344,11 @@ namespace SmokeTest
             SaferOptionsTests(root);   // Dec 30: a limit for pulling back, the food for the way home, a relief that asks and an army that stands ready
             OrderStartsTests(root);   // Dec 30: the numbers my lieutenant's orders start with where they name none
             OrdersBegunTests(root);   // Dec 30: an order, a gathering or a storm that hasn't begun, and a lord who can't come any more
+            BattleWordUnitTests();   // Dec 30: a realm's agent gives its commander a word for battles against me
+            BattleWordChannelTests(root);
+            BattleNewMenTests();
+            BattleReportUnitTests(root);   // Dec 30: and learns from it why a battle went as it did
+            RetreatRestTests(root);   // Dec 30: an army that has retreated from me keeps away from me for a while
             FrontWakesUnitTests(root);   // Dec 30: what wakes a front I handed to my lieutenant, how many answers it may use, and the game slowing down for a danger
             FrontCardUnitTests(root);   // Dec 30: the card of a front handed to my lieutenant: how it begins, changes and ends, and which orders it lets through
             FrontTalkUnitTests(root);   // Dec 30: a front I hand over to my lieutenant, in the game: my yes, its orders and mine, taking it back, its reports, saves

@@ -33,10 +33,12 @@ namespace BannerlordAgents.Tools
         {
             float d = 0;
             SettlementRow near = s == null ? null : Views.NearestSettlement(s, x, y, out d);
-            if (near == null) return "the spot " + Id(x, y);
-            if (d < 1.5f) return "the spot at " + near.Name;
-            return "the spot " + Math.Round(d).ToString("0", CultureInfo.InvariantCulture) + " " + Compass(near.X, near.Y, x, y) + " of " + near.Name;
+            return near == null ? "the spot " + Id(x, y) : Beside(near.Name, near.X, near.Y, d, x, y);
         }
+
+        /// <summary>The same with the nearest castle, town or village known: its name, where it is, and how far from it the spot lies.</summary>
+        public static string Beside(string near, float nearX, float nearY, float d, float x, float y)
+            => d < 1.5f ? "the spot at " + near : "the spot " + Math.Round(d).ToString("0", CultureInfo.InvariantCulture) + " " + Compass(nearX, nearY, x, y) + " of " + near;
 
         /// <summary>Which way a point lies from another: map y grows to the north, x to the east.</summary>
         public static string Compass(float fromX, float fromY, float x, float y)
