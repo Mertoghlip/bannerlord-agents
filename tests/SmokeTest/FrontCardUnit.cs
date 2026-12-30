@@ -1256,8 +1256,15 @@ namespace SmokeTest
 
             /// <summary>The bars below which he strikes or raids, in a guard and in harassing: they come down to the card's limit too, also when the order names none.</summary>
             private static string[] Below(string verb) => verb == "harass" ? new[] { "strike_below", "raid_below" } : verb == "defend" ? new[] { "strike_below" } : new string[0];
-            /// <summary>What such a bar is when nobody names it, from the order's own file.</summary>
-            private static double UsualBar(string verb, string name) => Library.Get(verb).Settings.TryGetValue(name, out SettingDef d) ? d.Default : name == "raid_below" ? 0.5 : 0.75;
+            /// <summary>
+            /// What such a bar is when nobody names it: the rules' own setting, FrontRules.StrikeBelow and RaidBelow. Not the order's file: in the whole test the guard order there is an older one, whose bar is 0.7.
+            /// </summary>
+            private static double UsualBar(string verb, string name)
+            {
+                string setting = name == "raid_below" ? "RaidBelow" : "StrikeBelow";
+                MemberInfo m = typeof(FrontRules).GetMember(setting, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic).FirstOrDefault(x => x is FieldInfo || x is PropertyInfo);
+                return m != null ? Convert.ToDouble(Get(m), CultureInfo.InvariantCulture) : name == "raid_below" ? 0.5 : 0.75;
+            }
 
             /// <summary>
             /// A number as the game would read it out of this one order (AgentChannel.OrderFrom, which every order goes through): at the top or in "settings", whatever its letters, one in quotes as a
