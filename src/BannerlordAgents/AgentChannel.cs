@@ -104,7 +104,8 @@ namespace BannerlordAgents
         /// <summary>The keys of an order that are not settings; any other number in an order is taken as a setting.</summary>
         private static readonly HashSet<string> OrderKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "lord", "do", "order", "verb", "target", "at", "place", "why", "lords", "settings", "then", "poke", "places"
+            "lord", "do", "order", "verb", "target", "at", "place", "why", "lords", "settings", "then", "poke", "places",
+            "tool_hash"   // the fingerprint of an agent's own order (Channel.Attach): one of digits alone, or with one e among them, reads as a number (Dec 30)
         };
 
         private static Timer _fallback;

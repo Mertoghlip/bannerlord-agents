@@ -89,7 +89,7 @@ A wake means something you asked to hear about has happened, or something that a
 - a castle or town that would not hold against an enemy marching on it, when a lord of yours leaves it or stays there for that;
 - a clan of your peoples that has lost its realm, when your realm may take it in, and a clan that has joined you;
 - within 6 hours, all together: lords who went on guard by themselves because their orders were over, food running low in a siege camp, a lord gone home from a siege for want of it, a relief that waits and asks what to do, a lord others wait for who can't come any more, and an army gone home after standing ready;
-- your watches: a condition turning true, a check-in come due, news of the orders of a lord a watch follows;
+- your watches: a condition turning true, a check-in come due, news of the orders of a lord a watch follows (but that an order or a storm hasn't begun comes with your next wake, and what is listed above as coming together within 6 hours comes so, of such a lord too);
 - a whole in-game day with no wake at all.
 
 Other news of lords taken prisoner or freed, yours or the enemy's, does not wake you by itself: it rides with your next message, and your daily review's digest lists your captive lords.
