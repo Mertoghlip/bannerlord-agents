@@ -347,7 +347,7 @@
   kind: rule
   says: What I change in a running task by words I typed holds at once, and I am shown the changed card. A change that my lieutenant thinks of itself waits for my yes.
   uses: [lieutenant.task-card]
-  note: "A plain yes that I typed makes a change that waits hold as well. A place on the card that has fallen since doesn't stand in the way of my change. After a refused order, as after a watch's wake, a change is shown to me and waits for my yes."
+  note: "A plain yes that I typed makes a change that waits hold as well. A place on the card that has fallen since doesn't stand in the way of my change. After a refused order, as after a watch's wake, a change is shown to me and waits for my yes. When the card changes, each lord's order and what comes after it are judged by the new card: what no longer fits ends, and my lieutenant says which. A next order is judged by the card at the hour it would start, but for what I agreed to beyond it. A lord I take off the card doesn't keep the task's order: he does what lieutenant.task-lords-after says, unless my words say something else, and the answer names it."
 - id: lieutenant.task-most
   kind: setting
   says: How many tasks run at the same time.
@@ -388,9 +388,9 @@
   note: "What an order names has to lie in the area. A lord whose place nobody knows doesn't. A radius larger than the area's own distance isn't allowed, nor one of nothing, by which the game would choose; an order that names none is looked at with its usual one. A reach in hours isn't judged, so a chase or a round of recruiting can lead out of the area. A retreat may go to the nearest castle or town of ours that isn't besieged. When none is free it may go to any of ours, and I am told that none is free: pulling back stays possible always."
 - id: lieutenant.task-never
   kind: rule
-  says: No order out of a task moves my gold or my grain, touches garrisons, buildings, wages or plans, calls lords into my army, or deals with another realm. What it thinks right there, it proposes to me.
+  says: No order out of a task spends my gold, my grain or my clan's influence, touches garrisons, buildings, wages or plans, calls lords into my army, or deals with another realm. What it thinks right there, it proposes to me.
   uses: [lieutenant.task-alone]
-  note: "Amounts of gold and grain that a card allows are a later step of the plan. An order my lieutenant wrote itself isn't given out of a task either: what it does isn't known."
+  note: "Amounts of gold and grain that a card allows are a later step of the plan. An order my lieutenant wrote itself isn't given out of a task either: what it does isn't known. Influence is my own clan's: when one of its lords calls others to an army, or buys his army cohesion. An order that would cost my clan some becomes a proposal with the cost; one that costs it nothing is given."
 - id: lieutenant.task-sieges
   kind: rule
   says: In a task it lays siege only to places its card says it may take.
@@ -419,7 +419,7 @@
   kind: rule
   says: Every order to besiege, relieve or attack that a task gives carries the card's limit for pulling back. My lieutenant may set a stricter one for an order, never a looser one.
   uses: [lieutenant.task-pulls-back, lieutenant.task-card]
-  note: "A limit of nothing would mean never and counts as the card's own. The numbers a limit is counted by, how far ahead it looks for one, go back to their usual value when an order would make them smaller; how long a harassing lord may stay below his limit goes back to it when an order would make it longer."
+  note: "A limit of nothing would mean never and counts as the card's own. The numbers a limit is counted by, how far ahead it looks for one, go back to their usual value when an order would make them smaller; how long a harassing lord may stay below his limit goes back to it when an order would make it longer. The odds at which a guarding or harassing lord strikes or raids come down to the card's limit as well, also where the order names none and the usual value is looser than the card."
 - id: lieutenant.task-over-the-card
   kind: rule
   says: An order out of a task that its card or these rules don't allow isn't given. It becomes a proposal to me with the reason, and the other orders of the same answer are given.
@@ -434,12 +434,12 @@
   kind: rule
   says: If I order a lord of a task myself, by my lieutenant, in the panel of Party AI Controls or by calling him into my army, he leaves the task at once and does what I said. My lieutenant is told and fills the gap, or tells me that it can't.
   uses: [lieutenant.task, lieutenant.replaces-panel]
-  note: "My yes to something the task proposed is its own order, given with my leave: its lord stays with it, also when the order goes beyond the card. An order of mine in the same answer that puts a lord on the card doesn't take him off. \"As you see fit\" in the panel of Party AI Controls is my order too. An order of mine that differs from what the task proposed in anything is my own, and so is one I gave before the proposal was shown."
+  note: "My yes to something the task proposed is its own order, given with my leave: its lord stays with it, also when the order goes beyond the card. An order of mine in the same answer that puts a lord on the card doesn't take him off. \"As you see fit\" in the panel of Party AI Controls is my order too. An order of mine that differs from what the task proposed in anything is my own, and so is one I gave before the proposal was shown. When I order a lord who leads an army, all who march with him are mine with him: they leave the task as he does, and nobody takes them out of that army."
 - id: lieutenant.task-never-over-mine
   kind: rule
   says: An order out of a task never takes the place of one I gave, however much later it comes. A lord comes back into the task only when I say so or agree to it.
   uses: [lieutenant.task-mine-wins, orders.later-word]
-  note: "An answer that was written before I took a lord can't put him back on the card."
+  note: "An answer that was written before I took a lord can't put him back on the card. That holds against my own older yes too: when I have ordered the lord of a proposal, or one of those it names beside him, since the words with my yes, the proposal is dropped, also when he isn't on the card."
 - id: lieutenant.task-lord-gone
   kind: rule
   says: A lord of a task who is taken, or has no party any more, stays on its card. Once he leads a party again he may be ordered there again. One who dies or leaves my realm is struck off, and the next report says so.
