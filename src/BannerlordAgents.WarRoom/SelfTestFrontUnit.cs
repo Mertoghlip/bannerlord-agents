@@ -424,8 +424,20 @@ namespace BannerlordAgents.WarRoom
                     if (plan != null) Plan[(true, k.Serial)] = plan;
                     Put(k);
                     _u.Until(() => TaskOnDisk(k.N) != null);
-                    return Take(k.N);
+                    JsonObject a = Take(k.N);
+                    if (a != null) Taken++;
+                    if (WrongMarks(a, k) is string wrong) Unmarked.Enqueue(wrong);
+                    return a;
                 }
+
+                /// <summary>Answers that didn't carry the campaign and the load of the look they answer.</summary>
+                public readonly ConcurrentQueue<string> Unmarked = new ConcurrentQueue<string>();
+                public int Taken;
+
+                /// <summary>Does this answer carry the campaign and the load of that look? Null when it does, else what it has.</summary>
+                public static string WrongMarks(JsonObject a, Look k) =>
+                    a == null || Text(a["campaign"]) == Text(k.Chat["campaign"]) && Text(a["load_id"]) == Text(k.Chat["load_id"]) ? null
+                        : "#" + k.N + " of " + Text(k.Chat["campaign"]) + "/" + Text(k.Chat["load_id"]) + " has " + (Text(a["campaign"]) ?? "nothing") + "/" + (Text(a["load_id"]) ?? "nothing");
 
                 /// <summary>The first call for a look; null when there was none.</summary>
                 public string PromptOf(Look k) => Of(true, k.Serial).FirstOrDefault()?.Prompt;
@@ -776,6 +788,7 @@ namespace BannerlordAgents.WarRoom
                     Thread.Sleep(300);
                     go.Set();
                     Until(() => b.TaskOnDisk(anew.N) != null);
+                    if (Bench.WrongMarks(b.TaskOnDisk(anew.N), anew) is string marked) b.Unmarked.Enqueue(marked);
                     JsonObject given = b.Take(anew.N);   // at once, as the game does: whatever stands under that number first is what it gets
                     Thread.Sleep(300);
                     JsonObject late = b.Take(slow.N);
@@ -835,6 +848,7 @@ namespace BannerlordAgents.WarRoom
                 mineGot.Clear();
                 for (int i = 0; i < 4; i++) mineGot.Add(b.NotMine(b.Tell(++m)));
                 Check(mineGot.All(g => g == null), "lieutenant.task-own-talk: a task's answer that never comes back never keeps me waiting (" + string.Join(", ", mineGot.Select(g => g ?? "answered")) + ")");
+                Check(b.Taken > 0 && b.Unmarked.IsEmpty, "contract 3: every answer's file carries the campaign and the load of the look it answers, also a late one and one asked anew (" + (b.Unmarked.IsEmpty ? b.Taken + " answers" : string.Join("; ", b.Unmarked.Take(3))) + ")");
                 string cross = Mixed(b);
                 Check(cross == null, "lieutenant.task-own-talk: after all that nothing of one conversation is in the other (" + (cross ?? "nothing") + ")");
                 b.Stop.Cancel();
@@ -928,7 +942,7 @@ namespace BannerlordAgents.WarRoom
             // ---------- the answer written for the game ----------
 
             /// <summary>What a task may write that is none of its own: the contract's answer has no such field, and no task may do any of it.</summary>
-            private static readonly string[] NotATasks = { "diplomacy", "tools", "letters", "watch", "carry_out", "task", "drop" };
+            private static readonly string[] Fields = { "chat", "campaign", "load_id", "say", "detail", "orders", "propose", "ask", "ended", "failed" }, NotATasks = { "diplomacy", "tools", "letters", "watch", "carry_out", "task", "drop" };
 
             /// <summary>
             /// "say" is one line, the first that has anything in it; what stands after it goes to the front of "detail", before what that has. Held are the text and its order, not the blanks between.
@@ -1030,34 +1044,52 @@ namespace BannerlordAgents.WarRoom
                 {
                     Look k = b.New(++n);
                     JsonObject a = b.Ask(k, c => Says(said));
-                    string[] gone = new[] { "chat", "say", "detail", "orders", "propose", "ask", "ended", "failed" }.Where(f => a?.ContainsKey(f) != true).ToArray();
-                    Check(gone.Length == 0, "contract 4: the file of " + what + " has all its fields (" + (a == null ? "there is no file" : gone.Length == 0 ? "all eight" : "missing: " + string.Join(", ", gone)) + ")");
+                    string[] gone = Fields.Where(f => a?.ContainsKey(f) != true).ToArray();
+                    Check(gone.Length == 0, "contract 4: the file of " + what + " has all its fields (" + (a == null ? "there is no file" : gone.Length == 0 ? "all of them" : "missing: " + string.Join(", ", gone)) + ")");
                     Check(reads ? a != null && !Yes(a["failed"]) : NotFailed(a) == null, "contract 4: ... and \"failed\" is " + (reads ? "false" : "true, with no order in it") + " (" + Show(a) + ")");
                 }
+                // what the task writes under these names is not theirs
+                Look named = b.New(++n);
+                JsonObject marks = b.Ask(named, c => Says("{\"say\": \"Given.\", \"campaign\": \"another\", \"load_id\": \"L99\", \"chat\": 77, \"failed\": true, \"orders\": [" + order + "]}"));
+                Check(marks != null && Bench.WrongMarks(marks, named) == null && marks["chat"] is JsonValue mv && mv.TryGetValue(out int mn) && mn == named.N && !Yes(marks["failed"]) && Count(marks["orders"]) == 1, "contract 3: what the task itself writes as campaign, load_id, chat or failed never takes their place (" + Show(marks) + ")");
                 const string more = "{\"say\": \"Done.\", \"orders\": [" + order + "], \"carry_out\": true, \"drop\": true, \"diplomacy\": [{\"act\": \"propose_peace\", \"with\": \"gondor\"}], \"letters\": [{\"to\": \"rohan\", \"text\": \"x\"}], \"tools\": [{\"name\": \"t\"}], \"watch\": [{\"name\": \"w\"}], \"task\": {\"do\": \"begin\"}}";
                 Look extra = b.New(++n);
                 JsonObject given = b.Ask(extra, c => Says(more));
                 Check(given != null && Differs((JsonObject)JsonNode.Parse(more), given) == null, "lieutenant.task-never: what a task writes beside its own fields (treaties, letters, tools, watches, another task) doesn't reach the game (" + (Differs((JsonObject)JsonNode.Parse(more), given) ?? "none of it, and its orders do") + ")");
 
-                // a very long one, read while it is being written
+                // read over and over from the moment the file is there, as the game may at any moment: every reading of it is whole
+                void Watch(string what, Look k, Func<Call, CallResult> plan)
+                {
+                    string file = Path.Combine(b.Front, "orders", "chat-" + k.N + ".json"), half = null;
+                    int readings = 0, refused = 0;
+                    b.Plan[(true, k.Serial)] = plan;
+                    b.Put(k);
+                    var since = Stopwatch.StartNew();
+                    long there = -1;
+                    while (there < 0 ? since.ElapsedMilliseconds < Patience : since.ElapsedMilliseconds < there + 800)
+                    {
+                        if (!File.Exists(file)) { if (there >= 0) half ??= "nothing, after it had been there"; continue; }
+                        if (there < 0) there = since.ElapsedMilliseconds;
+                        string t;
+                        try
+                        {
+                            using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                            using var reader = new StreamReader(fs, Encoding.UTF8);
+                            t = reader.ReadToEnd();
+                        }
+                        catch (Exception e) when (Disk.Refused(e)) { refused++; continue; }
+                        readings++;
+                        try { if (!(JsonNode.Parse(t) is JsonObject o) || !Fields.All(o.ContainsKey)) half ??= "a file without all its fields: " + Cut(t, 80); }
+                        catch (JsonException) { half ??= t.Length.ToString("N0", CultureInfo.InvariantCulture) + " letters of it: " + Cut(t, 60); }
+                    }
+                    Check(readings > 0 && half == null, "contract 4: the file of an answer always has all its fields: from the moment it is there every reading of it is whole, " + what + " (" + (half != null ? "one reading found " + half : readings == 0 ? "there was none" : "all of them") + "; " + readings + " readings, " + refused + " refused)");
+                }
+                Watch("an ordinary one", b.New(++n), c => Says("{\"say\": \"The front holds.\", \"orders\": [" + order + "]}"));
+                Watch("one of a call that failed", b.New(++n), c => new CallResult { Error = "the call took over 240 s and was stopped", Raw = "" });
                 var many = new JsonArray(Enumerable.Range(1, 40_000).Select(i => (JsonNode)new JsonObject { ["do"] = "defend", ["lord"] = "lord_" + i, ["at"] = "town_" + i }).ToArray());
                 var big = new JsonObject { ["say"] = "Many orders.", ["orders"] = many };
                 Look whole = b.New(++n);
-                b.Plan[(true, whole.Serial)] = c => Says(big);
-                string file = Path.Combine(b.Front, "orders", "chat-" + whole.N + ".json"), half = null;
-                b.Put(whole);
-                // how long it is the moment it can be seen, and how long in the end: reading it whole takes longer than writing it, so a half would hardly ever be caught that way
-                long seen = -1;
-                for (var sw = Stopwatch.StartNew(); seen < 0 && sw.ElapsedMilliseconds < Patience;)
-                {
-                    if (!File.Exists(file)) continue;
-                    try { using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete); seen = fs.Length; }
-                    catch (Exception e) when (Disk.Refused(e)) { }
-                }
-                bool came = Until(() => b.TaskOnDisk(whole.N) != null);
-                long full = came ? new FileInfo(file).Length : 0;
-                if (seen < full) half = seen.ToString("N0", CultureInfo.InvariantCulture) + " of its " + full.ToString("N0", CultureInfo.InvariantCulture) + " bytes";
-                Check(came && half == null, "contract 4: the game never finds an answer half written (" + (half != null ? "it found " + half : came ? "it came whole" : "none came") + ")");
+                Watch("a very long one", whole, c => Says(big));
                 Check(Differs(big, b.TaskOnDisk(whole.N)) == null, "contract 3: 40,000 orders in one answer reach the game (" + (Differs(big, b.TaskOnDisk(whole.N)) ?? "all") + ")");
                 b.Kill();
             }
@@ -1142,6 +1174,7 @@ namespace BannerlordAgents.WarRoom
                 List<Call> asked = b.Of(true).Where(c => c.Nth > 1).ToList();
                 if (asked.Count > 0) Check(asked.All(c => SaysTask(c.First)), "contract 4: the first line says whose conversation it is also when it is asked once more (\"" + Cut(asked.FirstOrDefault(c => !SaysTask(c.First))?.First ?? asked[0].First) + "\")");
                 NextOne("all of these");
+                Check(b.Taken > 0 && b.Unmarked.IsEmpty, "contract 3: every answer's file carries the campaign and the load of the look it answers, also when it failed (" + (b.Unmarked.IsEmpty ? b.Taken + " answers" : string.Join("; ", b.Unmarked.Take(3))) + ")");
                 Check(Mixed(b) == null, "lieutenant.task-own-talk: nothing got across meanwhile (" + (Mixed(b) ?? "nothing") + ")");
                 b.Kill();
             }
@@ -1267,6 +1300,32 @@ namespace BannerlordAgents.WarRoom
                 Check(ofA.Length > 0 && ofB.Length > 0 && !ofA.Contains("TSK" + b.Tag + "x" + one.Serial + "x") && !Sign.Matches(ofB).Any(x => x.Groups[3].Value != "0" && int.Parse(x.Groups[3].Value) != one.Serial), "contract 4: each campaign has its own memory-front\\<campaign>, with nothing of the other's in it (" + Folders(b.Dir) + ")");
                 b.Tell(2);
                 Check(b.MineOnDisk(2) != null && Mixed(b) == null, "lieutenant.task-own-talk: nothing got across over all this (" + (Mixed(b) ?? "nothing") + ")");
+
+                // another campaign's look with the same number, while an answer is still being written: whatever stands in the file at any moment carries the marks of the look it answers
+                using (var go = new ManualResetEventSlim(false))
+                {
+                    Look here = b.New(7);
+                    b.Plan[(true, here.Serial)] = c => { go.Wait(120_000); return Says(Echo(true, b.Tag, c.Serial)); };
+                    b.Put(here);
+                    Until(() => b.Of(true, here.Serial).Count == 1);
+                    b.Campaign = "campD"; b.Load = "D1";
+                    Look there = b.New(7, "begin");
+                    b.Put(there);
+                    Thread.Sleep(300);
+                    go.Set();
+                    string mismatch = null;
+                    bool came = Until(() =>
+                    {
+                        JsonObject now = b.TaskOnDisk(7);
+                        if (now == null) return false;
+                        bool isNew = NotEcho(now, true, b, there.Serial) == null, isOld = NotEcho(now, true, b, here.Serial) == null;
+                        if (isNew || isOld) mismatch ??= Bench.WrongMarks(now, isNew ? there : here);
+                        return isNew;
+                    });
+                    Check(came && mismatch == null, "contract 3: a look of another campaign with the same number, come while an answer is being written: whatever stands in the file carries the campaign and the load of the look it answers, never those of the newer one (" + (mismatch ?? (came ? "so it is" : "the new look was never answered")) + ")");
+                    b.Take(7);
+                }
+                Check(b.Taken > 0 && b.Unmarked.IsEmpty, "contract 3: every answer's file carries the campaign and the load of the look it answers, over all these loads and campaigns (" + (b.Unmarked.IsEmpty ? b.Taken + " answers" : string.Join("; ", b.Unmarked.Take(3))) + ")");
 
                 // the war room started anew while the answers of the other campaign, with higher numbers and the same, still lie there
                 b.Kill();
@@ -1674,6 +1733,7 @@ namespace BannerlordAgents.WarRoom
                     JsonObject shown = b.Tell(4, c => Says(begins.Replace("\"begin\"", "\"card\""))), back = b.Tell(5, c => Says("{\"say\": \"Taken back.\", \"task\": {\"do\": \"take_back\", \"lords\": \"guard\"}}"));
                     Check(shown != null && (Nothing(shown["task"]) || Text((shown["task"] as JsonObject)?["do"]) != "card" && (shown["task"] as JsonObject)?["card"] == null), "contract 4: ... and so is \"card\"" + mode + " (" + Show(shown?["task"]) + ")");
                     Check(back != null && Same(back["task"], JsonNode.Parse("{\"do\": \"take_back\", \"lords\": \"guard\"}")), "contract 4: ... but a task that runs can still be taken back" + mode + " (" + Show(back?["task"]) + ")");
+                    Check(a == null || Bench.WrongMarks(a, k) == null, "contract 3: the failed answer without the instructions carries its campaign and load too" + mode + " (" + (Bench.WrongMarks(a, k) ?? "it does") + ")");
                     Check(b.Of(true).Count == 0 && (a == null || NotFailed(a) == null || Yes(a["ended"]) && Count(a["orders"]) == 0), "contract 4: without warroom-front.md no task begins: Claude isn't asked, no order comes" + mode + " (" + b.Of(true).Count + " calls; " + Show(a) + ")");
                     // he hears something he wouldn't with the file there, and it has to do with a file or instructions that aren't there
                     List<string> with = Heard(continuous);
@@ -2028,6 +2088,7 @@ namespace BannerlordAgents.WarRoom
                 Task.WaitAll(tasks.ToArray());
                 string First(string what) => wrong.TryGetValue(what, out ConcurrentQueue<string> q) ? q.Count + " wrong: " + string.Join("; ", q.Take(3)) : null;
                 Check(done == rooms * looks && First("answer") == null, "contract 3 and 4: by chance: every look is answered once under its number, with what the task wrote or as failed (" + done + " looks, " + calls + " calls; " + (First("answer") ?? "all right") + ")");
+                Check(benches.All(x => x.Unmarked.IsEmpty), "contract 3: by chance: every answer carries the campaign and the load of its look (" + (benches.SelectMany(x => x.Unmarked).FirstOrDefault() ?? "all " + done) + ")");
                 Check(First("look") == null, "lieutenant.task-gets: by chance: each look has everything of its chat.json, my words as I typed them and its first line (" + (First("look") ?? "all " + done) + ")");
                 Check(mine == rooms * words && First("mine") == null, "contract 4: by chance: every message of mine is answered beside it, with \"task\" as my lieutenant wrote it (" + mine + " messages; " + (First("mine") ?? "all right") + ")");
                 string mixed = benches.Select(x => Mixed(x) is string t ? x.Tag + ": " + t : null).FirstOrDefault(t => t != null);
