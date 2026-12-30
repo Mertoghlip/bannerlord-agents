@@ -1,6 +1,6 @@
 # Contract: battle-talk (and what passes between the game and the battle room)
 
-What the builders and the tester agree on: names and shapes only. What must happen is in the entries. **Since 0.39.0 the contract battle-first-battle changes and adds to this one;** where the two differ, that one counts: a castle's sides, places behind a wall, new fields of a formation and a moment, no numbers for clear shots, when losses wake the agent, metres inside a castle.
+What the builders and the tester agree on: names and shapes only. What must happen is in the entries. **Since 0.39.0 the contract battle-first-battle changes and adds to this one;** where the two differ, that one counts: a castle's sides, places behind a wall, new fields of a formation and a moment, no numbers for clear shots, when losses wake the agent, metres inside a castle. **Since 0.45.0 the contract battle-word adds to it** (`plan_folder` in place of `plan_file`, `word` and `word_passed` in a wake, `against_word` in an answer), **and battle-report** (`report.json`).
 
 Two programs work together. The **module** (`src/BannerlordAgents/Battle/`, in the game) sees the field and gives orders. The **battle room** (`src/BannerlordAgents.BattleRoom/`, a program beside the game) writes the agent's messages, draws the pictures and asks the model. They pass files in one folder.
 
