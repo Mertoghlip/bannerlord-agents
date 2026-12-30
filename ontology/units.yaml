@@ -314,9 +314,30 @@
 - id: battle-retreat
   what: Which battles the agent may retreat from, what it is told of that, and a full retreat led to its end with the reserve kept out.
   owner: battle agent
-  entries: [battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.storm-saves, battle-retreat.broke-lost, battle-retreat.place-falls, battle-retreat.two-kinds, battle-retreat.reserve-stays-out, battle-retreat.open-to-the-death, battle-retreat.where-allowed, battle-retreat.none-there, battle-retreat.told-at-start, battle-retreat.full, battle-retreat.called-off, battle-retreat.nobody-after, battle-retreat.led-off, battle-retreat.stands-alone, battle-retreat.late-comers, battle-retreat.last-fallen, battle-retreat.told-after, battle-game.result-stops-both, battle-game.general-runs-too, battle-game.retreat-stops-new-men, battle-orders.battle-over, battle-orders.retreat-told]
+  entries: [battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.storm-saves, battle-retreat.broke-lost, battle-retreat.place-falls, battle-retreat.own-retreat, battle-retreat.reserve-stays-out, battle-retreat.sally-counts, battle-retreat.two-kinds, battle-retreat.open-to-the-death, battle-retreat.where-allowed, battle-retreat.with-garrison, battle-retreat.none-there, battle-retreat.told-at-start, battle-retreat.full, battle-retreat.called-off, battle-retreat.nobody-after, battle-retreat.led-off, battle-retreat.stands-alone, battle-retreat.late-comers, battle-retreat.last-fallen, battle-retreat.told-after, battle-game.result-stops-both, battle-game.general-runs-too, battle-game.retreat-stops-new-men, battle-orders.battle-over, battle-orders.retreat-told]
   outputs: [src/BannerlordAgents/Battle/BattleRetreat.cs]
   tests: [tests/SmokeTest/BattleRetreatUnit.cs, tests/SmokeTest/BattleRetreatBench.cs]
+- id: battle-retreat-map
+  what: What a retreat made in the open leaves of the army on the map.
+  owner: battle agent
+  entries: [battle-retreat.made, battle-retreat.saves, battle-retreat.knocked-down, battle-retreat.lord-down, battle-retreat.left-before, battle-retreat.fails-as-before, battle-retreat.own-retreat, battle-retreat.no-lord-no-party, battle-retreat.sally-counts, battle-retreat.with-garrison, battle-retreat.notes-mended, battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.broke-lost]
+  outputs: [src/BannerlordAgents/Battle/BattleSaved.cs, src/BannerlordAgents/Battle/BattleRetreatMap.cs]
+  tests: [tests/SmokeTest/BattleSavedUnit.cs]
+  references: [ontology/contracts/battle-retreat.md (section 5)]
+- id: retreat-rest
+  what: An army that has retreated from me keeps away from me for a while.
+  owner: battle agent
+  entries: [battle-retreat.goes-away, battle-retreat.rest, battle-retreat.rest-new-order, battle-retreat.rest-whom, battle-retreat.rest-after, battle-retreat.rest-load, battle-retreat.attacks-if-told, orders.shelters]
+  outputs: [src/BannerlordAgents/RetreatRest.cs]
+  tests: [tests/SmokeTest/RetreatRestUnit.cs]
+  references: [ontology/contracts/retreat-rest.md]
+- id: battle-attack
+  what: As the attacker the enemy's agent attacks or retreats, and is asked for it when it stands idle.
+  owner: battle agent
+  entries: [battle-attack.or-retreat, battle-attack.ai-attacks, battle-attack.told, battle-attack.not-known, battle-attack.under-way, battle-attack.nearer, battle-attack.enough-men, battle-attack.idle, battle-attack.idle-after, battle-attack.idle-losses, battle-attack.asked, battle-attack.acts, battle-attack.may-wait, battle-attack.wait-most, battle-attack.waits-most, battle-attack.count-anew, battle-attack.told-again, battle-attack.asks-again, battle-attack.handed-over, battle-attack.leads-again, battle-attack.sally, battle-attack.no-asking, battle-attack.log, battle-talk.causes, battle-orders.given-back]
+  outputs: [src/BannerlordAgents/Battle/BattleAttack.cs]
+  tests: [tests/SmokeTest/BattleAttackUnit.cs, tests/BattleTests/AttackChecks.cs]
+  references: [ontology/contracts/battle-attack.md]
 - id: battle-stops
   what: What I read when the Claude plan, the sign-in or a limit ends the enemy's agent or my lieutenant in a battle, and when.
   owner: lieutenant
