@@ -154,10 +154,14 @@ namespace SmokeTest
             Part("what is no yes", NoYes);
             Part("yes by chance", YesByChance);
             Part("changed by my words", Changed);
+            Part("a changed card and the orders under way", UnderWay);
+            Part("a changed card and what comes next", ComesNext);
+            Part("a changed card and those it takes off", TakenOff);
             Part("orders within the card", Within);
             Part("orders beyond the card", Beyond);
             Part("orders beyond the card, oddly written", OddlyWritten);
             Part("orders by chance", OrdersByChance);
+            Part("orders that cost my clan influence", MyInfluence);
             Part("orders that empty a place together", Together);
             Part("the edge of its area", TheEdge);
             Part("who is on the way", OnTheWay);
@@ -255,6 +259,16 @@ namespace SmokeTest
             public override (Settlement, bool) GetClosestEntranceToFace(PathFaceRecord face, MobileParty.NavigationType navigationCapabilities) => (null, false);
         }
 
+        /// <summary>To call a lord of another clan costs so much, and so does cohesion for an army with one in it; within one clan both are free.</summary>
+        private sealed class Prices : DefaultArmyManagementCalculationModel
+        {
+            public static int Call, Cohesion;
+            public override float MaximumDistanceToCallToArmy => 1000f;
+            public override int CalculatePartyInfluenceCost(MobileParty leader, MobileParty party) => party?.LeaderHero?.Clan == leader?.LeaderHero?.Clan ? 0 : Call;
+            public override int CalculateTotalInfluenceCost(Army army, float percentage) => army?.Parties?.Any(p => p.LeaderHero?.Clan != army.LeaderParty.LeaderHero?.Clan) == true ? Cohesion : 0;
+            public override ExplainedNumber CalculateDailyCohesionChange(Army army, bool includeDescriptions = false) => default(ExplainedNumber);
+        }
+
         /// <summary>What the bridge hears of armies from the game (BridgeBehavior).</summary>
         private sealed class Armies : CampaignEventReceiver
         {
@@ -303,7 +317,7 @@ namespace SmokeTest
             Put(objects, "_objects", finders);
             Put(_campaign, "CampaignObjectManager", objects);
             var models = Bare<GameModels>();
-            Put(models, "ArmyManagementCalculationModel", Bare<NoPrice>());
+            Put(models, "ArmyManagementCalculationModel", Bare<Prices>());
             Put(models, "MapDistanceModel", Bare<NoRoads>());
             Put(models, "PartyNavigationModel", Bare<DefaultPartyNavigationModel>());
             Put(models, "DiplomacyModel", Bare<Wars>());
@@ -420,6 +434,7 @@ namespace SmokeTest
             PartyAIControls.SubModule.PartySettingsManager = new PartyAIControls.CampaignBehaviors.PartyAIClanPartySettingsManager();
             TFAOMFixes.VassalArmies.Raiding.Clear();
             TFAOMFixes.VassalArmies.Raised.Clear();
+            Prices.Call = Prices.Cohesion = 0;
             TFAOMFixes.VassalOrders.Commanded.Clear();
             foreach (Hero h in _who.Values.Where(h => h.MapFaction == _my && h != _me)) TFAOMFixes.VassalOrders.Commanded.Add(h.StringId);
             Mod(true);
@@ -1334,7 +1349,328 @@ namespace SmokeTest
             }
         }
 
+        /// <summary>How often he is named in it.</summary>
+        private static int Times(string text, Hero h) => Regex.Matches(text ?? "", Regex.Escape(Names.Hero(h)) + "|" + Regex.Escape(h.StringId)).Count;
+
+        /// <summary>What my lieutenant reads of the task with my next words.</summary>
+        private string FrontNow()
+        {
+            int n = Say("And now?");
+            string text = Text(_letter?["front"]);
+            Answer(n);
+            return text;
+        }
+
+        private static Orders.HandOrder Under(Hero h) => h.PartyBelongedTo == null ? null : Orders.HeldBy(h.PartyBelongedTo);
+        private static bool Besieges(Hero h) => Held(h).StartsWith("besiege", StringComparison.Ordinal);
+
+        /// <summary>I change the card while orders of the task are under way: each lord who stays on it is judged by the new card. What fits goes on untouched, what doesn't ends, and I read whose it was.</summary>
+        private void UnderWay()
+        {
+            var window = new Dictionary<bool, string>();
+            var front = new Dictionary<bool, string>();
+            foreach (bool siege in new[] { false, true })
+            {
+                Anew();
+                Runs();
+                var orders = new List<string> { Order("lord_girion", "defend", "town_dale", out string _), Order("lord_dain", "defend", "castle_hold", out string _) };
+                if (siege) orders.Add(Order("lord_beorn", "besiege", "castle_morgul", out string _));
+                Tells(Number(NextMessage()), Gives(orders));
+                Clock();
+                Look();
+                if (siege) Camps(_beorn, _morgul);
+                Hours(1);
+                FrontNow();
+                Orders.HandOrder girions = Under(_girion), dains = Under(_dain);
+                bool before = girions != null && dains != null && Besieges(_beorn) == siege;
+                Reached.Clear();
+                Mark();
+                int n = Say("Leave Minas Morgul alone.");
+                Answer(n, Task("change", new JObject { ["take"] = new JArray() }));
+                Look();
+                Clock();
+                Look();
+                Clock();
+                window[siege] = string.Join("\n", InWindow());
+                front[siege] = FrontNow();
+                _check(before && Now != null && Now.Take.Count == 0 && Now.Lords.Count == 4, "contract 3, for these checks: two guard and " + (siege ? "one besieges" : "nobody besieges") + " by the task's orders, and I strike Minas Morgul off (" + AllHeld() + "; " + State() + ")");
+                _check(ReferenceEquals(Under(_girion), girions) && ReferenceEquals(Under(_dain), dains) && !Reached.Any(a => a.Lord == "lord_girion" || a.Lord == "lord_dain"), "lieutenant.task-changed: orders under way that the new card still allows go on as they were, and aren't given anew (" + AllHeld() + "; " + ShownReached() + ")");
+                if (siege) _check(!Besieges(_beorn), "lieutenant.task-changed: the siege of the place I struck off ends (" + Held(_beorn) + ")");
+            }
+            _check(Times(window[true], _beorn) > Times(window[false], _beorn), "lieutenant.task-changed: it stands in the window whose order ended: Beorn's, beside what stands there when nothing ends (" + Cut(window[true], 700) + ")");
+            _check(Times(front[true], _beorn) > Times(front[false], _beorn), "contract 3, change: and in what my lieutenant reads of the task with my next words (" + Cut(front[true], 700) + ")");
+
+            // a place it held: its guard ends
+            Anew();
+            Runs();
+            Tells(Number(NextMessage()), Gives(new[] { Order("lord_girion", "defend", "town_dale", out string _), Order("lord_brand", "defend", "castle_hold", out string _), Order("lord_beorn", "besiege", "castle_morgul", out string _) }));
+            Clock();
+            Camps(_beorn, _morgul);
+            Hours(1);
+            Orders.HandOrder brands = Under(_brand), beorns = Under(_beorn);
+            bool guards = GuardsAt(_girion) == "town_dale" && Besieges(_beorn);
+            Answer(Say("Leave Dale to its own garrison, and Bree too."), Task("change", new JObject { ["hold"] = new JArray("castle_hold"), ["places"] = new JArray() }));
+            Settle();
+            _check(guards && Now != null && Now.Lords.Count == 4 && GuardsAt(_girion) != "town_dale", "lieutenant.task-changed: I strike Dale and Bree off, and Dale lies too far from what is left: Girion, who guarded it by the task's order, does so no more (" + Held(_girion) + ")");
+            _check(ReferenceEquals(Under(_brand), brands) && ReferenceEquals(Under(_beorn), beorns), "lieutenant.task-changed: the guard of Ithil Gate and the siege of Minas Morgul go on (" + AllHeld() + ")");
+
+            // what I agreed to beyond the card
+            Anew();
+            Runs();
+            Tells(Number(NextMessage()), Gives(new[] { Order("lord_beorn", "besiege", "castle_ungol", out string _), Order("lord_brand", "besiege", "castle_morgul", out string _) }));
+            Clock();
+            Look();
+            Tells(Number(Out() ?? NextMessage()), "");
+            Answer(Say("Yes, Beorn may take Cirith Ungol."), FrontTalkUnitDoors.Agree());
+            Clock();
+            Look();
+            Camps(_beorn, _ungol);
+            Camps(_brand, _morgul);
+            Hours(1);
+            beorns = Under(_beorn);
+            guards = Besieges(_beorn) && Besieges(_brand);
+            Answer(Say("Leave Minas Morgul alone."), Task("change", new JObject { ["take"] = new JArray() }));
+            Settle();
+            _check(guards && ReferenceEquals(Under(_beorn), beorns) && !Besieges(_brand), "contract 3, change: the siege I had agreed to beyond the card goes on, the one of the place I struck off doesn't (" + (guards ? "" : "they weren't both under way; ") + AllHeld() + ")");
+
+            // a change that waits for my yes changes nothing yet
+            Anew();
+            Runs();
+            Tells(Number(NextMessage()), Gives(new[] { Order("lord_beorn", "besiege", "castle_morgul", out string _) }));
+            Clock();
+            Camps(_beorn, _morgul);
+            Hours(1);
+            beorns = Under(_beorn);
+            WatchAnswers(Task("change", new JObject { ["take"] = new JArray() }));
+            Settle();
+            bool on = Besieges(_beorn) && ReferenceEquals(Under(_beorn), beorns);
+            Answer(Say("Yes."), Task("begin"));
+            Settle();
+            _check(on && !Besieges(_beorn) && Now != null && Now.Take.Count == 0, "lieutenant.task-changed: a change my lieutenant thinks of itself ends the siege only once I have said yes (" + (on ? "" : "it had ended before; ") + Held(_beorn) + "; " + State() + ")");
+        }
+
+        /// <summary>The next order of a lord of the task ends when I change the card so that it doesn't fit any more, and doesn't come back when I take the change back; but for what I agreed to beyond the card.</summary>
+        private void ComesNext()
+        {
+            JObject Next(string verb, string at) => new JObject { ["do"] = verb, ["at"] = at };
+            foreach (bool struck in new[] { false, true })
+            {
+                Anew();
+                Runs();
+                Tells(Number(NextMessage()), Gives(new[] { Order("lord_brand", "goto", "town_dale", out string _, "\"then\": {\"do\": \"besiege\", \"at\": \"castle_morgul\"}"), Order("lord_dain", "goto", "town_dale", out string _, "\"then\": {\"do\": \"defend\", \"at\": \"castle_hold\"}") }));
+                Clock();
+                Look();
+                Orders.HandOrder brands = Under(_brand);
+                if (struck)
+                {
+                    Answer(Say("Leave Minas Morgul alone."), Task("change", new JObject { ["take"] = new JArray() }));
+                    Settle();
+                    _check(brands != null && ReferenceEquals(Under(_brand), brands), "lieutenant.task-changed: Brand is on his way to Dale and shall besiege Minas Morgul next, which I strike off: he rides on (" + Held(_brand) + ")");
+                }
+                Stands(_brand, 160, 100, _town);
+                Stands(_dain, 160, 100, _town);
+                Hours(4);
+                if (!struck) _check(Besieges(_brand) && GuardsAt(_dain) == "castle_hold", "contract 3, for these checks: once they are in Dale their next orders start (" + AllHeld() + ")");
+                else _check(!Besieges(_brand) && GuardsAt(_dain) == "castle_hold", "lieutenant.task-changed: the siege I struck off doesn't start when he is there; Dain's next order, which the card still allows, does (" + AllHeld() + ")");
+            }
+            // the change is taken back before he is there: the task may order it anew, by itself it doesn't come back
+            Anew();
+            Runs();
+            Tells(Number(NextMessage()), Gives(new[] { Order("lord_brand", "goto", "town_dale", out string _, "\"then\": {\"do\": \"besiege\", \"at\": \"castle_morgul\"}") }));
+            Clock();
+            Look();
+            Answer(Say("Leave Minas Morgul alone."), Task("change", new JObject { ["take"] = new JArray() }));
+            Answer(Say("No, take it after all."), Task("change", new JObject { ["take"] = new JArray("castle_morgul") }));
+            Settle();
+            Stands(_brand, 160, 100, _town);
+            Hours(4);
+            _check(Now != null && Now.Take.Count == 1 && !Besieges(_brand), "contract 3, change: I strike Minas Morgul off and put it back with my next words: the siege that was to come next has ended with the first change and doesn't come back (" + Held(_brand) + "; " + State() + ", may take " + Now?.Take.Count + ")");
+            Tells(Number(Out() ?? NextMessage()), Gives(new[] { Order("lord_brand", "besiege", "castle_morgul", out string anew) }));
+            Clock();
+            Look();
+            _check(Came(anew) != null && Besieges(_brand), "lieutenant.task-alone: the task may order it anew (" + ShownReached() + "; " + Held(_brand) + ")");
+
+            // I am told whose next order ended
+            var window = new Dictionary<bool, string>();
+            var front = new Dictionary<bool, string>();
+            foreach (bool next in new[] { false, true })
+            {
+                Anew();
+                Runs();
+                Tells(Number(NextMessage()), Gives(new[] { Order("lord_brand", "goto", "town_dale", out string _, next ? "\"then\": {\"do\": \"besiege\", \"at\": \"castle_morgul\"}" : null) }));
+                Clock();
+                Look();
+                FrontNow();
+                Mark();
+                Answer(Say("Leave Minas Morgul alone."), Task("change", new JObject { ["take"] = new JArray() }));
+                Look();
+                Clock();
+                Look();
+                window[next] = string.Join("\n", InWindow());
+                front[next] = FrontNow();
+            }
+            _check(Times(window[true], _brand) > Times(window[false], _brand) && Times(front[true], _brand) > Times(front[false], _brand), "contract 3, change: whose next order ended stands in the window and in what my lieutenant reads: Brand's (" + Cut(window[true], 500) + " | " + Cut(front[true], 500) + ")");
+
+            // asked directly at the hour of a next order
+            Anew();
+            Runs();
+            Answer(Say("Leave Minas Morgul alone."), Task("change", new JObject { ["take"] = new JArray() }));
+            Look();
+            string no = null;
+            bool Fits(string lord, JObject then) => FrontTalk.NextFits(lord, then, out no);
+            _check(Now != null && !Fits("lord_brand", Next("besiege", "castle_morgul")) && !string.IsNullOrWhiteSpace(no), "contract 3, NextFits: a siege of the place I struck off may not start, and it says why (" + Cut(no) + "; " + State() + ")");
+            _check(Fits("lord_brand", Next("defend", "castle_hold")) && Fits("lord_dain", Next("goto", "town_dale")), "contract 3, NextFits: what the card allows may (" + Cut(no) + ")");
+            foreach ((string verb, string at) in new[] { ("besiege", "castle_ungol"), ("goto", "castle_far"), ("defend", "castle_far") })
+                _check(!Fits("lord_girion", Next(verb, at)) && !string.IsNullOrWhiteSpace(no), "contract 3, NextFits: " + verb + " " + at + " may not, it is beyond the card (" + Cut(no) + ")");
+            Answer(Say("Take it after all."), Task("change", new JObject { ["take"] = new JArray("castle_morgul") }));
+            Look();
+            _check(Fits("lord_brand", Next("besiege", "castle_morgul")), "contract 3, NextFits: judged by the card as it is now: once I have put Minas Morgul back on it, a siege of it may start (" + Cut(no) + "; " + State() + ", may take " + Now?.Take.Count + ")");
+
+            // what comes next in an order I agreed to
+            Anew();
+            Runs();
+            Tells(Number(NextMessage()), Gives(new[] { Order("lord_girion", "goto", "castle_far", out string far, "\"then\": {\"do\": \"defend\", \"at\": \"castle_far\"}") }));
+            Clock();
+            Look();
+            Tells(Number(Out() ?? NextMessage()), "");
+            Answer(Say("Yes, and he stays there."), FrontTalkUnitDoors.Agree());
+            Clock();
+            Look();
+            Orders.HandOrder his = Under(_girion);
+            Answer(Say("Leave Minas Morgul alone."), Task("change", new JObject { ["take"] = new JArray() }));
+            Settle();
+            bool rides = Came(far) != null && his != null && ReferenceEquals(Under(_girion), his);
+            bool may = Fits("lord_girion", Next("defend", "castle_far"));
+            Stands(_girion, 400, 400, _far);
+            Hours(4);
+            _check(rides && GuardsAt(_girion) == "castle_far", "lieutenant.task-changed: I agreed that Girion rides to Fornost, far outside the card, and guards it then: a change of the card doesn't end that, and he guards it once he is there (" + (rides ? "" : "he didn't ride there; ") + Held(_girion) + ")");
+            _check(may, "contract 3, NextFits: what I agreed to beyond the card may start (" + Cut(no) + ")");
+        }
+
+        /// <summary>Those a change of mine takes off the card do as after a take-back: they lift their sieges and guard the nearest castle or town of ours, or keep their orders, or are free, as my words say. Those who stay on it aren't touched.</summary>
+        private void TakenOff()
+        {
+            void Siege()
+            {
+                Anew();
+                Runs();
+                Tells(Number(NextMessage()), Gives(new[] { Order("lord_beorn", "besiege", "castle_morgul", out string _), Order("lord_girion", "defend", "town_dale", out string _) }));
+                Clock();
+                Camps(_beorn, _morgul);
+                Hours(1);
+            }
+            void Lifted() { Camps(_beorn, null); _morgul.SiegeEvent = null; Settle(); }
+            foreach (string lords in new[] { null, "guard", "keep", "free" })
+            {
+                Siege();
+                Orders.HandOrder beorns = Under(_beorn), girions = Under(_girion);
+                bool before = Besieges(_beorn) && girions != null;
+                Answer(Say("Leave Beorn and Brand out of it."), Task("change", new JObject { ["lords"] = new JArray("lord_girion", "lord_dain") }, lords == null ? null : "\"lords\": " + Q(lords)));
+                Settle();
+                string how = lords == null ? "nothing said of what they do" : "\"lords\": \"" + lords + "\"";
+                _check(before && Now != null && Now.Lords.Count == 2, "contract 3, for these checks: Beorn besieges, Girion guards, and I take Beorn and Brand off the card (" + how + "; " + State() + ")");
+                if (lords == "keep") _check(ReferenceEquals(Under(_beorn), beorns) && Under(_brand) == null, "contract 3, change: " + how + ": he goes on with his siege, and Brand, who had no order, gets none (" + AllHeld() + ")");
+                else
+                {
+                    bool lifts = !Besieges(_beorn);
+                    if (lords == "free") _check(lifts && !Orders.Holds(_beorn.PartyBelongedTo) && !Orders.Holds(_brand.PartyBelongedTo), "contract 3, change: " + how + ": no order holds them any more (" + AllHeld() + ")");
+                    else
+                    {
+                        Lifted();
+                        _check(lifts && GuardsAt(_beorn) == "castle_hold" && GuardsAt(_brand) == "town_dale", "lieutenant.task-changed: " + how + ": Beorn lifts his siege, and both go into the nearest castle or town of ours and guard it (" + (lifts ? "" : "he didn't lift it; ") + AllHeld() + ")");
+                    }
+                }
+                _check(ReferenceEquals(Under(_girion), girions) && Under(_dain) == null, "lieutenant.task-changed: " + how + ": those who stay on the card aren't touched: Girion's order goes on, Dain has none (" + AllHeld() + ")");
+            }
+
+            // my words say something else
+            Siege();
+            Answer(Say("Beorn has nothing to do with it any more, he guards Dale."), Gives(Order("lord_beorn", "defend", "town_dale", out string mine)) + ", " + Task("change", new JObject { ["lords"] = new JArray("lord_girion", "lord_brand", "lord_dain") }));
+            Settle();
+            Lifted();
+            _check(Came(mine) != null && GuardsAt(_beorn) == "town_dale", "lieutenant.task-changed: my words name something else for him in the same answer: he does that (" + Held(_beorn) + ")");
+
+            // one who guards a place of ours stays there, one in a fight goes after it
+            Siege();
+            Fights(_dain, true);
+            bool guards = GuardsAt(_girion) == "town_dale";
+            Answer(Say("Leave Girion and Dain out of it."), Task("change", new JObject { ["lords"] = new JArray("lord_brand", "lord_beorn") }));
+            Settle();
+            bool waits = Under(_dain) == null;
+            Fights(_dain, false);
+            Settle();
+            _check(guards && GuardsAt(_girion) == "town_dale", "lieutenant.task-lords-after: one I take off the card who guards a place of ours stays there (" + Held(_girion) + ")");
+            _check(waits && GuardsAt(_dain) == "town_dale", "lieutenant.task-lords-after: one I take off it in a fight goes on guard after the fight (" + Held(_dain) + ")");
+            _check(Besieges(_beorn) && Under(_brand) == null, "lieutenant.task-changed: and the two who stay go on as they were (" + AllHeld() + ")");
+
+            // I order him later: that counts for more than the way home
+            Siege();
+            Answer(Say("Leave Brand out of it."), Task("change", new JObject { ["lords"] = new JArray("lord_girion", "lord_beorn", "lord_dain") }));
+            PartyAIControls.PAICustomOrder hand = InThePanel(_brand, _far);
+            Settle();
+            _check(ReferenceEquals(Panel(_brand).Order, hand) && !Orders.Holds(_brand.PartyBelongedTo), "lieutenant.task-lords-after: what I order him in the panel after that counts for more than the way home (" + (Panel(_brand).Order?.Target as Settlement)?.StringId + ", " + Held(_brand) + ")");
+        }
+
         // ---------- which of its orders reach the game ----------
+
+        /// <summary>
+        /// What would cost my own clan influence comes to me as a proposal with the cost, and moves nothing before my yes: a lord of my clan calls others to an army, one of them joins his, or he buys his army
+        /// cohesion. What costs my clan nothing is given: only lords of my own clan are called, or a lord of another clan calls them and his clan pays.
+        /// </summary>
+        private void MyInfluence()
+        {
+            Hero nephew = null;
+            string mark = null;
+            void Clans()
+            {
+                Anew();
+                nephew = Lord("lord_nephew", "Baranor", Clan.PlayerClan, 108, 96, 180);
+                TFAOMFixes.VassalOrders.Commanded.Add("lord_nephew");
+                Put(Clan.PlayerClan, "_influence", 500f);
+                Prices.Call = 37;
+                Prices.Cohesion = 11;
+                JObject card = Card("lord_girion", "lord_brand", "lord_beorn", "lord_dain", "lord_cousin", "lord_nephew");
+                card["clan_lords"] = true;
+                Runs(card);
+            }
+            string With_(params string[] lords) => "\"lords\": [" + string.Join(", ", lords.Select(Q)) + "]";
+            Action cousins = () => Marches(_cousin, nephew), mixed = () => Marches(_cousin, nephew, _girion), brands = () => Marches(_brand, _dain);
+            var all = new List<(string what, Action army, Func<string> order, int cost)>
+            {
+                ("Halbarad of my clan gathers an army with Girion", null, () => Order("lord_cousin", "gather", "town_dale", out mark, With_("lord_girion")), 37),
+                ("he gathers one with Girion, Brand and Baranor of my clan", null, () => Order("lord_cousin", "gather", "town_dale", out mark, With_("lord_girion", "lord_brand", "lord_nephew")), 74),
+                ("he gathers one with Girion as his next order", null, () => Order("lord_cousin", "goto", "town_dale", out mark, "\"then\": {\"do\": \"gather\", \"at\": \"town_dale\", " + With_("lord_girion") + "}"), 37),
+                ("he calls Girion into the army he leads", cousins, () => Order("lord_cousin", "add", null, out mark, With_("lord_girion")), 37),
+                ("Girion joins the army Halbarad of my clan leads", cousins, () => Order("lord_girion", "join", null, out mark, "\"target\": \"lord_cousin\""), 37),
+                ("he buys cohesion for his army with Girion in it", mixed, () => Order("lord_cousin", "boost", null, out mark, "\"cohesion\": 20"), 11),
+                ("he gathers an army with Baranor of my clan alone", null, () => Order("lord_cousin", "gather", "town_dale", out mark, With_("lord_nephew")), 0),
+                ("Girion gathers an army with Brand and with Halbarad of my clan", null, () => Order("lord_girion", "gather", "town_dale", out mark, With_("lord_brand", "lord_cousin")), 0),
+                ("Girion joins the army Brand leads", brands, () => Order("lord_girion", "join", null, out mark, "\"target\": \"lord_brand\""), 0),
+                ("Halbarad of my clan joins the army Brand leads", brands, () => Order("lord_cousin", "join", null, out mark, "\"target\": \"lord_brand\""), 0),
+                ("Brand buys cohesion for his army with Dain in it", brands, () => Order("lord_brand", "boost", null, out mark, "\"cohesion\": 20"), 0)
+            };
+            foreach ((string what, Action army, Func<string> order, int cost) in all)
+            {
+                Clans();
+                army?.Invoke();
+                Look();
+                bool six = Now != null && Now.Lords.Count == 6;
+                Tells(Number(Out() ?? NextMessage()), Gives(new[] { order() }));
+                Clock();
+                Look();
+                if (cost == 0) { _check(six && Came(mark) != null && Came(mark).Front, "lieutenant.task-never: " + what + ": that costs my clan nothing and is given (" + ShownReached() + "; " + Cut(string.Join(" / ", InWindow())) + ")"); continue; }
+                bool none = Reached.Count == 0;
+                JObject m = Out() ?? NextMessage();
+                string waits = string.Join(" ", (m?["proposals"] as JArray ?? new JArray()).OfType<JObject>().Select(x => (string)x["text"]));
+                _check(six && none && waits.Length > 0, "lieutenant.task-never: " + what + ": that costs my clan influence, so it comes to me as a proposal and moves nothing (" + ShownReached() + "; waiting: " + Cut(waits) + ")");
+                _check(Counts(waits, cost) && Counts(string.Join("\n", InWindow()), cost), "lieutenant.task-never: " + what + ": with what it would cost, " + cost + " (" + Cut(string.Join(" / ", InWindow()), 400) + ")");
+                Tells(Number(m), "");
+                Answer(Say("Yes, that is worth it."), FrontTalkUnitDoors.Agree());
+                Clock();
+                Look();
+                _check(Came(mark) != null && Came(mark).Front, "lieutenant.task-over-the-card: " + what + ": my yes gives it (" + ShownReached() + ")");
+            }
+        }
 
         private void Within()
         {
