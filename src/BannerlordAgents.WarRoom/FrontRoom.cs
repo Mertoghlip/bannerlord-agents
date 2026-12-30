@@ -74,7 +74,7 @@ namespace BannerlordAgents.WarRoom
                             catch (Exception e)
                             {
                                 Say("Message #" + n + ": could not be answered (" + e.Message + ").");
-                                if (!stop.IsCancellationRequested && _handed != n) Hand(n, null);   // the answer is with the game already: no word that there was none
+                                if (!stop.IsCancellationRequested && _handed != n) Hand(chat, n, null);   // the answer is with the game already: no word that there was none
                             }
                         }
                         if (stop.IsCancellationRequested) break;
@@ -141,7 +141,7 @@ namespace BannerlordAgents.WarRoom
             {
                 if (!_missingSaid) Say("Message #" + n + ": NOT ASKED FOR AN ANSWER: " + Missing + ".");
                 _missingSaid = true;
-                Hand(n, null);
+                Hand(chat, n, null);
                 return;
             }
             _missingSaid = false;
@@ -163,18 +163,19 @@ namespace BannerlordAgents.WarRoom
             CallResult r;
             JsonObject answer = null;
             string folder, problem;
+            var refused = new List<string>();
             bool retried = false;
             using (var drop = CancellationTokenSource.CreateLinkedTokenSource(_stop))
             using (Watch(chat, drop))
             {
                 r = Converse(prompt, opening ? "opening" : "look", n, hours, out folder, drop.Token);
-                problem = r.Ok ? Extract(r.Text, false, out answer) : r.Error;
+                problem = r.Ok ? Extract(r.Text, false, out answer, refused) : r.Error;
                 if (answer == null && r.Ok)
                 {
                     retried = true;
                     CallResult r2 = Converse("Your answer could not be read: " + problem + ". Reply again with ONLY the JSON object, nothing before or after it.", "look-retry", n, hours, out _, drop.Token);
                     // an order that still can't be read is the game's to refuse, by itself: the rest is carried out
-                    problem = r2.Ok ? Extract(r2.Text, true, out answer) : r2.Error;
+                    problem = r2.Ok ? Extract(r2.Text, true, out answer, refused) : r2.Error;
                     r.Seconds += r2.Seconds;
                     r.OutTokens += r2.OutTokens;
                     r.Cost += r2.Cost;
@@ -187,13 +188,14 @@ namespace BannerlordAgents.WarRoom
                 back();   // no answer: the conversation as it was before this message, which the next one follows
                 if (_stop.IsCancellationRequested) { _talk.Save(); Say("Message #" + n + ": stopped with the war room, not answered."); return; }
                 late = NobodyWaits(chat);
-                if (!late) Hand(n, null);
+                if (!late) Hand(chat, n, null);
             }
             else
             {
                 _talk.Unsent = null;   // told
                 if (late) _talk.Unsent = "YOUR ANSWER TO MESSAGE #" + n + " CAME TOO LATE: the game had asked anew by then. Nothing in it was carried out, and your ruler has not read a word of it. Give again what still stands.";
-                else given = Hand(n, answer);
+                else given = Hand(chat, n, answer);
+                if (given && refused.Count > 0) _talk.Unsent = "NOT GIVEN, of your answer to message #" + n + " (the rest of it went through):\n" + string.Join("\n", refused.Select(l => "- " + l));
                 Disk.Record(Path.Combine(folder, "answer.json"), answer.ToJsonString(Plain));
                 if (!double.IsNaN(hours)) _talk.LastHours = double.IsNaN(_talk.LastHours) ? hours : Math.Max(_talk.LastHours, hours);
                 if (given || late) _talk.Number = n;
@@ -262,7 +264,7 @@ namespace BannerlordAgents.WarRoom
         {
             string name = Str(chat["card"]?["name"]) ?? "";
             double since = Hours(chat["card"]?["since"]);
-            JsonObject last = ReadHandovers(memDir).LastOrDefault(h => h["begun"] != null && !(h["void"] is JsonValue v && v.TryGetValue(out bool off) && off));
+            JsonObject last = ReadHandovers(memDir).LastOrDefault(h => h["begun"] != null && !(h["void"] is JsonValue v && v.TryGetValue(out bool off) && off) && OfThisGame(h, chat));
             if (last != null)
             {
                 bool sameHour = Math.Abs(Hours(last["since"]) - since) < 0.01;   // never when one of them isn't known
@@ -273,7 +275,7 @@ namespace BannerlordAgents.WarRoom
             }
             Disk.Append(Path.Combine(memDir, HandoverList), new JsonObject
             {
-                ["begun"] = name, ["number"] = (int)Num(chat["number"]), ["since"] = double.IsNaN(since) ? null : since, ["hours"] = double.IsNaN(hours) ? null : hours, ["date"] = date, ["written"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                ["begun"] = name, ["number"] = (int)Num(chat["number"]), ["since"] = double.IsNaN(since) ? null : since, ["hours"] = double.IsNaN(hours) ? null : hours, ["date"] = date, ["load"] = Str(chat["load_id"]), ["written"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
             }.ToJsonString() + "\n");
             _talk.Unsent = null;
             _talk.Reset("your ruler has handed you this front");
@@ -307,7 +309,7 @@ namespace BannerlordAgents.WarRoom
         {
             var sb = new StringBuilder();
             sb.Append(_head).Append("\n\n");
-            if (opening) Opening(sb, memDir, hours);
+            if (opening) Opening(sb, memDir, hours, chat);
             else if (carried != null) sb.Append(carried).Append("\n\n");
             if (_talk.Unsent != null) sb.Append(_talk.Unsent).Append("\n\n");
             if (!opening)
@@ -362,12 +364,12 @@ namespace BannerlordAgents.WarRoom
         };
 
         /// <summary>The first message of a conversation: why it begins, and what the last one handed over.</summary>
-        private void Opening(StringBuilder sb, string memDir, double hours)
+        private void Opening(StringBuilder sb, string memDir, double hours, JsonObject chat)
         {
             string why = string.IsNullOrWhiteSpace(_talk.NextWhy) ? "your first look at this front" : _talk.NextWhy.Trim().TrimEnd('.');
             sb.Append("A NEW CONVERSATION ABOUT THIS FRONT BEGINS: " + why + ".\n");
             sb.Append("From here on it is your memory of the front: every message, your every answer and what you looked up stay in it until your next handover.\n\n");
-            string handover = NewestHandover(memDir, hours, out string date);
+            string handover = NewestHandover(memDir, hours, out string date, chat);
             if (handover != null) sb.Append("YOUR HANDOVER (written by you, as of " + date + ")\n").Append(handover.Trim()).Append("\n\n");
             if (PastTalk.OpeningLine(memDir, _talk.Past) is string past) sb.Append(past).Append("\n\n");
         }
@@ -398,7 +400,8 @@ namespace BannerlordAgents.WarRoom
                 case null: break;
                 case JsonArray a:
                     foreach (JsonNode x in a)
-                        if (x is JsonObject o) Item(Get(o, "text") is JsonNode t && Str(t) is string said ? (IsTrue(Get(o, "danger")) ? "DANGER: " : "") + (Hours(Get(o, "hours")) is double h && h > 0 ? Program.When(h) + ": " : "") + said : o.ToJsonString(Short));
+                        if (x is JsonObject o) Item(Get(o, "text") is JsonNode t && Str(t) is string said ? (Get(o, "number") is JsonNode no ? (Str(no) ?? no.ToJsonString()) + ": " : "") + (IsTrue(Get(o, "danger")) ? "DANGER: " : "")
+                                                    + (Hours(Get(o, "hours")) is double h && h > 0 ? Program.When(h) + ": " : "") + said.TrimEnd() + Besides(o) : o.ToJsonString(Short));
                         else if (x != null) Item(Str(x) ?? x.ToJsonString(Short));
                     break;
                 case JsonObject parts:
@@ -414,6 +417,14 @@ namespace BannerlordAgents.WarRoom
                     break;
             }
             return list;
+        }
+
+        /// <summary>What an item says beside its text, for the front to know as well: " (kind battle, lord lord_E3_4)"; nothing when there is no more.</summary>
+        private static string Besides(JsonObject o)
+        {
+            List<string> more = o.Where(p => p.Value != null && !new[] { "text", "number", "hours" }.Contains(p.Key, StringComparer.OrdinalIgnoreCase) && !(string.Equals(p.Key, "danger", StringComparison.OrdinalIgnoreCase) && p.Value is JsonValue d && d.TryGetValue(out bool _)))
+                                 .Select(p => p.Key.Replace('_', ' ') + " " + (Str(p.Value) ?? p.Value.ToJsonString(Short))).ToList();
+            return more.Count == 0 ? "" : " (" + string.Join(", ", more).Replace("\r", "").Replace('\n', ' ') + ")";
         }
 
         /// <summary>A field by its name in small or capital letters.</summary>
@@ -497,9 +508,10 @@ namespace BannerlordAgents.WarRoom
         /// The answer: the last JSON object in the text that has one of its fields. "say" may be null: nothing to report. Its orders must be orders at all, each naming a lord (what it only
         /// proposes may name a holding instead); told once, an order that still isn't goes along as it is (asItIs), for the game to refuse alone.
         /// </summary>
-        internal static string Extract(string text, bool asItIs, out JsonObject answer)
+        internal static string Extract(string text, bool asItIs, out JsonObject answer, List<string> refused = null)
         {
             answer = null;
+            refused?.Clear();
             if (string.IsNullOrWhiteSpace(text)) return "the answer was empty";
             string why = "there is no JSON object with \"say\" in it";
             JsonObject found = null;
@@ -513,7 +525,7 @@ namespace BannerlordAgents.WarRoom
             {
                 if (found[list] == null) continue;
                 if (found[list] is not JsonArray a) return "\"" + list + "\" is not a list";
-                found[list] = a = ForEach(a);
+                found[list] = a = ForEach(a, refused);
                 for (int i = 0; i < a.Count && !asItIs; i++)
                     if (a[i] is not JsonObject o || Str(o["do"]) == null || list == "orders" && Str(o["lord"]) == null) return "order " + (i + 1) + " of \"" + list + "\" needs \"lord\" and \"do\"";
             }
@@ -523,15 +535,24 @@ namespace BannerlordAgents.WarRoom
 
         /// <summary>
         /// One order written once for several lords ("each": their ids) as one order for each of them: 35 lords called back one by one took half a minute to write, with the enemy a day away. The
-        /// game only ever sees orders for one lord. ("lords" is something else: those whom a lord waits for before a siege.)
+        /// game only ever sees orders for one lord. ("lords" is something else: those whom a lord waits for before a siege.) One that names a "lord" beside the list goes to nobody, for whom it is meant
+        /// can't be told; refused says so. An empty list is no order.
         /// </summary>
-        private static JsonArray ForEach(JsonArray orders)
+        private static JsonArray ForEach(JsonArray orders, List<string> refused)
         {
             var all = new JsonArray();
             foreach (JsonNode n in orders)
             {
-                if (n is not JsonObject o || o["each"] is not JsonArray each || each.Count == 0 || each.Any(x => string.IsNullOrWhiteSpace(Str(x)))) { all.Add(n?.DeepClone()); continue; }
-                foreach (string lord in each.Select(Str).Distinct(StringComparer.OrdinalIgnoreCase))
+                if (n is not JsonObject o || o["each"] == null) { all.Add(n?.DeepClone()); continue; }
+                List<string> each = (o["each"] is JsonArray a ? a.Select(Str) : new[] { Str(o["each"]) }).Select(x => x?.Trim() ?? "").ToList();
+                if (o["lord"] != null)
+                {
+                    refused?.Add("\"" + (Str(o["do"]) ?? "an order") + "\"" + (Str(o["at"]) is string at ? " at " + at : "") + " with both \"lord\" (" + (Str(o["lord"]) ?? o["lord"].ToJsonString(Short)) + ") and \"each\" (" + string.Join(", ", each)
+                                 + "): it went to none of them. Write either \"lord\" or \"each\", and give it again if it still stands.");
+                    continue;
+                }
+                if (each.Any(x => x.Length == 0)) { all.Add(n.DeepClone()); continue; }   // no lord's name: asked for once more, as an order without one
+                foreach (string lord in each.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     var one = (JsonObject)o.DeepClone();
                     one.Remove("each");
@@ -546,16 +567,16 @@ namespace BannerlordAgents.WarRoom
         private static string Words(JsonNode n) => Str(n)?.Trim() is { Length: > 0 } s && s.ToLowerInvariant() is not ("null" or "none") ? s : null;
 
         /// <summary>The answer handed to the game, front\orders\chat-N.json; null: there was none, and the file says so at once, so the game needn't wait for it. False when its file stays refused.</summary>
-        private bool Hand(int n, JsonObject answer)
+        private bool Hand(JsonObject chat, int n, JsonObject answer)
         {
             string say = Words(answer?["say"]), detail = Words(answer?["detail"]), ended = Words(answer?["ended"]);
             if (ended == null && IsTrue(answer?["ended"])) ended = say ?? "the lieutenant gave no reason";
             // "say" is the first line, the one that stands in the game's log
-            if (say?.IndexOf('\n') is int nl && nl > 0) (say, detail) = (say.Substring(0, nl).Trim(), (say.Substring(nl + 1).Trim() + "\n\n" + detail).Trim());
+            if (say?.IndexOfAny(new[] { '\n', '\r' }) is int nl && nl > 0) (say, detail) = (say.Substring(0, nl).Trim(), (say.Substring(nl + 1).Trim() + "\n\n" + detail).Trim());
             var file = new JsonObject
             {
                 ["chat"] = n, ["say"] = say, ["detail"] = detail, ["orders"] = answer?["orders"]?.DeepClone() ?? new JsonArray(), ["propose"] = answer?["propose"]?.DeepClone() ?? new JsonArray(), ["ask"] = Words(answer?["ask"]),
-                ["ended"] = ended, ["failed"] = answer == null
+                ["ended"] = ended, ["failed"] = answer == null, ["campaign"] = chat["campaign"]?.DeepClone(), ["load_id"] = chat["load_id"]?.DeepClone()   // which game it is for: the numbers begin at 1 in each
             };
             string dir = Path.Combine(_c.ChannelDir, "orders");
             if (Disk.Keep("The answer to message #" + n, () => { Directory.CreateDirectory(dir); Disk.Replace(Path.Combine(dir, "chat-" + n.ToString(CultureInfo.InvariantCulture) + ".json"), file.ToJsonString(Plain)); }))
@@ -578,14 +599,14 @@ namespace BannerlordAgents.WarRoom
             if (chat != null)
             {
                 HashSet<string> lords = Ids(chat["card"]?["lords"]);
-                facts.Add("YOUR CARD\n" + string.Join("\n", Lines(chat["card_words"]).DefaultIfEmpty(chat["card"]?.ToJsonString(Short) ?? "")));
                 foreach (KeyValuePair<string, string> b in Room.Blocks(report).Where(b => b.Key != null && (Room.Key(b.Key) == "YOUR ORDERS IN FORCE" || Room.Key(b.Key) == "YOUR LORDS AND ARMIES")))
                 {
                     List<string> own = b.Value.Split('\n').Where(l => Id.Matches(l).Any(m => lords.Contains(m.Value))).ToList();
                     if (own.Count > 0) facts.Add(Room.Key(b.Key) + " (your front's)\n" + string.Join("\n", own));
                 }
             }
-            return "WRITE YOUR HANDOVER NOW: " + why.TrimEnd('.') + ". This conversation ends with it. The next message about this front begins a new one that holds only your instructions, this handover, "
+            // the front's name and its last message stand in the conversation; this is no look, so its first line doesn't read like one
+            return Mark + "its conversation ends here\n\nWRITE YOUR HANDOVER NOW: " + why.TrimEnd('.') + ". This conversation ends with it. The next message about this front begins a new one that holds only your instructions, this handover, "
                    + "and what every message brings (your card, the news, how your lords stand, the enemies and places of your area), so put in it everything you will need that those do not hold (this conversation "
                    + "stays readable word for word through the past question, but keep at hand what you will need). Write it as \"Your handover\" in your instructions says, in its parts and in your own voice, "
                    + "as plain text beginning with the word HANDOVER and the date (" + date + "). No JSON and no orders: your orders in force carry on as they are." + HandoverFacts(facts, date);
