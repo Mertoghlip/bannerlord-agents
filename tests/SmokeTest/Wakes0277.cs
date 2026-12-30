@@ -97,7 +97,7 @@ namespace SmokeTest
             Runner.ThenSink = (id, then) => guards.Add(new KeyValuePair<int, JObject>(id, then));
             Runner.Reset();
             string book = Path.Combine(Brain.Dir, "toolbook.jsonl");
-            List<string> CallBacks(int id) { Files.FlushAll(); return Lines(ReadIf(book)).Where(x => (string)x["type"] == "callback" && (int?)x["tool_run"] == id).Select(x => (string)x["text"]).ToList(); }
+            List<string> CallBacks(int id) { Files.FlushAll(); return Lines(ReadIf(book)).Where(x => (string)x["type"] == "callback" && (int?)x["tool_run"] == id).Select(x => (string)x["text"]).Where(x => !x.Contains(" has not set out on ")).ToList(); }   // word that he hasn't set out is another rule's (Dec 30)
             void Hour(double h, params PartyRow[] parties) { Diag.Hours = h; Brain.OnHour(ToolWorld(h, parties)); }
 
             var guard = new PartyRow

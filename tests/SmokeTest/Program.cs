@@ -36,6 +36,15 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--save-exit") return SaveExitAlone();   // a save's files at "save and exit", its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--left-at-load") return LeftAtLoadAlone();   // what waits at a load, its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--chronicle-load") return ChronicleLoadAlone(args);   // how the realms' histories are read after a load, and ways into closed ground, their checks alone
+            if (args.Length > 0 && args[0] == "--grain-gifts") return GrainGiftsAlone(args);   // gifts of grain between the lords of a realm, their checks alone
+            if (args.Length > 0 && args[0] == "--storm-held") return StormHeldAlone(args);   // what an agent is told of a siege of its own whose storm is held, its checks alone
+            if (args.Length > 0 && args[0] == "--my-grain") return MyGrainAlone(args);   // grain from my own inventory, by my hand and by my lieutenant, their checks alone
+            if (args.Length > 0 && args[0] == "--inside-a-siege") return InsideASiegeAlone();   // orders given to a lord inside a besieged place, their checks alone
+            if (args.Length > 0 && args[0] == "--order-news") return OrderNewsAlone(args);   // the order news my lieutenant gets and what I see of it, its checks alone
+            if (args.Length > 0 && args[0] == "--safer-count") return SaferCountAlone(args);   // who could be at a place within a day, limits against them and the enemy hosts, their checks alone
+            if (args.Length > 0 && args[0] == "--safer-options") return SaferOptionsAlone(args);   // the safer options of besiege, relieve and gather, their checks alone
+            if (args.Length > 0 && args[0] == "--order-starts") return OrderStartsAlone(args);   // the numbers my lieutenant's orders start with, their checks alone
+            if (args.Length > 0 && args[0] == "--orders-begun") return OrdersBegunAlone(args);   // orders that haven't begun and lords who can't come, their checks alone
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
             if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);
             if (args.Length > 2 && args[0] == "--waysdump") return WaysDump(args);
@@ -273,6 +282,8 @@ namespace SmokeTest
             SupplyEndsTests();   // Dec 24: how a supply order ends on the game's side (the entries supply.ends and supply.next)
             OrderAgainTests();   // Dec 24: back to the place an order left him standing at, and the same order given again
             RecruitDaysTests();   // Dec 24: the recruit order's longest time, its own rule in recruit.json
+            CampAttackedChecks();   // Dec 30: a battle at a siege camp of ours, which has no place of its own when it is outside the walls
+            WithinReachChecks();   // Dec 30: who counts as within reach of a place, and what a load brings back of it
             SaveExitTests(root);
             BattleRecord0340Tests(root);
             BattleRecord0341Tests(root);
@@ -315,6 +326,15 @@ namespace SmokeTest
             LeftAtLoadTests(root);
             WaysClosedGroundTests(root);   // Dec 28: a way that ends in water is answered at once, all others as before
             ChronicleLoadTests(root);   // Dec 28: how the realms' histories are read after a load, while orders go on and reports wait
+            GrainGiftTests(root);   // Dec 30: gifts of grain, on the way, turned round, over a save
+            StormHeldTests(root);   // Dec 30: what an agent is told of a siege of its own whose storm is held
+            MyGrainTests(root);   // Dec 30: grain from my own inventory, in three questions or by my lieutenant on my word
+            InsideASiegeTests(root);   // Dec 30: an order given to a lord inside a besieged holding, and who may go out of it
+            OrderNewsTests(root);   // Dec 30: the order news my lieutenant gets with each message, drawn together, and what I see of it
+            SaferCountTests(root);   // Dec 30: who could be at a place within a day, a limit held against them, and the enemy hosts
+            SaferOptionsTests(root);   // Dec 30: a limit for pulling back, the food for the way home, a relief that asks and an army that stands ready
+            OrderStartsTests(root);   // Dec 30: the numbers my lieutenant's orders start with where they name none
+            OrdersBegunTests(root);   // Dec 30: an order, a gathering or a storm that hasn't begun, and a lord who can't come any more
             LieutenantAnswersTests(root);   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
             OneOrderEndsUnitTests(root);   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
             LineAskedUnitTests(root);
@@ -2091,6 +2111,7 @@ namespace SmokeTest
                   "the lieutenant gives the orders the player's words agreed to, and what he wanted changed waits beside them as the new proposal");
             LieutenantLoadTests(channel);
             LieutenantGoldTests(channel);
+            LieutenantGrainChecks(channel);
             LieutenantWakesTests();
             LieutenantBattleChecks();
             LieutenantBattleGameChecks();
@@ -2099,6 +2120,7 @@ namespace SmokeTest
             RefusedSentHeldChecks(channel);
             GarrisonWhoOrdersChecks(channel);
             ProposalsAndNextChecks(channel);
+            LieutenantNewsChecks(channel);   // Dec 30: what the game says of orders reaches my lieutenant whole, and me the grave kind
             RulersOwnOrderChecks();   // Dec 25: what I do by hand with a lord my lieutenant orders (orders.rulers-waiting, orders.ruler-first)
             CatchUpLieutenantTests(Seated, channel);
             Settings.AgentFolders.Clear();

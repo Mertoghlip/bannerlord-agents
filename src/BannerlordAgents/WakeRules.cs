@@ -84,9 +84,20 @@ namespace BannerlordAgents
             }
         }
 
+        /// <summary>
+        /// The lane of an order's news that names its own sort (Dec 30, safer orders: wakes.pulled-back, wakes.asked, wakes.not-begun, besiege.camp-attacked), for every agent alike. What isn't here comes with the
+        /// next message, as word of an order that hasn't begun does.
+        /// </summary>
+        public static readonly Dictionary<string, string> NewsLanes = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["pulled_back"] = Now, ["gather_broken_off"] = Now, ["camp_attacked"] = Now, ["relief_asks"] = Wait, ["lord_lost"] = Wait, ["went_home"] = Wait, ["hungry_home"] = Wait,
+            ["not_begun"] = Digest, ["storm_not_begun"] = Digest, ["storm_begun"] = Digest
+        };
+
         /// <summary>A line's kind: its notice's kind, or for a sighting, a tool's words, a battle and an ended order the finer kind the study sorted by.</summary>
         public static string KindOf(Trigger t)
         {
+            if (t.News != null) return t.News;
             string text = t.Text ?? "";
             switch (t.Kind)
             {
@@ -126,6 +137,7 @@ namespace BannerlordAgents
             t.Sub = KindOf(t);
             t.Lane = Now;
             t.Rule = null;
+            if (t.News != null) { t.Lane = NewsLanes.TryGetValue(t.News, out string lane) ? lane : Digest; t.Rule = "news_" + t.News; return; }
             var scope = new Scope(t.Facts);
             foreach (Rule r in List)
             {
@@ -153,7 +165,7 @@ namespace BannerlordAgents
         /// </summary>
         public static void SortSelf(Trigger t, ISet<string> followed, string realm = null)
         {
-            if (t.Rule != null && List.Any(r => r.Locked && r.Name == t.Rule)) return;
+            if (t.News != null || t.Rule != null && List.Any(r => r.Locked && r.Name == t.Rule)) return;
             if (t.Kind == "watch" || t.Kind == "check_in") { t.Lane = Now; t.Rule = "your_watch"; return; }
             if (t.Kind == "first_look") { t.Lane = Now; t.Rule = "first_look"; return; }
             if (SelfAlways.Contains(t.Kind)) { t.Lane = Now; t.Rule = "self_" + t.Kind; return; }

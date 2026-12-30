@@ -76,6 +76,8 @@ namespace BannerlordAgents
         {
             var c = new Forecast.SiegeClock { Now = now, Rule = rule != null && (rule.Mode != 0 || rule.Now) ? rule : null };
             if (g == null) return c;
+            // held (Dec 30): the clock runs on by the rule alone, which says when that would be met; nothing is held while a storm or another battle is fought at the camp
+            if (rule != null && rule.Hold && !g.Storming && g.CampBattle == null) c.Held = rule;
             int wl = Math.Max(1, g.WallLevel);
             float[] Stat(string key) => g.Stats != null && g.Stats.TryGetValue(key, out float[] st) && st != null && st.Length >= 6 ? st : DefaultStats(key, wl);
             double sectionHp = g.WallSectionHp > 0 ? g.WallSectionHp : WallTotal(wl) / 2.0;

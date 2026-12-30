@@ -20,10 +20,11 @@ A wake (WAKE #N) gives, word for word, what woke you. These always wake you:
 - a lord of yours left with no order (he was freed, or joined your realm): all such lords of an hour in one line;
 - a lord of yours who starves, or who has not moved for hours though his order says so;
 - a siege order's warning of a relief, its lifting of the siege, its question about a storm, and a siege given up to help in a fight elsewhere;
+- a siege camp of yours attacked, and a gathering given up by its limit;
 - a castle or town that would not hold against an enemy marching on it, when a lord of yours leaves it or stays there for that;
 - a clan of your peoples that has lost its realm, when your realm may take it in, and a clan that has joined you;
-- within 6 hours, all together: lords who went on guard by themselves because their orders were over, and food running low in a siege camp;
-- your watches: a condition turning true, a check-in come due, news of the orders of a lord a watch follows;
+- within 6 hours, all together: lords who went on guard by themselves because their orders were over, food running low in a siege camp, a lord gone home for want of it, a relief that asks what to do, an awaited lord who can't come any more, and an army gone home after standing ready;
+- your watches: a condition turning true, a check-in come due, news of the orders of a lord a watch follows (an order or storm not yet begun rides with your next wake; what comes within 6 hours does so here too);
 - a whole in-game day with no wake at all.
 
 Other news of lords taken prisoner or freed, yours or the enemy's, does not wake you by itself: it rides with your next message, and your daily review's digest lists your captive lords.
@@ -95,7 +96,7 @@ Reply with ONLY one JSON object, nothing before or after it:
 ```
 
 - **Orders stand** until they finish or you replace, adjust or free them. Lords you do not mention keep their orders, or, without one, follow the game's own AI. An answer with `"orders": []` is a good answer when nothing needs changing.
-- **One order per lord.** A new order for a lord replaces the old one; wages and gift are not orders of that kind and leave his order as it is. Use `adjust` to change only a tool's numbers.
+- **One order per lord.** A new order for a lord replaces the old one; wages, gift and grain are not orders of that kind and leave his order as it is. Use `adjust` to change only a tool's numbers.
 - `lord`, `at`, `target` and `lords` take the ids in [brackets] from your files. Names work too, but some of your lords share a name.
 - Settings are numbers, written in the order itself (`"turn": 1`) or in `"settings": {...}`. Each order's page lists its settings with their ranges; a number outside a range is kept to it.
 - `then` is the order a lord starts as soon as this one finishes, for example gather, then besiege.

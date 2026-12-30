@@ -85,3 +85,27 @@
   where: TAOM.dll, TimeAccelerationService and TaomSettings
   version: The Age of Men 2.0.26
   note: The keys and numbers are its defaults. My setting map_speed = 0.5 halves all of them.
+- id: game.speed-in-an-hour
+  kind: fact
+  says: In an hour of the game a party covers its speed divided by 1.2, in map units. So at speed 3.0 it covers 2.5 map units an hour and 60 a day.
+  known_from: read
+  where: Campaign.Tick, MobileParty's movement; measured against marches in play (GamePace)
+  version: 1.4.8
+- id: game.lords-throw-away
+  kind: fact
+  says: Every hour a lord who carries more than he can throws things away until he isn't overloaded, food too, but always keeps enough food for twenty days. I alone never do.
+  known_from: read
+  where: DiscardItemsCampaignBehavior
+  version: 1.4.8
+- id: game.inventory-goes-back
+  kind: fact
+  says: An open inventory remembers what I had when it was opened. If I undo what I did in it, my goods are put back to that, whatever left them in between.
+  known_from: read
+  where: InventoryLogic.Reset
+  version: 1.4.8
+- id: game.camp-food-apart
+  kind: fact
+  says: In a siege camp each lord's men eat only what he carries himself. One can starve while the others have food for months.
+  known_from: seen
+  where: "My own game, Spring 3 to 13, 1090, camp at Dol Guldur (loads 20261226-203702-104 to 20261227-153115-896, hourly pictures): Náth, Lilizha, Malthorn and Galden fell from about 1,700 men to 3; others there had food for over 100 days."
+  version: 1.4.8

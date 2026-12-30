@@ -139,8 +139,19 @@ namespace BannerlordAgents
         /// </summary>
         public static Settlement GoesOnAt(Orders.HandOrder o, double now)
         {
+            if (ShutIn(o) is Settlement shut) return shut;
             if (!Onward.Contains(o.Id) || o.Party.Party.PartySizeLimit <= 0) return o.Place;
             return FindNext(o, o.Party, now, o.Party.Party.PartySizeLimit, LinesOf(o.Party)) ?? o.Place;
+        }
+
+        /// <summary>
+        /// The castle or town whose siege keeps a touring lord inside (Dec 30, recruit.in-a-siege): until then the tour rode on to its next stop, out of the gate and into the camp. Null when
+        /// nothing keeps him.
+        /// </summary>
+        private static Settlement ShutIn(Orders.HandOrder o)
+        {
+            Settlement inside = o.Party?.CurrentSettlement;
+            return inside != null && inside.IsFortification && OrderRules.TourStays(inside.StringId, inside.IsUnderSiege, o.Place?.StringId, Onward.Contains(o.Id)) ? inside : null;
         }
 
         /// <summary>Each lord's last recruiting stop by our orders (0.13, the language's recruited_last): the men taken, when, where.</summary>
@@ -200,6 +211,11 @@ namespace BannerlordAgents
             {
                 key = "ranks full";
                 return "the ranks are full (" + men + " men), all of the clan's own troop lines";
+            }
+            if (ShutIn(o) is Settlement shut)
+            {
+                if (o.Place != shut) { o.Place = shut; moved = true; }
+                return null;
             }
             Settlement target = o.Place;
             Array.Clear(Unpaid, 0, Unpaid.Length);

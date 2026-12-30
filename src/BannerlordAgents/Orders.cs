@@ -272,6 +272,9 @@ namespace BannerlordAgents
             {
                 // an answer orders only the lords of the realm whose channel it came by
                 Kingdom realm = a.Realm != null ? Bridge.SeatOf(a.Realm) : Bridge.Watched;
+                // my lieutenant's alone start with my numbers where they name none (Dec 30, lieutenant.starts-whose), its next orders too, here where they come out of its answer
+                // (another agent of my realm, as the one that rules it in a test run, gets none, and a next order comes in by another door)
+                if (a.OfLieutenant && realm != null && Lieutenant.IsRealm(realm.StringId)) OrderStarts.Give(a);
                 reason = realm == null ? (a.Realm != null ? a.Realm + " is no longer under watch" : "no realm is under watch") : Issue(a, realm, "agent", false, ref status);
                 if (status == "applied" && reason != null && realm != null)
                 {
@@ -328,7 +331,7 @@ namespace BannerlordAgents
         internal static string Further(string itsNext) => ". Further on, his" + itsNext.Substring("its".Length);
 
         /// <summary>The orders that are done the moment they are given and hold nobody.</summary>
-        internal static readonly HashSet<string> DoneAtOnce = new HashSet<string>(StringComparer.Ordinal) { "disband", "boost", "add", "release", "free", "wages", "my_army", "party_ai" };   // a gift starts its next order itself
+        internal static readonly HashSet<string> DoneAtOnce = new HashSet<string>(StringComparer.Ordinal) { "disband", "boost", "add", "release", "free", "wages", "my_army", "party_ai" };   // a gift, of gold or of grain, starts its next order itself
 
         /// <summary>Does such an order take a next one (then)? Any that holds its lord, a gift, and those about the army he leads (release: with lords named).</summary>
         internal static bool TakesNext(string verb, bool lords)
@@ -350,6 +353,8 @@ namespace BannerlordAgents
             // gold from one lord's purse to another's (0.18.3): the giver need not lead a party (a clan's leader in a holding still has his purse)
             // the human player's own gold only for an order his lieutenant's answer to his words handed in (Dec 24, LieutenantGold); the gift order itself takes none of it for anybody
             if (string.Equals((a.Do ?? "").Trim(), "gift", StringComparison.OrdinalIgnoreCase)) return LieutenantGold.Holds(a) ? LieutenantGold.Give(a, realm, ref status) : GiftOrder(a, realm, source, forceLive, ref status);
+            // grain from one lord's inventory to another's (Dec 30): no order for the giver either, whatever he is doing
+            if (GrainOrder.Is(a.Do)) return GrainOrder.Issue(a, realm, source, forceLive, ref status);
             Hero lord = FindLord(realm, a.Lord, out string error);
             if (lord == null) return error;
             // the two guards the vassal door always had (Oct 22): never the player, never a lord on a Party AI Controls order; the
@@ -576,11 +581,11 @@ namespace BannerlordAgents
         }
 
         /// <summary>The mode of the agent playing that realm (off, shadow or live).</summary>
-        private static string ModeOf(IFaction realm) => Agents.Of(realm?.StringId)?.Config.Mode ?? Settings.Agent;
+        internal static string ModeOf(IFaction realm) => Agents.Of(realm?.StringId)?.Config.Mode ?? Settings.Agent;
         /// <summary>Who obeys the agent playing that realm (all, or ids and names).</summary>
         private static string LordsOf(IFaction realm) => Agents.Of(realm?.StringId)?.Config.Lords ?? Settings.AgentLords;
 
-        private static bool ObeysAgent(Hero lord) => Obeys(LordsOf(lord.MapFaction), lord);
+        internal static bool ObeysAgent(Hero lord) => Obeys(LordsOf(lord.MapFaction), lord);
 
         /// <summary>Does this lord obey an agent whose agent.txt names these lords (all, or ids and names)?</summary>
         internal static bool Obeys(string lords, Hero lord)
@@ -593,7 +598,7 @@ namespace BannerlordAgents
                        .Any(x => string.Equals(x, lord.StringId, StringComparison.OrdinalIgnoreCase) || Text.Plain(x) == name);
         }
 
-        private static string NotYours(Hero lord)
+        internal static string NotYours(Hero lord)
             => Names.Hero(lord) + " does not take your orders in this test; only " + LordsOf(lord.MapFaction) + " do"
                + (ModeOf(lord.MapFaction) == "off" ? " (the agent channel is off)" : "");
 
@@ -737,6 +742,7 @@ namespace BannerlordAgents
                 if (Math.Abs(v - kv.Value) > 1e-9) notes.Add(kv.Key + " kept to " + ToolDef.Num(v) + ", its range is " + ToolDef.Num(sd.Min) + " to " + ToolDef.Num(sd.Max));
                 o.Settings[sd.Name] = v;
             }
+            o.Starts.AddRange(a.Starts);
             if (a.Then != null)
             {
                 string next = ((string)a.Then["do"] ?? "").Trim().ToLowerInvariant();
@@ -1300,8 +1306,8 @@ namespace BannerlordAgents
                     text = lord + " " + def.Name + (at != null ? " " + at : "") + (target != null ? " " + target : "") + (with != null ? ", with " + with : ""); break;
             }
             List<string> set = o.Settings.Select(kv => kv.Key + " " + ToolDef.Num(kv.Value)).ToList();
-            if (set.Count > 0) text += " (" + string.Join(", ", set) + ")";
-            if (o.Then != null) text += ", then " + ((string)o.Then["do"] ?? "?") + AgentChannel.Where(o.Then);
+            if (set.Count > 0) text += " (" + string.Join(", ", set) + (o.Starts.Count > 0 ? "; " + OrderStarts.Said(o.Starts, o.Settings) : "") + ")";
+            if (o.Then != null) text += ", then " + ((string)o.Then["do"] ?? "?") + AgentChannel.Where(o.Then) + OrderStarts.SaidOf(o.Then);
             return text;
         }
 
@@ -1334,7 +1340,8 @@ namespace BannerlordAgents
             string text = name + " calls " + who + " to " + Names.Settlement(place) + " (" + (members.Count + 1) + " lords, " + Text.N(men) + " men now"
                           + (far.Count > 0 ? "; " + far.Count + " more lords, " + Text.N(farMen) + " men, march to join" : "") + ") for " + cost
                           + " influence; the clan has " + (int)influence;
-            if (o.Then != null) text += "; then " + ((string)o.Then["do"] ?? "?") + AgentChannel.Where(o.Then);
+            if (o.Starts.Count > 0) text += "; " + OrderStarts.Said(o.Starts, o.Settings);
+            if (o.Then != null) text += "; then " + ((string)o.Then["do"] ?? "?") + AgentChannel.Where(o.Then) + OrderStarts.SaidOf(o.Then);
             if (shadow)
             {
                 status = "checked";
@@ -1440,10 +1447,10 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// What becomes of the giver's orders after a gift (Dec 7, KNOWN-FAULTS 42), for its receipt: he keeps the order he holds, or its next order (then) starts for him now,
+        /// What becomes of the giver's orders after a gift of gold or grain (Dec 7, KNOWN-FAULTS 42), for its receipt: he keeps the order he holds, or its next order (then) starts for him now,
         /// checked as any order is (or refused, with why).
         /// </summary>
-        private static string GiftAfter(Hero giver, AgentChannel.AgentOrder a, Kingdom realm, string source, bool forceLive)
+        internal static string GiftAfter(Hero giver, AgentChannel.AgentOrder a, Kingdom realm, string source, bool forceLive)
         {
             string name = Names.Hero(giver);
             if (a.Then == null)
@@ -1466,7 +1473,7 @@ namespace BannerlordAgents
         }
 
         /// <summary>A lord of the realm by name or id for the gift order: one leading a party, else any living lord of its clans (a clan's leader in a holding, a prisoner).</summary>
-        private static Hero FindHero(Kingdom realm, string words, out string error)
+        internal static Hero FindHero(Kingdom realm, string words, out string error)
         {
             Hero h = FindLord(realm, words, out error);
             if (h != null) return h;
@@ -1519,6 +1526,31 @@ namespace BannerlordAgents
                    + Views.CohesionText(army.Cohesion, army.DailyCohesionChange);
         }
 
+        /// <summary>
+        /// The army a run's lord leads breaks up, because its order was given up or is over (Dec 30, orders.goes-home; Runner.BreaksUp), before he goes on guard himself: its lords go on guard within
+        /// the hour, as those of any army an order of ours led (OutOfArmies). Not one the ruler has called a lord to by hand meanwhile: that is the later word (orders.later-word).
+        /// </summary>
+        public static void BreakArmy(int toolId)
+        {
+            HandOrder o = Active.FirstOrDefault(x => x.ToolId == toolId);
+            Army army = o?.Party?.Army;
+            // not in the middle of its battle, where the game would take each lord out of it, nor from under me when I march in it
+            if (army == null || army.LeaderParty != o.Party || o.Party == MobileParty.MainParty || o.Party.MapEvent != null || army.Parties.Contains(MobileParty.MainParty) || PacLink.LookAt(o.Party) || army.Parties.Any(m => m != null && CalledByRuler(m))) return;
+            foreach (MobileParty m in army.Parties.Where(m => m != null && m != o.Party)) Marches(m, o.Party, o.Realm, o.Source, o.Poke);
+            BreakUp(army);
+        }
+
+        private static void BreakUp(Army army)
+        {
+            try
+            {
+                Witness.Ours = true;
+                DisbandArmyAction.ApplyByObjectiveFinished(army);
+            }
+            finally { Witness.Ours = false; }
+            Diag.Count("army:disbanded");
+        }
+
         private static string ArmyChange(string verb, Hero lord, MobileParty lp, AgentChannel.AgentOrder a, Kingdom realm, string source, bool shadow, bool live, ref string status)
         {
             string name = Names.Hero(lord);
@@ -1535,13 +1567,7 @@ namespace BannerlordAgents
                 foreach (MobileParty m in army.Parties.Where(m => m != null && m != lp)) Marches(m, lp, realm, source, a.Poke);
                 List<string> inIt = army.Parties.Where(p => p != null && p != lp && p.LeaderHero != null).Select(p => Names.Hero(p.LeaderHero) + " [" + p.LeaderHero.StringId + "]").ToList();
                 if (!Active.Any(x => x.Party == lp)) Marches(lp, lp, realm, source, a.Poke);
-                try
-                {
-                    Witness.Ours = true;
-                    DisbandArmyAction.ApplyByObjectiveFinished(army);
-                }
-                finally { Witness.Ours = false; }
-                Diag.Count("army:disbanded");
+                BreakUp(army);
                 status = "applied";
                 return name + "'s army breaks up. " + (inIt.Count > 0 ? "Its lords (" + string.Join(", ", inIt) + ") go on guard, each at the nearest holding of yours fit for it, unless given an order of his own; " : "")
                        + name + " " + (Active.Any(x => x.Party == lp) ? "keeps the order he holds" : "goes on guard too, unless given one");
@@ -3099,7 +3125,8 @@ namespace BannerlordAgents
             if (quiet) return;
             if (o.Source == "agent" && what != "issued")
             {
-                string line = "order " + what + ": " + (what == "ended" ? Names.Hero(o.Lord) + "'s " + (o.Tool ?? "order") + " ended: " + text : text) + (what == "reissued" ? "" : ".");
+                // an ending that only goes into the record is no order news (Notice.RecordOnly), so my lieutenant has it from its receipts alone: under a word of its own, for "order ended" is left out there
+                string line = (recordOnly && Lieutenant.IsRealm(o.Realm?.StringId) ? "order done" : "order " + what) + ": " + (what == "ended" ? Names.Hero(o.Lord) + "'s " + (o.Tool ?? "order") + " ended: " + text : text) + (what == "reissued" ? "" : ".");
                 string realmId = o.Realm?.StringId;
                 Background.Post("agent receipt", () => AgentChannel.Event(realmId, line));
             }

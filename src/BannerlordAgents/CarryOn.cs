@@ -71,10 +71,12 @@ namespace BannerlordAgents
             Lieutenant.NotToldYet(ref waiting, ref answers, chats);   // and those a save before this one did not hold, while the lieutenant has not been told (Dec 25)
             // the agents' orders and acts still waiting for the clock (Dec 23): carried out after this moment or never, so not in the save; a load of it tells each agent
             JObject agents = WaitingNow();
+            JArray grain = at.Grain;
             // the urgent lane, as each hour's tool steps are: the tools are written as they stood at the hour the save was made in
             // whether garrison plans stood then: their own file is beside this one, and a load without it can tell a loss from none set (Dec 23)
             bool plans = !Garrisons.GarrisonKeeper.Book.Empty;
-            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats));
+            bool sieges = OldSieges.Count == 0;   // the lieutenant has been told of its sieges from before the limit for pulling back, or there was none
+            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats, grain, sieges));
         }
 
         // module 0.27.8: the save's own writes (its orders file here, its history note in BridgeBehavior) not done yet
@@ -144,7 +146,7 @@ namespace BannerlordAgents
             }
         }
 
-        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null)
+        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null, JArray grain = null, bool siegesTold = false)
         {
             var orders = new JArray();
             foreach (JObject h in held)
@@ -174,6 +176,14 @@ namespace BannerlordAgents
             if (lieutenantWaiting > 0) o["lieutenant_waiting"] = new JObject { ["orders"] = lieutenantWaiting, ["answers"] = lieutenantAnswers, ["chats"] = new JArray(lieutenantChats ?? new List<int>()) };
             if (agentsWaiting != null) o["waiting"] = agentsWaiting;
             if (garrisonPlans != null) o["garrison_plans"] = garrisonPlans.Value;
+            // the gifts of grain under way (Dec 30, GrainGifts): out of their givers' inventories in the save, so what is not written here is lost at a load of it
+            if (grain != null && grain.Count > 0) o["grain"] = grain;
+            if (siegesTold) o["sieges_told"] = true;
+            // what each realm's agent knows of the enemy hosts from before (Dec 30, reports.host-kept)
+            JObject hosts = HostBook.KeepForSave();
+            if (hosts.Count > 0) o["hosts"] = hosts;
+            JObject sightings = SightBook.KeepForSave();   // and where it last saw the enemies out of its sight (orders.sightings-kept)
+            if (sightings.Count > 0) o["sightings"] = sightings;
             if (!Files.Overwrite(file, o.ToString(Formatting.None), patient: true))
             {
                 Diag.Alarm("orders_file_not_written", "The orders file of the save " + save + " could not be written (" + file + "), so a load of that save carries no order on.", true, new { save, file });
@@ -191,7 +201,9 @@ namespace BannerlordAgents
         public static void AtLoad(string save, double loadedAt)
         {
             _onTheMap = _lieutenantNote = null;
+            OldSieges.Clear();
             JObject o = Read(save, loadedAt, out string why);
+            GrainGifts.AtLoad(o?["grain"] as JArray);
             _ownFile = o != null;
             _plansAtSave = (bool?)o?["garrison_plans"];
             SetSaveMark(o);
@@ -200,14 +212,17 @@ namespace BannerlordAgents
                 // Dec 23 (KNOWN-FAULTS 78): said plainly to me and to every agent. Until now a file of another hour was one line in the log, a missing one nothing at all, and the agents
                 // went on as if the orders they remember giving stood
                 // with no agent switched on there is no order of theirs to miss (a save made without this module, played without agents): the log only
-                if (why != null && !Bridge.Configs.Any(c => c.On)) { Log.Line("orders: the save " + save + ": " + why + "; no agent is switched on, so nothing is carried on"); why = null; }
+                if (why != null && !Bridge.Configs.Any(c => c.On)) { Log.Line("orders: the save " + save + ": " + why + "; no agent is switched on, so nothing is carried on"); if (GrainAtSave() > 0) Tell("grain_not_carried", save, why, GrainLost(save, why, GrainAtSave()), null); why = null; }
                 if (why != null) TellNoFile(save, why);
                 List<string> realms = why == null ? new List<string>() : Bridge.Configs.Select(c => c.Realm).Where(r => r != null).Distinct().ToList();
+                Dictionary<string, int> grain = realms.ToDictionary(r => r, r => GrainAtSave(r));
                 Background.Post("orders carried on", () =>
                 {
                     Told.Clear();
                     Watches.SetPending(null);
-                    foreach (string realm in realms) Told[realm] = " " + NoFileForAgent(why);
+                    HostBook.AtLoad(null);
+                    SightBook.AtLoad(null);
+                    foreach (string realm in realms) Told[realm] = " " + NoFileForAgent(why, grain.TryGetValue(realm, out int g) ? g : 0);
                 });
                 return;
             }
@@ -215,6 +230,10 @@ namespace BannerlordAgents
             var watches = new Dictionary<string, JArray>(StringComparer.Ordinal);
             if (o["watches"] is JObject wo) foreach (JProperty p in wo.Properties()) if (p.Value is JArray wa) watches[p.Name] = wa;
             Background.Post("watches carried on", () => Watches.SetPending(watches));
+            // and what was written down of the enemy hosts (Dec 30): none in a save from before
+            var hosts = o["hosts"] as JObject;
+            var sightings = o["sightings"] as JObject;
+            Background.Post("enemy hosts carried on", () => { HostBook.AtLoad(hosts); SightBook.AtLoad(sightings); });
             var tools = new List<KeyValuePair<JObject, JObject>>();
             var refused = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             void Refuse(string realm, string what) { if (realm == null) return; if (!refused.TryGetValue(realm, out List<string> l)) refused[realm] = l = new List<string>(); l.Add(what); }
@@ -261,6 +280,8 @@ namespace BannerlordAgents
                 try { Lieutenant.NotInSave(save, lost, (int?)o["lieutenant_waiting"]?["answers"] ?? 1, (o["lieutenant_waiting"]?["chats"] as JArray)?.Select(x => (int)x).ToList()); }
                 catch (Exception e) { Diag.Error("telling of the lieutenant's orders the save does not hold", e); }
             }
+            try { OldSieges.AddRange(WithoutLimit(o, tools.Select(t => t.Key), Lieutenant.IsRealm, id => TaleWorlds.CampaignSystem.Settlements.Settlement.Find(id) is TaleWorlds.CampaignSystem.Settlements.Settlement s ? Names.Settlement(s) : id)); }
+            catch (Exception e) { Diag.Error("looking for sieges without a limit for pulling back", e); }
             Log.Line("orders: " + tools.Count + " carried on from " + save + " (" + Text.When((double?)o["hours"] ?? loadedAt) + "), " + refused.Values.Sum(l => l.Count) + " not, " + caps + " wage caps");
             Diag.Event("orders", "carried on", new { save, orders = tools.Count, not_carried = refused.Values.Sum(l => l.Count), wage_caps = caps });
             Background.Post("orders carried on", () => Resume(tools, refused));
@@ -273,17 +294,25 @@ namespace BannerlordAgents
         private static int _onTheMapFrames;
 
         /// <summary>What every agent is told: what is not in force, as a fact. why: the file's part of it.</summary>
-        internal static string NoFileForAgent(string why)
-            => "The game was loaded from a save, and " + why + ". So no order, wage cap or watch of yours from before this load is in force, whatever you remember giving.";
+        internal static string NoFileForAgent(string why, int grain = 0)
+            => "The game was loaded from a save, and " + why + ". So no order, wage cap or watch of yours from before this load is in force, whatever you remember giving." + (grain > 0 ? " " + Text.N(grain) + " grain that was on its way then is lost." : "");
 
-        /// <summary>What I am told.</summary>
-        internal static string NoFileForRuler(string save, string why)
-            => "The save " + save + " was loaded, but " + why + ". So none of the agents' orders, wage caps and watches from before are in force: their lords decide for themselves until new orders are given. The agents are told.";
+        /// <summary>What I am told. grain: how much of mine was on its way when it was saved.</summary>
+        internal static string NoFileForRuler(string save, string why, int grain = 0)
+            => "The save " + save + " was loaded, but " + why + ". So none of the agents' orders, wage caps and watches from before are in force: their lords decide for themselves until new orders are given. " + (grain > 0 ? Text.N(grain) + " of your grain that was on its way then is lost. " : "") + "The agents are told.";
 
         private static void TellNoFile(string save, string why)
         {
-            Tell("orders_not_carried", save, why, NoFileForRuler(save, why), Bridge.Configs.Any(c => c.IsLieutenant) ? NoFileForAgent(why) : null);
+            Tell("orders_not_carried", save, why, NoFileForRuler(save, why, GrainAtSave()), Bridge.Configs.FirstOrDefault(c => c.IsLieutenant) is AgentConfig l ? NoFileForAgent(why, GrainAtSave(l.Realm)) : null);
         }
+
+        /// <summary>How much grain was on its way when the loaded save was made (Dec 30, grain.with-the-save): a realm's, or with none named my own. By the save's note, which is a file of its own.</summary>
+        private static int GrainAtSave(string realm = null)
+            => (int?)(realm == null ? Bridge.History?.Grain?["mine"] : (Bridge.History?.Grain?["realms"] as JObject)?[realm]) ?? 0;
+
+        /// <summary>What I am told when no agent is switched on, and only my grain is lost.</summary>
+        internal static string GrainLost(string save, string why, int grain)
+            => "The save " + save + " was loaded, but " + why + ". So " + Text.N(grain) + " of your grain that was on its way then is lost.";
 
         /// <summary>A loss at a load, said to me in the window and on screen (with any other of this load), and to the lieutenant with my next words (null: nothing for it).</summary>
         private static void Tell(string code, string save, string why, string ruler, string lieutenant)
@@ -337,6 +366,41 @@ namespace BannerlordAgents
         /// <summary>For the lieutenant, with my next words until it has answered some that carried it (Lieutenant.LoadNotes, LoadTold); null: nothing to tell.</summary>
         internal static string LieutenantNote => _lieutenantNote;
         internal static void LieutenantTold() => _lieutenantNote = null;
+
+        /// <summary>My lieutenant has been told of its sieges from before the limit (SiegesWithoutLimit): called once an answer to a message that listed them is taken, so that no other news of the load uses that one telling up.</summary>
+        internal static void OldSiegesTold() => OldSieges.Clear();
+
+        // ---- the lieutenant's sieges from before the limit for pulling back (Dec 30, lieutenant.old-sieges) ----
+
+        private static readonly List<string> OldSieges = new List<string>();
+
+        /// <summary>
+        /// A line for each siege of my lieutenant's that this load carried on, that was ordered before orders had a limit for pulling back, and that has no other: a withdraw_on_relief above 0 is one. It
+        /// goes on as it was given. The place, and the lords ordered there, those still on the march too. Game's thread. Empty when there is none. It fills at a load (AtLoad) and empties at the next one, or with OldSiegesTold, once
+        /// an answer to a message that told of the load is taken. A save made while it is empty says so (sieges_told), and a load of that save leaves it empty.
+        /// </summary>
+        internal static List<string> SiegesWithoutLimit() => OldSieges.ToList();
+
+        /// <summary>The same from a save's orders file: its runs carried on, whose realm is my lieutenant's, and a holding's name by its id. An order's record from before lacks the option.</summary>
+        internal static List<string> WithoutLimit(JObject file, IEnumerable<JObject> runs, Func<string, bool> lieutenants, Func<string, string> place)
+        {
+            var sieges = new List<KeyValuePair<string, List<string>>>();   // by place, in the order they come
+            if ((bool?)file?["sieges_told"] == true) return new List<string>();
+            foreach (JObject run in runs)
+            {
+                var o = run["order"] as JObject;
+                if (o == null || (string)run["def"]?["name"] != "besiege" || ((string)run["def"]["author"] ?? "ours") != "ours" || ((string)o["source"] ?? "agent") != "agent" || (bool?)run["finished"] == true) continue;
+                if (run["settings"]?["pull_back"] != null || !lieutenants((string)run["realm"] ?? (string)o["realm"])) continue;
+                if (new[] { "withdraw", "elsewhere", "stranded", "out" }.Contains((string)run["state"])) continue;   // lifted already, he is on his way home
+                if (((double?)run["settings"]?["withdraw_on_relief"] ?? 0) > 0) continue;
+                string at = (string)o["at"] ?? "?", lord = ((string)o["lord_name"] ?? (string)o["lord"]) + " [" + (string)o["lord"] + "]";
+                List<string> there = sieges.FirstOrDefault(s => s.Key == at).Value;
+                if (there == null) sieges.Add(new KeyValuePair<string, List<string>>(at, there = new List<string>()));
+                there.Add(lord);
+            }
+            const int most = 6;
+            return sieges.Select(s => (s.Key == "?" ? "a place the save doesn't name" : place(s.Key) + " [" + s.Key + "]") + ": " + string.Join(", ", s.Value.Take(most)) + (s.Value.Count > most ? " and " + (s.Value.Count - most) + " more" : "")).ToList();
+        }
 
         /// <summary>Every frame (SubModule): what the load has to say on screen, once the map has been up for about a second. A null check otherwise.</summary>
         internal static void Frame()
@@ -565,6 +629,9 @@ namespace BannerlordAgents
         public History History;
         /// <summary>The orders and wage caps in force, as rows for the save's file (null: could not be listed).</summary>
         public List<JObject> Orders, Wages;
+        /// <summary>The gifts of grain under way (Dec 30), and how much that is, for the save's note (GrainGifts.InSave).</summary>
+        public JArray Grain;
+        public JObject GrainSum;
 
         /// <summary>Game's thread, before the lords are handed back; null when the bridge serves no campaign.</summary>
         public static SaveMoment Take()
@@ -576,6 +643,8 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Error("listing the orders for a save", e); }
             try { m.Wages = BannerlordAgents.Wages.KeepForSave(); }
             catch (Exception e) { Diag.Error("listing the wage caps for a save", e); }
+            try { m.Grain = GrainGifts.KeepForSave(); m.GrainSum = GrainGifts.InSave(); }
+            catch (Exception e) { Diag.Error("listing the gifts of grain for a save", e); }
             return m;
         }
     }

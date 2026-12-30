@@ -600,6 +600,46 @@
    "src/BannerlordAgents/ChronicleFile.cs": "30640f87b79f7dd7"
   }
  },
+ "grain-gifts": {
+  "by": "campaign-agents",
+  "entries": {
+   "game.speed-in-an-hour": "fa466243cd37a266",
+   "grain.agent-told": "d23e104f3fc38fc4",
+   "grain.any-lord": "bdb8821bc2b77142",
+   "grain.arrives": "00e596eb83476f04",
+   "grain.at-once": "a51d35ae9fb3620a",
+   "grain.back-waits": "eb291970e8724138",
+   "grain.brings-nothing": "b1b2c5a19cbd5b9f",
+   "grain.file-missing": "a612fc3276d401cd",
+   "grain.full-hour": "a0e026445e4618a1",
+   "grain.i-am-told": "c5c6f327afc8f4b4",
+   "grain.instructions": "ed1a8af3180dde38",
+   "grain.inventory-open": "9c0a73053a6882c1",
+   "grain.keep-days": "fc24a0e379661ddf",
+   "grain.keeps-food": "efbf0c2500abfc5c",
+   "grain.no-way": "a300746fdfbdabbe",
+   "grain.not-out-of-a-siege": "1448799ef7f33ebd",
+   "grain.not-smaller": "5c5b2cb4b365b72d",
+   "grain.room": "292ab78a7df8acd0",
+   "grain.seen": "8eeb987a5b6b2647",
+   "grain.speed": "037848a833c8fcf0",
+   "grain.time": "6506b122b6a46ed0",
+   "grain.to-whom": "81f713b5856e598c",
+   "grain.turns-back": "ab2da9e7c5647245",
+   "grain.who-gives": "f2654fa8972f5f00",
+   "grain.with-the-save": "2128ee49b237dd30",
+   "orders.free": "20325ecbbf29700f",
+   "orders.goes-on-guard": "79f1410de036b9a5",
+   "orders.over": "77d2128cd83b7487",
+   "supply.ends": "1e352a1d9b8471ac",
+   "wakes.listed": "74978b1b18d286bb"
+  },
+  "on": "2026-12-30",
+  "outputs": {
+   "src/BannerlordAgents/GrainGifts.cs": "883b039383da775d",
+   "src/BannerlordAgents/GrainOrder.cs": "4af946582a178897"
+  }
+ },
  "lieutenant-in-battle": {
   "by": "battle-agent",
   "entries": {
@@ -696,6 +736,79 @@
    "src/BannerlordAgents/LieutenantBattleBox.cs": "0c777a74df5127f9",
    "src/BannerlordAgents/LieutenantBattleTalk.cs": "361053f3806c2206",
    "src/BannerlordAgents/LieutenantNumbers.cs": "bed70856119f9dbe"
+  }
+ },
+ "my-grain": {
+  "by": "lieutenant",
+  "entries": {
+   "game.clan-purse": "63c2847fdb21c7af",
+   "game.speed-in-an-hour": "fa466243cd37a266",
+   "gold.after-save": "aa9fc8a0981dcc0a",
+   "gold.after-save-hours": "ab6a1a226ad2d1eb",
+   "gold.asked-again": "f5adeb240fd17d46",
+   "gold.changed": "cf8378d25958ce9c",
+   "gold.changed-too-late": "3792dee71160fc94",
+   "gold.else-proposes": "783adc5e886e246a",
+   "gold.late-answer": "9b4932026f7f1ccf",
+   "gold.once": "7c9676942e7d2b6d",
+   "gold.seen": "af31a68c708089e6",
+   "gold.told": "d9096587d88d4cdc",
+   "gold.unread-answer": "ad05153d387fb54f",
+   "gold.who-gives": "8bdbed5814893263",
+   "gold.whole-name": "947f855e822ee72a",
+   "grain.at-once": "a51d35ae9fb3620a",
+   "grain.i-am-told": "c5c6f327afc8f4b4",
+   "grain.inventory-open": "9c0a73053a6882c1",
+   "grain.keep-days": "fc24a0e379661ddf",
+   "grain.keeps-food": "efbf0c2500abfc5c",
+   "grain.no-way": "a300746fdfbdabbe",
+   "grain.not-out-of-a-siege": "1448799ef7f33ebd",
+   "grain.not-smaller": "5c5b2cb4b365b72d",
+   "grain.room": "292ab78a7df8acd0",
+   "grain.speed": "037848a833c8fcf0",
+   "grain.time": "6506b122b6a46ed0",
+   "grain.to-whom": "81f713b5856e598c",
+   "grain.who-gives": "f2654fa8972f5f00",
+   "lieutenant.grain-button": "e4b875391b2448a0",
+   "lieutenant.grain-fails-alone": "07bf0477af92f72e",
+   "lieutenant.grain-how-much": "a67163cb57a2bd7a",
+   "lieutenant.grain-keeps-most": "41401846523c5be6",
+   "lieutenant.grain-lord-barred": "f937a317491e6b22",
+   "lieutenant.grain-lords": "b7302a81028bbdd3",
+   "lieutenant.grain-may-propose": "1fbf155035e2740a",
+   "lieutenant.grain-my-own-food": "d987226431ac8f5f",
+   "lieutenant.grain-no-list": "45ff5f28a2c943fb",
+   "lieutenant.grain-not-twice": "8c7bd348218d9336",
+   "lieutenant.grain-nothing-after": "9f4db99b91c68a4e",
+   "lieutenant.grain-on-my-word": "bc602b062268e85d",
+   "lieutenant.grain-proposal": "d8304c7a4dcb11d0",
+   "lieutenant.grain-search": "48c48fb88d575479",
+   "lieutenant.grain-seen": "a2183bf072e24605",
+   "lieutenant.grain-sure": "95b2c73037d778e2",
+   "lieutenant.grain-together": "949a2e1267c86d4f",
+   "lieutenant.grain-told": "6db817564d905373",
+   "lieutenant.grain-typed": "b2881792db6bcbf4",
+   "lieutenant.grain-while-it-waits": "b88782463fb4db12",
+   "lieutenant.grain-whole-name": "57c6c8be1eb4b80e",
+   "lieutenant.grain-yes-too-late": "b6e6100c21326744",
+   "lieutenant.last-answer": "3e1fe9761372ce7e",
+   "lieutenant.my-word": "c16c519c96af2f4a",
+   "lieutenant.only-on-word": "34d588edac825e52",
+   "lieutenant.proposal-whole": "30687c44eddc7956",
+   "lieutenant.save-while-waiting": "516d1ab831db2d1f",
+   "lieutenant.waits": "18508771620430b8",
+   "lieutenant.wake-proposes": "4e43e10d18ae7e63",
+   "lieutenant.watch": "64ccfe6df630de25",
+   "lieutenant.who-obeys": "82d9824a84ce0be0",
+   "orders.free": "20325ecbbf29700f",
+   "orders.goes-on-guard": "79f1410de036b9a5",
+   "orders.over": "77d2128cd83b7487",
+   "supply.ends": "1e352a1d9b8471ac"
+  },
+  "on": "2026-12-30",
+  "outputs": {
+   "src/BannerlordAgents/GrainHand.cs": "bdb92bb43ee0c0d1",
+   "src/BannerlordAgents/LieutenantGrain.cs": "172e9068101b9209"
   }
  },
  "my-side-in-sieges": {
@@ -887,6 +1000,7 @@
    "orders.odds": "89d827eead78e37e",
    "orders.one-fight": "5f86877b41a60f9f",
    "orders.our-side": "52c0b8353a81e789",
+   "orders.out-of-a-siege": "e60c54ace4bad377",
    "orders.over": "77d2128cd83b7487",
    "orders.over-in-siege": "82fc154902776e6d",
    "orders.ruler-first": "4463414d0922e5c5",
@@ -894,6 +1008,7 @@
    "orders.sent-are-gone": "e9dde95a5e65828a",
    "orders.shelter-where": "957d9afcaf439eba",
    "orders.shelters": "54e82102489bd2a0",
+   "orders.stays-with-him": "a11c4fa74d48b075",
    "orders.target-danger": "cd9c9506b9b0b8ee",
    "orders.their-side": "0454fdf873e6f9cd",
    "orders.time-to-spare": "ca22f2935d436dc0",
@@ -901,9 +1016,9 @@
    "orders.which-first": "a2bb8c6c719f199c",
    "together.only-who-goes": "60093db35b8853a5"
   },
-  "on": "2026-12-26",
+  "on": "2026-12-30",
   "outputs": {
-   "src/BannerlordAgents/Tools/Runner.cs#any-order": "60b9a498d867c9ee"
+   "src/BannerlordAgents/Tools/Runner.cs#any-order": "78c2744e1b4d7224"
   }
  },
  "order-besiege": {
@@ -920,6 +1035,7 @@
    "besiege.engines-hold": "5399fa52a57ebf2f",
    "besiege.fire": "7e0d482246e1995d",
    "besiege.fire-onagers": "75e322af29e6d1c2",
+   "besiege.food-home": "fdd534f00563d493",
    "besiege.gathers": "b6dd0fc9455b0baa",
    "besiege.guard-clears": "77d5fceac1a216ae",
    "besiege.guard-goes-on": "ad6452d6c5f0d1d4",
@@ -928,12 +1044,19 @@
    "besiege.guard-share": "361f0ad20a007cf9",
    "besiege.guard-stands": "4895739091eb286c",
    "besiege.holds-off": "fd977933382e501d",
+   "besiege.hungry-goes": "68f048650a832f64",
+   "besiege.hungry-grain": "904e9f202d490909",
    "besiege.leader-decides": "cd8e4e8771fd1027",
+   "besiege.my-camp": "f52ff75dfcc20895",
    "besiege.no-leaving": "75633321efd5d0bc",
    "besiege.no-storm": "953a0c0e53374262",
    "besiege.not-too-early": "098080dd19bbe3e1",
    "besiege.other-refuge": "afcdd462086f0e11",
    "besiege.our-side": "c7319dcc58863f90",
+   "besiege.pull-back": "b1f38c484ed50a47",
+   "besiege.pull-back-relief": "e2eecab6fa11a2fd",
+   "besiege.pulls-back": "b7e3969d68368517",
+   "besiege.pulls-back-told": "ec95a6de431d5418",
    "besiege.quick-storm": "0293154986e393de",
    "besiege.relief": "7f1e4daa0eb5c52f",
    "besiege.relief-hours": "a46d898895f74277",
@@ -947,6 +1070,7 @@
    "besiege.storm-engines": "1c161c9ca63cbfc1",
    "besiege.storm-ratio": "6c2c14b2dede0496",
    "besiege.storms-at-bar": "55d208e7fb5d5019",
+   "besiege.storms-instead": "460ca0b8146c5432",
    "besiege.tell-at": "4590de443076e373",
    "besiege.tells-relief": "bf64c240439551f9",
    "besiege.trebuchets": "c3c15ab89d0f76c0",
@@ -960,16 +1084,33 @@
    "game.at-the-camp": "8d00002be58855e3",
    "game.defenders-come-out": "9c394d272d77ff91",
    "game.relief-battle": "242743485f41cfc1",
+   "game.speed-in-an-hour": "fa466243cd37a266",
    "game.storm-prepared": "be525219601e4be1",
+   "grain.arrives": "00e596eb83476f04",
+   "grain.speed": "037848a833c8fcf0",
+   "grain.time": "6506b122b6a46ed0",
+   "grain.to-whom": "81f713b5856e598c",
+   "orders.begin-hours": "9142df677c725aa5",
+   "orders.camp-food": "f4ae03e0fdf40a9c",
+   "orders.food": "4bebeb939624bb89",
    "orders.free": "20325ecbbf29700f",
    "orders.goes-on-guard": "79f1410de036b9a5",
    "orders.join-hours": "0880a1e72a55da46",
+   "orders.limit-hours": "427d4c749828e0bd",
+   "orders.limit-met": "4c8e2e4546c05f1a",
    "orders.over": "77d2128cd83b7487",
+   "orders.reach-defenders": "ee42d04293081700",
+   "orders.reach-march": "363ab4a619ea0ac8",
+   "orders.reach-ours": "e6d53c3f82d9a5e4",
+   "orders.reach-seen": "03390ddd8d853988",
+   "orders.reach-who": "a8919b9519bbfd96",
+   "orders.sight": "95f10dc12dc013bf",
+   "orders.within-reach": "6ad2aa4770293c1b",
    "together.one-reckoning": "1460f633bec61409"
   },
-  "on": "2026-12-25",
+  "on": "2026-12-30",
   "outputs": {
-   "src/BannerlordAgents/Tools/Library/besiege.json": "abacc73abec38cb7"
+   "src/BannerlordAgents/Tools/Library/besiege.json": "661fc92b884cb89c"
   }
  },
  "order-defend": {
@@ -1003,10 +1144,12 @@
    "guard.group": "52fe570b27223580",
    "guard.group-wait": "59157544465b8603",
    "guard.hideout": "f272fb20c8808b27",
+   "guard.inside-already": "c326194c7cab24d8",
    "guard.inside-hours": "b0dac3cf1044e1c2",
    "guard.least-men": "b8382d9d1bb85d1e",
    "guard.leg-hours": "d90fd54c37f0d908",
    "guard.look-again": "c2621933963c79d1",
+   "guard.looks-first": "a1d1ac95eb91f493",
    "guard.loop": "53c01f4c529218c8",
    "guard.loses-sight": "a1ebedb7e9b3c4d4",
    "guard.marched-on": "4c409a440e559c49",
@@ -1058,9 +1201,9 @@
    "relieve.their-side": "bdd75c18a61d69bb",
    "together.one-reckoning": "1460f633bec61409"
   },
-  "on": "2026-12-26",
+  "on": "2026-12-30",
   "outputs": {
-   "src/BannerlordAgents/Tools/Library/defend.json": "fea07aa97c963bb7"
+   "src/BannerlordAgents/Tools/Library/defend.json": "e9c43f61ffc7e1a2"
   }
  },
  "order-engage": {
@@ -1131,21 +1274,36 @@
   "by": "campaign-agents",
   "entries": {
    "game.army-price": "62762aaf87dff240",
+   "gather.breaks-off": "17fe7d2c8f0ec8cf",
    "gather.breaks-up": "326e400005f2fd5b",
    "gather.far": "c99bcaced1800616",
    "gather.forms": "e175beaee0ade3bb",
    "gather.left-out": "5d22a9c32e9554f1",
    "gather.next": "1bf75cd47e038b55",
+   "gather.pull-back": "9c6da5934d846c2a",
    "gather.ready": "334f3b22839e5a23",
    "gather.refused": "f3557d46b1eb6164",
+   "gather.stand-hours": "e2bd324399e14efe",
+   "gather.stands-end": "88b0d999101fb487",
    "gather.wait-hours": "3b00b79b2b2fa4ef",
    "orders.fails": "a048b1bf6e3a177d",
    "orders.friendly": "2bed4cb5aa5065e9",
-   "orders.place-lost": "267a5350dda0d20b"
+   "orders.goes-home": "11cec9fc82bb22ab",
+   "orders.goes-on-guard": "79f1410de036b9a5",
+   "orders.limit-hours": "427d4c749828e0bd",
+   "orders.limit-met": "4c8e2e4546c05f1a",
+   "orders.over": "77d2128cd83b7487",
+   "orders.place-lost": "267a5350dda0d20b",
+   "orders.reach-march": "363ab4a619ea0ac8",
+   "orders.reach-ours": "e6d53c3f82d9a5e4",
+   "orders.reach-seen": "03390ddd8d853988",
+   "orders.reach-who": "a8919b9519bbfd96",
+   "orders.sight": "95f10dc12dc013bf",
+   "orders.within-reach": "6ad2aa4770293c1b"
   },
-  "on": "2026-12-25",
+  "on": "2026-12-30",
   "outputs": {
-   "src/BannerlordAgents/Tools/Library/gather.json": "3c8f8ec8b2f6b11f"
+   "src/BannerlordAgents/Tools/Library/gather.json": "3b01d47b9ccd24bc"
   }
  },
  "order-goto": {
@@ -1321,6 +1479,36 @@
    "src/BannerlordAgents/Tools/Library/leave.json": "41dada3908f5e871"
   }
  },
+ "order-news": {
+  "by": "lieutenant",
+  "entries": {
+   "lieutenant.my-word": "c16c519c96af2f4a",
+   "lieutenant.news": "e7541f4331b9143f",
+   "lieutenant.news-answered": "647b9fad4404780d",
+   "lieutenant.news-beyond": "afad33fe2e907476",
+   "lieutenant.news-for-me": "db85d2653350dd55",
+   "lieutenant.news-grave": "ba503c89f95f4c6b",
+   "lieutenant.news-lines": "30cf57624ef79d45",
+   "lieutenant.news-my-lines": "cf5cdc13bd9cd973",
+   "lieutenant.news-names": "5c1eda05ea2b4ed9",
+   "lieutenant.news-no-new-right": "3ed71a7a11040638",
+   "lieutenant.news-none-lost": "45994900be3f4ce3",
+   "lieutenant.news-together": "b4006608e7319e9f",
+   "lieutenant.news-watched": "a2e0f9ba00ff1b2d",
+   "lieutenant.only-on-word": "34d588edac825e52",
+   "lieutenant.own-game": "7d4e498206ef8576",
+   "lieutenant.refused": "ec9a85bca35c0554",
+   "lieutenant.waits": "18508771620430b8",
+   "lieutenant.wake-proposes": "4e43e10d18ae7e63",
+   "lieutenant.watch": "64ccfe6df630de25",
+   "lieutenant.what-wakes": "362caf6a3aa26202",
+   "lieutenant.window": "91c6e4b2da0f3690"
+  },
+  "on": "2026-12-30",
+  "outputs": {
+   "src/BannerlordAgents/OrderNews.cs": "4d5870c63522afdd"
+  }
+ },
  "order-patrol": {
   "by": "campaign-agents",
   "entries": {
@@ -1366,12 +1554,13 @@
    "recruit.ends": "1801d6343863fa2a",
    "recruit.fills": "848e1db21c7afdb7",
    "recruit.first-goal": "0b352b6317008980",
+   "recruit.in-a-siege": "992ce94acf378ed0",
    "recruit.max-days": "88fb458627a9788f",
    "recruit.own-lines": "377c6d7f87ee9547",
    "recruit.passes-by": "fc2fabff6ec2c052",
    "recruit.where": "cfaa19cd4c2e02e5"
   },
-  "on": "2026-12-25",
+  "on": "2026-12-30",
   "outputs": {
    "src/BannerlordAgents/Tools/Library/recruit.json": "5d777ebdbc682dc7"
   }
@@ -1383,20 +1572,35 @@
    "game.defenders-come-out": "9c394d272d77ff91",
    "game.relief-battle": "242743485f41cfc1",
    "game.relief-joins-storm": "3dc4550a94d2da8d",
+   "orders.can-bring": "f592cebfb4bace3a",
+   "orders.cant-come": "473ad6b92ad7ab15",
    "orders.goes-on-guard": "79f1410de036b9a5",
+   "orders.limit-hours": "427d4c749828e0bd",
+   "orders.limit-met": "4c8e2e4546c05f1a",
    "orders.next-order": "92c24ec8c7989265",
    "orders.over": "77d2128cd83b7487",
+   "orders.reach-march": "363ab4a619ea0ac8",
+   "orders.reach-ours": "e6d53c3f82d9a5e4",
+   "orders.reach-seen": "03390ddd8d853988",
+   "orders.reach-who": "a8919b9519bbfd96",
+   "orders.sight": "95f10dc12dc013bf",
+   "orders.within-reach": "6ad2aa4770293c1b",
    "relieve.afterwards": "1d1841c4e3913581",
+   "relieve.ask-hours": "ab1d0b18e3c684e7",
+   "relieve.asks": "be907eef293348c9",
    "relieve.close-by": "07b563f820c05eb9",
    "relieve.ends": "f5ae331a82e8a45f",
    "relieve.enemy-hours": "5b8ff99e5438fd2d",
    "relieve.first-word": "d0e0aba143403951",
    "relieve.gives-up": "0536db6a0f06d58c",
+   "relieve.held-by-limit": "ad17145d30f578a3",
    "relieve.new-camp-leader": "0ced3251d5532127",
    "relieve.no-siege-came": "6460f5a6efa67d47",
    "relieve.no-siege-yet": "482eade91eb56dfa",
    "relieve.no-turning-back": "918f9c74cd8423a4",
    "relieve.our-side": "6a1e6124c97925ff",
+   "relieve.out-of-reach": "d5513a5cf0005136",
+   "relieve.pull-back": "b59c364a1007204e",
    "relieve.strike-at": "83b2593ea583fd9c",
    "relieve.strikes": "d16fc6ee1f0b7f2d",
    "relieve.their-side": "bdd75c18a61d69bb",
@@ -1408,9 +1612,9 @@
    "relieve.waits-in-place": "8a5ecf2ae579827b",
    "relieve.where": "d8e5dfc83c000089"
   },
-  "on": "2026-12-25",
+  "on": "2026-12-30",
   "outputs": {
-   "src/BannerlordAgents/Tools/Library/relieve.json": "06c565270c18024a"
+   "src/BannerlordAgents/Tools/Library/relieve.json": "da1f0b31aaee3041"
   }
  },
  "order-reserve": {
@@ -1508,6 +1712,46 @@
    "src/BannerlordAgents/Tools/Library/shadow.json": "8cd5f1fc411a3b17"
   }
  },
+ "order-starts": {
+  "by": "campaign-agents",
+  "entries": {
+   "besiege.food-home": "fdd534f00563d493",
+   "besiege.pull-back": "b1f38c484ed50a47",
+   "besiege.withdraw-at": "5b2c780156582e99",
+   "decision.same-for-all": "f137a841cbde6f51",
+   "gather.stand-hours": "e2bd324399e14efe",
+   "lieutenant.food-start": "6589d8c6dad6be0d",
+   "lieutenant.limit-start": "81c485606296d6ce",
+   "lieutenant.my-word": "c16c519c96af2f4a",
+   "lieutenant.old-sieges": "95f3df4c31b436de",
+   "lieutenant.only-on-word": "34d588edac825e52",
+   "lieutenant.own-game": "7d4e498206ef8576",
+   "lieutenant.proposal-whole": "30687c44eddc7956",
+   "lieutenant.stand-start": "d74300a027cf208f",
+   "lieutenant.starts-said": "e549f9427aa06bc8",
+   "lieutenant.starts-unnamed": "e1085b1fee5a6544",
+   "lieutenant.starts-whose": "e8907360a55fdb6a",
+   "lieutenant.told-of-load": "47745319fe6430a4",
+   "lieutenant.waits": "18508771620430b8",
+   "orders.goes-on-guard": "79f1410de036b9a5",
+   "orders.limit-hours": "427d4c749828e0bd",
+   "orders.limit-met": "4c8e2e4546c05f1a",
+   "orders.older-version": "ebec6014a68c4bc6",
+   "orders.over": "77d2128cd83b7487",
+   "orders.reach-march": "363ab4a619ea0ac8",
+   "orders.reach-ours": "e6d53c3f82d9a5e4",
+   "orders.reach-seen": "03390ddd8d853988",
+   "orders.reach-who": "a8919b9519bbfd96",
+   "orders.same-again": "33b2a70f3dfaf6c4",
+   "orders.sight": "95f10dc12dc013bf",
+   "orders.stands": "4b6a03c4ae8d7f8b",
+   "orders.within-reach": "6ad2aa4770293c1b"
+  },
+  "on": "2026-12-30",
+  "outputs": {
+   "src/BannerlordAgents/OrderStarts.cs": "ceac234d0b0921a4"
+  }
+ },
  "order-supply": {
   "by": "campaign-agents",
   "entries": {
@@ -1543,6 +1787,45 @@
    "src/BannerlordAgents/Tools/Library/watch.json": "28f2391fceba2070"
   }
  },
+ "orders-begun": {
+  "by": "campaign-agents",
+  "entries": {
+   "besiege.after-a-load": "ac7a0fbfa6cc6da3",
+   "besiege.asks-first": "a436b347e5edaef3",
+   "besiege.camp-attacked": "736940b4bfbd25d3",
+   "besiege.engines": "c3f8873e7ee63549",
+   "besiege.guard-holds": "1838f1d2e577255a",
+   "besiege.guard-share": "361f0ad20a007cf9",
+   "besiege.held-said": "eaab317f3954e09f",
+   "besiege.held-why": "fb5f8ab3746a130f",
+   "besiege.leader-decides": "cd8e4e8771fd1027",
+   "besiege.no-storm": "953a0c0e53374262",
+   "besiege.storm": "e00238acd1f9a5a5",
+   "besiege.storm-allowed": "5f4a7195c1c2a784",
+   "besiege.storm-engines": "1c161c9ca63cbfc1",
+   "besiege.storm-not-begun": "02430f0335b0d144",
+   "besiege.storm-ratio": "6c2c14b2dede0496",
+   "besiege.who-storms": "c64ac46830182626",
+   "besiege.whole-realm": "0d80d4250f9a6cfc",
+   "game.at-the-camp": "8d00002be58855e3",
+   "game.defenders-come-out": "9c394d272d77ff91",
+   "game.relief-battle": "242743485f41cfc1",
+   "game.relief-joins-storm": "3dc4550a94d2da8d",
+   "gather.nobody-comes": "98849d8898b4a5b3",
+   "orders.begin-hours": "9142df677c725aa5",
+   "orders.begin-nearer": "d262db1bb886faa3",
+   "orders.begin-told": "0835262e19c54ee1",
+   "orders.can-bring": "f592cebfb4bace3a",
+   "orders.cant-come": "473ad6b92ad7ab15",
+   "orders.named-lost": "5ecb9bc4b0e06cd5",
+   "orders.not-set-out": "5b1df2afe93334d7"
+  },
+  "on": "2026-12-30",
+  "outputs": {
+   "src/BannerlordAgents/CampAttacks.cs": "66aab0083b18672a",
+   "src/BannerlordAgents/Tools/Runner.cs#orders-begun": "48d06186a65aff9c"
+  }
+ },
  "read-answer": {
   "by": "campaign-agents",
   "entries": {
@@ -1558,9 +1841,9 @@
    "orders.read-alone": "fe31e595b53ebd68",
    "orders.unreadable": "e394a62cdfff869f"
   },
-  "on": "2026-12-27",
+  "on": "2026-12-30",
   "outputs": {
-   "src/BannerlordAgents/AgentChannel.cs#read-answer": "55d93af80f3cf478"
+   "src/BannerlordAgents/AgentChannel.cs#read-answer": "e14949eee82dd38a"
   }
  },
  "recorder-counts": {
@@ -1719,10 +2002,114 @@
    "lieutenant.wake-proposes": "4e43e10d18ae7e63",
    "lieutenant.watch": "64ccfe6df630de25"
   },
-  "on": "2026-12-25",
+  "on": "2026-12-30",
   "outputs": {
    "src/BannerlordAgents/Garrisons/Projects.cs#ruler-gold": "9b4453f9d0cd8dc3",
-   "src/BannerlordAgents/LieutenantGold.cs": "441db706ec2b6b28"
+   "src/BannerlordAgents/LieutenantGold.cs": "a4e7e28fa624c245"
+  }
+ },
+ "safer-count": {
+  "by": "campaign-agents",
+  "entries": {
+   "besiege.after-a-load": "ac7a0fbfa6cc6da3",
+   "besiege.asks-first": "a436b347e5edaef3",
+   "besiege.close": "a625a4b9dea41aec",
+   "besiege.engines": "c3f8873e7ee63549",
+   "besiege.food-home": "fdd534f00563d493",
+   "besiege.guard-holds": "1838f1d2e577255a",
+   "besiege.guard-share": "361f0ad20a007cf9",
+   "besiege.held-said": "eaab317f3954e09f",
+   "besiege.held-why": "fb5f8ab3746a130f",
+   "besiege.hungry-goes": "68f048650a832f64",
+   "besiege.leader-decides": "cd8e4e8771fd1027",
+   "besiege.no-leaving": "75633321efd5d0bc",
+   "besiege.no-storm": "953a0c0e53374262",
+   "besiege.not-too-early": "098080dd19bbe3e1",
+   "besiege.our-side": "c7319dcc58863f90",
+   "besiege.pull-back": "b1f38c484ed50a47",
+   "besiege.pull-back-relief": "e2eecab6fa11a2fd",
+   "besiege.pulls-back": "b7e3969d68368517",
+   "besiege.relief": "7f1e4daa0eb5c52f",
+   "besiege.relief-hours": "a46d898895f74277",
+   "besiege.relief-odds": "4566ca4204212d74",
+   "besiege.relief-radius": "3961b703bf90d656",
+   "besiege.settled-hours": "b18f0695431aa535",
+   "besiege.side-before": "1cd4f991438d60d5",
+   "besiege.storm": "e00238acd1f9a5a5",
+   "besiege.storm-allowed": "5f4a7195c1c2a784",
+   "besiege.storm-engines": "1c161c9ca63cbfc1",
+   "besiege.storm-not-begun": "02430f0335b0d144",
+   "besiege.storm-ratio": "6c2c14b2dede0496",
+   "besiege.who-storms": "c64ac46830182626",
+   "besiege.whole-realm": "0d80d4250f9a6cfc",
+   "besiege.withdraw-at": "5b2c780156582e99",
+   "besiege.withdraws": "64e4e982b32b9f05",
+   "game.at-the-camp": "8d00002be58855e3",
+   "game.defenders-come-out": "9c394d272d77ff91",
+   "game.relief-battle": "242743485f41cfc1",
+   "gather.breaks-off": "17fe7d2c8f0ec8cf",
+   "gather.next": "1bf75cd47e038b55",
+   "gather.nobody-comes": "98849d8898b4a5b3",
+   "gather.pull-back": "9c6da5934d846c2a",
+   "gather.stand-hours": "e2bd324399e14efe",
+   "gather.stands-end": "88b0d999101fb487",
+   "orders.begin-hours": "9142df677c725aa5",
+   "orders.begin-nearer": "d262db1bb886faa3",
+   "orders.begin-told": "0835262e19c54ee1",
+   "orders.camp-food": "f4ae03e0fdf40a9c",
+   "orders.can-bring": "f592cebfb4bace3a",
+   "orders.cant-come": "473ad6b92ad7ab15",
+   "orders.food": "4bebeb939624bb89",
+   "orders.goes-home": "11cec9fc82bb22ab",
+   "orders.goes-on-guard": "79f1410de036b9a5",
+   "orders.join-hours": "0880a1e72a55da46",
+   "orders.limit-hours": "427d4c749828e0bd",
+   "orders.limit-met": "4c8e2e4546c05f1a",
+   "orders.named-lost": "5ecb9bc4b0e06cd5",
+   "orders.not-set-out": "5b1df2afe93334d7",
+   "orders.over": "77d2128cd83b7487",
+   "orders.reach-defenders": "ee42d04293081700",
+   "orders.reach-march": "363ab4a619ea0ac8",
+   "orders.reach-ours": "e6d53c3f82d9a5e4",
+   "orders.reach-seen": "03390ddd8d853988",
+   "orders.reach-who": "a8919b9519bbfd96",
+   "orders.sight": "95f10dc12dc013bf",
+   "orders.sightings-kept": "cd5c453b84536b5f",
+   "orders.within-reach": "6ad2aa4770293c1b",
+   "relieve.ask-hours": "ab1d0b18e3c684e7",
+   "relieve.asks": "be907eef293348c9",
+   "relieve.close-by": "07b563f820c05eb9",
+   "relieve.enemy-hours": "5b8ff99e5438fd2d",
+   "relieve.our-side": "6a1e6124c97925ff",
+   "relieve.out-of-reach": "d5513a5cf0005136",
+   "relieve.strike-at": "83b2593ea583fd9c",
+   "relieve.their-side": "bdd75c18a61d69bb",
+   "reports.host": "a88911a3ab6b759d",
+   "reports.host-days": "50c2de7bc0243320",
+   "reports.host-far": "e2fbe2334456da47",
+   "reports.host-grew": "b724e6101074c635",
+   "reports.host-kept": "533b02bbc2ec9961",
+   "reports.host-lords": "1dc3c8385379eecb",
+   "reports.host-march": "4d622964dd11739c",
+   "reports.host-named": "fa847b243eee741d",
+   "reports.host-near": "861fd69dc1755c4e",
+   "reports.host-sample": "65dd0111e8770d09",
+   "reports.host-strength": "9cb43fbd5a8be5be",
+   "reports.host-whose": "ba1bb3a44d1ae850",
+   "reports.hosts-most": "5a99c668d2b4eee2",
+   "wakes.asked": "f3bda10b158fc323",
+   "wakes.gathered": "b9195cecd4a684d2",
+   "wakes.listed": "74978b1b18d286bb",
+   "wakes.not-begun": "0ca7ba29aa08ec46",
+   "wakes.pulled-back": "f3a369407ba981e2",
+   "wakes.wait-hours": "d671cc0745bbaba4"
+  },
+  "on": "2026-12-30",
+  "outputs": {
+   "src/BannerlordAgents/Hosts.cs": "62e7d2c96fc62f10",
+   "src/BannerlordAgents/Safer.cs": "01284927e9b4e5ae",
+   "src/BannerlordAgents/SightBook.cs": "95dcdf946e8d0ed0",
+   "src/BannerlordAgents/Tools/World.cs#safer-count": "7c5f004e0c65e6d5"
   }
  },
  "shaped-hand": {
@@ -2015,6 +2402,26 @@
    "src/Common/ShapedOrder.cs": "16904125f754608d",
    "src/Common/ShapedScatter.cs": "bbef3a6ed6c5d8da",
    "src/Common/ShapedSeats.cs": "2128809559280e58"
+  }
+ },
+ "storm-held": {
+  "by": "campaign-agents",
+  "entries": {
+   "besiege.after-a-load": "ac7a0fbfa6cc6da3",
+   "besiege.asks-first": "a436b347e5edaef3",
+   "besiege.engines": "c3f8873e7ee63549",
+   "besiege.guard-holds": "1838f1d2e577255a",
+   "besiege.guard-share": "361f0ad20a007cf9",
+   "besiege.held-said": "eaab317f3954e09f",
+   "besiege.held-why": "fb5f8ab3746a130f",
+   "besiege.leader-decides": "cd8e4e8771fd1027",
+   "besiege.storm": "e00238acd1f9a5a5",
+   "besiege.whole-realm": "0d80d4250f9a6cfc"
+  },
+  "on": "2026-12-30",
+  "outputs": {
+   "src/BannerlordAgents/Forecast.cs#storm-held": "03f8ead1e04e15c3",
+   "src/BannerlordAgents/Tools/Runner.cs#storm-held": "22f91f215e4acfcb"
   }
  }
 }

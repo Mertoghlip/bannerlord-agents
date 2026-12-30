@@ -54,6 +54,11 @@ namespace BannerlordAgents
             /// <summary>The holdings a tool that takes "places" works through (0.13): ids or names, in the order given.</summary>
             public readonly List<string> Places = new List<string>();
             public readonly Dictionary<string, double> Settings = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            /// <summary>It came out of an answer of my lieutenant's own (Dec 30, lieutenant.starts-whose): its answers lie in files named chat-N.json, which no other agent's do; one that comes by another way says so itself.</summary>
+            public bool OfLieutenant { get => _ofLieutenant || System.Text.RegularExpressions.Regex.IsMatch(File ?? "", @"^chat-\d+\.json$"); set => _ofLieutenant = value; }
+            private bool _ofLieutenant;
+            /// <summary>Those of its settings that my starting values put in (Dec 30, OrderStarts); none but in my lieutenant's orders.</summary>
+            public readonly List<string> Starts = new List<string>();
             /// <summary>The order to start when this one finishes (same lord).</summary>
             public JObject Then;
             /// <summary>The order as written (the lieutenant's party_ai reads its settings from it, 0.11.1).</summary>
@@ -99,7 +104,8 @@ namespace BannerlordAgents
         /// <summary>The keys of an order that are not settings; any other number in an order is taken as a setting.</summary>
         private static readonly HashSet<string> OrderKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "lord", "do", "order", "verb", "target", "at", "place", "why", "lords", "settings", "then", "poke", "places"
+            "lord", "do", "order", "verb", "target", "at", "place", "why", "lords", "settings", "then", "poke", "places",
+            "tool_hash"   // the fingerprint of an agent's own order (Channel.Attach): one of digits alone, or with one e among them, reads as a number (Dec 30)
         };
 
         private static Timer _fallback;
@@ -452,6 +458,7 @@ namespace BannerlordAgents
             switch ((verb ?? "").Trim().ToLowerInvariant())
             {
                 case "gift": return name == "amount" || name == "keep";
+                case "grain": return name == "amount" || name == "keep_days";
                 case "wages": return name == "cap";
                 case "boost": return name == "cohesion";
                 case "adjust": return Tools.Library.All.Values.Any(d => d.Settings.ContainsKey(name));
@@ -519,6 +526,17 @@ namespace BannerlordAgents
         // ontology:end read-answer
 
         /// <summary>
+        /// A bare number, or one in quotes (Dec 30: "keep_days": "5" on a way that doesn't pass Settle was dropped without a word, and the usual number taken). What is no number at all is
+        /// refused before it comes here, with the reason (BadNumber).
+        /// </summary>
+        private static bool IsNumber(JToken v, out double n)
+        {
+            n = 0;
+            if (v.Type == JTokenType.Integer || v.Type == JTokenType.Float) { n = (double)v; return true; }
+            return v.Type == JTokenType.String && double.TryParse((string)v, NumberStyles.Float, Text.Inv, out n) && !double.IsNaN(n) && !double.IsInfinity(n);
+        }
+
+        /// <summary>
         /// One order from its JSON: lord, do, at (a holding) or target (a lord), lords (a list), settings (numbers, also
         /// accepted at the order's top level), why, and then (the next order, for the same lord). Also used for "then".
         /// </summary>
@@ -539,9 +557,10 @@ namespace BannerlordAgents
             else if (places != null && places.Type == JTokenType.String) a.Places.AddRange(((string)places).Split(',').Select(x => x.Trim()).Where(x => x.Length > 0));
             if (o["settings"] is JObject set)
                 foreach (JProperty p in set.Properties())
-                    if (p.Value.Type == JTokenType.Integer || p.Value.Type == JTokenType.Float) a.Settings[p.Name] = (double)p.Value;
+                    if (IsNumber(p.Value, out double n)) a.Settings[p.Name] = n;
             foreach (JProperty p in o.Properties())
-                if (!OrderKeys.Contains(p.Name) && (p.Value.Type == JTokenType.Integer || p.Value.Type == JTokenType.Float)) a.Settings[p.Name] = (double)p.Value;
+                if (!OrderKeys.Contains(p.Name) && IsNumber(p.Value, out double n)) a.Settings[p.Name] = n;
+            if (o[OrderStarts.Mark] is JArray put) a.Starts.AddRange(put.Select(x => (string)x).Where(a.Settings.ContainsKey));
             // a next order naming a tool its answer wrote carries that tool's fingerprint (Channel.Attach): it starts that very tool
             if (o["tool_hash"] is JValue th && th.Type == JTokenType.String) a.Tool = Tools.OwnLibrary.ByHash((string)th);
             return a;

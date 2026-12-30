@@ -372,7 +372,7 @@ namespace SmokeTest
                 if (!double.IsNaN(began) && !rides) ended = h1 + k;
             }
             string n = Notices0290().Substring(mark);
-            Check(fh > 72 && noTrip && !double.IsNaN(began) && ended - began >= 71 && ended - began <= 75 && !n.Split('\n').Any(l => l.Contains("Feren") && !l.Contains("has not moved for")),   // that he stands still is told of any lord
+            Check(fh > 72 && noTrip && !double.IsNaN(began) && ended - began >= 71 && ended - began <= 75 && !n.Split('\n').Any(l => l.Contains("Feren") && !l.Contains("has not moved for") && !l.Contains("has not set out on")),   // that he stands still, or hasn't set out, is told of any lord
                   "10: no food trip from " + ToolDef.Num(Math.Round(fh)) + " hours away (over its 72); a trip not there after 72 hours is given up, and nobody is told of either (no trip " + noTrip + ", ended after " + ToolDef.Num(Math.Round(ended - began)) + " hours; told: " + string.Join(" / ", n.Split('\n').Where(l => l.Contains("Feren"))) + ")");
             Runner.Ended(9952, "test over");
             Runner.Reset();

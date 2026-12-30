@@ -107,6 +107,24 @@ namespace BannerlordAgents
         private static readonly List<WatchNote> WatchNews = new List<WatchNote>();
         /// <summary>What the game refused of the lieutenant's answers (Dec 25, LieutenantWakes), kept and sent as its watches' news is.</summary>
         private static readonly List<WatchNote> RefusalNews = new List<WatchNote>();
+        /// <summary>
+        /// Order news my lieutenant has not answered a message with yet (Dec 30, OrderNews; lieutenant.news-answered), each with the first message that held it (-1: none so far). Every message
+        /// brings all of it, however much. A load puts back what its save has of it; what was heard after that save stays with the game I left. That of lords whom a watch follows stands here too
+        /// (Line.Watch) and goes as that watch's news.
+        /// </summary>
+        private static readonly List<OpenNews> NewsOpen = new List<OpenNews>();
+        private sealed class OpenNews
+        {
+            public OrderNews.Line Line;
+            public long Number;
+            public int Chat = -1;
+        }
+        /// <summary>
+        /// The number of the newest piece kept (news.i in chat.jsonl). They only grow, over loads too, so that the line an answer leaves behind (NewsRead) says of each piece whether a message that
+        /// held it was answered.
+        /// </summary>
+        private static long _newsNumber;
+        private const string NewsRead = "news_read";
         // the messages written for the lieutenant by its watches, not the ruler (their answers' orders only wait for the ruler's yes), and whether one was a refusal sent back
         private static readonly Dictionary<int, bool> WatchMessages = new Dictionary<int, bool>();
         // the newest message written for the lieutenant and the newest it answered: a watch's message goes on its own only when none waits for an answer
@@ -179,8 +197,10 @@ namespace BannerlordAgents
             AnsweredNow.Clear();
             _handed = new ConditionalWeakTable<AgentChannel.AgentOrder, object>();
             LieutenantGold.Reset();
+            LieutenantGrain.Reset();
             LieutenantWakes.Reset();
             RefusalNews.Clear();
+            NewsOpen.Clear();
             LieutenantWindow.Reset();
             LieutenantBattle.Reset();
         }
@@ -231,6 +251,7 @@ namespace BannerlordAgents
             _lastWritten = Math.Max(_lastWritten, n);
             SentNow.Add(n);
             LieutenantGold.Book.Sent(n, _lastAnswered, fromFile);   // what I had read by then, and what of my gold still waited (Dec 24)
+            LieutenantGrain.Book.Sent(n, _lastAnswered, fromFile);   // and of my grain (Dec 30)
         }
 
         /// <summary>The messages sent in this load.</summary>
@@ -281,7 +302,7 @@ namespace BannerlordAgents
         {
             // the words the save itself holds say it already for their own message
             List<int> awaited = LeftAwaited.Where(n => !WordsOpen.Any(w => (int)w["n"] == n)).ToList();
-            return new[] { LieutenantRules.UnansweredForLieutenant(WordsOpen, _wordsOpenSave), LieutenantRules.LeftAnswering(awaited), LieutenantRules.LeftWaiting(LeftWaiting), CarryOn.LieutenantNote, LieutenantGold.LoadNote }.Where(x => x != null).ToList();
+            return new[] { LieutenantRules.UnansweredForLieutenant(WordsOpen, _wordsOpenSave), LieutenantRules.LeftAnswering(awaited), LieutenantRules.LeftWaiting(LeftWaiting), CarryOn.LieutenantNote, LieutenantGold.LoadNote, LieutenantGrain.LoadNote }.Where(x => x != null).ToList();
         }
 
         /// <summary>What message n tells the lieutenant of what I did since its last answer, the load first: that again with every message until it is answered (LoadTold).</summary>
@@ -289,7 +310,7 @@ namespace BannerlordAgents
         {
             List<string> load = LoadNotes(), all = load.Concat(Notes).Concat(BattlesFor(n)).ToList();
             Notes.Clear();
-            if (_loadToldIn < 0 && (load.Count > 0 || _lostAtLoad > 0)) _loadToldIn = n;
+            if (_loadToldIn < 0 && (load.Count > 0 || _lostAtLoad > 0 || CarryOn.SiegesWithoutLimit().Count > 0)) _loadToldIn = n;
             return all;
         }
 
@@ -326,7 +347,9 @@ namespace BannerlordAgents
             LeftAwaited.Clear();
             _lostAtLoad = 0;
             CarryOn.LieutenantTold();
+            CarryOn.OldSiegesTold();   // every message since the load had them (SiegesWithoutLimit)
             LieutenantGold.LoadTold();
+            LieutenantGrain.LoadTold();
         }
 
         /// <summary>
@@ -354,6 +377,15 @@ namespace BannerlordAgents
             int read = Thread.FindLastIndex(l => (string)l["k"] == "lt");
             foreach (JObject l in Thread.Skip(read + 1).Where(l => (string)l["k"] == "letter")) Mail.Add(new WatchNote { Text = (string)l["t"] });
             foreach (JObject l in Thread.Skip(read + 1).Where(l => (string)l["k"] == "battle")) Battles.Add(new WatchNote { Text = (string)l["t"] });   // and a battle's report (Dec 25)
+            // order news no answered message held, wherever it stands: also what came while an answer was being written, and all of it when the answer failed (Dec 30)
+            long told = Thread.Where(l => (string)l["k"] == NewsRead).Select(l => long.TryParse((string)l["t"], out long upTo) ? upTo : 0).DefaultIfEmpty(0).Max();
+            foreach (JObject l in Thread)
+            {
+                if (!((long?)(l["news"] as JObject)?["i"] is long number)) continue;
+                _newsNumber = Math.Max(_newsNumber, number);
+                if (number > told) NewsOpen.Add(new OpenNews { Line = NewsOf(l), Number = number });
+            }
+            _newsNumber = Math.Max(_newsNumber, told);
             // a proposal is still waiting when nothing answered it before the save
             int last = Thread.FindLastIndex(l => (string)l["k"] == "proposal");
             if (last >= 0 && !Thread.Skip(last + 1).Any(l => Resolves((string)l["k"])))
@@ -459,7 +491,7 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Error("sending the words left for the lieutenant at this load", e); }
         }
         /// <summary>One line of the conversation, kept for this save (and the window's own line, shown by the caller).</summary>
-        private static void Keep(string kind, string text, int n = -1, JArray orders = null, string say = null, Proposal whole = null, JObject gold = null)
+        private static void Keep(string kind, string text, int n = -1, JArray orders = null, string say = null, Proposal whole = null, JObject gold = null, JObject grain = null)
         {
             if (_chatFile == null || Campaign.Current == null) return;
             var l = new JObject
@@ -470,6 +502,7 @@ namespace BannerlordAgents
             if (orders != null) l["o"] = orders.DeepClone();
             if (say != null) l["say"] = say;
             if (gold != null) l["g"] = gold;   // a gift paid from my purse (LieutenantGold)
+            if (grain != null) l["grain"] = grain;   // grain sent from my inventory (LieutenantGrain)
             // a proposal's tools, diplomatic acts and letters (0.13), so a load puts the whole proposal back
             if (whole != null && (whole.Tools?.Count > 0 || whole.Diplomacy?.Count > 0 || whole.Letters?.Count > 0))
                 l["x"] = new JObject { ["tools"] = whole.Tools?.DeepClone(), ["diplomacy"] = whole.Diplomacy?.DeepClone(), ["letters"] = whole.Letters?.DeepClone() };
@@ -524,10 +557,14 @@ namespace BannerlordAgents
                 case "carried": return "  (you gave these orders on the ruler's word: " + t.Replace("\n", "; ") + ")";
                 case "dropped": return "  (your proposal was dropped)";
                 case "refused": return "  (an order was refused: " + t + ")";
-                case "heard": return "  (what became of an order: " + t + ")";
+                case "heard":
+                    if (!(l["news"] is JObject)) return "  (what became of an order: " + t + ")";
+                    OrderNews.Line said = NewsOf(l);
+                    return Text.When(said.Hours) + " · (order news" + (said.Lord != null && !t.Contains(said.Lord) ? " of " + said.Lord : "") + (said.Watch != null ? ", for your watch \"" + said.Watch + "\"" : "") + ": " + t + ")";
                 case "letter": return date + " · " + t;
                 case "battle": return date + " · (what you were told of a battle: " + (whole || t.Length <= 500 ? t : t.Substring(0, 500) + " [cut; the rest is in conversation.txt]") + ")";
-                case "watch": return date + " · (your watches: " + t + ")";
+                // of a followed lord's news I saw the first lines (OnFollowed); all of it stands there as order news
+                case "watch": return (string)l["say"] == "follow" ? null : date + " · (your watches: " + t + ")";
                 case "watch_set": return "  (" + t + ")";
                 default: return null;
             }
@@ -571,13 +608,18 @@ namespace BannerlordAgents
             int cut = Thread.Count;
             if (_unansweredFrom >= 0) cut = Math.Min(cut, _unansweredFrom);
             if (_newsFrom >= 0) cut = Math.Min(cut, _newsFrom);
-            List<string> before = Thread.Take(cut).Select(l => ForLieutenant(l, false)).Where(x => x != null).ToList();
-            string whole = string.Join("\n", Thread.Select(l => ForLieutenant(l, true)).Where(x => x != null));
+            // order news isn't among them (Dec 30): it comes by itself, and in a war it had pushed my own words out of the last 60 lines
+            List<string> before = Thread.Take(cut).Where(l => !IsOrderNews(l)).Select(l => ForLieutenant(l, false)).Where(x => x != null).ToList();
+            JObject[] whole = Thread.ToArray();   // put into words on the helper's thread: at high speed it grows by hundreds of lines a day
+            foreach (OpenNews x in NewsOpen) if (x.Chat < 0) x.Chat = n;
+            List<OrderNews.Line> since = NewsSince();
+            List<KeyValuePair<string, OrderNews.Line>> followed = NewsOpen.Where(x => x.Line.Watch != null).Select(x => new KeyValuePair<string, OrderNews.Line>(x.Line.Watch, x.Line)).ToList();
+            List<string> orderNews = since.Count > 0 ? new List<string>() : null;   // filled there as well, before the message is written
             string pac = null;
             try { pac = PacLink.Overview(realm); }
             catch (Exception e) { Diag.Error("reading Party AI Controls for the lieutenant", e); }
             foreach (WatchNote w in WatchNews) if (w.Chat < 0) w.Chat = n;
-            List<string> news = WatchNews.Select(w => w.Text).ToList();
+            List<string> news = WatchNews.Select(w => w.Text).ToList();   // and the news of followed lords, put into lines on the helper's thread
             List<string> refusals = RefusedFor(n);
             var chat = new
             {
@@ -596,8 +638,14 @@ namespace BannerlordAgents
                 NotInSave = _lostAtLoad > 0 ? new { Save = _lostSave, Orders = _lostAtLoad, Answers = _lostAnswersAtLoad } : null,
                 // Dec 24: my purse as I write, for gifts of my gold, and those agreed to that wait for the clock (LieutenantGold)
                 RulerGold = Hero.MainHero?.Gold, GoldWaiting = LieutenantGold.WaitingWords(), BuildingGold = LieutenantGold.BuildingWords(), GoldOnlyProposed = fromFile || inBattle || LieutenantGold.Book.FileWordsOpen(_lastAnswered) ? true : (bool?)null,
+                // Dec 30: my grain as I write, for sending some of it, and the orders for it that wait for the clock (LieutenantGrain)
+                Grain = LieutenantGrain.Words(), GrainWaiting = LieutenantGrain.WaitingWords(),
                 // 0.31.0: who wrote it (words: the ruler; watch: its watches alone, the ruler said nothing) and its watches' news not yet answered
-                InBattle = BattleWords.Keys.Any(k => k > _lastAnswered) ? true : (bool?)null, Kind = fromWatch ? "watch" : "words", WatchNews = news, Refused = refusals.Count > 0 ? refusals : null
+                InBattle = BattleWords.Keys.Any(k => k > _lastAnswered) ? true : (bool?)null, Kind = fromWatch ? "watch" : "words", WatchNews = news, Refused = refusals.Count > 0 ? refusals : null,
+                // Dec 30: what the game said of orders since the last message it answered, drawn together, the gravest first (OrderNews.ForLieutenant)
+                OrderNews = orderNews,
+                // Dec 30 (lieutenant.old-sieges): sieges the loaded save holds from before orders had a limit for pulling back, until an answer to a message that said so is taken (LoadTold)
+                SiegesWithoutLimit = CarryOn.SiegesWithoutLimit() is List<string> old && old.Count > 0 ? old : null
             };
             Thinking = true;
             Sent(n, fromFile || inBattle);
@@ -619,8 +667,46 @@ namespace BannerlordAgents
             // 0.29.4 (CatchUp): its report and look-ups brought up to the newest hour copied first, where a light round left them older (same lane, so before the words)
             RealmAgent lt = ag;
             Background.Post("the lieutenant's papers before your words", () => Brain.LieutenantPapersNow(lt));
-            string logged = fromWatch ? (news.Count > 0 ? "(its watches) " + string.Join(" | ", news) : "") + (refusals.Count > 0 ? "(refused) " + string.Join(" | ", refusals) : "") : text;
-            Background.Post("lieutenant chat", () => ch.WriteChat(n, chat, logged, whole, Watches.Section(lt.Watches, lt.Latest) + (BeforeFirstHour(lt) ? LieutenantWakes.BeforeTheFirstHour : "")));
+            int load = _loads;
+            Background.Post("lieutenant chat", () =>
+            {
+                orderNews?.AddRange(InLines(() => OrderNews.ForLieutenant(since), since.Count));
+                if (followed.Count > 0) news.AddRange(InLines(() => OrderNews.Watched(followed), followed.Count));
+                string logged = fromWatch ? (news.Count > 0 ? "(its watches) " + string.Join(" | ", news) : "") + (refusals.Count > 0 ? "(refused) " + string.Join(" | ", refusals) : "") : text;
+                WriteConversation(Path.Combine(ch.Dir, "conversation.txt"), load, whole);
+                ch.WriteChat(n, chat, logged, null, Watches.Section(lt.Watches, lt.Latest) + (BeforeFirstHour(lt) ? LieutenantWakes.BeforeTheFirstHour : ""));
+            });
+        }
+
+        // conversation.txt as this load's messages have written it so far (helper's thread): which file, of which load, and how many lines of the conversation it holds
+        private static string _wholeFile;
+        private static int _wholeLoad = -1, _wholeLines;
+
+        /// <summary>
+        /// The whole conversation for my lieutenant to read (conversation.txt), brought up to this message: written anew with a load's first message, and from then on only what came since is added
+        /// (Dec 30: with all order news in it, it can hold tens of thousands of lines, and every message wrote all of them again).
+        /// </summary>
+        private static void WriteConversation(string file, int load, JObject[] lines)
+        {
+            string Of(int from) => string.Concat(lines.Skip(from).Select(l => ForLieutenant(l, true)).Where(x => x != null).Select(x => x + "\n"));
+            if (_wholeLoad == load && _wholeFile == file && _wholeLines <= lines.Length && File.Exists(file))
+            {
+                try
+                {
+                    string more = Of(_wholeLines);
+                    if (more.Length > 0)
+                        using (var fs = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+                        using (var w = new StreamWriter(fs, new System.Text.UTF8Encoding(false))) w.Write(more);
+                    _wholeLines = lines.Length;
+                    return;
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Diag.Swallowed("adding to conversation.txt", e); }   // then all of it anew
+            }
+            string all = Of(0);
+            bool written = Files.Overwrite(file, "THE WHOLE CONVERSATION WITH YOUR RULER IN THIS SAVE (oldest first)\n" + (all.Length > 0 ? all : "(nothing yet)\n"));
+            _wholeFile = file;
+            _wholeLoad = written && all.Length > 0 ? load : -1;
+            _wholeLines = lines.Length;
         }
 
         // ---------- its watches (0.31.0) ----------
@@ -637,8 +723,8 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// Worker (0.31.0): what the lieutenant's watches turned up this hour (kind, text): a condition turned true or a check-in come due ("watch", "check_in"), a followed
-        /// lord's order news ("follow"), a watch ended ("watch_ended"). Shown to the ruler at once on the frame's queue; the first three wake the lieutenant to report.
+        /// Worker (0.31.0): what the lieutenant's watches turned up this hour (kind, text): a condition turned true or a check-in come due ("watch", "check_in"), a watch ended
+        /// ("watch_ended"). Shown to the ruler at once on the frame's queue; the first two wake the lieutenant to report. A followed lord's order news comes by itself (Heard, OnFollowed).
         /// </summary>
         public static void Alert(List<KeyValuePair<string, string>> found, string section)
         {
@@ -662,17 +748,37 @@ namespace BannerlordAgents
                 WatchNews.Add(new WatchNote { Text = kv.Value, Wakes = !ended });
                 if (ended) continue;
                 wakes = true;
-                // at the top of the screen as well, while the window is shut: the ruler asked to be told
-                if (!LieutenantWindow.IsOpen)
-                {
-                    string banner = (Name + ": " + shown).Replace('{', '(').Replace('}', ')');
-                    if (banner.Length > 220) banner = banner.Substring(0, 217) + "...";
-                    try { TaleWorlds.Core.MBInformationManager.AddQuickInformation(new TaleWorlds.Localization.TextObject(banner), 2000); }
-                    catch (Exception e) { Diag.Swallowed("the lieutenant's watch at the top of the screen", e); }
-                }
+                AtTheTop(shown);
             }
             Diag.Event("lieutenant", "watch news", new { lines = found.Select(f => f.Key + ": " + f.Value).ToList(), wakes, waiting = !Idle });
             if (wakes) SendWatchNews(false);
+        }
+
+        /// <summary>At the top of the screen as well, while the window is shut: the ruler asked to be told.</summary>
+        private static void AtTheTop(string shown)
+        {
+            if (LieutenantWindow.IsOpen) return;
+            string banner = (Name + ": " + shown).Replace('{', '(').Replace('}', ')');
+            if (banner.Length > 220) banner = banner.Substring(0, 217) + "...";
+            try { TaleWorlds.Core.MBInformationManager.AddQuickInformation(new TaleWorlds.Localization.TextObject(banner), 2000); }
+            catch (Exception e) { Diag.Swallowed("the lieutenant's watch at the top of the screen", e); }
+        }
+
+        /// <summary>
+        /// Order news of lords whom watches follow (Dec 30, lieutenant.news-watched), kept already (KeepNews): I see its first lines (mine), one of them at the top of the screen, and it wakes the
+        /// lieutenant, whose message has all of it as its watches' news.
+        /// </summary>
+        private static void OnFollowed(List<string> mine)
+        {
+            if (!Active) return;
+            foreach (string line in mine.Select(ForRuler))
+            {
+                LieutenantWindow.Add(line, Alarm, true);
+                Keep("watch", line, say: "follow");
+            }
+            if (mine.Count > 0) AtTheTop(ForRuler(mine[0]));
+            Diag.Event("lieutenant", "news of followed lords", new { lines = mine, waiting = !Idle });
+            SendWatchNews(false);
         }
 
         /// <summary>No message for the lieutenant waits for its answer.</summary>
@@ -684,7 +790,7 @@ namespace BannerlordAgents
         /// </summary>
         private static void SendWatchNews(bool fix)
         {
-            if (!Idle || !WatchNews.Concat(RefusalNews).Any(w => w.Chat < 0 && w.Wakes)) return;
+            if (!Idle || !(WatchNews.Concat(RefusalNews).Any(w => w.Chat < 0 && w.Wakes) || NewsOpen.Any(x => x.Chat < 0 && x.Line.Watch != null))) return;
             RealmAgent ag = Agent;
             Kingdom realm = ag != null ? Bridge.SeatOf(ag.Realm) : null;
             if (ag == null || realm == null) return;
@@ -893,7 +999,11 @@ namespace BannerlordAgents
                 propose = LieutenantRules.WatchProposal(orders, propose, (bool?)a["carry_out"] == true);
                 orders = null;
             }
-            else LieutenantGold.OnlyPropose(n, (bool?)a["carry_out"] == true, ref orders, ref propose);   // Dec 24: my gold is never given on words I did not type
+            else
+            {
+                LieutenantGrain.OnlyPropose(n, (bool?)a["carry_out"] == true, ref orders, ref propose);   // Dec 30: nor is my grain
+                LieutenantGold.OnlyPropose(n, (bool?)a["carry_out"] == true, ref orders, ref propose);   // Dec 24: my gold is never given on words I did not type
+            }
             // since 0.13 (B5): tools it would write, diplomatic acts and letters to allies, under the same yes rule as its orders
             JArray tools = Readable(a["tools"] as JArray), diplomacy = a["diplomacy"] as JArray, letters = a["letters"] as JArray;
             int extras = (tools?.Count ?? 0) + (diplomacy?.Count ?? 0) + (letters?.Count ?? 0);
@@ -904,7 +1014,7 @@ namespace BannerlordAgents
             bool late = n < _lastAnswered;   // the answer to later words of his was taken before this one: a file held for a moment (a second answer to a message comes no further than AnsweredNow)
             // 0.31.0: still thinking while a newer message waits for its answer (a watch's news can go in while the ruler's words are answered, and the other way round)
             _lastAnswered = Math.Max(_lastAnswered, n);
-            if ((bool?)a["failed"] != true) { LoadTold(n); Mail.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); Battles.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); RefusalNews.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); }   // a call that failed read nothing
+            if ((bool?)a["failed"] != true) { LoadTold(n); Mail.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); Battles.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); RefusalNews.RemoveAll(l => l.Chat >= 0 && l.Chat <= n); NewsAnswered(n); }   // a call that failed read nothing
             Thinking = !Idle;
             if (!string.IsNullOrWhiteSpace(say))
             {
@@ -1019,7 +1129,7 @@ namespace BannerlordAgents
                 Add(o, () => "A letter to " + (Str(o["to"]) ?? "?") + ": \"" + (text.Length > 300 ? text.Substring(0, 300) + "..." : text) + "\"" + (o["plan"] is JObject plan ? " (with a joint plan: " + Str(plan["what"]) + (Str(plan["where"]) != null ? " at " + Str(plan["where"]) : "") + ")" : o["plan_id"] != null ? " (plan " + Str(o["plan_id"]) + ": " + Str(o["state"]) + ")" : "") + ".");
             }
             Func<string, Tools.ToolDef> own = LieutenantWords.Own(Realm, p.Tools ?? p.Brought);
-            foreach (JObject o in (p.Orders ?? new JArray()).OfType<JObject>()) Add(o, () => LieutenantWords.Line(o, own));
+            foreach (JObject o in LieutenantGrain.AsGiven(p.Orders).OfType<JObject>()) Add(o, () => LieutenantWords.Line(o, own));
             return string.Join("\n", lines);
         }
 
@@ -1121,6 +1231,7 @@ namespace BannerlordAgents
             _lostSave = save;
             _lostChats = chats ?? new List<int>();
             LieutenantGold.BeforeSave(Thread, _lostChats);   // of my gold, what those answers (chats) had given by then
+            LieutenantGrain.BeforeSave(Thread, _lostChats);   // and of my grain
             // those the game that was left still had waiting are the same orders: told here, not a second time (LoadNotes)
             if (WaitedAtSave.TryGetValue(save ?? "", out List<int> same)) foreach (int answer in same) LeftWaiting.Remove(answer);
             LieutenantWindow.Add("(When the save " + save + " was made, " + orders + " of your lieutenant's orders (diplomatic acts and letters counted) had not started yet, so they are not in force now. "
@@ -1168,10 +1279,12 @@ namespace BannerlordAgents
                 Orders.FromAgent(order, (status, reason) =>
                 {
                     LieutenantGold.Over(order);
-                    if (status == "refused") Say("(" + (reason ?? "an order for " + lord + " was refused") + ")", Refused, !LieutenantGold.Changed(order), about);
+                    LieutenantGrain.Over(order);
+                    if (status == "refused") Say("(" + (reason ?? "an order for " + lord + " was refused") + ")", Refused, !LieutenantGold.Changed(order) && !LieutenantGrain.Changed(order), about);
                     else if (status == "applied" && reason != null && reason.Contains(Garrisons.Projects.NoGold)) Say("(" + reason + ")", Refused, !LieutenantGold.Changed(order), about);
                     // gold of mine: kept in the call that paid it, so that no save falls between the two
                     else if (status == "applied" && LieutenantGold.Paid(order) is JObject gold) Keep("heard", reason, chat, gold: gold);
+                    else if (status == "applied" && LieutenantGrain.Sent(order) is JObject grain) Keep("heard", reason, chat, grain: grain);
                 }, refused => Say("(" + refused + ")", Refused, true, about, true));
             }
             // an answer with tools of its own (0.13.13): its tools first, on the helper's thread where the realm's library lives, then its
@@ -1188,7 +1301,7 @@ namespace BannerlordAgents
             var chained = new List<(AgentChannel.AgentOrder Of, JToken Next, string Why)>();
             foreach (JObject written in (p.Orders ?? new JArray()).OfType<JObject>())
             {
-                JObject o = LieutenantWords.Cut(written, own, out JToken next, out string never);
+                JObject o = LieutenantWords.Cut(LieutenantGrain.Settled(written), own, out JToken next, out string never);
                 // one that cannot be read ("why" written as a list, say) is refused by itself: thrown here, it would leave the rest of the answer half taken
                 AgentChannel.AgentOrder order;
                 string why = null;
@@ -1211,6 +1324,7 @@ namespace BannerlordAgents
             LieutenantWakes.Given(chat, Objects(p.Orders) + Objects(p.Diplomacy) + Objects(p.Letters));
             foreach (AgentChannel.AgentOrder order in orders) order.Siblings = orders;   // Dec 7: a join beside the gather that forms its army
             LieutenantGold.Agree(chat, late, orders, realmId);   // Dec 24: gifts from my own purse, which only these orders can make
+            LieutenantGrain.Agree(chat, late, orders, realmId);   // Dec 30: and grain from my own inventory
             Diag.Count("lieutenant:orders carried out", i);
             int d = 0;
             var acts = new List<KeyValuePair<DiploAct, string>>();
@@ -1360,28 +1474,114 @@ namespace BannerlordAgents
 
         // ---------- what becomes of its orders ----------
 
-        /// <summary>Worker: the call-backs of the lieutenant's orders and their endings, from its realm's hour, into the window.</summary>
+        /// <summary>
+        /// Worker: what the game said of the realm's orders in this hour, or on fast-forward in many (order news). All of it goes into the save's conversation and with every message to my lieutenant
+        /// until it has answered one (Send); I am shown the grave kind (Dec 30, OrderNews; until then only the first six pieces were kept, and none was shown). It wakes nobody, except that of
+        /// a lord whom a watch follows: that is the watch's news, and no other.
+        /// </summary>
         public static void Heard(List<Trigger> triggers)
         {
-            List<string> said = triggers.Where(t => t.Kind == "tool" || t.Kind == "order_ended").Select(t => t.Text).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct().Take(6).ToList();
-            foreach (string t in said)
-            {
-                string text = Name + ": " + t, heard = t;
-                ShowIfSameGame(Agent?.Latest?.LoadId, () => { if (ShowLog) LieutenantWindow.Add(text, Aside, true); Keep("heard", heard); });
-            }
-            // 0.31.0: the order news of a lord one of its watches follows goes to the ruler and the lieutenant, as a watch's condition does
             RealmAgent ag = Agent;
-            if (ag == null || ag.Watches.Count == 0) return;
-            var news = new List<KeyValuePair<string, string>>();
-            foreach (Trigger t in triggers)
+            Snapshot hour = ag?.Latest;
+            List<OrderNews.Line> news = triggers.Where(t => (t.Kind == "tool" || t.Kind == "order_ended" || t.Kind == "order_arrived") && !string.IsNullOrWhiteSpace(t.Text)).Select(t => new OrderNews.Line
             {
-                if (t.Party == null || string.IsNullOrWhiteSpace(t.Text) || !(t.Kind == "tool" || t.Kind == "order_ended" || t.Kind == "order_arrived")) continue;
-                Watch w = ag.Watches.FirstOrDefault(x => x.FollowParties.Contains(t.Party));
-                if (w == null) continue;
-                string line = "Your watch \"" + w.Name + "\" (following " + (w.Follow.FirstOrDefault() ?? "a lord") + "): " + t.Text.Trim();
-                if (!news.Any(kv => kv.Value == line)) news.Add(new KeyValuePair<string, string>("follow", line));
+                Hours = t.Hours, Kind = t.Kind, Text = t.Text.Trim(), Party = t.Party, Place = t.Place, News = KindOf(t), Lord = t.Party != null && hour != null && hour.PartyById.TryGetValue(t.Party, out PartyRow r) ? r.Name : null,
+                Watch = t.Party == null ? null : ag?.Watches.FirstOrDefault(x => x.FollowParties.Contains(t.Party))?.Name
+            }).ToList();
+            if (news.Count == 0) return;
+            NameOurs(news, hour, ag?.Realm);
+            List<OrderNews.Line> others = news.Where(l => l.Watch == null).ToList();
+            List<KeyValuePair<string, OrderNews.Line>> followed = news.Where(l => l.Watch != null).Select(l => new KeyValuePair<string, OrderNews.Line>(l.Watch, l)).ToList();
+            List<string> mine = InLines(() => OrderNews.ForMe(others), others.Count), watched = followed.Count == 0 ? null : InLines(() => OrderNews.WatchedForMe(followed), followed.Count);
+            // the smoke test's hook takes it in place of the window, all of it, as it takes a watch's other news
+            Action<List<KeyValuePair<string, string>>> hook = watched == null ? null : AlertedForTest;
+            hook?.Invoke(OrderNews.Watched(followed).Select(l => new KeyValuePair<string, string>("follow", l)).ToList());
+            int load = _loads;
+            ShowIfSameGame(hour?.LoadId, () =>
+            {
+                if (load != _loads || Campaign.Current == null) return;
+                KeepNews(news);
+                foreach (string line in mine) LieutenantWindow.Add(line, Alarm, true);
+                if (watched != null && hook == null) OnFollowed(watched);
+            });
+        }
+
+        /// <summary>What kind of message an order sent, where it says so itself (contract safer-orders); null: it goes by its text.</summary>
+        private static string KindOf(Trigger t) => t.News;
+
+        /// <summary>For the sentences nobody has sorted, of orders my lieutenant wrote itself: which of the lords and holdings they name are ours, so that a beaten enemy isn't taken for one of us.</summary>
+        private static void NameOurs(List<OrderNews.Line> news, Snapshot hour, string realm)
+        {
+            if (hour == null || realm == null) return;
+            List<string> ours = null;
+            foreach (OrderNews.Line l in news.Where(l => l.News == null && !OrderNews.Knows(l.Text)))
+            {
+                ours = ours ?? hour.Parties.Where(p => p.Faction == realm && p.Kind == "lord").Select(p => p.Name).Concat(hour.Settlements.Where(s => s.Faction == realm).Select(s => s.Name))
+                                   .Concat(hour.Captives.Where(c => c.Faction == realm).Select(c => c.Name)).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
+                l.Ours = ours.Where(x => l.Text.IndexOf(x, StringComparison.Ordinal) >= 0).ToList();
             }
-            if (news.Count > 0) Alert(news.Take(4).ToList(), null);
+        }
+
+        /// <summary>Order news put into lines; should that ever fail, a line says so: no message and no news stops for it.</summary>
+        private static List<string> InLines(Func<List<string>> lines, int pieces)
+        {
+            try { return lines(); }
+            catch (Exception e)
+            {
+                Diag.Error("drawing order news together", e);
+                return new List<string> { pieces + " piece" + (pieces == 1 ? "" : "s") + " of order news could not be put into lines (" + e.Message.TrimEnd('.') + "). All of it stands word for word in conversation.txt." };
+            }
+        }
+
+        /// <summary>What the game said of orders since the last message my lieutenant answered, oldest first; without the news of lords whom a watch follows, which is that watch's. Game's thread.</summary>
+        internal static List<OrderNews.Line> NewsSince() => NewsOpen.Where(x => x.Line.Watch == null).Select(x => x.Line).ToList();
+
+        /// <summary>Message n is answered: the order news it held is told, and the conversation keeps up to which piece, so that a load knows what is still to be told.</summary>
+        private static void NewsAnswered(int n)
+        {
+            List<OpenNews> held = NewsOpen.Where(x => x.Chat >= 0 && x.Chat <= n).ToList();
+            if (held.Count == 0) return;
+            NewsOpen.RemoveAll(x => x.Chat >= 0 && x.Chat <= n);
+            Keep(NewsRead, held.Max(x => x.Number).ToString(Text.Inv));
+        }
+
+        /// <summary>
+        /// Order news that came, each piece a line of the conversation (kind heard) with what it is about beside it, and all of them written at once. A line has the hour the piece is of, not the one
+        /// it arrives in: a save made in between has lived through it (LabelledLines).
+        /// </summary>
+        private static void KeepNews(List<OrderNews.Line> news)
+        {
+            if (_chatFile == null) return;
+            string load = Bridge.History?.Label, wall = DateTime.Now.ToString("o", Text.Inv), file = _chatFile;
+            var lines = new List<string>();
+            foreach (OrderNews.Line n in news)
+            {
+                var about = new JObject { ["h"] = n.Hours, ["i"] = ++_newsNumber, ["k"] = n.Kind };
+                if (n.Party != null) about["p"] = n.Party;
+                if (n.Place != null) about["at"] = n.Place;
+                if (n.Lord != null) about["lord"] = n.Lord;
+                if (n.News != null) about["news"] = n.News;
+                if (n.Ours != null) about["ours"] = new JArray(n.Ours);
+                if (n.Watch != null) about["watch"] = n.Watch;
+                var l = new JObject { ["load"] = load, ["h"] = n.Hours, ["w"] = wall, ["k"] = "heard", ["t"] = n.Text, ["news"] = about };
+                Thread.Add(l);
+                lines.Add(l.ToString(Newtonsoft.Json.Formatting.None));
+                NewsOpen.Add(new OpenNews { Line = n, Number = _newsNumber });
+            }
+            Background.Post("lieutenant conversation", () => { foreach (string json in lines) Files.Append(file, json); });
+        }
+
+        /// <summary>Is a kept line order news? Since Dec 30 it says so; before, it was a line of what was heard that belongs to no answer.</summary>
+        internal static bool IsOrderNews(JObject l) => (string)l["k"] == "heard" && (l["news"] != null || (l["n"] == null && l["g"] == null));
+
+        private static OrderNews.Line NewsOf(JObject l)
+        {
+            var about = l["news"] as JObject;
+            return new OrderNews.Line
+            {
+                Hours = (double?)about?["h"] ?? (double?)l["h"] ?? 0, Kind = (string)about?["k"] ?? "tool", Text = (string)l["t"], Party = (string)about?["p"], Place = (string)about?["at"], Lord = (string)about?["lord"],
+                News = (string)about?["news"], Ours = (about?["ours"] as JArray)?.Select(x => (string)x).ToList(), Watch = (string)about?["watch"]
+            };
         }
 
         /// <summary>Is this the lieutenant's realm (its orders' endings go to its window, not the corner)?</summary>

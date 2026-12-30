@@ -21,6 +21,8 @@ namespace BannerlordAgents.Tools
     internal sealed class TransitionDef
     {
         public string IfText, Go, Poke;
+        /// <summary>What sort of news its poke is, and in one word why (Dec 30, safer orders: "news", "reason"); null for every poke from before, whose sort is read from its words.</summary>
+        public string News, Reason;
         public Expr If;
         /// <summary>Its place in its state's list, from 1 (the checker's messages name it: "state recruit, rule 2").</summary>
         public int Number;
@@ -43,6 +45,8 @@ namespace BannerlordAgents.Tools
         public string Name, About, End;
         /// <summary>For a state that ends the order: the holding of ours where he goes on guard afterwards, when he does (Runner.GoOnGuard; null: the nearest that will do).</summary>
         public Expr GuardAt;
+        /// <summary>For a state that ends the order: the army he leads breaks up as it does, and each of its lords goes home too ("breaks_up", Dec 30, orders.goes-home; ours only).</summary>
+        public bool BreaksUp;
         public ActionDef Do;
         public readonly List<TransitionDef> When = new List<TransitionDef>();
     }
@@ -86,8 +90,10 @@ namespace BannerlordAgents.Tools
         /// <summary>The order words that are not tools (Orders.Plain, the lieutenant's party_ai): no tool of an agent's may take them.</summary>
         /// <summary>What a giver keeps at least when a gift order names no "keep" (0.18.3).</summary>
         public const int GiftKeep = 10000;
+        /// <summary>The speed sent grain travels at (grain.speed), and the days of food its giver keeps when an order names none (grain.keep-days); the war room has no GrainGifts.</summary>
+        public const double GrainSpeed = 3, GrainKeepDays = 3, GrainKeepMost = 30;
 
-        public static readonly HashSet<string> Reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "free", "release", "adjust", "add", "disband", "boost", "wages", "gift", "party_ai", "then", "garrison_plan", "garrison_template", "garrison_defaults", "garrison_party", "projects" };
+        public static readonly HashSet<string> Reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "free", "release", "adjust", "add", "disband", "boost", "wages", "gift", "grain", "party_ai", "then", "garrison_plan", "garrison_template", "garrison_defaults", "garrison_party", "projects" };
         /// <summary>What each thing the tool takes is, in the writer's words ("takes"), shown in the library beside its kind.</summary>
         public readonly Dictionary<string, string> TakesAbout = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         /// <summary>The tool as written (an agent's own, kept whole in the library and the toolbook).</summary>
@@ -210,7 +216,13 @@ namespace BannerlordAgents.Tools
             // Dec 25 (defend from the ontology): the band or hideout he would strike, those found too strong, where a guard shelters, and where he would go on guard instead
             ["band_to_strike"] = 6, ["hideout_to_strike"] = 6, ["too_strong"] = 0, ["guard_shelter"] = 3, ["guard_elsewhere"] = 1, ["stops_on"] = 2, ["stores_days_at"] = 1, ["decides_siege"] = 1, ["siege_unled"] = 1,
             // Dec 25 (besiege from the ontology): the realm's own castle or town to withdraw into, the engines at a siege the human player defends, and the hours since the agent last changed the order
-            ["nearest_own_fort"] = 0, ["engines_fight"] = 1, ["hours_unchanged"] = 0
+            ["nearest_own_fort"] = 0, ["engines_fight"] = 1, ["hours_unchanged"] = 0,
+            // Dec 30 (safer orders): the enemies who could be there within so many hours, wherever they are now, and our side beside them
+            ["reach_strength"] = 2, ["reach_men"] = 2, ["reach_count"] = 2, ["reach_side"] = 2, ["reach_text"] = 2,
+            // and the order's lords who can't come any more, all that a relief of a siege can still bring, and the relief's state in one line
+            ["lords_can_come"] = 0, ["lost_text"] = 0, ["can_bring"] = 1, ["can_bring_odds"] = 1, ["relief_line"] = 1,
+            // the days of food left beyond the way home, and whether the human player leads a siege camp
+            ["food_past_home"] = 0, ["my_camp"] = 1
         };
 
         /// <summary>The functions in words, with what they take, for the instructions' and the library's account of the language (0.13).</summary>
@@ -222,6 +234,17 @@ namespace BannerlordAgents.Tools
             ["nearest_of"] = "nearest_of(list): the item nearest the lord", ["next_due"] = "next_due(places, table, hours): the place of the list nearest the lord whose entry in the table is none or at least that many hours old (none when every one is done)",
             ["forces_near"] = "forces_near(x, r): the strength of the forces within r of x, without those farther off who could join them: the enemy lords and armies in view there, with those seen there in the last 6 hours, or the strongest band of bandits there with the bands that could join its fight, whichever is more; none when x is not known",
             ["strongest_force_near"] = "strongest_force_near(x, r): of the forces forces_near(x, r) counts, the strongest: an enemy lord or army, in view or seen there in the last 6 hours, or a band; none when there is none",
+            ["reach_strength"] = "reach_strength(x, hours): the strength of the enemy lords and armies within reach of x, a castle, town, village or party: every one in view who could be there within that many hours by his own march, wherever he is now and whatever he does, also inside his own castles and towns, and those on their way there from farther off; one out of view counts for a day where he was last seen. Not counted: those inside x itself, and those who besiege, are shut in or fight elsewhere",
+            ["reach_men"] = "reach_men(x, hours): their men", ["reach_count"] = "reach_count(x, hours): how many lords they are",
+            ["reach_side"] = "reach_side(x, hours): your side held against them: your lords at x, and those whose order takes them there who could be there within the same hours",
+            ["lords_can_come"] = "lords_can_come(): how many of the order's lords are at its place or can still come there. A lord can't come any more when he is dead or taken, leads no party, is shut in by a siege somewhere else, or has an order (or marches in an army) that takes him elsewhere",
+            ["lost_text"] = "lost_text(): those of the order's lords who can't come any more, in words, each with why; none when all can",
+            ["can_bring"] = "can_bring(h): the strength of all that your realm can still bring to break the siege of its castle or town h, however late: the lords whose order is to break it or to gather for that, wherever they stand, those who ride with them, and the garrison and lords inside when they would come out beside them; an army counts once",
+            ["can_bring_odds"] = "can_bring_odds(h): the enemy's side in a battle at that siege camp, as a share of can_bring(h): above 1 all of them together would still be the weaker. The enemies are those who would be in the battle if it began now; none when h is not besieged",
+            ["relief_line"] = "relief_line(h): how the relief of h stands, in one line: who waits to break that siege, both sides, what is missing, how long the food inside lasts, and who of yours and of the enemy could still come, and by when. Only for one of the lords whose relieve orders wait there, who speaks for them all; none for every other lord",
+            ["reach_text"] = "reach_text(x, hours): how many and how strong they are and the nearest of them in words, with their hours and where they stand, and apart from them the defenders of a place you besiege",
+            ["food_past_home"] = "food_past_home(): the days of his food left after his march to nearest_own_fort(), below 0 when it doesn't last the way: what he carries himself, and the grain on its way to him that arrives before that is gone; none when there is no such place",
+            ["my_camp"] = "my_camp(x): whether the human player leads the siege camp at x (for a party: at the place it besieges)",
             ["marched_anew"] = "marched_anew(h, r): marched_on(h, r), leaving out an enemy who counts there only from his own siege of h, under way or over; he counts again once he has headed for it anew for 2 hours",
             ["would_hold_against"] = "would_hold_against(h, p): whether the defenders of your or an ally's castle or town h, with this lord inside, would hold it against the enemy p with those who march in his army (once p besieges h: against the whole camp), by the game's own test for whether besiegers should assault; nobody else near counts (would_hold_within counts them). True for a place whose defenders your realm can't see",
             ["hours_aside"] = "hours_aside(): the hours since the order was given in which help, a shelter or a food trip kept him from it",
@@ -408,7 +431,8 @@ namespace BannerlordAgents.Tools
                 foreach (JProperty p in states.Properties())
                 {
                     if (!(p.Value is JObject so)) { d.Problems.Add("state " + p.Name + " is not an object"); continue; }
-                    var st = new StateDef { Name = p.Name, About = (string)so["about"], End = (string)so["end"] };
+                    var st = new StateDef { Name = p.Name, About = (string)so["about"], End = (string)so["end"], BreaksUp = (bool?)so["breaks_up"] ?? false };
+                    if (st.BreaksUp && (d.Own || st.End == null)) d.Problems.Add("state " + p.Name + ", breaks_up: only a state of our own orders that ends one can say it");
                     string doText = (string)so["do"];
                     if (doText != null) st.Do = d.ParseAction(doText, "state " + p.Name);
                     if (so["guard_at"] != null) st.GuardAt = d.Parse(Text(so["guard_at"]), "state " + p.Name + ", guard_at");
@@ -419,7 +443,7 @@ namespace BannerlordAgents.Tools
                         {
                             n++;
                             if (!(t is JObject r)) { d.Problems.Add("state " + p.Name + ", rule " + n + ": write it as {\"if\": ..., \"go\": ...}"); continue; }
-                            var tr = new TransitionDef { IfText = Text(r["if"]), Go = (string)r["go"], Poke = (string)r["poke"], Number = n };
+                            var tr = new TransitionDef { IfText = Text(r["if"]), Go = (string)r["go"], Poke = (string)r["poke"], News = (string)r["news"], Reason = (string)r["reason"], Number = n };
                             string where = "state " + p.Name + ", rule " + n;
                             tr.If = d.Parse(tr.IfText, where + " (\"" + tr.IfText + "\")");
                             if (r["set"] is JObject sets)
@@ -802,6 +826,11 @@ namespace BannerlordAgents.Tools
                           + "A clan's gold is its leader's purse, which tops the clan's lords up and sets their wage caps each day: gold given to a poor clan's leader lets its lords recruit again, and gold given to a lord himself pays for his recruits now. "
                           + "amount: how many denars; keep: what the giver keeps at least (" + ToolDef.GiftKeep.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " when you give none), giving only what is above it. Given before the other orders of the same answer. "
                           + "A gift is no order for the giver: he keeps the order he holds. A then on a gift is the giver's next order, started as soon as the gift is made.");
+            sb.AppendLine("- **grain** (target, amount; keep_days): sends grain from this lord's own inventory to another lord of your realm who leads a party (target). It leaves the giver at once and is with the other lord after the time a party of speed "
+                          + ToolDef.Num(ToolDef.GrainSpeed) + " would need, day and night, along the way between the two as they stand when it is sent; the hour is fixed then, wherever they go, and no party carries it on the map. "
+                          + "amount: how much grain; keep_days: the days of food the giver keeps for his own men (" + ToolDef.Num(ToolDef.GrainKeepDays) + " when you give none), all his food counted. Nothing is sent when he has less than that, when either of the two is inside a besieged castle or town, "
+                          + "or when no way over land leads there; the answer says how much he has and could send. If the lord can't be given it when it is there (besieged by then, taken prisoner, without a party, no longer of your realm), it turns round and is back with the giver after the same time again. "
+                          + "Each lord's page says how much grain he carries and what is on its way to him. It is no order for the giver, and a then on it works as on a gift.");
             sb.AppendLine("- **sell** (above, a tool): sends a lord to cash in his loot and prisoners.");
             sb.AppendLine();
             sb.AppendLine("Changing orders:");
@@ -811,6 +840,9 @@ namespace BannerlordAgents.Tools
             sb.AppendLine("- **then**: an order can carry a next order, started as soon as the first one finishes, e.g. gather, then relieve. It starts when the first one was carried out, also when a lord lost sight of the enemy it named for good; it does not when that order failed or was broken off (an army that broke up before it formed, a raid given up, a place lost).");
             sb.AppendLine("- **An order that is over** never hands its lord back to the game. His next order starts, or an order that ends with him standing leaves him there; otherwise he goes on guard: a defend order, with its usual numbers, at the nearest holding of yours that is not under siege, not one he has just given up, and would hold with him inside if an enemy marches on it (a village never does). You are told once, why his order ended and where he guards; with no such holding he holds where he is. The guard order is his own doing, marked so in your list of orders, and any order of yours replaces it. "
                           + "The same goes for a lord out of an army that a join, a gather or an add of yours brought him into, once it breaks up or its leader is lost (one message for all its lords), for a next order the game refuses, an order that could not be carried over a load, and a tool of yours stopped for being too slow.");
+            sb.AppendLine();
+            sb.AppendLine("An order that doesn't begin: when a lord has not set out some hours after his order (he is neither at what it names nor any nearer to it), when nobody a gathering or a siege waits for is there or on his way, or when a storm you allowed isn't being fought, you are told once, with what holds it as far as it is known. "
+                          + "And you are told at once when a lord whom a gathering, a siege or an order of your own still waits for can't come any more, with why and until when the others wait. These orders all go on as they are.");
             sb.AppendLine();
             sb.AppendLine("Every move and tool also takes caution (default " + ToolDef.Num(Caution.Default) + "), danger_radius (default " + ToolDef.Num(DangerRadius.Default)
                           + ") and danger_hours (default " + ToolDef.Num(DangerHours.Default) + "): " + Caution.About + "; how close counts: " + DangerHours.About + ". Lords holding your orders do not flee by themselves: with caution 0 they stand, whatever comes.");

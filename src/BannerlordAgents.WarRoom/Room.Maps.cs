@@ -71,6 +71,7 @@ namespace BannerlordAgents.WarRoom
         private static bool HasNumber(string verb, string name) => (verb ?? "").Trim().ToLowerInvariant() switch
         {
             "gift" => name is "amount" or "keep",
+            "grain" => name is "amount" or "keep_days",
             "wages" => name == "cap",
             "boost" => name == "cohesion",
             "adjust" => Tools.Library.All.Values.Any(d => d.Settings.ContainsKey(name)),

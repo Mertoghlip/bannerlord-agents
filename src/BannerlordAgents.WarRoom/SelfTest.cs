@@ -192,8 +192,11 @@ namespace BannerlordAgents.WarRoom
             KeptTests(root);
             LieutenantLoadTests(root);
             LieutenantGoldTests(root);
+            LieutenantGrainTests(root);
+            MyGrainTests(root);
             LieutenantWakeTests(root);
             LieutenantCampaignTests(root);
+            LieutenantNewsTests(root);
             WakeShortChecks(root);
             ReviewFateTests(root);
             FilesTests(root);
@@ -204,6 +207,8 @@ namespace BannerlordAgents.WarRoom
             Directory.CreateDirectory(Path.Combine(root, "maps-agent"));
             MapsTests(root);
             BrokenAnswersTests(root);
+            StormHeldTests(root);
+            OrderNewsTests(root);
 
             // the replay's view of what the bridge now keeps quiet
             Check(Program.Quiet(T("battle", "Battle: Bolg (Misty Mountain Orcs) against Looters (Looters); Bolg won.")), "replay: a fight with bandits is kept quiet");
