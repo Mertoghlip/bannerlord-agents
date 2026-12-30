@@ -680,6 +680,20 @@ namespace SmokeTest
                 Hours(3);
                 Check(Moves(relief).Any(m => !Inside(m, Castle)), "orders.out-of-a-siege: inside besieged Orc Castle, ordered to relieve besieged Orc Town, and strong enough for it: he goes out (at once: " + at + "; within three hours: " + Did(relief) + ")");
                 Check(SaysOut(said), "orders.out-of-a-siege: and the answer says that he goes out past the besiegers (" + (said ?? "no note") + ")");
+                // still too weak for it: he waits where he is, and the answer says both, that he waits and that he goes out later
+                Fresh();
+                me = In(Castle, 200);
+                Siege(Castle, 3000);
+                camp = Party("camp2", "Theoden", "player_k", 6000, Spot(Town).X + 1, Spot(Town).Y + 1, 0.3f);
+                camp.Besieging = camp.TargetSettlement = Town;
+                camp.Doing = "BesiegeSettlement";
+                _besieged.Add(Town);
+                Look();
+                relief = Give(me, An("relieve", Town), ("caution", 0));
+                said = Runner.TakeReceiptNote(relief);
+                Hours(4);
+                Check(Stays(relief, Castle) && SaysOut(said) && Regex.IsMatch(said, @"\b(waits?|waiting|stays?|until|once|when)\b", RegexOptions.IgnoreCase),
+                      "orders.out-of-a-siege: the same with a side too weak for it: he waits inside, and the answer says that he does and goes out past the besiegers once our side is strong enough (" + Did(relief) + "; " + (said ?? "no note") + ")");
                 // two places besieged, and he is in one of them
                 Fresh();
                 me = In(Castle, 300);
