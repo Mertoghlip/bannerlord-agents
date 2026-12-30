@@ -89,6 +89,12 @@ namespace BannerlordAgents
         /// </summary>
         public double DisorganizedUntil = double.NaN, LastBattleEnd = double.NaN;
         public bool LastRetreated;
+        /// <summary>
+        /// His army has retreated from me and keeps away from me (Dec 30, RetreatRest): until which hour (NaN: it doesn't), and the last message whose orders count as old for it (-1 then).
+        /// For the orders' rules alone: not in the map's own files.
+        /// </summary>
+        [Newtonsoft.Json.JsonIgnore] public double RestsTill = double.NaN;
+        [Newtonsoft.Json.JsonIgnore] public int RestsPoke = -1;
         public float Aggressiveness = -1f;
         /// <summary>The watched realm's own lords only: the party's size limit and the days its food lasts, and the lord's clan.</summary>
         public int SizeLimit, FoodDays = -1;

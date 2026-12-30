@@ -864,7 +864,7 @@ namespace BannerlordAgents.Battle
             Quietly("the retreat's end", () => { if (!Retreats) return; int left = _field.Left(); RetreatEnds(left); retreat = _hands.Retreat.Told(left); });
             // the game's own part has already said of every man still running how he ran: it was put into the battle before ours
             string saved = null;
-            Quietly("the retreat on the map", () => saved = BattleRetreatMap.End(_channel?.Battle, NoRetreat(), _about.Siege, _hands?.Retreat, Mission?.MissionResult));
+            Quietly("the retreat on the map", () => saved = BattleRetreatMap.End(_channel?.Battle, NoRetreat(), _about.Siege, _hands?.Retreat, Mission?.MissionResult, _opt.RetreatRest));
             _finished = true;
             Quietly("the end's word", () =>
             {

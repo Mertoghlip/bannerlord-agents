@@ -47,7 +47,7 @@ namespace BannerlordAgents.Battle
         private sealed class Row { public MapEventParty Party; public SavedParty Saved; }
 
         /// <summary>What was noted as I left the field and waits for the results.</summary>
-        private sealed class Noted { public MapEvent Event; public BattleSideEnum Side; public string Battle; }
+        private sealed class Noted { public MapEvent Event; public BattleSideEnum Side; public string Battle; public double Rest; }
         private static Noted _noted;
         private static readonly object Results = new object(), Raid = new object();   // under these names the game knows the two listeners
 
@@ -55,9 +55,9 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// The battle is over and the game has already said of every man still running how he ran. why: what BattleRetreat.Not gave; storm: a castle or town was stormed; retreat: that of the
-        /// agent's whole army; result: null when I left before it was decided. Gives what the agent is told of it, null when no retreat was made.
+        /// agent's whole army; result: null when I left before it was decided; rest: for so many hours the army keeps away from me afterwards. Gives what the agent is told of it, null when no retreat was made.
         /// </summary>
-        internal static string End(string battle, string why, bool storm, BattleFullRetreat retreat, MissionResult result)
+        internal static string End(string battle, string why, bool storm, BattleFullRetreat retreat, MissionResult result, double rest = 0)
         {
             _noted = null;
             if (retreat == null || !retreat.Stands) return null;   // nobody ran as a whole army: there is nothing to say either
@@ -70,7 +70,7 @@ namespace BannerlordAgents.Battle
                 if (fault != null) { Failed(fault, null); return null; }
                 BattleSideEnum side = BattleSeat.SideOf(me, false);
                 string told = BattleSaved.Told(Saved(Read(me, side)));
-                Remember(me, side, battle);
+                Remember(me, side, battle, rest);
                 return told;
             }
             catch (Exception e) { Failed("an error, " + e.Message, e); return null; }
@@ -80,7 +80,7 @@ namespace BannerlordAgents.Battle
         /// The retreat is noted, and the result says that the enemy retreated: when the last man on the field ran off it, the game would take me back to the encounter otherwise, against
         /// those who are left. Both or neither.
         /// </summary>
-        private static void Remember(MapEvent me, BattleSideEnum side, string battle)
+        private static void Remember(MapEvent me, BattleSideEnum side, string battle, double rest)
         {
             CampaignBattleResult before = PlayerEncounter.CampaignBattleResult;
             BattleSideEnum was = me.RetreatingSide;
@@ -91,7 +91,7 @@ namespace BannerlordAgents.Battle
                 if (!me.EndedByRetreat || me.RetreatingSide != side) throw new InvalidOperationException("the game doesn't take the note");
                 // the newest listener is asked first: before the game's own, which heals the leaders a little
                 CampaignEvents.OnPlayerBattleEndEvent.AddNonSerializedListener(Results, HandOut);
-                _noted = new Noted { Event = me, Side = side, Battle = battle };
+                _noted = new Noted { Event = me, Side = side, Battle = battle, Rest = rest };
             }
             catch (Exception)
             {
@@ -282,10 +282,9 @@ namespace BannerlordAgents.Battle
             made.Told = BattleSaved.Told(made.Parties);
             Last = made;
             Log.Line("the battle agent: a retreat in the open was made: " + made.Told);
-            var left = new Dictionary<string, MobileParty>(StringComparer.Ordinal);   // the lords' parties that are left
-            foreach (Row r in rows)
-                if (r.Party.Party.MobileParty is MobileParty mp && mp.IsLordParty && mp.StringId != null && BattleSaved.Stay(r.Saved) > 0) left[mp.StringId] = mp;
-            // RetreatRest.Made(left.Keys, id => left[id].MapFaction?.StringId, realm => int.MaxValue, Hero.MainHero?.MapFaction?.StringId, made.Hours, hours);   // hours: battle_retreat_rest
+            var left = new List<MobileParty>();
+            foreach (Row r in rows) if (r.Party.Party.MobileParty is MobileParty mp && BattleSaved.Stay(r.Saved) > 0) left.Add(mp);
+            BannerlordAgents.Orders.RetreatMade(left, n.Rest);
             if (me.IsRaid) Watch(me, rows);
         }
 
