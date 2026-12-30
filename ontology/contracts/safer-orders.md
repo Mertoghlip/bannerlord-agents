@@ -28,6 +28,7 @@ The agents write these names in their orders, so they never change. Each stands 
 - `World.Hosts()`, a `List<Host>`, the strongest first, all there are. `Host`: `Id` (`int`, the same as long as it is the same host: the one that has most of its lords of the look before), `Place` (id of the castle, town or village nearest to it), `X`, `Y`, `Lords` (a `List<string>` of party ids), `Realms` (a `List<string>`), `Men` (`int`), `Strength`, `StrengthBefore`, `HoursBefore` (`double`), `Doing` (`string`), `OurPlace` and `OurPlaceHours` (our castle, town or village it could reach first), `OurCamp` and `OurCampHours` (the party id of the lord of ours who leads the nearest siege camp or army, and the hours to him; null and `NaN` for none). `HoursBefore`: how long ago `StrengthBefore` was. Both are `NaN` when nothing from before is known; for a new host `StrengthBefore` is 0.
 - Settings: `Hosts.Near`, `Hosts.Lords`, `Hosts.Strength`, `Hosts.March`, `Hosts.Most`, `Hosts.Days`, `Hosts.Sample`.
 - `HostBook`, one for each realm that has an agent: `HostBook.Note(World w)`, called once for each hourly picture; `HostBook.KeepForSave()`, a `JObject`; `HostBook.AtLoad(JObject kept)` (null: none); `HostBook.Reset()`. In a save's orders file: the field `hosts`.
+- `SightBook`, for orders.sightings-kept, the same way: `Note(World w)`, `KeepForSave()`, `AtLoad(JObject kept)`, `Reset()`; in a save's orders file the field `sightings`.
 - `Hosts.Lines(World w)`, a `List<string>`: the part of the report, one line for each host named, then one that counts the rest. Empty when there is none. The heading in the report is `ENEMY HOSTS`; where agents read files instead, the lines stand with the enemies.
 
 ## What an order can ask (the language)
@@ -56,8 +57,8 @@ Each gets a line in `ToolDef.cs` and in `docs/TOOLS.md`. Existing functions keep
 ## Messages
 
 - Each goes out as an order's other messages do (`Brain.ToolNotice`), and carries beside its text: its kind (`Notice.News`, `Trigger.News`; null for every message from before), `Party` (our lord), `Place`, and `Reason`, one short word (null: none). In an order's file a rule names them beside its `poke`: `"news": "pulled_back", "reason": "near"`.
-- The kinds, with their reasons: `pulled_back` (`near`, `relief`), `gather_broken_off` (`near`), `relief_asks` (`waited`, `out_of_reach`), `not_begun` (`fight`, `raid`, `shelter`, `siege`, `army`, `food`, `help`, `no_way`, `nobody_came`, `unknown`), `storm_not_begun` (`guard`, `realms`, `rule`, `leader`), `storm_begun`, `lord_lost`, `went_home` (`stood`), `hungry_home`.
-- `WakeRules.Sort(trigger)`, then `WakeRules.SortSelf(trigger, null)` gives the lane by the kind: `WakeRules.Now` for `pulled_back` and `gather_broken_off`; `WakeRules.Wait` for `relief_asks`, `lord_lost`, `went_home` and `hungry_home`; `WakeRules.Digest` for the others.
+- The kinds, with their reasons: `pulled_back` (`near`, `relief`), `gather_broken_off` (`near`), `relief_asks` (`waited`, `out_of_reach`), `not_begun` (`fight`, `raid`, `shelter`, `siege`, `army`, `food`, `help`, `no_way`, `nobody_came`, `unknown`), `storm_not_begun` (`guard`, `realms`, `rule`, `leader`), `storm_begun`, `camp_attacked` (no reason; `Party` is the camp's leader; once for each battle in `Snapshot.Battles` at a place besieged by the realm, unless it is its own storm), `lord_lost`, `went_home` (`stood`), `hungry_home`.
+- `WakeRules.Sort(trigger)`, then `WakeRules.SortSelf(trigger, null)` gives the lane by the kind: `WakeRules.Now` for `pulled_back`, `gather_broken_off` and `camp_attacked`; `WakeRules.Wait` for `relief_asks`, `lord_lost`, `went_home` and `hungry_home`; `WakeRules.Digest` for the others.
 
 ## My lieutenant's starting numbers: `OrderStarts` (static, internal; it needs no game)
 
