@@ -223,7 +223,7 @@
 - id: battle-runner
   what: Reads the rules of written orders against the field and carries them out between two answers.
   owner: battle agent
-  entries: [battle-orders.read, battle-orders.calls-once, battle-orders.same-field, battle-orders.when-it-ends, battle-orders.swapped, battle-orders.target-gone, battle-orders.too-slow, battle-words.contact, battle-game.panic, battle-written.hold-a-place, battle-written.hold-goes-back, battle-written.hold-reach, battle-written.hold-leash, battle-written.hold-time, battle-written.hold-rest, battle-written.strike, battle-written.strike-gathers, battle-written.strike-beaten, battle-written.strike-time, battle-written.stay-by, battle-written.stay-anew, battle-written.shoot-away, battle-written.shoot-goes-nearer, battle-written.shoot-closest, battle-written.shoot-range, battle-written.shoot-line, battle-written.shoot-slack, battle-written.steps-most, battle-written.rules-most, battle-written.length-most, battle-written.checked-whole, battle-written.every-word, battle-written.way-on, battle-written.names, battle-written.one-step-a-look, battle-written.never-at-nobody, battle-written.place-fixed, battle-written.looks-with-first, battle-written.no-lists]
+  entries: [battle-orders.read, battle-orders.calls-once, battle-orders.same-field, battle-orders.when-it-ends, battle-orders.swapped, battle-orders.target-gone, battle-orders.too-slow, battle-words.contact, battle-game.panic, battle-written.hold-a-place, battle-written.hold-goes-back, battle-written.hold-reach, battle-written.hold-leash, battle-written.hold-time, battle-written.hold-rest, battle-written.strike, battle-written.strike-gathers, battle-written.strike-beaten, battle-written.lost-of-theirs, battle-written.strike-time, battle-written.stay-by, battle-written.stay-anew, battle-written.shoot-away, battle-written.shoot-goes-nearer, battle-written.shoot-closest, battle-written.shoot-range, battle-written.shoot-line, battle-written.shoot-slack, battle-written.steps-most, battle-written.rules-most, battle-written.length-most, battle-written.checked-whole, battle-written.every-word, battle-written.way-on, battle-written.names, battle-written.one-step-a-look, battle-written.never-at-nobody, battle-written.place-fixed, battle-written.looks-with-first, battle-written.no-lists]
   outputs: [src/BannerlordAgents/Battle/BattleWritten.cs, src/BannerlordAgents/Battle/BattleRunner.cs, src/BannerlordAgents/Battle/BattleOurOrders.cs]
   tests: [tests/SmokeTest/BattleRunnerUnit.cs]
 - id: battle-loading
@@ -331,6 +331,13 @@
   outputs: [src/BannerlordAgents/RetreatRest.cs]
   tests: [tests/SmokeTest/RetreatRestUnit.cs]
   references: [ontology/contracts/retreat-rest.md]
+- id: battle-new-men
+  what: What both commanders are told of how new men come, and a strike that counts the fallen.
+  owner: battle agent
+  entries: [battle-talk.new-men-way, battle-talk.new-men-told, battle-talk.where-new-men, battle-game.new-men-go, battle-game.new-men-trickle, battle-game.split-archers, battle-written.strike, battle-written.strike-beaten, battle-written.lost-of-theirs]
+  outputs: [src/BannerlordAgents/Battle/BattleNewMen.cs]
+  tests: [tests/SmokeTest/BattleNewMen.cs, tests/BattleTests/NewMenChecks.cs]
+  references: [ontology/contracts/battle-new-men.md]
 - id: battle-attack
   what: As the attacker the enemy's agent attacks or retreats, and is asked for it when it stands idle.
   owner: battle agent

@@ -100,10 +100,11 @@
   version: 1.4.8
 - id: battle-siege.on-foot
   kind: fact
-  says: In a storm everyone fights on foot, and new men arrive at places the map fixes.
+  says: In a storm everyone fights on foot. Left to the game, new men arrive at places the map fixes.
   known_from: read
   where: SandBoxSiegeMissionSpawnHandler, DefaultMissionDeploymentPlan
   version: 1.4.8
+  note: "Since 0.45.0 my own mod brings them in another way (mods.new-men-replace and what belongs to it); this holds when that is switched off."
 - id: battle-siege.wall-height
   kind: fact
   says: A place on a wall has to come from the wall's own marks. Worked out from where the men stand now, it can lie in the yard below.
