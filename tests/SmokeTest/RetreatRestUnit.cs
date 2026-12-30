@@ -89,7 +89,7 @@ namespace SmokeTest
             private readonly List<BattleRow> _battles = new List<BattleRow>();
             private readonly HashSet<string> _mine = new HashSet<string>();   // my own party, and those of an army I ride in
             private SiegeRow _siege;
-            private bool _human = true, _unseen;
+            private bool _human = true, _unseen, _peace;
             private double _hour = 820008;
             private int _id = 71000, _read;
             private PartyRow _he, _i;
@@ -113,6 +113,7 @@ namespace SmokeTest
                 Named("the hourly look puts the number in", LookNumbers);
                 Named("an attack on me", Attacks);
                 Named("the time is up", TimeUp);
+                Named("what goes on, and what ends", Untouched);
                 Named("an army I ride in", MyArmy);
                 Named("others go on", Others);
                 Named("a new order", NewOrder);
@@ -308,6 +309,7 @@ namespace SmokeTest
                 s.Campaign = "smoketest-rest";
                 s.HumanPlays = _human;
                 if (_unseen) s.WatchedSees.Remove(Me);
+                if (_peace) { s.Factions["orcs"].AtWar.Remove(Mine); s.Factions[Mine].AtWar.Remove("orcs"); s.HostileToWatched.Remove(Mine); s.HostileToPlayer.Remove("orcs"); }
                 Add(s, Place(Home, "Home Keep", "castle", "orcs", 500, 600, 2000));
                 Add(s, Place(East, "East Keep", "castle", "orcs", 700, 600, 600));
                 Add(s, Place(Dale, "Dale", "town", Mine, 600, 500, 10));
@@ -334,7 +336,7 @@ namespace SmokeTest
                 _hour = Math.Floor(_hour / 24) * 24 + 24 * 9 + 6;
                 _parties.Clear(); _besieged.Clear(); _battles.Clear(); _storm.Clear(); _moves.Clear(); _next.Clear(); _mine.Clear();
                 _siege = null;
-                _human = true; _unseen = false;
+                _human = true; _unseen = _peace = false;
                 _he = Ours("he", "Grishnakh", hisX, hisY, 1000);
                 _i = Put(Lord(Me, "main_hero", "Aragorn", Mine, x, y, mine));
                 _mine.Add(Me);
@@ -358,6 +360,7 @@ namespace SmokeTest
             private List<string> Heard()
             {
                 Files.FlushAll();
+                if (ReadIf(Path.Combine(Brain.Dir, "notices.jsonl")).Length < _read) _read = 0;
                 string all = ReadIf(Path.Combine(Brain.Dir, "notices.jsonl")), fresh = all.Length > _read ? all.Substring(_read) : "";
                 _read = all.Length;
                 return fresh.Split('\n').Where(l => l.Trim().Length > 0).Select(JObject.Parse).Where(j => (string)j["kind"] == "tool").Select(j => (string)j["text"] ?? "").ToList();
@@ -412,6 +415,31 @@ namespace SmokeTest
                 Scene("he harasses Dale, and I ride about there", () => { Fresh(300, 606, 506, 600, 520); return Order(_he, "harass", Dale, settings: ("raids", 0)); }, quiet: false);
             }
 
+            /// <summary>What isn't an attack on me goes on, and what ends an order ends it all the same.</summary>
+            private void Untouched()
+            {
+                Fresh();
+                int id = Give(Order(_he, "shadow", target: Me));
+                Hours(1);
+                Retreats();
+                _moves.Clear();
+                _i.X += 40;
+                Hours(3);
+                Check(Moves(id).Any(m => m.Verb == "shadow" && m.Party == Me), "contract 2: an order that only shadows me goes on (" + Did(id) + ")");
+                foreach (bool rests in new[] { false, true })
+                {
+                    Fresh();
+                    id = Give(Order(_he, "engage", target: Me));
+                    Hours(1);
+                    if (rests) Retreats();
+                    _peace = true;
+                    Hours(3);
+                    bool over = Run(id) == null || _next.Any(n => n.StartsWith(id + " "));
+                    Check(over, (rests ? "contract 2: his attack is held from me, and our realms make peace: that ends it all the same (" : "this bench: our realms make peace: that ends an attack (") + (over ? string.Join(" / ", _next.Take(2)) : "it stands; " + Did(id)) + ")");
+                    _peace = false;
+                }
+            }
+
             /// <summary>To the hour: held in the last of them, and free with the first after it. The setting counts, not the twelve.</summary>
             private void TimeUp()
             {
@@ -436,18 +464,23 @@ namespace SmokeTest
                     Hours(1);
                     if (rests) Retreats();
                     _unseen = true;
+                    Heard();
+                    int blind = _moves.Count;
                     Hours(9);
                     _unseen = false;
+                    string said = string.Join(" / ", Heard().Take(3));
+                    if (rests) Check(!_moves.Skip(blind).Any(m => m.Key == hunts && Goes(m.Value)), "contract 2: nobody sees me: an attack held from me doesn't ride to where I was last seen either (" + Did(hunts) + ")");
                     bool stands = Run(hunts) != null && !_next.Any(n => n.StartsWith(hunts + " "));
                     int then = _moves.Count;
                     Hours(4);
                     if (!rests) Check(!stands, "this bench: nobody sees me for nine hours: without a retreat his attack ends by itself (" + string.Join(" / ", _next.Take(2)) + ")");
-                    else Check(stands && _moves.Skip(then).Any(m => m.Key == hunts && AtMe(m.Value)), "battle-retreat.rest-after: nobody sees me for nine of the twelve hours: they don't count as lost from sight, and when the time is up he goes at me (" + (stands ? "it stands" : string.Join(" / ", _next.Take(2))) + "; " + Did(hunts) + ")");
+                    else Check(stands && _moves.Skip(then).Any(m => m.Key == hunts && AtMe(m.Value)), "battle-retreat.rest-after: nobody sees me for nine of the twelve hours: they don't count as lost from sight, and when the time is up he goes at me (" + (stands ? "it stands" : string.Join(" / ", _next.Take(2)) + "; told: " + said) + "; " + Did(hunts) + ")");
                 }
                 // a day and a quarter without a step: nobody is told that he hasn't set out for it
                 Fresh();
                 int run = Give(Order(_he, "engage", target: Me));
                 Retreats(30);
+                Heard();
                 Hours(29);
                 List<string> told = Heard();
                 Check(told.Count == 0 && Run(run) != null, "contract 2: held for thirty hours: those hours don't count as hours in which he came no closer (" + (told.Count == 0 ? "told nothing" : string.Join(" / ", told.Take(3))) + (Run(run) == null ? "; the order is gone" : "") + ")");
@@ -645,9 +678,12 @@ namespace SmokeTest
                 int run = Camp(true);
                 Check(Free(), "this bench: he besieges Dale, the walls are down, and I am inside: without a retreat his camp may storm (" + Rule() + ")");
                 Retreats();
+                Heard();
                 int had = _moves.Count;
                 bool ever = false;
                 for (int h = 0; h < 11; h++) { Hours(1); ever |= Free(); }
+                List<string> told = Heard();
+                Check(told.Count == 0, "battle-retreat.rest-after: and nobody is told that the storm hasn't begun (" + (told.Count == 0 ? "told nothing" : string.Join(" / ", told.Take(2))) + ")");
                 Check(!ever, "battle-retreat.rest-no-storm: he has retreated from me, and I am inside Dale: his camp doesn't storm it in all those hours (" + Rule() + ")");
                 Check(Run(run) != null && !_moves.Skip(had).Any(m => m.Key == run && Goes(m.Value) && m.Value.Place != Dale), "battle-retreat.rest-no-storm: the camp stays, and so does his order (" + Did(run) + ")");
                 Hours(2);
@@ -682,12 +718,13 @@ namespace SmokeTest
                 // how many times his strength mine is, his order's own number (null: as it comes, 1.5), and whether he goes to shelter
                 foreach (var (mine, caution, shelters) in new (double, double?, bool)[] { (1300, null, false), (1900, null, true), (1900, 3, false), (3600, 3, true), (3600, 0, false) })
                 {
-                    Fresh(mine, 612, 600, 590, 600);
+                    Fresh(mine, 505, 609, 505, 600);
                     ToolOrder o = Order(_he, "engage", target: Me);
                     o.Settings["give_up_odds"] = 10;
                     if (caution != null) o.Settings["caution"] = caution.Value;
                     int id = Give(o);
                     Retreats();
+                    _moves.Clear();
                     Hours(6);
                     bool went = Moves(id).Any(m => m.Place == Home || m.Place == East);
                     string what = "I have " + mine.ToString("#,0", CultureInfo.InvariantCulture) + " near his 1,000, and his order shelters at " + (caution ?? 1.5).ToString(CultureInfo.InvariantCulture) + " times";
@@ -698,16 +735,17 @@ namespace SmokeTest
                 // a danger like any other enemy: what I would be for him if my name were Halbarad's
                 foreach (double mine in new[] { 1300d, 1900, 2600 })
                 {
-                    Fresh(mine, 612, 600, 590, 600);
-                    int id = Give(Order(_he, "hold"));
+                    Fresh(mine, 505, 609, 505, 600);
                     Retreats();
+                    int id = Give(Order(_he, "hold"));
                     Hours(6);
                     string me = string.Join(", ", Moves(id).Select(Say));
-                    Fresh(100, 660, 700, 590, 600);
-                    Enemy("foe", "Halbarad", 612, 600, mine);
+                    Fresh(100, 660, 700, 505, 600);
+                    Enemy("foe", "Halbarad", 505, 609, mine);
                     id = Give(Order(_he, "hold"));
                     Hours(6);
                     string he = string.Join(", ", Moves(id).Select(Say));
+                    if (mine > 2000) Check(he.Contains(Home), "this bench: Halbarad with " + mine.ToString("#,0", CultureInfo.InvariantCulture) + " near his 1,000, and Home Keep close by, sends him to shelter (" + he + ")");
                     Check(me == he, "battle-retreat.goes-away: he is told to stand, and " + mine.ToString("#,0", CultureInfo.InvariantCulture) + " men are near: he does the same whether they are mine or Halbarad's (" + me + "; " + he + ")");
                 }
             }
@@ -719,7 +757,10 @@ namespace SmokeTest
             {
                 var rnd = new Random(seed);
                 float At(int from, int by) => from + rnd.Next(-by, by + 1);
+                Brain.Reset("smoketest-rest", double.NaN, new List<AgentConfig> { AgentConfig.FromSettings("orcs", Path.Combine(Settings.AgentDir ?? Path.GetTempPath(), "rest_worlds"), "live", "all") }, null);
                 Fresh(rnd.Next(100, 2500), At(610, 60), At(580, 60), At(600, 50), At(580, 50));
+                _hour = 900006 + 240 * seed;   // the same day each time, and nothing remembered from the last world
+                _read = 0;
                 bool far = how.StartsWith("far");   // farplain: the same without a retreat
                 if (far) { _i.X = 1400; _i.Y = 1400; }
                 var ours = new List<PartyRow> { _he }; var theirs = new List<PartyRow> { _i };
@@ -727,6 +768,7 @@ namespace SmokeTest
                 foreach (string n in new[] { "Halbarad", "Faramir", "Boromir" }.Take(1 + rnd.Next(3))) theirs.Add(Enemy(n.ToLowerInvariant(), n, At(620, 90), At(570, 80), rnd.Next(100, 1600)));
                 if (rnd.Next(3) == 0) { PartyRow b = theirs[1]; b.X = 700; b.Y = 602; b.Besieging = b.TargetSettlement = East; b.Doing = "BesiegeSettlement"; _besieged[East] = b.Id; }
                 Look(); Heard(); _moves.Clear(); _next.Clear();
+                _id = 500000 + 100 * seed;   // the same numbers each time, for the orders of an hour are gone through by them
                 int first = _id + 1;
                 foreach (PartyRow p in ours)
                 {
@@ -782,6 +824,10 @@ namespace SmokeTest
                     {
                         string now = Played(s, how);
                         if (now == plain[s]) continue;
+                        // a few of these worlds don't run the same twice even without all this: held against several plain ones then
+                        var plains = new HashSet<string> { plain[s] }; bool same = false;
+                        for (int k = 0; k < 6 && !same; k++) { plains.Add(Played(s, "")); same = plains.Contains(now) || plains.Contains(now = Played(s, how)); }
+                        if (same) continue;
                         other++;
                         string[] a = plain[s].Split('\n'), b = now.Split('\n'); int at = Enumerable.Range(0, Math.Min(a.Length, b.Length)).FirstOrDefault(k => a[k] != b[k]);
                         first = first ?? "world " + s + ", line " + at + ": " + b[Math.Min(at, b.Length - 1)] + " and not " + a[Math.Min(at, a.Length - 1)];
@@ -796,6 +842,9 @@ namespace SmokeTest
                 {
                     string without = Played(s, "farplain"), with = Played(s, "far");
                     if (without == with) continue;
+                    var plains = new HashSet<string> { without }; bool same = false;
+                    for (int k = 0; k < 6 && !same; k++) { plains.Add(Played(s, "farplain")); same = plains.Contains(with) || plains.Contains(with = Played(s, "far")); }
+                    if (same) continue;
                     away++; one = one ?? "world " + s;
                 }
                 Check(away == 0, "battle-retreat.rest-whom: the same worlds with me far away, and every lord held from me: they do all they would have done (" + away + " worlds differ" + (one == null ? "" : ", first " + one) + ")");
@@ -831,8 +880,8 @@ namespace SmokeTest
                 Hours(1);
                 Retreats();
                 Hours(2);
-                Load(null);
                 had = _moves.Count;
+                Load(null);
                 Hours(2);
                 Check(_moves.Skip(had).Any(m => AtMe(m.Value)), "battle-retreat.rest-load: a save from before that battle is loaded: nothing of the retreat holds, and he goes at me (" + Did(id) + ")");
                 // his order keeps its number

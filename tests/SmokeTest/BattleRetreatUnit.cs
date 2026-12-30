@@ -45,9 +45,7 @@ namespace SmokeTest
 
             private const string Storms = "Here you may retreat. Men who run off the field on a \"retreat\" stay with your army on the map, and so do those who never came in, the wounded and your lords. "
                                           + "Lost are the fallen and those who panic and run. When your whole army has retreated the storm is called off, and the siege goes on with the men who are left.";
-            private const string MayInTheOpen = "Here you may retreat. When your whole army has retreated, the field is lost, and your army goes away on the map with the men who are left: those who ran on a \"retreat\" and those who never came in. "
-                                                + "Lost are the fallen, those who were knocked down, for they become prisoners, and those who panic and run. A lord who was knocked down stays with his party while it has a healthy man left. "
-                                                + "About half of your food and goods stay behind. When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in.";
+            private const string MayInTheOpen = "Take the field, and it is yours: the beaten army is gone from the map, and its lords are caught or without a party. Here you may retreat. When your whole army has retreated, the battle is lost and the field is the other side's, with what you came for. Left to you on the map are the men who ran on a \"retreat\" and those who never came in, with their lords. Gone are the fallen, those who were knocked down, for they become prisoners, those who panic and run, about half of your food and goods, some gold and much of your men's courage, and the prisoners you had. A lord who was knocked down stays with his party while it has a healthy man left. When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in.";
             private const string Walls = "This battle is fought to the end: a garrison has no \"retreat\". When you lose it the place falls, and nobody of its garrison is left to your side, also not those who ran.";
             private const string InTheOpen = "This battle is fought to the end: there is no \"retreat\" here. When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. "
                                              + "Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more.";
@@ -110,7 +108,7 @@ namespace SmokeTest
             }
 
             /// <summary>What an attacker is told first is the unit battle-attack's; here only what comes after it is looked at, and that nobody else is told anything before it.</summary>
-            private static string AfterTheBeginning(string got, bool attacks) => attacks && got != null && Regex.Match(got, "Here you may retreat\\.|This battle is fought to the end:") is Match m && m.Success ? got.Substring(m.Index) : got;
+            private static string AfterTheBeginning(string got, bool attacks) => attacks && got != null && Regex.Match(got, "Take the field, and it is yours:|Here you may retreat\\.|This battle is fought to the end:") is Match m && m.Success ? got.Substring(m.Index) : got;
 
             /// <summary>Every kind of battle, from both sides: the whole sentences.</summary>
             public void WhatItBrings()
