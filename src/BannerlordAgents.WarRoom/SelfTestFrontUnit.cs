@@ -86,6 +86,7 @@ namespace BannerlordAgents.WarRoom
                     Part("numbers and loads", Numbers);
                     Part("one conversation after another", Talks);
                     Part("taken back by a load", Loads);
+                    Part("two games out of one", TwoGames);
                     Part("odd files", OddFiles);
                     Part("my lieutenant's answer", LieutenantsAnswer);
                     Part("without its instructions", NoInstructions);
@@ -151,7 +152,7 @@ namespace BannerlordAgents.WarRoom
             {
                 public Bench Bench;
                 public bool Front, Handover, FirstOfTalk;
-                public int Serial, Nth, Thread;
+                public int Serial, Nth, Thread, LastInTalk;
                 public string Prompt, Session;
                 public volatile bool Ended;
                 public string First => (Prompt ?? "").TrimStart().Split('\n')[0].TrimEnd('\r');
@@ -159,7 +160,7 @@ namespace BannerlordAgents.WarRoom
 
             /// <summary>
             /// Every word I make up holds a sign: whose it is (TSK a task's, MYL my lieutenant's), of which war room, of which look or message, and its place there. So wherever a sign turns
-            /// up, it says where it came from.
+            /// up, it says where it came from. What a conversation hands over has the sign of the last look or message in it.
             /// </summary>
             private static readonly Regex Sign = new Regex(@"(TSK|MYL)(\d+)x(\d+)x([a-y]+)(\d+)z", RegexOptions.CultureInvariant);
 
@@ -199,13 +200,14 @@ namespace BannerlordAgents.WarRoom
                 {
                     call.Serial = serial >= 0 && !call.Handover ? serial : b.Calls.LastOrDefault(c => c.Front == call.Front && !c.Handover)?.Serial ?? 0;
                     call.Nth = b.Calls.Count(c => c.Front == call.Front && c.Serial == call.Serial && !c.Handover) + 1;
+                    call.LastInTalk = b.Calls.LastOrDefault(c => c.Front == call.Front && !c.Handover && c.Session == session)?.Serial ?? 0;
                     call.FirstOfTalk = session == null || b.Calls.All(c => c.Session != session);
                     b.Calls.Add(call);
                 }
                 CallResult r;
-                if (call.Handover) r = Says("HANDOVER, Summer 4, 1089. " + SignOf(call.Front, b.Tag, call.Serial, "handed", 1) + " "  + string.Join("\n\n", Enumerable.Range(1, 8).Select(i => i + ". " + new string('w', 120))));
+                if (call.Handover) r = Says("HANDOVER, Summer 4, 1089. " + SignOf(call.Front, b.Tag, call.LastInTalk, "handed", 1) + " "  + string.Join("\n\n", Enumerable.Range(1, 8).Select(i => i + ". " + new string('w', 120))));
                 else r = b.Plan.TryGetValue((call.Front, call.Serial), out Func<Call, CallResult> plan) ? plan(call) : Says(Echo(call.Front, b.Tag, call.Serial));
-                if (r != null && r.LastContext <= 1000) r.LastContext = call.Front && !call.FirstOfTalk ? b.TaskTokens : 1000;   // a conversation is small at its first message
+                if (r != null && r.LastContext <= 1000) r.LastContext = call.FirstOfTalk ? 1000 : call.Front ? b.TaskTokens : b.MyTokens;   // a conversation is small at its first message
                 if (r != null && r.Ok && session != null) b.Transcript(session, prompt, r.Text);
                 call.Ended = true;
                 return r;
@@ -242,7 +244,8 @@ namespace BannerlordAgents.WarRoom
                 public readonly List<Call> Calls = new List<Call>();
                 public readonly List<Look> Looks = new List<Look>();
                 public readonly ConcurrentDictionary<(bool front, int serial), Func<Call, CallResult>> Plan = new ConcurrentDictionary<(bool, int), Func<Call, CallResult>>();
-                public long TaskTokens = 1000;
+                /// <summary>How large a conversation is from its second message on: the task's, and my lieutenant's.</summary>
+                public long TaskTokens = 1000, MyTokens = 1000;
                 private int _serial;
                 public string Campaign = "camp", Load = "L1";
                 public double LoadedAt = 90, Hours = 100;
@@ -328,6 +331,8 @@ namespace BannerlordAgents.WarRoom
                     fs.Write(Encoding.UTF8.GetBytes(lines));
                 }
 
+                private JsonObject Before() => new JsonObject { ["before"] = new JsonArray((History ?? new (string, double)[] { (null, LoadedAt) }).Select(h => (JsonNode)new JsonObject { ["load"] = h.load, ["until"] = h.until }).ToArray()) };
+
                 // ----- my words to my lieutenant -----
 
                 public int Words(int n, Func<Call, CallResult> plan = null, string more = "", JsonObject with = null)
@@ -339,6 +344,7 @@ namespace BannerlordAgents.WarRoom
                         ["number"] = n, ["said"] = "How goes it, " + SignOf(false, Tag, serial, "said", 1) + "?" + more, ["earlier"] = new JsonArray(), ["hours"] = Hours, ["loaded_at"] = LoadedAt, ["date"] = "Summer 4, 1089, 09:00",
                         ["campaign"] = Campaign, ["realm"] = "player", ["load_id"] = Load, ["history"] = new JsonArray(), ["history_total"] = 0, ["orders_waiting"] = 0, ["answers_waiting"] = 0, ["kind"] = "words", ["pending"] = null
                     };
+                    if (History != null) chat["save_history"] = Before();
                     if (with != null) foreach (KeyValuePair<string, JsonNode> kv in with) chat[kv.Key] = kv.Value?.DeepClone();
                     (chat["watch_news"] as JsonArray)?.Add((JsonNode)SignOf(false, Tag, serial, "watched", 1));   // such a message has no words of mine to show whose it is
                     PutWhole(Path.Combine(Channel, "chat.json"), chat.ToJsonString());
@@ -356,6 +362,8 @@ namespace BannerlordAgents.WarRoom
                 }
 
                 private int _mine;
+                /// <summary>The sign of my last words to my lieutenant.</summary>
+                public int Mine => _mine;
 
                 /// <summary>Is this what my lieutenant answered by himself to my last words? Null when it is, else what is there.</summary>
                 public string NotMine(JsonObject a) => NotEcho(a, false, this, _mine);
@@ -393,7 +401,7 @@ namespace BannerlordAgents.WarRoom
                     k.Chat = new JsonObject
                     {
                         ["number"] = n, ["kind"] = kind, ["date"] = "Summer 4, 1089, 09:00", ["hours"] = Hours, ["campaign"] = Campaign, ["realm"] = "player", ["load_id"] = Load, ["loaded_at"] = LoadedAt,
-                        ["save_history"] = new JsonObject { ["before"] = new JsonArray((History ?? new (string, double)[] { (null, LoadedAt) }).Select(h => (JsonNode)new JsonObject { ["load"] = h.load, ["until"] = h.until }).ToArray()) },
+                        ["save_history"] = Before(),
                         ["card"] = card, ["card_words"] = new JsonArray(S("cardline", 1, true) + " what I read of it", S("cardline", 2, true) + " and more"),
                         ["news"] = List("news", news, " Thorin was attacked before Caradhras."), ["words"] = mine, ["lords"] = List("lord", lords, " stands before Nanduhirion, 212 men, order: defend."),
                         ["area"] = List("area", area, " an enemy host of 900 men near Caradhras."), ["orders"] = List("order", orders, " given, hasn't begun."), ["proposals"] = List("proposal", proposals, " waits for my yes."),
@@ -1481,20 +1489,23 @@ namespace BannerlordAgents.WarRoom
             /// The looks a task's conversation holds in the call for this one, its own message with them: followed back from call to call as Claude Code carries conversations on (a session resumed
             /// where it stands, or taken back to just after one of its answers and carried on as a new one). Null when it was never asked.
             /// </summary>
-            private static HashSet<int> Holds(Bench b, Look k, out string message)
+            private static HashSet<int> Holds(Bench b, Look k, out string message) => Holds(b, true, k.Serial, out message);
+
+            /// <summary>The same for a look of the task or for words of mine, by their sign.</summary>
+            private static HashSet<int> Holds(Bench b, bool front, int serial, out string message)
             {
                 var last = new Dictionary<string, string>();
                 var parent = new Dictionary<string, string>();
                 var looks = new Dictionary<string, HashSet<int>>();
                 HashSet<int> held = null;
                 message = null;
-                foreach (StubCall c in StubCalls(b).Where(c => c.Front))
+                foreach (StubCall c in StubCalls(b).Where(c => c.Front == front))
                 {
                     string from = c.At ?? (c.Resumed != null && last.TryGetValue(c.Resumed, out string l) ? l : null);
                     parent[c.Id] = from;
                     looks[c.Id] = Sign.Matches(c.Prompt).Select(m => int.Parse(m.Groups[3].Value)).Where(s => s != 0).ToHashSet();
                     if ((c.Session ?? c.Resumed) is string session) last[session] = c.Id;
-                    if (!looks[c.Id].Contains(k.Serial) || held != null) continue;
+                    if (!looks[c.Id].Contains(serial) || held != null) continue;
                     held = new HashSet<int>();
                     message = c.Prompt;
                     for (string at = c.Id; at != null && looks.TryGetValue(at, out HashSet<int> own); parent.TryGetValue(at, out at)) held.UnionWith(own);
@@ -1600,6 +1611,87 @@ namespace BannerlordAgents.WarRoom
                     b.Kill();
                 }
                 finally { Claude.Fake = fake; }
+            }
+
+            /// <summary>
+            /// Two games out of one save, and then a save of the one I had left, made at a later hour than anything said in the other (contract 4): the conversation goes back to where the two
+            /// parted, and nothing the other game handed over is shown. The task's conversation and my lieutenant's own alike.
+            /// </summary>
+            private void TwoGames()
+            {
+                foreach (bool front in new[] { true, false })
+                {
+                    if (front && !Answered("two games out of one")) continue;
+                    string whose = front ? "the task's conversation" : "my lieutenant's own conversation";
+                    int number = 0;
+                    void Load(Bench b, string id, double at, params (string, double)[] before) { b.Load = id; b.LoadedAt = at; b.History = new[] { ((string)null, 90.0) }.Concat(before).ToArray(); }
+                    // one look of the task, or words of mine, at that hour; its sign
+                    int Say(Bench b, double hours)
+                    {
+                        b.Hours = hours;
+                        if (!front) { b.Tell(++number); return b.Mine; }
+                        Look k = b.New(++number);
+                        b.Ask(k);
+                        return k.Serial;
+                    }
+
+                    var fake = Claude.Fake;
+                    Claude.Fake = null;
+                    try
+                    {
+                        var b = new Bench(this);
+                        b.C.ClaudePath = Stub(b);
+                        b.Start();
+                        void Expect(string what, int said, int[] with, int[] without)
+                        {
+                            HashSet<int> held = Holds(b, front, said, out _);
+                            string trouble = held == null ? "it was never asked" : with.Any(s => !held.Contains(s)) ? "what both games had is gone" : without.Any(s => held.Contains(s)) ? "it holds what was said in the other game" : null;
+                            Check(trouble == null, "contract 4: " + whose + ": " + what + " (" + (trouble ?? "so it is") + ")");
+                        }
+                        Load(b, "L1", 90);
+                        int a1 = Say(b, 100), a2 = Say(b, 200), a3 = Say(b, 300);
+                        Load(b, "L2", 250, ("L1", 250));
+                        int b1 = Say(b, 255), b2 = Say(b, 265);
+                        Expect("a game loaded from hour 250 goes on from there", b2, new[] { a1, a2, b1 }, new[] { a3 });
+                        Load(b, "L3", 380, ("L1", 380));
+                        int c1 = Say(b, 381), c2 = Say(b, 390);
+                        Expect("then a save of the first game, of hour 380: it goes back to where the two parted", c1, new[] { a1, a2 }, new[] { b1, b2 });
+                        Expect("and goes on from there", c2, new[] { a1, a2, c1 }, new[] { b1, b2 });
+                        Load(b, "L4", 262, ("L1", 250), ("L2", 262));
+                        int d1 = Say(b, 400);
+                        Expect("and back to the second game: nothing of the first since then", d1, new[] { a1, a2 }, new[] { a3, b2, c1, c2 });
+                        b.Kill();
+                    }
+                    finally { Claude.Fake = fake; }
+
+                    // what the other game handed over: both begin with the same save, before a word was said
+                    var h = new Bench(this) { TaskTokens = 900_000, MyTokens = 900_000 };
+                    h.Start();
+                    string PromptOf(int serial) => h.Of(front, serial).FirstOrDefault()?.Prompt ?? "";
+                    string SessionOf(int serial) => h.Of(front, serial).FirstOrDefault()?.Session;
+                    string Handed = "x[0-9]+xhanded1z";
+                    Load(h, "L2", 93, ("L1", 93));
+                    int e1 = Say(h, 100), e2 = Say(h, 110), e3 = Say(h, 120);
+                    bool handed = h.Of(front).Any(c => c.Handover) && Regex.IsMatch(PromptOf(e3), Handed);
+                    Check(handed, "contract 4: " + whose + ": grown long, it is handed over, and the next one begins with that (" + (handed ? "so it is" : "it wasn't") + ")");
+                    Load(h, "L3", 380, ("L1", 380));
+                    int f1 = Say(h, 381);
+                    string old = Regex.IsMatch(PromptOf(f1), Handed) ? "it begins with what the other game handed over" : Sign.Matches(PromptOf(f1)).Any(m => m.Groups[3].Value != "0" && int.Parse(m.Groups[3].Value) != f1) ? "it holds words of the other game"
+                        : SessionOf(f1) == SessionOf(e3) ? "it goes on in the other game's session" : PromptOf(f1).Length == 0 ? "it was never asked" : null;
+                    Check(old == null, "contract 4: " + whose + ": a later save of a game in which nothing was said yet: what the other game handed over isn't shown (" + (old ?? "nothing of it") + ")");
+                    h.Kill();
+
+                    // and what this game itself handed over is
+                    h = new Bench(this) { TaskTokens = 900_000, MyTokens = 900_000 };
+                    h.Start();
+                    Load(h, "L1", 90);
+                    int g1 = Say(h, 100), g2 = Say(h, 110), g3 = Say(h, 120);
+                    Load(h, "L2", 115, ("L1", 115));
+                    int g4 = Say(h, 116);
+                    bool knows = Regex.IsMatch(PromptOf(g4), Handed) || SessionOf(g4) != null && SessionOf(g4) == SessionOf(g2), later = Sign.Matches(PromptOf(g4)).Any(m => int.Parse(m.Groups[3].Value) == g3) || SessionOf(g4) == SessionOf(g3);
+                    Check(knows && !later, "contract 4: " + whose + ": a save made after its own game handed over knows what was handed over, or still has it, and nothing said since (" + (!knows ? "it knows nothing of it" : later ? "it holds what was said after the save" : "so it is") + ")");
+                    h.Kill();
+                }
             }
 
             // ---------- half and odd files ----------
@@ -1903,7 +1995,7 @@ namespace BannerlordAgents.WarRoom
             /// How my lieutenant's messages, answers, instructions and files read before there were tasks (commit 837a4fa9, module 0.43.0, war room 0.35.0): four signs for every line, in order, for the conversation of
             /// PlainWords. When a change of his messages is meant, "WarRoom selftest front record" prints them anew.
             /// </summary>
-            private const string AsBefore = 
+            private const string AsBefore =
                 "0F42DE7CC2BEE3B044C0E3B0DBB97D4CB4F5E3B041ECE685E3B0C39AE3B0CE1136FCE3B086D58748E3B09FD1DC87E3B047F7FD88E3B0FD2002C4E3B0CF8BC4760F4230D78D3BE3B0AC88242CCD5264D5"
                 + "1501E3B045B46A55E3B0DECCC643E3B06BBB35B4E3B070921501767AE3B0291436FCE3B00EF3E3B03011E3B056E2E3B0074C29A0E3B0F94048B3E3B06EAC664E0F4230D71D31E3B01E4DE3B079EC36FC"
                 + "E3B00EF3E3B03EE1A750E3B03302E3B0E058ED02E3B0F3CAEAFBE3B09F9655F8E3B09D0844EA91E0D8940F4230D71D31E3B0C39AE3B0291436FCE3B00EF3E3B03011E3B0AE2FE3B06944E3B09D952B7B"
