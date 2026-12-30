@@ -4621,8 +4621,8 @@
  },
  "decision.i-decide": {
   "by": "lieutenant",
-  "on": "2026-12-25",
-  "text": "9ee19c095b3f9879"
+  "on": "2026-12-30",
+  "text": "e9abd5e92f80e050"
  },
  "decision.same-for-all": {
   "by": "campaign-agents",
@@ -5931,8 +5931,8 @@
  },
  "lieutenant.only-on-word": {
   "by": "lieutenant",
-  "on": "2026-12-25",
-  "text": "34d588edac825e52"
+  "on": "2026-12-30",
+  "text": "9de3a25b9205b636"
  },
  "lieutenant.own-game": {
   "by": "lieutenant",
@@ -6311,8 +6311,8 @@
  },
  "lieutenant.wake-proposes": {
   "by": "lieutenant",
-  "on": "2026-12-25",
-  "text": "4e43e10d18ae7e63"
+  "on": "2026-12-30",
+  "text": "6c5863199a096d3d"
  },
  "lieutenant.wake-short": {
   "by": "lieutenant",
@@ -6336,8 +6336,8 @@
  },
  "lieutenant.what-wakes": {
   "by": "lieutenant",
-  "on": "2026-12-25",
-  "text": "362caf6a3aa26202"
+  "on": "2026-12-30",
+  "text": "349b90c3dec2978f"
  },
  "lieutenant.who-obeys": {
   "by": "lieutenant",
