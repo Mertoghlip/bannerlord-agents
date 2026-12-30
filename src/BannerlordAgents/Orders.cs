@@ -2882,6 +2882,7 @@ namespace BannerlordAgents
         internal static bool At(MobileParty p, Settlement s) => s != null && p != null && (p.CurrentSettlement == s || Where(p) == s);
 
         internal static Settlement SettlementFor(string words, out string error) => FindSettlement(words, out error);
+        internal static Hero LordFor(Kingdom realm, string words) => FindLord(realm, words, out _);
         internal static MobileParty PartyFor(string words, out string error) => FindParty(words, out error);
         internal static MobileParty PartyById(string id) => FindPartyById(id);
 

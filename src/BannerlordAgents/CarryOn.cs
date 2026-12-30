@@ -63,9 +63,10 @@ namespace BannerlordAgents
             // the lieutenant's orders agreed to and not yet given (0.19.2): not in force, so not in the save; the ruler is told now, the lieutenant at a load of it
             int waiting = Lieutenant.WaitingOrders, answers = Lieutenant.WaitingAnswers;
             List<int> chats = Lieutenant.WaitingChats;
-            if (waiting > 0)
+            int fronts = FrontTalk.WaitingIn(at.Front);   // and those of a front in its hands (Dec 30)
+            if (waiting + fronts > 0)
             {
-                try { Lieutenant.SavedWhileWaiting(save, waiting, answers); }
+                try { Lieutenant.SavedWhileWaiting(save, waiting, answers, fronts); }
                 catch (Exception e) { Diag.Error("telling the ruler his lieutenant's orders are not in the save", e); }
             }
             Lieutenant.NotToldYet(ref waiting, ref answers, chats);   // and those a save before this one did not hold, while the lieutenant has not been told (Dec 25)

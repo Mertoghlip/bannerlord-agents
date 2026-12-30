@@ -20,6 +20,8 @@ namespace BannerlordAgents
         public string Lord, Words;
         public string State = Waits, Why;
         public double Hours;
+        /// <summary>A report has named it as given and not begun yet: what the game makes of it is told.</summary>
+        public bool Reported;
         /// <summary>The order as it was written.</summary>
         public JObject Order;
 
@@ -222,7 +224,8 @@ namespace BannerlordAgents
             foreach (ToolInstance t in Agents.Serving(w.Realm)?.Tools.Values.ToList() ?? new List<ToolInstance>())
             {
                 if (t.Finished || t.Order.At == null) continue;
-                List<PartyRow> on = mine.Where(r => r.Id == t.Order.Party || t.Order.Lords.Contains(r.Id)).ToList();
+                HashSet<string> bound = Runner.BoundFor(w, t.Order.At, null);   // not one on his way home, or away to another fight
+                List<PartyRow> on = mine.Where(r => (r.Id == t.Order.Party || t.Order.Lords.Contains(r.Id)) && bound.Contains(r.Id)).ToList();
                 // one who stands on guard inside the place already rides nowhere
                 if (on.Any(r => r.InSettlement != t.Order.At || t.Def?.Name == "gather")) places.Add(t.Order.At);
             }

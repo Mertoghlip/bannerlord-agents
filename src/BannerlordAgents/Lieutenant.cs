@@ -1217,19 +1217,22 @@ namespace BannerlordAgents
         /// Game's thread, after a save was written while orders of the lieutenant's still waited: the save does not hold them (only orders in force are written
         /// down for it), so a load of it would find them gone. The ruler is told at once, in the window and the game's message log, to let the clock run and save again.
         /// </summary>
-        internal static void SavedWhileWaiting(string save, int orders, int answers)
+        /// <param name="front">How many orders of the front in its hands wait too (Dec 30, FrontTalk).</param>
+        internal static void SavedWhileWaiting(string save, int orders, int answers, int front = 0)
         {
-            if (orders <= 0) return;
+            if (orders + front <= 0) return;
             string what;
             lock (WaitLock)
             {
                 WaitedAtSave[save ?? ""] = Waiting.Keys.ToList();
-                what = LieutenantRules.HowMany(Waiting.Values);
+                what = orders > 0 ? LieutenantRules.HowMany(Waiting.Values) + " of your lieutenant's" : null;
             }
-            string text = "(" + what + " of your lieutenant's still wait" + (orders == 1 ? "s" : "") + " for the clock: the game carries these out a few at a time, and only while it runs. "
+            if (front > 0) what = (what == null ? "" : what + " and ") + FrontReports.Count(front, "order") + " of the front in " + (what == null ? "your lieutenant's" : "its") + " hands";
+            orders += front;
+            string text = "(" + what + " still wait" + (orders == 1 ? "s" : "") + " for the clock: the game carries these out a few at a time, and only while it runs. "
                           + "The save " + save + " does not hold " + (orders == 1 ? "it" : "them") + ". Let the clock run until " + (orders == 1 ? "it is" : "they are") + " carried out, then save again.)";
             LieutenantWindow.Add(text, Refused, true);
-            Diag.Alarm("save_lieutenant_waiting", "The save " + save + " was made while " + orders + " of the lieutenant's orders, diplomatic acts and letters counted (from " + answers + " answer" + (answers == 1 ? "" : "s")
+            Diag.Alarm("save_lieutenant_waiting", "The save " + save + " was made while " + orders + " of the lieutenant's orders, diplomatic acts and letters counted, " + front + " of them of its front (from " + answers + " answer" + (answers == 1 ? "" : "s")
                                                   + ") had not started, so it does not hold them: a load of it finds them gone. The player was told to let the clock run and save again.");
         }
 
