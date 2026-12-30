@@ -2738,6 +2738,11 @@ namespace SmokeTest
         private static bool IsNormal(CampaignTimeControlMode m) => m == CampaignTimeControlMode.StoppablePlay || m == CampaignTimeControlMode.UnstoppablePlay;
         private static bool IsFast(CampaignTimeControlMode m) => !IsStill(m) && !IsNormal(m);
 
+        /// <summary>
+        /// The speed I had, given back: the very mode. Only where I pressed play myself between the danger and its answer, or came back from a pause, may it be the fast mode I can stop instead (StoppableFastForward).
+        /// </summary>
+        private static bool Back(CampaignTimeControlMode now, CampaignTimeControlMode had, bool touched) => now == had || touched && now == CampaignTimeControlMode.StoppableFastForward;
+
         private void Check(bool ok, string what) => _lines.Add((ok ? "+" : "-") + what);
         private void Note(string what) => _lines.Add(" " + what);
         private static string Found(List<string> bad) => bad.Count == 0 ? "" : " (" + bad.Count + " times not; " + string.Join(" | ", bad.Take(3)) + ")";
@@ -2924,7 +2929,8 @@ namespace SmokeTest
                     if (g.Frames(1 + 2 * i, true, 1, IsNormal) >= 0) bad.Add(m + ", after pause " + (i + 1) + ": " + g.Mode);
                 }
                 g.Frame(false, 1);
-                if (g.Mode != m || g.Frames(20, false, 1, x => x == m) >= 0) bad.Add(m + ", " + pauses + " pauses (" + s + "), then answered: " + g.Mode);
+                CampaignTimeControlMode on = g.Mode;
+                if (!Back(on, m, true) || g.Frames(20, false, 1, x => x == on) >= 0) bad.Add(m + ", " + pauses + " pauses (" + s + "), then answered: " + g.Mode);
 
                 // the answer comes during the last pause
                 g = new Game(m);
@@ -2940,10 +2946,33 @@ namespace SmokeTest
                 if (g.Frames(30, false, 1, IsStill) >= 0) after.Add(m + ", answered in a pause (" + s + "): it became " + g.Mode);
                 g.Mode = slow;
                 g.Frame(false, 1);
-                if (g.Mode != m || g.Frames(20, false, 1, x => x == m) >= 0) after.Add(m + ", answered in pause " + pauses + " (" + s + "), then it goes on: " + g.Mode);
+                on = g.Mode;
+                if (!Back(on, m, true) || g.Frames(20, false, 1, x => x == on) >= 0) after.Add(m + ", answered in pause " + pauses + " (" + s + "), then it goes on: " + g.Mode);
             }
             Check(bad.Count == 0, "lieutenant.task-slows: a pause during a danger, one or several, mine or the game's own (a menu, a fight), ends nothing: back at the speed the danger had set the slowing goes on, and the answer gives fast-forward back" + Found(bad));
             Check(after.Count == 0, "lieutenant.task-slows: when the answer comes during a pause the game stays paused, and once it goes on it runs as I had it before the danger" + Found(after));
+
+            // I press play while it is slowed, with a pause before it or without: the same speed, perhaps another kind of it
+            bad.Clear();
+            foreach (CampaignTimeControlMode m in Fast) foreach (CampaignTimeControlMode n in Normal) foreach (bool pause in new[] { false, true }) foreach (bool answeredFirst in new[] { false, true })
+            {
+                if (answeredFirst && !pause) continue;
+                var g = new Game(m);
+                g.Frame(false, 0);
+                g.Frame(true, 1);
+                if (pause)
+                {
+                    g.Mode = CampaignTimeControlMode.Stop;
+                    g.Frame(true, 1);
+                    if (answeredFirst) g.Frame(false, 1);
+                }
+                g.Mode = n;
+                if (!answeredFirst && g.Frames(10, true, 1, IsNormal) >= 0) bad.Add(m + ", " + n + " pressed while the danger waits: " + g.Mode);
+                g.Frame(false, 1);
+                CampaignTimeControlMode on = g.Mode;
+                if (!Back(on, m, true) || g.Frames(20, false, 1, x => x == on) >= 0) bad.Add(m + (pause ? ", paused" : "") + (answeredFirst ? ", answered, " : ", ") + n + " pressed" + (answeredFirst ? "" : ", answered") + ": " + on + ", then " + g.Mode);
+            }
+            Check(bad.Count == 0, "lieutenant.task-slows: play pressed in a game that is slowed is no other speed: after the answer it goes on as fast as I had it, in that mode or in the fast one I can stop, never slower" + Found(bad));
 
             // a pause that begins before the danger
             bad.Clear();
@@ -3203,7 +3232,7 @@ namespace SmokeTest
 
         /// <summary>
         /// Clicks, pauses, dangers and answers by chance, held against the rule as I settled it: a danger slows a fast game, the answer gives back what I had, and only another speed than the one it ran at before
-        /// is my word. Two kinds of one speed (stoppable or not) can be read either way after a pause, and so can fast-forward pressed in the very frame of a danger: either is taken and followed.
+        /// is my word. Where I pressed play or came back from a pause meanwhile, the fast mode I can stop will do as well; fast-forward pressed in the very frame of a danger can be read either way.
         /// </summary>
         private void ByChance()
         {
@@ -3217,7 +3246,7 @@ namespace SmokeTest
                 int danger = run * 1000;
                 CampaignTimeControlMode? had = null, ran = null;   // what the answer gives back; the last speed it ran at
                 CampaignTimeControlMode set = CampaignTimeControlMode.StoppablePlay;   // what the danger set
-                bool loose = false;   // it went on after a pause at another kind of that speed
+                bool touched = false;   // since it was slowed I pressed play myself or came back from a pause
                 int sped = -1;   // the danger for which I pressed another speed
                 var last = new Queue<string>();
                 for (int i = 0; i < 500; i++)
@@ -3226,7 +3255,7 @@ namespace SmokeTest
                     if (rnd.Next(waits ? 6 : 12) == 0)
                     {
                         CampaignTimeControlMode m = IsStill(g.Mode) && ran != null && rnd.Next(3) > 0 ? ran.Value : rnd.Next(3) == 0 ? Still[rnd.Next(2)] : Modes[rnd.Next(Modes.Length)];
-                        if (m != g.Mode && !(had != null && IsNormal(g.Mode) && IsNormal(m)))   // play pressed in a game slowed to play can't be told from no click
+                        if (m != g.Mode)   // play pressed at the very kind the danger had set can't be told from no click
                         {
                             g.Mode = m;
                             clicks++;
@@ -3255,6 +3284,7 @@ namespace SmokeTest
                     if (IsStill(was))
                     {
                         if (waits || had != null ? !IsStill(now) : now != was) wrong = "a paused game became " + now;
+                        touched |= had != null;
                         pauses++;
                     }
                     else
@@ -3263,7 +3293,7 @@ namespace SmokeTest
                         {
                             if (IsNormal(was) && had != null)
                             {
-                                if (now != had.Value && !(now == was && (loose || was != set))) wrong = "I had " + had + ", it goes on as " + now;
+                                if (!Back(now, had.Value, touched || was != set)) wrong = "I had " + had + ", it goes on as " + now;
                                 given++;
                             }
                             else if (now != was) wrong = "nothing waits that slowed it, and " + was + " became " + now;
@@ -3272,7 +3302,7 @@ namespace SmokeTest
                         else if (IsNormal(was))
                         {
                             if (!IsNormal(now)) wrong = "a danger waits, and " + was + " became " + now;
-                            if (had != null && was != set) loose = true;
+                            touched |= had != null && was != set;
                         }
                         else if (sped == danger)
                         {
@@ -3294,7 +3324,7 @@ namespace SmokeTest
                             {
                                 had = was;
                                 set = now;
-                                loose = false;
+                                touched = false;
                                 slowed++;
                             }
                         }
