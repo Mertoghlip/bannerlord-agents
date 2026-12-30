@@ -144,10 +144,33 @@ namespace BannerlordAgents.WarRoom
         public bool IsLieutenant => Kind == "lieutenant";
 
         public string ChannelDir => Path.Combine(AgentDir, Channel);
+        /// <summary>These are the settings of the conversation about a front in the lieutenant's hands (FrontRoom), beside its own in the same folder: ForFront.</summary>
+        public bool IsFront { get; private set; }
+        /// <summary>The channel the game writes for every conversation of this folder (the order library, the look-ups, the chronicle) and answers its questions in: the lieutenant's own.</summary>
+        public string SharedDir => IsFront ? Path.GetDirectoryName(ChannelDir) : ChannelDir;
+        /// <summary>The instructions of a front's conversation; without them no front can be handed over.</summary>
+        public string FrontTemplate => Path.Combine(AgentDir, "warroom-front.md");
+
+        /// <summary>The same settings for a front's conversation: the same model, effort and thinking, a channel and a memory of its own. It is always one conversation, whatever the lieutenant's own memory is.</summary>
+        public Config ForFront()
+        {
+            var f = (Config)MemberwiseClone();
+            if (IsFront) return f;
+            f.IsFront = true;
+            f.Channel = Path.Combine(Channel, "front");
+            if (Continuous) return f;
+            f.MemoryMode = "continuous";
+            f.ContinuousModel = Model;
+            f.ContinuousEffort = Effort;
+            f.ContinuousThinkingCap = ThinkingCap;
+            f.ContinuousTimeoutSeconds = TimeoutSeconds;
+            return f;
+        }
+
         public string FilePath => Path.Combine(AgentDir, "warroom.txt");
         /// <summary>The single journal from before memory was kept per campaign; it becomes the first campaign's notes.</summary>
         public string Journal => Path.Combine(AgentDir, "journal.md");
-        public string MemoryDir => Path.Combine(AgentDir, "memory");
+        public string MemoryDir => Path.Combine(AgentDir, IsFront ? "memory-front" : "memory");
         public string SystemTemplate => Path.Combine(AgentDir, "warroom-system.md");
         /// <summary>A news wake's sections of the instructions (0.14, theatre mode): each takes the place of the same section of warroom-system.md.</summary>
         public string NewsTemplate => Path.Combine(AgentDir, "warroom-news.md");
