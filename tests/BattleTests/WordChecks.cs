@@ -229,7 +229,7 @@ namespace BattleTests
             {
                 about["load"] = Load; about["hours"] = Now;
                 if (folder != null) about["plan_folder"] = folder;
-                about["names"] = JObject.FromObject(Names); about["leader"] = "Khamûl"; about["leader_id"] = "lord_3_1"; about["place_id"] = "town_V2";
+                about["names"] = JObject.FromObject(Names); about["leader"] = "Khamûl"; about["leader_id"] = "lord_3_1"; about["place_id"] = "town_V2"; about["place"] = "Osgiliath";
                 if (agent) about["realm_agent"] = true;
             }
             if (word != null) w["word"] = new JArray(word);

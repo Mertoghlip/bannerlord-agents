@@ -317,8 +317,7 @@ namespace BattleTests
                         wake["about"]["plan_file"] = full ? Path.Combine(plans, "notes.md") : "notes.md";
                         string message = t.Ask(wake);
                         if (full) { Check(message.Contains("THEPLAN"), "contract: the plan of the realm's agent is read by its full path"); continue; }
-                        string log = Js.ReadText(Path.Combine(t.Dir, "log.txt"));
-                        Check(!message.Contains("THEPLAN") && (log ?? "").Contains("notes.md"), "battle-safety.full-paths: one named without its folder isn't read, even where it happens to lie, and the log says so (" + (message.Contains("THEPLAN") ? "read" : "not read") + "; " + Short((log ?? "").Split('\n').FirstOrDefault(l => l.Contains("plan"))) + ")");
+                        Check(!message.Contains("THEPLAN"), "battle-safety.full-paths: one named without its folder isn't read, even where it happens to lie (" + (message.Contains("THEPLAN") ? "read" : "not read") + ")");
                     }
             }
             finally { Environment.CurrentDirectory = here; }

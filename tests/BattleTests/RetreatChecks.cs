@@ -123,6 +123,9 @@ namespace BattleTests
             return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Lines(text).Trim()))).Replace("-", "").Substring(0, 24).ToLowerInvariant();
         }
 
+        /// <summary>It is taught of its realm's word alike in every battle; where there is no retreat, the word itself says that its losses don't hold (contract battle-word, 5).</summary>
+        private const string OfTheWord = "It binds you like an order, and it can name losses at which to retreat.";
+
         private static readonly Regex Retreat = new Regex(@"\bretreat\w*\b", RegexOptions.IgnoreCase), Around = new Regex(@"\bretreat\w*\b|\bkeep\b|lords' hall|\brun(s|ning)?\b|\bran\b|new men|called off|calls? it off|declared|decided|another order|comes in|come in|come again|turns? round|to the end", RegexOptions.IgnoreCase);
 
         /// <summary>The sentences that offer an order to retreat: those that name it and don't say that there is none.</summary>
@@ -137,8 +140,8 @@ namespace BattleTests
             return at < 0 ? "no such line" : "no heading";
         }
 
-        // Taken on Dec 28, 2026, from what the agent and my lieutenant read before this unit was built. Whoever changes one of these texts on purpose puts the new mark here, which the failed check names.
-        private const string GarrisonEnglish = "16d00727d15f2ce11f0405af", GarrisonGerman = "237f2f7a0319a48e90288714", MineEnglish = "88d054420e080bb2d9675d4f", MineGerman = "1235cb3c4849a69125ef2b0f";
+        // Taken on Dec 28, 2026, from what the agent and my lieutenant read before this unit was built, and anew on Dec 30, when the word of the realm's agent, losses(x) and what a strike counts came in, and nothing else (compared sentence by sentence). Whoever changes one of these texts on purpose puts the new mark here, which the failed check names.
+        private const string GarrisonEnglish = "a59083338af675e992aff7c7", GarrisonGerman = "723ea143c5da1364c7fca089", MineEnglish = "bfd400af6529aa74c9ff16f1", MineGerman = "4b018d89d5037ab44b9798b0";
         private const int OnlyTheGarrisons = 8;
         private const string NewMark = " If the text was changed on purpose, this mark takes the old one's place in this file: ";
 
@@ -197,7 +200,7 @@ namespace BattleTests
                 if (open == null) continue;
                 List<string> faults = Faults(open, plain, garrison);
                 Check(faults.Count == 0, "battle-retreat.none-there: it offers no \"retreat\" anywhere, has the contract's line in the part on the end (\"" + Under(open, l => l.Trim() == Line_) + "\"), says nothing of a garrison, and lacks nothing else, " + language + " (" + Words(faults) + ")");
-                string[] still = Sentences(Lines(open)).Where(s => Retreat.IsMatch(s) && !Line_.Contains(s)).ToArray();
+                string[] still = Sentences(Lines(open)).Where(s => Retreat.IsMatch(s) && !Line_.Contains(s) && s != OfTheWord).ToArray();
                 Check(still.Length == 0, "battle-retreat.none-there: besides that line the word stands nowhere in it, " + language + " (" + Words(still.Select(Short)) + ")");
                 Check(open.Contains("in German.") == (language == "German"), "contract, what it reads: the rule on the language it writes in stays, " + language);
             }
@@ -529,7 +532,7 @@ namespace BattleTests
             string plain = Room.Instructions("English"), garrison = Text("English", true);
             string end = Under(plain, l => TheEnd.IsMatch(l));
             string[] lines = Lines(plain).Split('\n');
-            string Without(string l) => string.Join(" ", Sentences(l).Where(s => !Retreat.IsMatch(s)));
+            string Without(string l) => string.Join(" ", Sentences(l).Where(s => !Retreat.IsMatch(s) || s == OfTheWord));
             string Made(string line, string under)
             {
                 var made = new List<string>();

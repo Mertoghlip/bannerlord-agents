@@ -65,11 +65,11 @@ namespace BattleTests
 
         private static readonly (string What, bool Garrison, bool Retreat)[] Texts = { ("where it may retreat", false, true), ("to the death in the open", false, false), ("its own stormed walls", true, true) };
 
-        // Taken on Dec 30, 2026, from what the agent read before this unit was built. Whoever changes one of these texts on purpose puts the new mark here, which the failed check names.
+        // Taken on Dec 30, 2026: what the agent read before this unit was built, and with it what the same night changed on purpose (the word of its realm's agent, losses(x), what a strike counts), compared sentence by sentence. Whoever changes one of these texts on purpose puts the new mark here, which the failed check names.
         private static readonly Dictionary<string, string> Marks = new Dictionary<string, string>
         {
-            ["where it may retreat, English"] = "957d1eb8662a192321d13664", ["where it may retreat, German"] = "c6393743736e616485842535", ["to the death in the open, English"] = "02dc4a95fa9483dead091ac8", ["to the death in the open, German"] = "42b0812531cf3574eb2f6d58",
-            ["its own stormed walls, English"] = "16d00727d15f2ce11f0405af", ["its own stormed walls, German"] = "237f2f7a0319a48e90288714"
+            ["where it may retreat, English"] = "2651f077612d8ebedfccfeb9", ["where it may retreat, German"] = "2bd61cadf2024c265bac427a", ["to the death in the open, English"] = "9a1afa248d32ccbca84fae50", ["to the death in the open, German"] = "578269e9624d4e8249a4a879",
+            ["its own stormed walls, English"] = "a59083338af675e992aff7c7", ["its own stormed walls, German"] = "723ea143c5da1364c7fca089"
         };
 
         private static void Without()
