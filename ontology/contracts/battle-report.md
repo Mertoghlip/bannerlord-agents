@@ -39,7 +39,7 @@ A number of -1 is not known.
 internal static class BattleReports
 {
     internal const string Lost = "lost", BrokenOff = "broken off", Won = "won", Undecided = "without a winner";
-    internal const double WordsWait = 90;               // battle-report.words-wait, seconds
+    internal const double WordsWait = 6;                // battle-report.words-wait, hours of the map: those of the lane Wait
     internal const int WordsMost = 600, PageMost = 10;  // battle-report.words-most, page-most
     /// hasWinner, won: the game's result on the map, seen from the commander's side. retreatMade: my victory was declared while its whole army was on a retreat by its orders, and it was carried out on the map: a storm called off, or a retreat made in the open (contract battle-retreat). One that couldn't be carried out there is false.
     internal static string Ending(bool hasWinner, bool won, bool retreatMade);
@@ -89,8 +89,9 @@ internal static class BattleReports
 ## 4. The book
 
 ```csharp
-/// What one message brings of one battle. Part: "battle", "words" or "both". Wakes: it is a reason to wake the agent.
-internal sealed class BattleTelling { public string Battle, Part, Text; public bool Wakes; }
+/// What one message brings of one battle. Part: "battle", "words", "both" or "rests". Wakes: No: it goes along with the next message; Soon: it wakes the agent at once; Late: after WordsWait, if no message went before.
+internal enum BattleWaking { No, Soon, Late }
+internal sealed class BattleTelling { public string Battle, Part, Text; public BattleWaking Wakes; }
 
 internal sealed class BattleReportBook
 {
@@ -101,8 +102,8 @@ internal sealed class BattleReportBook
     internal void Over(BattleReport r);                 // it has ended on the map; a battle of that name that is there already changes nothing
     internal List<string> Missing { get; }              // names of the newest ten that were answered in and have no words yet
     internal void Words(string battle, string why, string next, double hours, string load, string wall);   // only for a battle it holds that has none yet; else nothing
-    /// What is due for this realm. utc: the clock on the wall. message: a message goes to its agent now for another reason. Each part is given once, until a new book is opened.
-    internal List<BattleTelling> Due(string realm, DateTime utc, bool message);
+    /// What is due for this realm now. Each part is given once, until a new book is opened.
+    internal List<BattleTelling> Due(string realm);
     /// The message that holds it has been written.
     internal void Told(BattleTelling t, int poke, double hours, string load, string wall);
     internal string Page(string realm);
@@ -113,11 +114,9 @@ internal sealed class BattleReportBook
 
 | Told or given so far | And | It gives | `Wakes` |
 |---|---|---|---|
-| nothing | its words are there | `both`, `Text(r)` | unless `won` |
-| nothing | not `Answered`, or `WordsWait` seconds and more since `EndedUtc` | `battle`, `Text(r)` | unless `won` |
-| nothing | neither, but `message` | `battle`, `Text(r)` | no |
-| nothing | neither | nothing yet | |
-| the battle | its words are there | `words`, `Later(r)` | no |
+| nothing | its words are there | `both`, `Text(r)` | `Soon`, for a won one `No` |
+| nothing | they aren't | `battle`, `Text(r)` | `Soon`, for a won one `No` |
+| the battle | its words are there | `words`, `Later(r)` | `Late`, for a won one `No` |
 | both | | nothing | |
 
 **The file:** `data\<campaign id>\battle_reports.jsonl`, one JSON object a line, only ever added to. The names are those of the fields in small letters with `_`; what is null is left out.
@@ -129,6 +128,7 @@ internal sealed class BattleReportBook
 ```
 
 - `hours`, `load` and `wall` say of a battle when it opened, of words when they came, of a telling which message held it.
+- `{"type": "rests", "battle": "...", "campaign": "...", "realm": "...", "text": "...", "load": "...", "wall": "...", "hours": ...}` is the line for another realm (section 5). Its telling has the part `rests` and that `realm`; it goes with the next message, and is told again after a load like a battle. It names no battle of that realm, so it isn't in `Held`, `Missing` or `Page`.
 - A battle stands when `History.HoldsLine(load, hours, wall)` says so for its line. A telling counts only when it says so for the telling's own line. Words count whenever their battle stands, whatever their own line says.
 - A line that can't be read, or of another `campaign`, is passed over.
 
@@ -143,8 +143,8 @@ internal sealed class BattleReportBook
 
 ## 5. To the realm's agent
 
-- `Due` is asked at each in-game hour of the realm on the helper, before the hour's news is sorted: with `message` false, and once more with true when a message goes out in that hour. Before that, for each battle in `Missing`, the module looks whether `report.json` lies in that battle's folder (section 6), and so it does right after a load. Nothing asks between two hours, and nothing waits.
-- One that wakes: a notice with `Kind` `battle_report`, `News` `battle_lost`, `Factions` only this realm, `Hours` now, `Place` the castle, town or village it was at. `WakeRules.NewsLanes` gets `["battle_lost"] = Now`, for every agent alike.
+- `Due` is asked at each in-game hour of the realm on the helper, before the hour's news is sorted. Before that, for each battle in `Missing`, the module looks whether `report.json` lies in that battle's folder (section 6), and so it does right after a load. Nothing asks between two hours, nothing waits, and nothing goes by the clock on the wall.
+- One that wakes: a notice with `Kind` `battle_report`, `News` `battle_lost`, `Factions` only this realm, `Hours` now, `Place` the castle, town or village it was at. `WakeRules.NewsLanes` gets `["battle_lost"] = Now`, for every agent alike. For `Late` the same with `News` `battle_words` in the lane `Wait`.
 - One that doesn't: a notice with the same `Kind`, `RecordOnly`, and its text in `Since` for this realm. So it opens the next message, under `Since your last answer:`. (The lane for quieter news doesn't do: an agent that works from files finds that only on its pages.)
 - Either way the text stands whole in the realm's history.
 - `Told` is called when the message that holds the text is written, not when the notice is made.
@@ -152,6 +152,7 @@ internal sealed class BattleReportBook
 - The report is made when the battle has ended on the map (`MapEventEnded`), from what the battle noted as I left the field. Reckoned as `battle_big` does today: `Lost` and `Taken`. No commander in that battle, one that was left while it was loading, or an agent switched off by then: no report, and all news lines as before.
 - After a retreat made in the open, each other realm that had lords in that army and has an agent that is switched on gets one line with its next message, a notice with `Kind` `battle_report`, `RecordOnly`, its text in `Since` for that realm: `Lords of yours retreated with <leader>'s army from the human player <Where>, <Date>. ` and then the sentence `Rests` for that realm. It is kept in the file as `{"type": "rests", "battle", "campaign", "realm", "text", ...}` and told again after a load like the battle itself.
 - Nothing of a report goes onto my screen or to my lieutenant.
+- The report's text isn't searched for the words that call a strategy review.
 - Several goes at one battle of the map: a `BattleReport` for each folder. All but the last have `Ended` `without a winner`, `LeftByPlayer` true, `Lost` -1.
 
 **The page.** `Page(realm)`, null when it holds none of that realm:
@@ -163,7 +164,7 @@ YOUR COMMANDER'S REPORTS ON BATTLES AGAINST THE HUMAN PLAYER (newest first)
 (3 older battles are left out here.)
 ```
 
-Those not told yet are among them. It is the look-up `commander_reports`, written with the realm's other look-ups, for the agents that have `battle_words` (contract battle-word, section 7). Agents that read files have it as the page `intelligence/commander-reports`, titled `Your commander's reports`; without the look-up it says `No report yet.` The name joins `Shelf.Reserved`.
+Those not told yet are among them. It is the look-up `commander_reports`, written with the realm's other look-ups, for the agents that have `battle_words` (contract battle-word, section 7). Agents that read files have it as the page `intelligence/commander-reports`, titled `Your commander's reports`; without the look-up it says `No report yet.` The name joins `Shelf.Reserved`, and the page is marked as changed when it did (`Fact`).
 
 ## 6. The look back
 

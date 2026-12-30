@@ -61,9 +61,10 @@ namespace BannerlordAgents.Battle
                       + "When your whole army has retreated the storm is called off, and the siege goes on with the men who are left."
                     : "This battle is fought to the end: a garrison has no \"retreat\". When you lose it the place falls, and nobody of its garrison is left to your side, also not those who ran.";
             if (may)
-                return "Here you may retreat. When your whole army has retreated, the field is lost, and your army goes away on the map with the men who are left: those who ran on a \"retreat\" and those who never came in. "
-                    + "Lost are the fallen, those who were knocked down, for they become prisoners, and those who panic and run. A lord who was knocked down stays with his party while it has a healthy man left. "
-                    + "About half of your food and goods stay behind. When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in."
+                return "Take the field, and it is yours: the beaten army is gone from the map, and its lords are caught or without a party. "
+                    + "Here you may retreat. When your whole army has retreated, the battle is lost and the field is the other side's, with what you came for. Left to you on the map are the men who ran on a \"retreat\" and those who never came in, with their lords. "
+                    + "Gone are the fallen, those who were knocked down, for they become prisoners, those who panic and run, about half of your food and goods, some gold and much of your men's courage, and the prisoners you had. A lord who was knocked down stays with his party while it has a healthy man left. "
+                    + "When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in."
                     + (camp ? " If the siege there is yours, it is over either way." : "");
             return "This battle is fought to the end: there is no \"retreat\" here. When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. "
                 + "Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more."

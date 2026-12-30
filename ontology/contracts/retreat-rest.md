@@ -44,8 +44,10 @@ internal static class RetreatRest
 - As the retreat is made, a lord whose move is aimed at me holds his place at once; so does one whose order would send him at me right after a load.
 - For him I and those with me are a danger like any other enemy (`orders.shelters`, with his order's own number). When I am that much stronger he goes to shelter; when I am not, and his order is nothing but this attack, he stands where the retreat set him down. A guard goes back to his round and may strike at others; lords who close in on me together stop doing so.
 - An attack on another enemy, a siege, and help for another lord against anybody else go on.
-- A new order carries a higher number and isn't held. The very same order given again isn't started anew, but it takes the new number, and then it isn't held either. `adjust` changes no number.
-- A held order isn't reported as turned away, stuck, given up or given again because of this.
+- A new order carries a higher number and isn't held. The very same order given again isn't started anew, but it takes the new number, and then it isn't held either; its receipt says that he goes at me again now. `adjust` changes no number.
+- Out of sight, an attacking order rides to where its enemy was last seen: that is held too when the enemy is me. One that only shadows me goes on.
+- An order's own limits that run on hours ("nobody has seen him for 6 hours", "comes no closer") don't count the hours in which its own move against me is held, and begin anew afterwards. Only then: who gathers an army, brings food or guards elsewhere meanwhile has his limits as always. The rules of the order go on running, so peace, my capture or a fallen place still end it.
+- A held order isn't reported as turned away, stuck, given up, given again, not set out, or as a storm that hasn't begun, because of this.
 - `SetDoNotAttackMainParty` is set for the same hours, rounded up, for these parties, for lords without an order.
-- His realm's agent reads until when it rests, with the report of the battle (contract battle-report): `Your orders against <my name>'s party rest until <date and hour> for the lords who retreated with that army; an order you give from now on goes at once.`
+- His realm's agent reads until when it rests, with the report of the battle (contract battle-report): `Your orders against <my name>'s party rest until <date and hour> for the lords who retreated with that army; an attack you order anew goes at once, also the same order again (adjust doesn't lift this).` When one of them besieges a place I am in: ` A storm on <place> waits as long.`
 - The log: `<n> parties that retreated keep away from the player until day <x>, hour <h>`.

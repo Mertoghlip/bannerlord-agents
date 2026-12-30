@@ -2139,6 +2139,11 @@
   "on": "2026-12-30",
   "text": "d7d6a19388e215cb"
  },
+ "battle-report.hours-fly": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "4d1fbfd2fd0f3680"
+ },
  "battle-report.instead": {
   "by": "battle-agent",
   "on": "2026-12-30",
@@ -2202,7 +2207,7 @@
  "battle-report.together": {
   "by": "battle-agent",
   "on": "2026-12-30",
-  "text": "50c0601e461fcc3f"
+  "text": "f58148cfa6d58dc3"
  },
  "battle-report.told-again": {
   "by": "battle-agent",
@@ -2222,7 +2227,7 @@
  "battle-report.wakes": {
   "by": "battle-agent",
   "on": "2026-12-30",
-  "text": "7af017b21112df4c"
+  "text": "34e0ca59730661ac"
  },
  "battle-report.word-kept": {
   "by": "battle-agent",
@@ -2237,7 +2242,7 @@
  "battle-report.words-later": {
   "by": "battle-agent",
   "on": "2026-12-30",
-  "text": "d973f97a2c4b26e5"
+  "text": "ce707a1ba0a6620f"
  },
  "battle-report.words-most": {
   "by": "battle-agent",
@@ -2247,7 +2252,7 @@
  "battle-report.words-wait": {
   "by": "battle-agent",
   "on": "2026-12-30",
-  "text": "58e059a739b2b390"
+  "text": "cecffb28feede498"
  },
  "battle-retreat.army-gone": {
   "by": "battle-agent",
@@ -2387,7 +2392,7 @@
  "battle-retreat.rest-after": {
   "by": "battle-agent",
   "on": "2026-12-30",
-  "text": "40674fb9928086d3"
+  "text": "c507636b053430dd"
  },
  "battle-retreat.rest-load": {
   "by": "battle-agent",

@@ -203,7 +203,7 @@
   note: Settled by the command center on Dec 30, 2026.
 - id: battle-retreat.rest-after
   kind: rule
-  says: When the time is up, his order goes on where it stood, an attack on me too. Meanwhile the order counts neither as given up nor as stuck, and his realm's agent knows until when it rests.
+  says: When the time is up, his order goes on where it stood. The hours in which his own move against me was held count for no limit of the order, and it counts neither as given up nor as stuck. His realm's agent knows until when it rests.
   uses: [battle-retreat.goes-away]
 - id: battle-retreat.rest-load
   kind: rule

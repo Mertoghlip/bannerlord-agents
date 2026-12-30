@@ -200,11 +200,13 @@ namespace BannerlordAgents.Battle
             return a;
         }
 
+        /// <summary>A wait with one half missing is kept, so that the agent is told what it needs; one that can't be read is a fault.</summary>
         private static void Wait(JToken t, BattleAnswer a)
         {
             JToken s = t is JObject w ? Field(w, "seconds") : null;
-            if (!(t is JObject o)) { a.Faults.Add("\"waits\" needs \"for\" and \"seconds\""); return; }
-            a.Waits = new BattleWaits { For = Text(Field(o, "for")), Seconds = s != null && (s.Type == JTokenType.Integer || s.Type == JTokenType.Float) ? (double)s : 0 };
+            double? n = s == null ? 0 : Number(s);
+            if (!(t is JObject o) || n == null) { a.Faults.Add("\"waits\" needs \"for\" and \"seconds\", a number"); return; }
+            a.Waits = new BattleWaits { For = Text(Field(o, "for")), Seconds = n.Value };
         }
 
         private static void Mine(JObject o, BattleAnswer a)

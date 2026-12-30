@@ -53,7 +53,7 @@ A missing or unreadable `state.json` says nothing of a load, and that line stays
 
 **`Named`.** An id counts where it stands as a whole word, so that no letter, digit or `_` touches it, with or without `[ ]` around it. Where its name stands right before it, spaces, `(` and `[` aside, capitals aside, nothing changes. Anywhere else the id becomes `<name> [<id>]`: `lord_3_1 holds [castle_B]` becomes `Khamûl [lord_3_1] holds Caras [castle_B]`. An id that `names` doesn't hold stays as it is. `Read` calls it on every page's text before it counts lengths.
 
-**On its way.** `about` in the wake has, new: `plan_folder` (the full path of `memory\<campaign>` in the realm's agent's folder; left out without a realm's agent), `names` (`{"<id>": "<name>"}` for every castle, town and village and every living lord), `leader` and `leader_id` (the lord who leads its side; left out when a garrison does), `place_id` (the castle, town or village the battle is at; left out in the open), `realm_agent` (`true` when the realm of the lord who leads has an agent that is switched on, else left out). `plan_file` is no longer written. For a wake from before, which has `plan_file` and no `plan_folder`, the room takes the folder that file lies in.
+**On its way.** `about` in the wake has, new: `plan_folder` (the full path of `memory\<campaign>` in the realm's agent's folder; left out without a realm's agent), `names` (`{"<id>": "<name>"}` for every castle, town and village and every living lord, and for the spots within `BattleWord.Near` of the battle, named `the place of this battle`), `leader` and `leader_id` (the lord who leads its side; left out when a garrison does), `place_id` (the castle, town or village the battle is at; left out in the open), `realm_agent` (`true` when the realm of the lord who leads has an agent that is switched on, else left out). `plan_file` is no longer written. For a wake from before, which has `plan_file` and no `plan_folder`, the room takes the folder that file lies in.
 
 The room reads the plan as it puts together the first message that has it, under the head it has today, `THE PLAN OF YOUR REALM'S AGENT FOR THE CAMPAIGN`. Without `plan_folder` there is no such part. The file is read by the room, never on the game's thread.
 
@@ -81,6 +81,8 @@ One key, `battle_word`, a list. One object where the list belongs is a list of o
 - A number or a `true` in quotes counts as that number or `true`. `null` counts as left out, and so does an empty `say`. Line breaks in `say` become spaces as it is taken, and it is trimmed; its length counts after that.
 - A word is known by its `for`: a second one for the same realm, lord or place replaces the first, all of it. A lord named by his party is the same as named by himself.
 - Parts that aren't in the table are named in the receipt (section 3) and left out.
+- An answer that holds nothing but `battle_word` is an answer.
+- Right after a load, before the realm's first hour, the hour loaded counts as now. The names can't be looked up yet: only a word for `realm` is taken then, any other is refused with `no hour of your realm has been copied yet, so its names cannot be checked`.
 - To end a word it is enough that `for` is the one it stands under, also when the realm knows nobody of that id any more.
 
 ```csharp
@@ -264,17 +266,17 @@ YOUR WORDS TO THE COMMANDER WHO LEADS YOUR ARMIES AGAINST THE HUMAN PLAYER (2 of
 - the whole realm: at all costs, no retreat; until you change or end it. Given Autumn 1, 1089, 09:00.
 ```
 
-Lords first, then places, then the realm; the oldest first within each. It is the look-up `battle_words`, written with the realm's other look-ups, and only for the agent of a realm (not my lieutenant) in a game I play in person. Agents that read files have it as the page `plan/battle-words`, titled `Your words to your commander`; without the look-up the page says `No word is in force.` The name joins `Shelf.Reserved`, so that no agent writes over it. In a game nobody plays in person there is no such page.
+Lords first, then places, then the realm; the oldest first within each. It is the look-up `battle_words`, written with the realm's other look-ups, and only for the agent of a realm (not my lieutenant) in a game I play in person. Agents that read files have it as the page `plan/battle-words`, titled `Your words to your commander`; without the look-up the page says `No word is in force.` The name joins `Shelf.Reserved`, so that no agent writes over it, and the page is marked as changed when it did (`Fact`). In a game nobody plays in person there is no such page.
 
 ## 8. The instructions of the realms' agents
 
 The same words in both sets. All of it stands in `## The human player`, because that section goes as a whole where nobody plays in person: in `agent/facts-only/warroom-system.template.md`, `agent/warroom-system.template.md` and `agent/warroom-continuous.template.md`, as its last point, on one line:
 
 ```text
-- When a lord of yours leads the army he meets in person, a commander, another agent, gives its orders on the field. It reads your plan pages and your word for the battle: `"battle_word": [{"for": "lord_A", "say": "Take the bridge.", "losses_men": 3000, "losses_percent": 40, "until": 48}]`. `for` is a lord, a castle, town, village or spot (battles within 6 of it) or "realm"; of several the first of these counts. Once one of the losses is reached it is to retreat, where it can; `"at_all_costs": true` instead forbids that. A word stands for `until` hours, else until you change it or send `"end": true`; a fight goes by the one in force as it begins (plan/battle-words). Its report wakes you unless you won (intelligence/commander-reports).
+- When a lord of yours leads the army he meets in person, another agent, its commander, leads on the field. It reads your plan pages and your word for the battle, in any answer: `"battle_word": [{"for": "lord_A", "say": "Take the bridge.", "losses_men": 3000, "losses_percent": 40, "until": 48}]`. `for` is a lord, a castle, town, village or spot (battles within 6) or "realm"; a lord's word goes before a place's, that before the realm's. Once one of the losses is reached it is to retreat if it can; `"at_all_costs": true` forbids that. It can retreat only as the attacker, not beside men of a besieged place: who ran on its order or never came in stays yours, and your orders against him rest some hours or until given anew (not by `adjust`). A word stands for `until` hours, else until you change it or send `"end": true`; a fight goes by the one in force at its start (plan/battle-words). Its report wakes you unless you won (intelligence/commander-reports).
 ```
 
-After `forbids that.` stands also: ` It can retreat only as the attacker, and not beside men of a besieged place: whoever ran on its order or never came in is then left to you, and your orders against him rest for some hours (its report says how long).` That is where the commander may retreat and what it saves (contracts battle-retreat and retreat-rest).
+So it says as well where the commander may retreat and what that saves (contracts battle-retreat and retreat-rest).
 
 In the list of what always wakes it (`agent/facts-only/warroom-system.template.md`, `agent/warroom-continuous.template.md`, `agent/warroom-files.template.md`), the line on a battle with more than 1,000 fallen ends `(once for each battle; where your commander led it: The human player);`. `Room.NoHumanEdits` gets `("; where your commander led it: The human player", "")`.
 
