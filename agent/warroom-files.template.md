@@ -14,7 +14,7 @@ Each message is a wake, a strategy review, the start of a new conversation, or t
 A wake (WAKE #N) gives, word for word, what woke you. These always wake you:
 - the first look after a game is loaded;
 - a holding of yours besieged, attacked or lost;
-- a battle of yours in which more than 1,000 of your men fell, or more than 2 of your lords were taken (once for each battle);
+- a battle of yours in which more than 1,000 of your men fell, or more than 2 of your lords were taken (once for each battle; where your commander led it: The human player);
 - a war or a peace of your realm's; an offer to you (it is accepted by itself if you leave it unanswered); a vote of your realm's about to close unvoted; a letter marked urgent;
 - a lord of yours of strength 880 or more who has stayed a full day in your heartland (by your castles and towns with no enemy castle or town within two days' march, or their villages), and again every 3 days while he stays there;
 - a lord of yours left with no order (he was freed, or joined your realm): all such lords of an hour in one line;
