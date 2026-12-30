@@ -1969,7 +1969,7 @@ namespace SmokeTest
                 AppDomain own = AppDomain.CreateDomain("a front slows the game down", null, AppDomain.CurrentDomain.SetupInformation);
                 try
                 {
-                    var bench = (FrontPaceBench)own.CreateInstanceAndUnwrap(typeof(FrontPaceBench).Assembly.FullName, typeof(FrontPaceBench).FullName);
+                    var bench = (FrontPaceUnitBench)own.CreateInstanceAndUnwrap(typeof(FrontPaceUnitBench).Assembly.FullName, typeof(FrontPaceUnitBench).FullName);
                     foreach (string line in bench.Run())
                         if (line[0] == ' ') Note(line.Substring(1));
                         else Check(line[0] == '+', line.Substring(1));
@@ -2108,7 +2108,7 @@ namespace SmokeTest
     }
 
     /// <summary>The game slows down for a danger: FrontPace on the game's own modes, in a domain that has its DLLs. Each line it returns is a check ("+" or "-", then its words) or a note (" ").</summary>
-    internal sealed class FrontPaceBench : MarshalByRefObject
+    internal sealed class FrontPaceUnitBench : MarshalByRefObject
     {
         public override object InitializeLifetimeService() => null;
 
