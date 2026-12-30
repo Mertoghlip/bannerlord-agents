@@ -268,6 +268,20 @@ namespace SmokeTest
                 sure.AffirmativeAction();
                 sure.AffirmativeAction();
                 _check(State() == "160 | 40 to lord_beorn by hand" && _boxes.Count == 3, "the same yes given again sends no second time (" + State() + ", " + _boxes.Count + ")");
+                // with my lieutenant's window open: it closes in the next frame, and the first question comes in the same one
+                Anew();
+                try
+                {
+                    Put(null, "_layer", System.Runtime.Serialization.FormatterServices.GetUninitializedObject(Field(typeof(LieutenantWindow), "_layer").FieldType), typeof(LieutenantWindow));
+                    LieutenantWindow.MapUp = () => true;
+                    new LieutenantVM().ExecuteGrain();
+                    int at = _boxes.Count;
+                    LieutenantWindow.Frame();
+                    _check(at == 0 && !LieutenantWindow.IsOpen && _boxes.Count == 1 && List.InquiryElements.Count == 4, "with the window open the button waits for the next frame, which closes the window and asks (" + at + ", " + _boxes.Count + ")");
+                    LieutenantWindow.Frame();
+                    _check(_boxes.Count == 1, "and asks once");
+                }
+                finally { LieutenantWindow.MapUp = null; Put(null, "_layer", null, typeof(LieutenantWindow)); }
                 // a yes that came too late counts as given as well
                 Anew();
                 GrainHand.Open(); Choose("lord_beorn"); Box<TextInquiryData>().AffirmativeAction("40");

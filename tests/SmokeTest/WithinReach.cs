@@ -113,11 +113,64 @@ namespace SmokeTest
             Check(hosts.Count == 1 && hosts[0].Count == 5 && hosts[0].Lords.Contains("p_wh2") && !hosts[0].Lords.Contains("p_wh1"), "where the strongest has too few round him, the group beside him is a host all the same (" + string.Join("; ", hosts.Select(h => h.Count + " lords, " + h.Strength)) + ")");
 
             OldSiegeOrderedAnew();
+            FingerprintIsNoNumber();
+            ArmyBreaksUpAfterALoad();
+            NewNewsOfAFollowedLord();
 
             // my lieutenant's starting numbers behind an order of its own making
             var own = new AgentChannel.AgentOrder { Do = "my_muster", Tool = Library.Get("hold"), Then = new JObject { ["do"] = "besiege", ["at"] = "castle_men" } };
             OrderStarts.Give(own);
             Check(own.Starts.Count == 0 && (double?)own.Then["settings"]?["pull_back"] == OrderStarts.PullBack && (double?)own.Then["settings"]?["food_home"] == OrderStarts.FoodHome, "a siege that follows on an order of my lieutenant's own making starts with my numbers too (" + own.Then.ToString(Newtonsoft.Json.Formatting.None) + ")");
+        }
+
+        /// <summary>The fingerprint of an agent's own order in a next order is no setting, also where it is digits alone or reads as a number with an e; a number in quotes still is one.</summary>
+        private static void FingerprintIsNoNumber()
+        {
+            foreach (string hash in new[] { "482019375560", "48201937e560", "4820193755e2", "a82019375560" })
+            {
+                AgentChannel.AgentOrder next = AgentChannel.OrderFrom(JObject.Parse("{\"do\": \"my_loop\", \"at\": \"castle_orc\", \"tool_hash\": \"" + hash + "\", \"radius\": \"25\", \"wait\": 6}"), "lord_x", -1, "then");
+                Check(next.Settings.Count == 2 && next.Settings["radius"] == 25 && next.Settings["wait"] == 6, "a next order with the fingerprint " + hash + " has its own numbers and no other (" + string.Join(", ", next.Settings.Select(kv => kv.Key + " " + kv.Value)) + ")");
+            }
+        }
+
+        /// <summary>An army whose hours are over, saved in that very hour before the game had broken it up: after the load it breaks up before its leader is given his guard order, once.</summary>
+        private static void ArmyBreaksUpAfterALoad()
+        {
+            Action<int, Move> keptMove = Runner.MoveSink; Action<int, string> keptRelease = Runner.ReleaseSink; Action<int, JObject> keptThen = Runner.ThenSink; Action<int> keptBreak = Runner.BreakSink;
+            var did = new List<string>();
+            Runner.MoveSink = (id, m) => { }; Runner.ReleaseSink = (id, why) => { }; Runner.ThenSink = (id, then) => did.Add("guard"); Runner.BreakSink = id => did.Add("breaks up");
+            try
+            {
+                Runner.Reset();
+                PartyRow lead = Besieger("bl1", "Azog", 900, 101, 100), other = Besieger("bl2", "Bolg", 700, 101, 100);
+                lead.ArmyLeader = other.ArmyLeader = lead.Id; lead.ArmyParties = 2; other.Attached = true;
+                void Hour(double h) { Diag.Hours = h; Brain.OnHour(ToolWorld(h, lead, other)); }
+                Hour(904000);
+                var o = new ToolOrder { Tool = "gather", Lord = lead.Leader, LordName = lead.Name, Party = lead.Id, At = "castle_orc", Realm = "orcs" };
+                o.Lords.Add(other.Id); o.Settings["stand_hours"] = 5;
+                Runner.Start(34910, o);
+                JObject save = null;
+                for (int k = 1; k <= 9 && save == null; k++) { Hour(904000 + k); if (did.Count > 0) save = JObject.Parse(Runner.Export(34910).ToString()); }
+                string before = string.Join(", ", did);
+                Runner.Reset(); did.Clear();
+                string no = save == null ? "no save" : Runner.Resume(save, null);
+                for (int k = 10; k <= 12; k++) Hour(904000 + k);
+                Check(before == "breaks up, guard" && no == null && string.Join(", ", did) == before, "an army that goes home, saved before the game had broken it up: after the load it breaks up first, then its leader goes on guard, each once (before: " + before + "; " + (no ?? "taken up") + "; after: " + string.Join(", ", did) + ")");
+            }
+            finally { Runner.Reset(); Runner.MoveSink = keptMove; Runner.ReleaseSink = keptRelease; Runner.ThenSink = keptThen; Runner.BreakSink = keptBreak; }
+        }
+
+        /// <summary>The kind of the new news decides when it comes, also for a lord a watch follows, and all three instructions that list the wakes say so.</summary>
+        private static void NewNewsOfAFollowedLord()
+        {
+            string Lane(string news) { var t = new Trigger { Kind = "tool", Text = "x", Party = "p_fl", News = news }; WakeRules.Sort(t); WakeRules.SortSelf(t, new HashSet<string> { "p_fl" }, "orcs"); return t.Lane; }
+            Check(Lane("not_begun") == WakeRules.Digest && Lane("storm_not_begun") == WakeRules.Digest && Lane("relief_asks") == WakeRules.Wait && Lane("lord_lost") == WakeRules.Wait && Lane("camp_attacked") == WakeRules.Now,
+                  "news with a kind of its own comes by that kind, also of a lord whom a watch of the agent's follows");
+            foreach (string file in new[] { "warroom-continuous.template.md", "warroom-files.template.md", System.IO.Path.Combine("facts-only", "warroom-system.template.md") })
+            {
+                string path = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "agent", file)), line = System.IO.File.Exists(path) ? System.IO.File.ReadAllLines(path).FirstOrDefault(l => l.StartsWith("- your watches:")) : null;
+                Check(line != null && line.Contains("not yet begun rides with your next wake") && line.Contains("within 6 hours"), file + " says so where it lists what wakes the agent (" + (line ?? "no such line") + ")");
+            }
         }
 
         /// <summary>

@@ -163,7 +163,9 @@ namespace BannerlordAgents
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
         private static void BattleBox() => LieutenantBattleBox.Frame();
 
-        internal static bool OnMap() => Campaign.Current != null && TaleWorlds.MountAndBlade.Mission.Current == null && ScreenManager.TopScreen?.GetType().Name == "MapScreen";
+        /// <summary>For a check, which has no screens: whether the map counts as up (null: the game's own screens say it).</summary>
+        internal static Func<bool> MapUp;
+        internal static bool OnMap() => MapUp != null ? MapUp() : Campaign.Current != null && TaleWorlds.MountAndBlade.Mission.Current == null && ScreenManager.TopScreen?.GetType().Name == "MapScreen";
 
         /// <summary>The conversation's view is at its newest line (or all of it fits, the scrollbar hidden).</summary>
         private static bool AtEnd() => _scrollbar == null || !_scrollbar.IsVisible || _scrollbar.ValueFloat >= _scrollbar.MaxValue - 4f;

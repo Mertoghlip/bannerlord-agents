@@ -191,6 +191,8 @@ namespace BannerlordAgents.Tools
         public string FromCamp;
         /// <summary>The order he was handed on to (Left), for a save made before the game's side has started it: it starts at his first hour after the load.</summary>
         public JObject Next;
+        /// <summary>Its army has been told to break up in this game (Runner.BreaksUp). Not in a save: one made in that very hour may hold the army whole still.</summary>
+        public bool Broke;
         /// <summary>He goes on guard at his next hour (GoOnGuard), with this said first: an order that ended where the realm's picture was not at hand.</summary>
         public string GuardDue;
         public readonly List<string> Held = new List<string>();
@@ -1031,6 +1033,12 @@ namespace BannerlordAgents.Tools
         {
             PartyRow me = w.Party(t.Order.Party);
             if (me != null && me.Attached && !t.Left) Begins(t, me, w);   // his order can't move him there, and until Dec 30 nobody was told
+            // saved in the hour its army was to break up, before the game's side had done so: that comes first, or he would come back on guard with the whole army under him (it does nothing without one)
+            if (!t.Broke && !t.Tried && t.Finished && (t.Next != null || t.GuardDue != null) && t.State != null && t.Def.States.TryGetValue(t.State, out StateDef over) && over.BreaksUp && me != null && !me.Attached)
+            {
+                t.Broke = true;
+                BreakSink(t.Id);
+            }
             if (me == null || me.Attached || t.Left) return 0;   // gone (the game's thread ends the order and tells us), marching in another's army, or handed on already
             if (t.GuardDue != null)
             {
@@ -2451,6 +2459,7 @@ namespace BannerlordAgents.Tools
                 GoOnGuard(x, w, null, where: where);
                 if (!string.IsNullOrWhiteSpace(next)) skipped.Add((x.Order.LordName ?? x.Order.Lord) + "'s next order does not start");
             }
+            t.Broke = true;
             BreakSink(t.Id);
             Diag.Event("tool", "army goes home", new { id = t.Id, lord = t.Order.Lord, with, coming = where });
             return (with.Count == 0 ? "" : " The army breaks up: " + Text.List(with) + (with.Count == 1 ? " goes" : " go") + " on guard too, each at the nearest holding of yours that will do (you are told where).") + (where.Count == 0 ? "" : " " + string.Join(", ", where) + ".")
