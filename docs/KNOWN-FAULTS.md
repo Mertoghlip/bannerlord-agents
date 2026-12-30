@@ -1785,6 +1785,30 @@ The save's files are to be repaired, with the game closed and copies made first,
 
 **Not looked into.** Whether earlier alarms of the kind were the same, as the 47 lords on day 174 of a run whose cause the change log leaves open.
 
+## 91. The siege report says "the camp storms now" while the storm is held (repaired Dec 30, tested outside the game only; my own game)
+
+**What happens.** At a siege of ours the report's line ends "Your storm rule: ...; by it the camp storms now", for days, and no storm comes. My lieutenant told me on Spring 20, 1091 that the camp at Nanduhirion storms now.
+
+**Example.** Nanduhirion, Spring 14 to 20, 1091: the storm guard held the storm (enemy strength 70,447 could reach the camp), and the agent was told so once.
+
+**Cause.** The line was made from the order's numbers alone (`Runner.StormRuleFor`), without this hour's weighing. So it knew of no hold: not the storm guard's, not the question about whole realms, not the first hour after a load. With storm 0 it gave chances for a storm that couldn't come. The same in a relief's warning ("The camp may storm now.") and in the storm's clock.
+
+**Repair.** The line takes the rule the game goes by (`Runner.StormRuleGiven`), which knows by what the storm is held, why, and what would end it. Rules besiege.held-said and besiege.held-why.
+
+**Not changed.** When a camp storms. A camp I lead myself still reads as if the game's commander decided on its storm.
+
+## 92. A guard order given inside a besieged castle or town sends its lord out of the gate (repaired Dec 30, tested outside the game only; my own game)
+
+**What happens.** A lord who stands a siege is given a guard of that very holding, and an hour later he is outside, on his way to another castle.
+
+**Example.** Autumn 5, 1091 (session 20261229-200819, hours 2200560 and 2200561): Orvar, Nali and Tyaska in Dale, Asta and Eryndor in Westoft. My lieutenant gave them their guard anew on my words. Westoft fell on Autumn 9.
+
+**Cause.** The order began with an hour's ride to the first stop of the loop that isn't besieged, and looked at the siege only after it, when he was no longer inside. The same blind hour took a guard out of his shelter when his order was given with other numbers. A recruiting tour rode on to its next stop out of a besieged place, also when the siege began while he was there.
+
+**Repair.** The guard looks before he rides, in the hour after the order; the tour stays until the siege is over. Rules guard.looks-first, guard.inside-already, recruit.in-a-siege, orders.out-of-a-siege, orders.stays-with-him.
+
+**Looked at and right already.** Garrison, supply, rest, sell, goto, hold and relieve at the besieged place, and a guard taken up again at a load.
+
 # Small wording faults
 
 | # | Fault | Example | How often (run 20261205-1200-C2) | Later runs (doctrine / facts) | Cause | Fix |
