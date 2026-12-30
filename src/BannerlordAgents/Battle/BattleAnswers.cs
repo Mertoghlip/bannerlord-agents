@@ -121,6 +121,8 @@ namespace BannerlordAgents.Battle
         public List<BattleTell> Tell = new List<BattleTell>();
         /// <summary>As the attacker: what it waits for before it attacks, and how long (contract battle-attack, section 4). Null without.</summary>
         public BattleWaits Waits;
+        /// <summary>Why it goes against the word of its realm's agent (contract battle-word, section 6). It gives no order. Null without.</summary>
+        public string AgainstWord;
         /// <summary>There was something in it, orders or not.</summary>
         internal bool Asks => Leads || Engines.Count + Write.Count > 0 || Note != null || Waits != null;
         /// <summary>It says something to do: with it the agent leads.</summary>
@@ -164,7 +166,11 @@ namespace BannerlordAgents.Battle
                 if (o == null) { a.Faults.Add("the answer is no JSON object"); return a; }
                 a.Note = Text(Field(o, "note"));
                 if (mine) Mine(o, a);
-                else if (Field(o, "waits") is JToken w8) Guard(a, "waits", () => Wait(w8, a));
+                else
+                {
+                    if (Field(o, "waits") is JToken w8) Guard(a, "waits", () => Wait(w8, a));
+                    a.AgainstWord = Text(Field(o, "against_word"));
+                }
                 foreach (JObject w in Rows(o, "write", a))
                 {
                     string name = Text(Field(w, "name"));

@@ -146,6 +146,15 @@ namespace BannerlordAgents.BattleRoom
             return Wakes.TryGetValue(n, out JObject now) && Has(now) && !Wakes.Any(w => w.Key < n && Has(w.Value));
         }
 
+        /// <summary>This wake is the first to say where the plan of its realm's agent lies (plan_file: a wake from before 0.45.0).</summary>
+        public bool FreshPlan(int n) => Fresh(n, "plan_folder") || Fresh(n, "plan_file");
+
+        /// <summary>The newest word of its realm's agent among the wakes after one number and up to another, a line each; empty when none of them has one.</summary>
+        public List<string> Word(int after, int upTo)
+        {
+            lock (Wakes) return Wakes.Where(w => w.Key > after && w.Key <= upTo).Select(w => Js.Lines(w.Value["word"])).LastOrDefault(l => l.Count > 0) ?? new List<string>();
+        }
+
         /// <summary>How it ended, in the words of now: battles from before 0.39.0 can hold the game's own word (battle-after.end-in-words). Null when that isn't known.</summary>
         public string Ended(JObject over)
         {

@@ -37,6 +37,8 @@
     <Compile Include="..\BannerlordAgents\Battle\BattleBlocks.cs" Link="Module\BattleBlocks.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleStops.cs" Link="Module\BattleStops.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleRetreat.cs" Link="Module\BattleRetreat.cs" />
+    <!-- the plan of the realm's agent: read here and never in the game (contract battle-word, section 1) -->
+    <Compile Include="..\BannerlordAgents\Battle\BattlePlan.cs" Link="Module\BattlePlan.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleSaved.cs" Link="Module\BattleSaved.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleAttack.cs" Link="Module\BattleAttack.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleGarrison.cs" Link="Module\BattleGarrison.cs" />

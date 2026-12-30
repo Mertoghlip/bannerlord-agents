@@ -27,7 +27,7 @@ namespace BannerlordAgents.BattleRoom
             Directory.CreateDirectory(_root);
             try
             {
-                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays })
+                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays, Plans, PlanArrives, Words })
                 {
                     try { test(); }
                     catch (Exception e) { Check(false, test.Method.Name + " broke off: " + e); }
@@ -851,7 +851,7 @@ namespace BannerlordAgents.BattleRoom
         {
             string text = Room.Instructions("English");
             Check(!BattleWritten.OurFaults.Any() && BattleWritten.OurNames.Count() >= 4 && BattleWritten.OurNames.All(n => text.Contains("- \"" + n + "\"")) && !text.Contains("{{"), "the instructions name every order that is always there");
-            Check(text.Length < 35200, "the instructions keep their length: " + text.Length);
+            Check(text.Length < 36000, "the instructions keep their length: " + text.Length);   // 0.45.0: from 35,200 (its realm's word, 542)
             string example = ObjectAt(text, "{\"name\": \"go and wait\"");
             BattleWritten w = BattleWritten.Read(example, out List<string> faults);
             Check(w != null, "the example of a written order is one: " + string.Join("; ", faults));
@@ -862,11 +862,13 @@ namespace BannerlordAgents.BattleRoom
             string garrison = Room.Instructions("English", true);
             Check(!text.Contains("fights to the end") && text.Contains("- \"retreat\": the men run") && text.Contains("reach the keep only by running away"), "the one that storms is offered \"retreat\"");
             Check(text.Contains("Once the battle is declared lost nothing calls such a retreat off: your men run on, and nobody comes in any more."), "and reads that it can't be called off after the result");
-            string[] says = garrison.Split('\n').Where(l => l.Contains("retreat", StringComparison.OrdinalIgnoreCase)).ToArray();
+            // the paragraph on its realm's word is the same for all: a word is given on the campaign map, where nobody knows yet which battle comes, and it can name losses at which to retreat
+            bool Word(string l) => l.StartsWith("The agent that leads your realm on the campaign map can give you a word for a battle.");
+            string[] says = garrison.Split('\n').Where(l => l.Contains("retreat", StringComparison.OrdinalIgnoreCase) && !Word(l)).ToArray();
             Check(says.Length == 1 && says[0].Contains("a garrison fights to the end. There is no \"retreat\" here") && !garrison.Contains("the keep") && !garrison.Contains("{{") && !garrison.Contains("garrison:"), "a garrison is offered no \"retreat\": " + string.Join(" / ", says));
             Check(garrison.Contains("In a charge no shape limits the speed.") && garrison.Contains("stop: nothing.") && garrison.Contains("\"stop\" never ends by itself.") && garrison.Contains("Only \"leave\" takes these men off the machine again."), "what a garrison reads is whole sentences");
             string open = Room.Instructions("English", false, false);
-            says = open.Split('\n').Where(l => l.Contains("retreat", StringComparison.OrdinalIgnoreCase)).ToArray();
+            says = open.Split('\n').Where(l => l.Contains("retreat", StringComparison.OrdinalIgnoreCase) && !Word(l)).ToArray();
             Check(says.Length == 1 && says[0] == "- This battle is fought to the end: there is no \"retreat\" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves."
                 && !open.Contains("garrison") && !open.Contains("the keep") && !open.Contains("{{"), "in the open there is no \"retreat\" either: " + string.Join(" / ", says));
             Check(open.Contains("In a charge no shape limits the speed.") && open.Contains("stop: nothing.") && open.Contains("\"stop\" never ends by itself.") && Room.Instructions("English", true, true) == garrison, "what is read there is whole sentences too, and a garrison never may");
@@ -1028,6 +1030,136 @@ namespace BannerlordAgents.BattleRoom
             Check(Role.Enemy.Instructions("English", b) == with && b.MayRetreat && Page.Compose(b, 1, Wake("x", 1, "opening"), new Page.Extra()).Contains("Waiting takes no field."), "the battle chooses its text");
             b.About["open_retreat"] = false; b.About.Remove("attack");
             Check(Role.Enemy.Instructions("English", b) == Room.Instructions("English", false, false) && !b.MayRetreat, "with both switched off it is the text for a fight to the death");
+        }
+
+        // ---------- the plan and the word of its realm's agent (contract battle-word) ----------
+
+        private static string PageOf(string text, string date = null, double? hours = null) => new JObject { ["text"] = text, ["date"] = date ?? "", ["why"] = "x", ["by"] = "you", ["hours"] = hours }.ToString(Newtonsoft.Json.Formatting.None);
+        /// <summary>A memory folder of a realm's agent: its pages (null: no such file), its notes, and the load they belong to.</summary>
+        private static string MemoryOf(string name, (string page, string json)[] pages, string notes = null, string load = null)
+        {
+            string dir = Path.Combine(NewRoot("plan-" + name), "memory", "camp");
+            Directory.CreateDirectory(dir);
+            if (pages != null) File.WriteAllText(Path.Combine(dir, "pages.json"), "{" + string.Join(", ", pages.Select(p => "\"" + p.page + "\": " + p.json)) + "}");
+            if (notes != null) File.WriteAllText(Path.Combine(dir, "notes.md"), notes);
+            if (load != null) File.WriteAllText(Path.Combine(dir, "state.json"), "{\"load_id\": \"" + load + "\", \"x\": 1}");
+            return dir;
+        }
+
+        private const string EmptyNotes = "# What you have written down\n\n## Plan\n(not set yet)\n\n## Enemies\n(none noted yet)\n\n## Lessons\n(none yet)\n";
+
+        /// <summary>The plan out of the folder of the realm's agent: what is read, in which order, what is left out, and that there is always something to read (section 1).</summary>
+        private static void Plans()
+        {
+            string Read(string dir, double hours = 100, string load = "L1", string[] near = null, Dictionary<string, string> names = null) => BattlePlan.Read(dir, hours, load, near, names);
+            const string first = "Autumn 3, 1089, 14:00", second = "Autumn 2, 1089, 09:00";
+            // the fault of Dec 30, 2026: a written page beside the empty form in the notes
+            string dir = MemoryOf("written", new[] { ("notes/lessons", PageOf("Nothing for you.", first, 90)), ("plan/harad", PageOf("Hold the south.")), ("plan/front-south", PageOf("Take the bridge.\nThen wait.", second, 80)), ("plan/the-plan", PageOf("Win.", first, 60)), ("plan/late", PageOf("Later.", second, 100.02)),
+                ("plan/same-hour", PageOf("Now.", first, 100.01)), ("plan/empty", PageOf(" (Not  set yet)\n", first, 90)), ("intelligence/x", PageOf("No.", first, 90)), (".chronicle_through", PageOf("1", first, 90)) }, EmptyNotes, "L1");
+            string p = Read(dir);
+            Check(p == "[the-plan, written " + first + "]\nWin.\n\n[same-hour, written " + first + "]\nNow.\n\n[front-south, written " + second + "]\nTake the bridge.\nThen wait.\n\n[harad, not known when it was written]\nHold the south.",
+                "the plan is all pages of the plan, the main one first, then the newest first, and nothing else: " + p);
+            Check(Read(dir, 100, "L2") == BattlePlan.BeforeTheLoad + "\n" + p && Read(dir, 100, null) == p, "after a load it is told that the plan may be from before");
+            Check(Read(MemoryOf("only", new[] { ("plan/front-south", PageOf("A.", first, 50)) }, EmptyNotes, "L1")) == "[front-south, written " + first + "]\nA.", "a plan on another page than the main one is found");
+            Check(Read(MemoryOf("form", new[] { ("plan/the-plan", PageOf("(not set yet)", first, 50)) }, EmptyNotes, "L2")) == BattlePlan.None && Read(MemoryOf("nothing", null)) == BattlePlan.None && Read(Path.Combine(_root, "nowhere")) == BattlePlan.None && Read(null) == BattlePlan.None,
+                "an empty form is no plan, on a page and in the notes, and a folder that isn't there has none");
+            string notes = "# Title\n\n## Plan\r\nHold the river.\r\nWait.\n\n## Enemies\n- Aragorn: strong\n";
+            Check(Read(MemoryOf("notes", null, notes, "L1")) == "[its notes, not known when they were written]\nHold the river.\nWait.", "an agent that keeps its plan in its notes: that part alone");
+            Check(Read(MemoryOf("notes-late", new[] { ("plan/the-plan", PageOf("After.", first, 101)) }, notes, "L1")) == BattlePlan.None, "where a page came later than the battle the notes don't bring it back");
+            string broken = MemoryOf("broken", null, notes);
+            File.WriteAllText(Path.Combine(broken, "pages.json"), "{\"plan/the-plan\": {\"text\": \"Hold");
+            Check(Read(broken) == BattlePlan.Unreadable, "one that can't be understood isn't called none");
+            using (new FileStream(Path.Combine(dir, "pages.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None)) Check(Read(dir) == BattlePlan.Unreadable, "nor one that another program holds");
+            Check(Read(dir) == p, "and once it is let go it is read");
+
+            // too long: cut at the end of a line, the pages that name this battle go before the others, and what finds no room is named
+            string line = new string('x', 98) + ".";
+            string Lines(int n) => string.Join("\n", Enumerable.Repeat(line, n));
+            string Whole(string name, string text) => "[" + name + ", written " + first + "]\n" + text;
+            dir = MemoryOf("long", new[] { ("plan/the-plan", PageOf(Lines(30), first, 50)), ("plan/newest", PageOf(Lines(40), first, 90)), ("plan/here", PageOf("At castle_V9.\n" + Lines(30), first, 40)), ("plan/old", PageOf("Old.", null, null)) }, null, "L1");
+            p = Read(dir, near: new[] { null, "", "CASTLE_V9" });
+            string[] cut = p.Split('\n');
+            Check(p.StartsWith(Whole("the-plan", Lines(30)) + "\n\n" + Whole("here", "At castle_V9.\n" + Lines(30)) + "\n\n[newest, written") && cut[^2] == "(cut here)" && cut[^1] == "Left out for their length: old" && cut[^3] == line
+                && p.Length - cut[^2].Length - cut[^1].Length - 2 <= BattlePlan.Most && p.Length > BattlePlan.Most - 100, "too long a plan: " + p.Length + " / " + string.Join(" / ", cut.TakeLast(3)));
+            p = Read(MemoryOf("long2", new[] { ("plan/the-plan", PageOf(Lines(79), first, 50)), ("plan/wide", PageOf(new string('y', 90), first, 90)), ("plan/small", PageOf("s", first, 40)) }));
+            Check(p == Whole("the-plan", Lines(79)) + "\nLeft out for their length: wide (" + first + "), small (" + first + ")", "a page of which not even one line fits is left out, and none comes after it: " + p.Substring(p.Length - 120));
+            string words = string.Join(" ", Enumerable.Repeat("word", 2000));
+            p = Read(MemoryOf("long3", new[] { ("plan/the-plan", PageOf(words, first, 50)) }));
+            Check(p.EndsWith(" word\n(cut here)") && p.Length <= BattlePlan.Most + 11 && p.Length > BattlePlan.Most, "only a first line longer than all of it is cut inside, at a space: " + p.Length);
+
+            // names beside ids
+            var names = new Dictionary<string, string> { ["lord_3_1"] = "Khamûl", ["castle_B"] = "Caras", ["town-x"] = "Dale", ["p412_388"] = "the place of this battle" };
+            foreach ((string was, string now) in new[] { ("lord_3_1 holds [castle_B]", "Khamûl [lord_3_1] holds Caras [castle_B]"), ("Khamûl [lord_3_1], khamûl (lord_3_1) and Khamûl lord_3_1", "Khamûl [lord_3_1], khamûl (lord_3_1) and Khamûl lord_3_1"), ("xlord_3_1 lord_3_10 lord_3_1_2", "xlord_3_1 lord_3_10 lord_3_1_2"),
+                ("[lord_3_1, castle_B]", "[Khamûl [lord_3_1], Caras [castle_B]]"), ("town-x.", "Dale [town-x]."), ("lord_9_9 at p412_388", "lord_9_9 at the place of this battle [p412_388]"), ("", ""), ("no id", "no id") })
+                Check(BattlePlan.Named(was, names) == now, "the names beside the ids: " + BattlePlan.Named(was, names));
+            Check(BattlePlan.Named("castle_B", null) == "castle_B" && Read(MemoryOf("named", new[] { ("plan/the-plan", PageOf("Send lord_3_1.", first, 50)) }), names: names).EndsWith("\nSend Khamûl [lord_3_1]."), "and in the plan");
+        }
+
+        /// <summary>The plan on its way through the room: with the first message, from the folder the wake names, and from a wake of before; and my lieutenant's stay as they were.</summary>
+        private static void PlanArrives()
+        {
+            string dir = MemoryOf("way", new[] { ("plan/the-plan", PageOf("Send lord_3_1 over the bridge.", "Autumn 3", 50)) }, EmptyNotes, "L0");
+            foreach (string old in new[] { "", "before " })
+            {
+                string root = NewRoot("plan-way"), battle = "20260104-0000" + (old == "" ? "00" : "01");
+                Room room = NewRoom(root, out _);
+                var asked = new List<string>();
+                Claude.Fake = (p, s) => { lock (asked) asked.Add(p); return Said("{\"wake\": 1, \"note\": \"n\"}"); };
+                JObject one = Wake(battle, 1, "opening"), two = Wake(battle, 2, "field");
+                foreach (JObject w in new[] { one, two })
+                {
+                    if (old == "") { w["about"]["plan_folder"] = dir; w["about"]["names"] = new JObject { ["lord_3_1"] = "Khamûl" }; }
+                    else w["about"]["plan_file"] = Path.Combine(dir, "notes.md");
+                }
+                Lay(root, battle, 1, one);
+                Until(room, () => Answer(root, battle, 1) != null);
+                Lay(root, battle, 2, two);
+                Until(room, () => Answer(root, battle, 2) != null);
+                string head = "\nTHE PLAN OF YOUR REALM'S AGENT FOR THE CAMPAIGN\n" + BattlePlan.BeforeTheLoad + "\n[the-plan, written Autumn 3]\nSend " + (old == "" ? "Khamûl [lord_3_1]" : "lord_3_1") + " over the bridge.\n";
+                Check(asked.Count == 2 && asked[0].Contains(head) && !asked[1].Contains("THE PLAN OF"), old + "the commander reads what its realm's agent has written, once: " + asked.FirstOrDefault());
+            }
+            string none = NewRoot("plan-none"), other = "20260104-000002";
+            Room without = NewRoom(none, out _);
+            string message = null;
+            Claude.Fake = (p, s) => { message = p; return Said("{\"wake\": 1}"); };
+            Lay(none, other, 1, Wake(other, 1, "opening"));
+            Until(without, () => Answer(none, other, 1) != null);
+            Check(message != null && !message.Contains("THE PLAN OF") && !message.Contains("THE WORD OF"), "a realm without an agent has neither a plan nor a word");
+        }
+
+        /// <summary>The word in the messages: where it stands, who gets it again, and its answer's own part (sections 5 and 6).</summary>
+        private static void Words()
+        {
+            const string head = "THE WORD OF YOUR REALM'S AGENT FOR THIS BATTLE\n";
+            var b = new Battle(NewRoot("words"));
+            JObject one = Wake("x", 1, "opening"), two = Wake("x", 2, "field"), three = Wake("x", 3, "fight"), four = Wake("x", 4, "event", 80), five = Wake("x", 5, "event", 120);
+            one["about"]["their_orders"] = new JArray("Zaya: guard Umbar");
+            one["word"] = new JArray("For the whole realm, given D.", "It binds you like an order.");
+            b.Take(1, one);
+            string p = Page.Compose(b, 1, one, new Page.Extra { First = true, Plan = "PLAN" });
+            Check(p.Contains("\n" + head + "- For the whole realm, given D.\n- It binds you like an order.\n\nWHAT YOUR REALM'S AGENT HAD") && p.IndexOf("THE BATTLE\n") < p.IndexOf(head) && p.IndexOf(head) < p.IndexOf("THE PLAN OF"), "the word stands after who fights, before the orders and the plan: " + p);
+            b.Take(2, two);
+            p = Page.Compose(b, 2, two, new Page.Extra { LastTold = 1 });
+            Check(!p.Contains(head), "what it has read it isn't told again");
+            Check(Page.Compose(b, 2, two, new Page.Extra { LastTold = 0 }).Contains(head + "- For the whole realm") && Page.Compose(b, 2, two, new Page.Extra { First = true }).Contains(head + "- For the whole realm"), "but it is when the message that held it got no answer, and in a new conversation");
+            three["word"] = new JArray("This changed while the field was loading, and is what holds now.", "For the whole realm, given E.");
+            three["changes"] = new JArray("infantry moved");
+            b.Take(3, three);
+            p = Page.Compose(b, 3, three, new Page.Extra { LastTold = 2 });
+            Check(p.Contains("WHAT HAS CHANGED SINCE THE LAST WAKE\n- infantry moved\n\n" + head + "- This changed while"), "a change stands after what has changed on the field: " + p);
+            b.Take(4, four);
+            five["word_passed"] = "The losses in your realm's word are passed since 90 s; 40 of your men are lost by now.";
+            b.Take(5, five);
+            p = Page.Compose(b, 5, five, new Page.Extra { LastTold = 2, Missed = b.Between(2, 5) });
+            Check(p.Contains("\nWhy: reason 5\nThe losses in your realm's word are passed since 90 s; 40 of your men are lost by now.\n") && p.Contains(head + "- This changed while"), "since when the losses are passed stands below the cause: " + p);
+            Check(!Page.Compose(b, 4, four, new Page.Extra { LastTold = 3 }).Contains("passed since") && Page.Compose(b, 5, five, new Page.Extra { First = true }).Contains(head + "- This changed while"), "a later conversation gets the newest one");
+
+            BattleAnswer a = BattleAnswers.Read("{\"against_word\": \" The bridge is lost. \"}"), c = BattleAnswers.Read("{\"against_word\": \" \", \"orders\": [{\"formation\": \"infantry\", \"do\": \"stop\"}]}");
+            Check(a.AgainstWord == "The bridge is lost." && !a.Leads && a.Faults.Count == 0 && c.AgainstWord == null && c.Leads && BattleAnswers.Read("{\"against_word\": \"x\"}", true).AgainstWord == null, "why it goes against the word, which gives no order, and which my lieutenant hasn't");
+            foreach (string text in new[] { Room.Instructions("English"), Room.Instructions("English", true), Room.Instructions("English", false, false) })
+                Check(text.Contains("your general fallen, the losses that your realm's word names, an order that ended") && text.Contains("summary.\n\nThe agent that leads your realm on the campaign map can give you a word for a battle.") && text.Contains("\n \"against_word\": \"<only when you go against your realm's word: why>\",\n \"note\""),
+                    "every commander's instructions speak of it");
+            Check(!LieutenantRole.One.Instructions("English").Contains("against_word") && !LieutenantRole.One.Instructions("English").Contains("your realm's word"), "my lieutenant's don't");
         }
 
         /// <summary>The same room for my lieutenant: a folder of its own, no session after a battle, and an order it wrote stays only when I said so.</summary>
