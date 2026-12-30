@@ -509,8 +509,8 @@ namespace BannerlordAgents.WarRoom
             Battle();
             Check(Until(() => File.Exists(Path.Combine(b.Dir, "memory-front", "camp", "lieutenant-handovers.jsonl")) && File.ReadAllText(Path.Combine(b.Dir, "memory-front", "camp", "lieutenant-handovers.jsonl")).Contains("handover-")), "one that has grown long is");
             string asked = b.Fronts.Last().Prompt;
-            Check(asked.StartsWith(FrontRoom.Mark, StringComparison.Ordinal) && asked.Contains("WRITE YOUR HANDOVER NOW") && asked.Contains("It holds Northgate.") && asked.Contains("- Harl [lord_harl]: defend Northgate") && !asked.Contains("lord_far") && !asked.Contains("conversation.txt"),
-                  "asked for in the front's own words, with its card and its lords' orders");
+            Check(asked.StartsWith(FrontRoom.Mark, StringComparison.Ordinal) && asked.Contains("WRITE YOUR HANDOVER NOW") && !asked.Contains("It holds Northgate.") && asked.Contains("- Harl [lord_harl]: defend Northgate") && !asked.Contains("lord_far") && !asked.Contains("conversation.txt"),
+                  "asked for in the front's own words, with its lords' orders; its card stands in the conversation");
             b.Ask(b.Message(3));
             Until(() => b.Got(true, 3) != null);
             Check(b.Fronts.Last().Prompt.Contains("A NEW CONVERSATION ABOUT THIS FRONT BEGINS") && b.Fronts.Last().Prompt.Contains("This one is the front's.") && b.Fronts.Last().Session != b.Fronts.First().Session, "the next conversation begins from it");

@@ -117,8 +117,14 @@ namespace BannerlordAgents
         /// </summary>
         private static readonly Dictionary<string, double> Taken = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<int, Dictionary<string, MyHand>> Hands = new Dictionary<int, Dictionary<string, MyHand>>();
-        /// <summary>The message with whose answer the card that waits was shown last (-1: none): whom I order from then until my yes, he isn't on it.</summary>
+        /// <summary>
+        /// The message with whose answer the card that waits was shown last (-1: none), and how it stood with my own orders in that moment: whom I order from then until my yes, he isn't on it. The message
+        /// alone doesn't say it: a late answer to an older one can show the card once more, with a lord on it whom I had ordered away before.
+        /// </summary>
         private static int _cardAt = -1;
+        private static Dictionary<string, MyHand> _cardHands = new Dictionary<string, MyHand>(StringComparer.OrdinalIgnoreCase);
+        private static Dictionary<string, double> _cardTaken = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        private static int _byHand;
         /// <summary>
         /// What stood in the window when each message of mine went out: which card waited (FrontBook.Showing), and the number of the task's last proposal. A yes or no counts only for what stood there: a late
         /// answer to an older message can show a card after I have written yes, and the messages' numbers don't say so.
@@ -193,6 +199,8 @@ namespace BannerlordAgents
             OnTo.Clear();
             _proposals = 0;
             _cardAt = -1;
+            _cardHands.Clear();
+            _cardTaken.Clear();
             ForReport.Clear();
             FromSave.Clear();
             _reading = null;
@@ -398,13 +406,27 @@ namespace BannerlordAgents
             Follow();
             Wrote[n] = new KeyValuePair<int, bool>(read, typed);
             InTheWindow[n] = new KeyValuePair<int, int>(Book.Showing, _on ? _proposals : 0);
-            Kingdom realm = Realm();
-            if (realm == null) return;
+            if (Realm() == null) return;
+            Hands[n] = HandsNow();
+            if (Hands.Count > 40) foreach (int old in Hands.Keys.OrderBy(k => k).Take(20).ToList()) Hands.Remove(old);
+        }
+
+        /// <summary>Whom of the realm I hold by hand now, and how.</summary>
+        private static Dictionary<string, MyHand> HandsNow()
+        {
             var now = new Dictionary<string, MyHand>(StringComparer.OrdinalIgnoreCase);
-            foreach (Hero h in MobileParty.AllLordParties.Where(p => p?.LeaderHero != null && p.MapFaction == realm).Select(p => p.LeaderHero).ToList())
+            Kingdom realm = Realm();
+            if (realm != null) foreach (Hero h in MobileParty.AllLordParties.Where(p => p?.LeaderHero != null && p.MapFaction == realm).Select(p => p.LeaderHero).ToList())
                 if (Try(() => HandOn(h), null) is MyHand hand && (hand.Called || hand.Order != null)) now[h.StringId] = hand;
-            Hands[n] = now;
-            if (Hands.Count > 40) foreach (int old in Hands.Keys.Where(k => k != _cardAt).OrderBy(k => k).Take(20).ToList()) Hands.Remove(old);
+            return now;
+        }
+
+        /// <summary>A card stands in the window now, with the answer to message n: what I order from here on is later than it.</summary>
+        private static void CardStands(int n)
+        {
+            _cardAt = n;
+            _cardHands = HandsNow();
+            _cardTaken = new Dictionary<string, double>(Taken, StringComparer.OrdinalIgnoreCase);
         }
 
         /// <summary>What a lord has from my own hand now: an order in Party AI Controls, or a call to an army.</summary>
@@ -492,8 +514,9 @@ namespace BannerlordAgents
         {
             FrontCard c = FrontCard.Read(written, GameNow(), out List<string> faults);
             if (faults.Count > 0) { Fault("its card can't stand yet, so it isn't shown: " + string.Join("; ", faults), n, mine); return; }
-            Book.Show(c, n);
-            _cardAt = n;
+            Away(Book.Shown, n);
+            Book.Show(c, n);   // the same card with one on it whom I had ordered away is another showing: my yes from before isn't one to it
+            CardStands(n);
             ShowCard(c, "A front for your lieutenant's hands. It begins with your yes, and not before:", n, "shown");
         }
 
@@ -520,14 +543,14 @@ namespace BannerlordAgents
             FrontCard shown = Book.Shown;
             bool seen = !InTheWindow.TryGetValue(n, out KeyValuePair<int, int> was) || was.Key == Book.Showing;   // the card that waits now stood there when I wrote
             // whom I ordered in the panel, or called to an army, since that card was shown: the book leaves him out of it
+            if (typed && seen) Away(shown, n);
             Book.Name = NameOf;
-            if (typed && seen) foreach (string l in OrderedSince(shown, n)) Book.Leaves(l, "you ordered him yourself");
             string no = Book.Begin(asked, n, typed, read, Now, seen);
             Follow();
             if (no != null)
             {
                 Fault("it hasn't begun: " + no, n, false);
-                if (Book.Shown != null && !Book.Shown.Same(shown)) { _cardAt = n; ShowCard(Book.Shown, "Its card as it is now. It waits for your yes:", n, "shown"); }
+                if (Book.Shown != null && !Book.Shown.Same(shown)) { CardStands(n); ShowCard(Book.Shown, "Its card as it is now. It waits for your yes:", n, "shown"); }
                 return;
             }
             foreach (string l in Book.News())   // who isn't in it for that reason
@@ -551,8 +574,21 @@ namespace BannerlordAgents
         /// </summary>
         private static List<string> OrderedSince(FrontCard shown, int n)
         {
-            int at = _cardAt >= 0 ? Math.Min(_cardAt, n) : n;
-            return shown == null ? new List<string>() : shown.Lords.Where(l => !(_on && FrontCard.In(Book.Running.Lords, l)) && MineSince(l, at)).ToList();
+            bool Since(string lord)
+            {
+                if (_cardAt < 0) return MineSince(lord, n);
+                if (Taken.TryGetValue(lord, out double at) && at > _cardAt && !(_cardTaken.TryGetValue(lord, out double had) && had >= at)) return true;
+                _cardHands.TryGetValue(lord, out MyHand was);
+                return HeroOf(lord) is Hero h && Try(() => HandOn(h), null) is MyHand now && (now.Called && was?.Called != true || now.Order != null && now.Order != was?.Order);
+            }
+            return shown == null ? new List<string>() : shown.Lords.Where(l => !(_on && FrontCard.In(Book.Running.Lords, l)) && Since(l)).ToList();
+        }
+
+        /// <summary>They leave the card that waits: the book keeps that, over a save too, and tells me so when it begins without them.</summary>
+        private static void Away(FrontCard shown, int n)
+        {
+            Book.Name = NameOf;
+            foreach (string l in OrderedSince(shown, n)) Book.Leaves(l, "you ordered him yourself");
         }
 
         /// <summary>The same as my lieutenant reads it.</summary>
@@ -572,12 +608,13 @@ namespace BannerlordAgents
             if (Book.Running == null && Book.Shown == null) { Fault("no task runs that could be changed", n, mine); return; }
             FrontCard before = Book.Running, shown = Book.Shown;
             List<string> had = before?.Lords ?? new List<string>();
+            if (before == null) Away(shown, n);
             string no = Book.Change(fields, n, typed, GameNow());
             Follow();
             if (no != null)
             {
                 bool waits = Book.Shown != null && (!Book.Shown.Same(shown) || Book.Running == null && typed);   // before it begins, words of mine put the card to me anew, also when nothing else of it changes
-                if (waits) _cardAt = n;
+                if (waits) CardStands(n);
                 Fault("its card isn't changed yet: " + no, n, mine && !waits);
                 if (waits) ShowCard(Book.Shown, "Its card as it would be. It waits for your yes:", n, "shown");
             }
@@ -1204,7 +1241,7 @@ namespace BannerlordAgents
         // ---------- my own orders to its lords (lieutenant.task-mine-wins) ----------
 
         /// <summary>I ordered this lord myself: he leaves the task at once and does what I said. how: in words, "you called him to your army".</summary>
-        internal static void Mine(string lord, string how) => TakeOff(lord, how, Math.Max(Lieutenant.LastSent, _cardAt) + 0.5);
+        internal static void Mine(string lord, string how) => TakeOff(lord, how, Math.Max(Lieutenant.LastSent, _cardAt) + 0.5 + 0.001 * (_byHand = (_byHand + 1) % 400));   // each a little later than the last, to be told from one before a card was shown
 
         /// <param name="since">When I gave the order (Taken).</param>
         private static void TakeOff(string lord, string how, double since)
@@ -1747,8 +1784,8 @@ namespace BannerlordAgents
             if (Book.Shown != null && _cardAt >= 0)
             {
                 o["card_at"] = _cardAt;
-                if (Hands.TryGetValue(_cardAt, out Dictionary<string, MyHand> hands))
-                    o["hands"] = JObject.FromObject(hands.ToDictionary(x => x.Key, x => new JObject { ["order"] = x.Value.Order, ["called"] = x.Value.Called }));
+                o["hands"] = JObject.FromObject(_cardHands.ToDictionary(x => x.Key, x => new JObject { ["order"] = x.Value.Order, ["called"] = x.Value.Called }));
+                o["card_taken"] = JObject.FromObject(_cardTaken);
             }
             if (!_on) return o;
             o["came"] = JObject.FromObject(Came);
@@ -1814,8 +1851,9 @@ namespace BannerlordAgents
                 if (Book.Shown != null)
                 {
                     _cardAt = (int?)kept["card_at"] ?? -1;
+                    if (kept["card_taken"] is JObject had) _cardTaken = had.Properties().ToDictionary(p => p.Name, p => (double)p.Value, StringComparer.OrdinalIgnoreCase);
                     if (_cardAt >= 0 && kept["hands"] is JObject hands)
-                        Hands[_cardAt] = hands.Properties().ToDictionary(p => p.Name, p => new MyHand { Order = (string)p.Value["order"], Called = (bool?)p.Value["called"] ?? false }, StringComparer.OrdinalIgnoreCase);
+                        _cardHands = hands.Properties().ToDictionary(p => p.Name, p => new MyHand { Order = (string)p.Value["order"], Called = (bool?)p.Value["called"] ?? false }, StringComparer.OrdinalIgnoreCase);
                 }
                 if (kept["after"] is JObject after) foreach (JProperty p in after.Properties()) After[p.Name] = (string)p.Value;
                 if (!_on) return;
