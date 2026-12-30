@@ -176,6 +176,7 @@ namespace BannerlordAgents
             // Dec 7 (KNOWN-FAULTS 50): only this save's history's won battles, and in a test run only the run's own
             Takings.Reset(_dir, History, Run.Current != null ? Run.Current.H0 : double.NaN);
             InPerson.Reset(_dir, History);
+            BattleReportDesk.Reset(_dir, campaign, History, loadedAt);
         }
 
         /// <summary>
@@ -298,6 +299,8 @@ namespace BannerlordAgents
             Channel named = realm != null ? Agents.Of(realm)?.Channel : null;
             if (named != null) foreach (string id in named.NamedIds()) yield return id;
             if (w != null) foreach (string id in Tools.Runner.Ids(w)) if (id != null) yield return id;
+            // what its commander's reports name: its own lords stood there. A flagged line would come onto the ruler's screen, and nothing of a report may (battle-word.not-for-me)
+            foreach (string id in BattleReportDesk.Ids(realm)) yield return id;
             // the holding of a siege or a battle the realm sees (0.11.3: a siege seen by its camp, the walls just beyond sight, flagged the place's id)
             foreach (SiegeRow g in s.Sieges) if (g.Besieger != null && sees.ContainsKey(g.Besieger)) yield return g.Settlement;
             foreach (BattleRow b in s.Battles) if (b.Settlement != null && b.Attackers.Parties.Concat(b.Defenders.Parties).Any(sees.ContainsKey)) yield return b.Settlement;
@@ -697,6 +700,7 @@ namespace BannerlordAgents
             // 0.31.0 (docs/LIEUTENANT.md "Watches"): the lieutenant's watches, set when the ruler asks it to look out for something, read on this hour as an agent's are;
             // what turns true is shown to the ruler at once and wakes the lieutenant to report it (Lieutenant.Alert)
             if (ag.On && ag.Config.IsLieutenant) Timed(ms, "watches", () => LieutenantWatches(ag, v, m));
+            BattleReportDesk.Hour(ag, v.Hours);
             List<Trigger> triggers = ag.Config.WakeRule ? TakeSorted(v, m, ag.Channel, out digest, ag.Config.WakeSelf ? ag : null) : TakeTriggers(v, m);
             if (ag.Config.WakeSelf && triggers.Count > 0) Watches.Woke(ag.Watches, v.Hours);
             View view = null;
@@ -1477,6 +1481,7 @@ namespace BannerlordAgents
                     // what the war room needs to answer it as a news wake (0.14): the mode, the theatre's recipe, and the names in it
                     News = theatreRecord ?? new { Mode = newsMode }
                 });
+            if (ch.On && !ch.IsLieutenant) BattleReportDesk.Written(fid, number, s.Hours, triggers, sinceLast);
             ms["files"] = (ms.TryGetValue("files", out double filesBefore) ? filesBefore : 0) + Took(filesBegan);
 
             Dictionary<string, int> sizes = Audit.Sizes(sent, out int tokens);

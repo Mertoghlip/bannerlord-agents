@@ -49,6 +49,7 @@
     <Compile Include="..\BannerlordAgents\Battle\BattleWatch.cs" Link="Module\BattleWatch.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleRunner.cs" Link="Module\BattleRunner.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleOurOrders.cs" Link="Module\BattleOurOrders.cs" />
+    <Compile Include="..\BannerlordAgents\BattleReportCut.cs" Link="Module\BattleReportCut.cs" />
     <Compile Include="..\BannerlordAgents\Tools\Expr.cs" Link="Module\Expr.cs" />
   </ItemGroup>
 

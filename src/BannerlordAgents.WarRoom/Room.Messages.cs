@@ -312,6 +312,18 @@ namespace BannerlordAgents.WarRoom
             return refused;
         }
 
+        // ---------- which words call a review ----------
+
+        /// <summary>
+        /// A wake's reasons without the reports of its commander's battles: these may hold any word, also one that calls a strategy review (Config.CouncilAfter), and call none by it. The words
+        /// they are known by are the game's (BattleReports.Text and Later).
+        /// </summary>
+        internal static string WithoutReports(string why)
+            => why == null || !(why.Contains(ReportMark, StringComparison.Ordinal) || why.Contains(LaterMark, StringComparison.Ordinal)) ? why
+                : string.Join("\n", why.Split('\n').Where(l => !l.Contains(ReportMark, StringComparison.Ordinal) && !l.TrimStart('-', ' ').StartsWith(LaterMark, StringComparison.Ordinal)));
+
+        private const string ReportMark = "which the human player fought in person: ", LaterMark = "Your commander on the battle ";
+
         // ---------- reviews before routine wakes ----------
 
         /// <summary>Words that make a wake more than routine: a siege, a battle, a capture, a holding won or lost (item 22: an overdue review goes only ahead of the others).</summary>

@@ -36,6 +36,9 @@ namespace BannerlordAgents.Battle
         /// <summary>Everybody who is out of the battle. The engine gives a fallen man's number to a newcomer, and what the game says of him from then on is the newcomer's.</summary>
         private readonly HashSet<Agent> _gone = new HashSet<Agent>();
         private int _fallen, _theirFallen, _theirFled, _toEngines, _theirToEngines;
+        /// <summary>Men killed or knocked down so far, of its own side and of the other.</summary>
+        internal int Fallen => _fallen;
+        internal int TheirFallen => _theirFallen;
         /// <summary>How many men of the other side have fallen, or fled off the field, so far.</summary>
         internal int TheirLost => _theirFallen + _theirFled;
         /// <summary>

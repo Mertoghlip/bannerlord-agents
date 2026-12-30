@@ -71,7 +71,7 @@ namespace BannerlordAgents.WarRoom
         /// <summary>Pages of the agent's folders that the game (or the handover, or the chronicler) writes: the agent's answers cannot write them.</summary>
         public static readonly HashSet<string> Reserved = new HashSet<string>(StringComparer.Ordinal)
         {
-            "plan/watches", "plan/plan-check", BattleWords, "intelligence/sightings", "intelligence/enemy-holdings", "intelligence/human-player-record", "intelligence/chances-to-strike",
+            "plan/watches", "plan/plan-check", BattleWords, "intelligence/sightings", "intelligence/enemy-holdings", "intelligence/human-player-record", "intelligence/commander-reports", "intelligence/chances-to-strike",
             "notes/handover", "plan/contents", "plan/changes", "notes/contents", "notes/changes", "intelligence/contents", "intelligence/changes"
         };
         /// <summary>What the agent has told the commander of its army for battles against the human player: the look-up battle_words of the game (battle-word.page).</summary>
@@ -1102,6 +1102,10 @@ namespace BannerlordAgents.WarRoom
                 string human = _s.Sections.TryGetValue("YOUR ENEMY, THE HUMAN PLAYER", out string hp) ? hp : "";
                 pages["intelligence/human-player-record"] = new Page { Title = "The human player's record", Desc = "kept by the game: his battles and who won", Body = human.Length > 0 ? human : "Not known yet in this game session." };
                 facts.Add(new Fact { Key = "human", Value = Hash(Regex.Replace(human, @"\d+ (hours?|days?) ago", "")), Page = "intelligence/human-player-record", Weight = 2, Say = (o, n) => o != null ? "the human player's record changed" : null });
+                // what the commander of its armies told of its battles with him (battle-report.page): the game's look-up commander_reports
+                string reports = BookPage(x, "commander_reports") ?? "";
+                pages["intelligence/commander-reports"] = new Page { Title = "Your commander's reports", Desc = "kept by the game: the battles your commander led against the human player, how each went and why", Body = reports.Length > 0 ? reports : "No report yet." };
+                facts.Add(new Fact { Key = "commander-reports", Value = Hash(reports), Page = "intelligence/commander-reports", Weight = 2, Say = (o, n) => o != null ? "your commander's reports changed" : null });
             }
             if (!NoChancesPage)
             {

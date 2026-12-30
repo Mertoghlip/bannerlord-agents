@@ -764,7 +764,7 @@ namespace BannerlordAgents.WarRoom
                 }
                 _recentOrders.RemoveAll(x => (DateTime.Now - x.Key).TotalSeconds > RecentOrderSeconds);
                 if (!_c.Council || _c.Conversation) return;
-                string reasons = Section(pokeText, "WHY YOU ARE ASKED NOW") + "\n" + Section(pokeText, "WHAT CHANGED SINCE YOUR LAST ANSWER");
+                string reasons = WithoutReports(Section(pokeText, "WHY YOU ARE ASKED NOW") + "\n" + Section(pokeText, "WHAT CHANGED SINCE YOUR LAST ANSWER"));
                 foreach (string w in _c.CouncilAfter)
                 {
                     int i = reasons.IndexOf(w, StringComparison.OrdinalIgnoreCase);

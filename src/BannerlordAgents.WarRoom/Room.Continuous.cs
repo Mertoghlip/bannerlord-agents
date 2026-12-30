@@ -553,13 +553,14 @@ namespace BannerlordAgents.WarRoom
                 }
             }
             // a big event calls a strategy review at once (council_after; not the first look, whose report is the whole realm already): kept in 0.18.2's agent-set reviews
+            string searched = WithoutReports(why);
             if (!firstLook)
                 foreach (string w in _c.CouncilAfter)
                 {
                     if (w.StartsWith("First look", StringComparison.OrdinalIgnoreCase)) continue;
-                    int i = why.IndexOf(w, StringComparison.OrdinalIgnoreCase);
+                    int i = searched.IndexOf(w, StringComparison.OrdinalIgnoreCase);
                     if (i < 0) continue;
-                    string line = why.Substring(why.LastIndexOf('\n', i) + 1);
+                    string line = searched.Substring(searched.LastIndexOf('\n', i) + 1);
                     int end = line.IndexOf('\n');
                     _talk.ReviewWanted = (end > 0 ? line.Substring(0, end) : line).Trim().TrimStart('-', ' ');
                     break;

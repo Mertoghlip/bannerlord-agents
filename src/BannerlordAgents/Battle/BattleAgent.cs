@@ -30,7 +30,7 @@ namespace BannerlordAgents.Battle
         private enum Stage { Opening, Field, Ready, Fight, Over }
 
         /// <summary>What was begun as the battle's loading began, before the battle itself has any parts (Frame), for Attach to take up.</summary>
-        private sealed class Early { public MissionState State; public BattleOptions Options; public BattleChannel Channel; public BattleAbout About; public BattleWordSeen Word; public readonly Stopwatch Since = Stopwatch.StartNew(); }
+        private sealed class Early { public MissionState State; public BattleOptions Options; public BattleChannel Channel; public BattleAbout About; public BattleWordSeen Word; public BattleReportMap.Go Go; public readonly Stopwatch Since = Stopwatch.StartNew(); }
 
         /// <summary>After so many errors in our code the agent is out for the battle.</summary>
         private const int ErrorsMost = 3;
@@ -169,6 +169,7 @@ namespace BannerlordAgents.Battle
             if (o.Trial) return e;
             e.Channel = new BattleChannel(DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), o.Room, o.RoomFresh, BattleSeat.FolderOf(false), BattleSeat.StartOf(false));
             if (realm != null) Quietly("the word of the enemy's realm", () => e.Word = new BattleWordSeen(realm.Realm, about, me.Position.X, me.Position.Y));
+            if (realm != null) Quietly("what its realm's agent is to be told", () => e.Go = BattleReportMap.Opens(me, about, realm.Realm, e.Channel.Battle));
             Send(e.Channel, new BattleWake { N = 1, Battle = e.Channel.Battle, Kind = "opening", Asks = "nothing", About = about, Why = { "a battle opens; the field is being loaded" }, Word = e.Word?.First() });
             return e;
         }
@@ -190,6 +191,7 @@ namespace BannerlordAgents.Battle
             _word = e.Word;
             Said.Word = _word?.Now;
             Said.MayRetreat = BattleNoRetreat == null;
+            _go = e.Go;
             _sinceOpened = e.Since;
             _lead = new BattleLead(_opt.WaitSeconds, HoldMost, MenMost, ErrorsMost, LostMost);
         }
@@ -209,6 +211,7 @@ namespace BannerlordAgents.Battle
             Quietly("letting the battle run on", LetGo);
             // after a retreat that went on without it the army comes from its hands all the same
             bool held = led || _hands?.Leads == true;
+            if (held) Quietly("from when on the game's AI leads", () => _aiFrom = Mission.CurrentTime);
             Quietly("handing the army back", () =>
             {
                 Exception e = _hands?.Release();
@@ -433,7 +436,7 @@ namespace BannerlordAgents.Battle
             _field?.NewFrame();
             if (_failedToAttack) { _failedToAttack = false; GiveBack(_lead.Back(Neither, false)); }
             // before the answers: orders that are taken back in the same moment are given to nobody
-            if (_channel?.TakeStopped() is BattleStop stop) { foreach (BattleReply last in _channel.CameWith) Against(last); _stop = stop; GiveBack(_lead.Back("no further answer comes in this battle, " + stop.Why, true)); return; }
+            if (_channel?.TakeStopped() is BattleStop stop) { foreach (BattleReply last in _channel.CameWith) { Against(last); Heard(last); } _stop = stop; GiveBack(_lead.Back("no further answer comes in this battle, " + stop.Why, true)); return; }
             Replies();
             if (_channel != null && _channel.TakeTrouble() is string trouble) { Log.Line("the battle agent: " + trouble); if (Untold(trouble)) Ui.Say(trouble, Colors.Yellow); }
             switch (_stage)
@@ -619,6 +622,7 @@ namespace BannerlordAgents.Battle
         {
             if (_lead.Leads || !_lead.Takes) return;
             _lead.Carried();
+            _aiFrom = null;
             _hands.TakeOver();
             Record("leads", null);
             if (_trial == null) Ui.Say("The agent commands the enemy army.", Colors.Yellow);   // the trial says itself what it does
@@ -707,6 +711,7 @@ namespace BannerlordAgents.Battle
             if (_channel == null) return;
             while (_channel.Take(out BattleReply r))
             {
+                Heard(r);
                 bool ok = r.Ok && r.Answer != null;
                 Record("answer " + r.N, ok ? string.Join("; ", r.Answer.Men.Select(m => m.Said).Concat(r.Answer.Place.Select(p => p.Said)).Concat(r.Answer.Orders.Select(o => o.Said)).Concat(r.Answer.Faults.Select(f => "not understood: " + f))) : "none: " + r.Why);
                 _noAnswer = !ok ? r.Why ?? "no answer came" : r.Answer.Leads ? null : r.Answer.Faults.Count > 0 ? "nothing in its answer could be read (" + r.Answer.Faults[0] + ")" : "it has given no order yet";
@@ -882,8 +887,11 @@ namespace BannerlordAgents.Battle
         {
             // counted also when the agent is out by then
             if (Retreats && !_finished) Quietly("counting who got off the field", () => { if (affected != null && affected.IsHuman && _field.Counts(affected)) _hands.Retreat.Gone(state == AgentState.Killed || state == AgentState.Unconscious); });
+            if (_lead.Out && !_finished && _go != null && _field == null) Quietly("counting the fallen", () => _field = new BattleField(Mission, BattleSeat.Enemy(Mission)));
             if (!_finished) Quietly("counting who is lost", () => _field?.Lost(affected, state));
             Hear("a man's end", () => _field?.Removed(affected, state, blow.IsMissile, affector != null && affector != affected));
+            // and so are the fallen of both sides, for the report to its realm's agent
+            if (_lead.Out && !_finished && _go != null) Quietly("counting the fallen", () => _field?.Removed(affected, state));
         }
         public override void OnScoreHit(Agent affected, Agent affector, WeaponComponentData weapon, bool blocked, bool engine, in Blow blow, in AttackCollisionData hit, float hp, float distance, float difficulty)
         {
@@ -966,14 +974,46 @@ namespace BannerlordAgents.Battle
             string saved = null;
             Quietly("the retreat on the map", () => saved = BattleRetreatMap.End(_channel?.Battle, BattleNoRetreat, _about.Siege, _hands?.Retreat, Mission?.MissionResult, _opt.RetreatRest));
             _finished = true;
+            // one that was out before the armies stood there saw nothing of the battle, but fought it was
+            bool loading = false;
+            Quietly("whether it was fought", () => loading = _stage == Stage.Opening && !(_lead.Out && (_result != null || Mission?.IsDeploymentFinished == true)));
+            if (!loading) Quietly("what its realm's agent is told", Tell);
             Quietly("the end's word", () =>
             {
                 if (_channel == null) return;
-                // one that was out before the armies stood there saw nothing of the battle, but fought it was
-                if (_stage == Stage.Opening && !(_lead.Out && (_result != null || Mission?.IsDeploymentFinished == true))) _channel.Send(new BattleOver { Result = LeftLoading });
+                if (loading) _channel.Send(new BattleOver { Result = LeftLoading });
                 else _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = _result ?? BattleEnd.Left, Recording = BattleLog.File ?? _recording, Retreat = retreat, Saved = saved, Moment = last });
                 _channel.Close();
             });
+        }
+
+        // ---------------------------------------------------------------- for its realm's agent
+
+        /// <summary>What becomes the report to its realm's agent on the map (contract battle-report); null where that realm has none.</summary>
+        private readonly BattleReportMap.Go _go;
+        /// <summary>An answer that asked for the plan or for orders came and could be read.</summary>
+        private bool _heard;
+        /// <summary>From when on (s) the game's own AI leads; null while the agent does, and while its army runs on by itself.</summary>
+        private double? _aiFrom = 0;
+
+        private void Heard(BattleReply r) => _heard |= r.Ok && r.Answer != null && (r.Answer.Leads || r.Answer.Faults.Count == 0 || r.Answer.Write.Count + r.Answer.Engines.Count > 0);
+
+        /// <summary>What became of the word of its realm's agent, for the report; null when none counted.</summary>
+        private string WordSaid() => Said is BattleSaid s ? BattleWord.Became(s.Word, s.MayRetreat, s.Count, s.Refused, s.Retreat, s.Against) : null;
+
+        /// <summary>I leave the field: what the battle knows is noted, and the report itself is made when the battle has ended on the map.</summary>
+        private void Tell()
+        {
+            if (_go == null) return;
+            BattleReport r = _go.Report;
+            while (_channel != null && _channel.Take(out BattleReply late)) Heard(late);   // one that came after the agent was out
+            if (_field != null) { r.Fallen = _field.Fallen; r.RanOff = _field.SideRanOff; r.TheirFallen = _field.TheirFallen; r.NeverCame = _field.ToCome(); }
+            r.LeftByPlayer = _result == null;
+            r.Answered = _heard;
+            r.AiFrom = _heard ? _aiFrom : null;
+            Quietly("what became of the word", () => r.Word = WordSaid());
+            _go.Retreated = Retreats && _hands.Retreat.Declared && Mission?.MissionResult?.PlayerVictory == true;
+            BattleReportMap.Left(_go);
         }
 
         // ---------------------------------------------------------------- small things
@@ -1018,6 +1058,7 @@ namespace BannerlordAgents.Battle
             foreach (MapEventParty p in me.PartiesOnSide(mine)) a.TheirLords.Add(new BattleLord { Name = Leader(p), Men = p.HealthyManCountAtStart });
             if (realm != null)
             {
+                a.RealmAgent = true;
                 RealmAgent r = realm;
                 Quietly("the orders of the enemy's lords", () =>
                 {
@@ -1027,7 +1068,6 @@ namespace BannerlordAgents.Battle
                         if (order != null) (a.TheirOrders ?? (a.TheirOrders = new List<string>())).Add(Leader(p) + ": " + order);
                     }
                 });
-                a.RealmAgent = true;
                 // only where it lies: the battle room reads it, beside the game
                 Quietly("the realm's plan", () => { if (r.Config.Workspace != null) a.PlanFolder = BattleField.Full(Path.Combine(r.Config.Workspace, "memory", Bridge.CampaignId)); });
             }

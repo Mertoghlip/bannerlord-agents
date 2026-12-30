@@ -522,6 +522,8 @@ namespace BannerlordAgents
                 List<string> seen = Agents.Of(w.Realm)?.Chronicle?.Mentioning(new[] { hp.Name, hp.Id }, 60);
                 string text = InPerson.Lookup(w.S, w.Realm, seen);
                 if (text != null) files[InPerson.LookupName] = text;
+                // what the commander of its armies reported of its battles with him (battle-report.page): for a realm's agent alone, and where somebody plays in person
+                if (w.S.HumanPlays && Agents.Of(w.Realm) is RealmAgent agent && agent.On && !agent.Config.IsLieutenant && BattleReportDesk.Page(w.Realm) is string reports) files[BattleReportDesk.LookupName] = reports;
             }
             // what the realm's agent has told the commander of its army for battles against me (battle-word.page)
             if (BattleWordWay.Page(w.S, w.Realm) is string words) files[BattleWordWay.LookupName] = words;

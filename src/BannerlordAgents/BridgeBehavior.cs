@@ -59,6 +59,7 @@ namespace BannerlordAgents
             Vision.Reset();
             LordWatch.Reset();
             BattleEnds.Reset();
+            Battle.BattleReportMap.Reset();
             Forecast.ResetMarks();   // 0.27.0: a battle's measured hours belong to the load they were kept in
             Names.Clear();
             Perf.ResetCapture();
