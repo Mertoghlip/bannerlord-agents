@@ -34,8 +34,10 @@ namespace BannerlordAgents
                 if (g.BesiegerFaction != s.Watched || g.CampBattle == null) continue;
                 BattleRow b = s.Battles.FirstOrDefault(x => x.Attackers.Parties.Contains(g.Besieger) || x.Defenders.Parties.Contains(g.Besieger)) ?? s.Battles.FirstOrDefault(x => World.AtSiegeOf(s, x, g.Settlement));
                 if (b == null) continue;
-                if (g.CampBattle == "storm") { Storms.Add(b.Key); continue; }
-                if (!Told.Add(s.Watched + "|" + b.Key)) continue;
+                // by its place and its beginning: the battle's own key names the attackers' leader, who may fall out of it
+                string key = g.Settlement + "@" + b.StartHours.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                if (g.CampBattle == "storm") { Storms.Add(key); continue; }
+                if (!Told.Add(s.Watched + "|" + key)) continue;
                 // one that was under way at a load has been told of in the game it was saved in
                 if (first && s.Hours - b.StartHours > 1.5) continue;
                 w = w ?? world();
@@ -43,7 +45,7 @@ namespace BannerlordAgents
                 BattleSideRow ours = weDefend ? b.Defenders : b.Attackers, theirs = weDefend ? b.Attackers : b.Defenders;
                 string place = w.Name(g.Settlement);
                 string who = g.CampBattle == "sally" ? "the defenders of " + place + " have come out" + (theirs.Parties.Count > 0 ? " with " + Names(w, theirs) : "")
-                             : (Storms.Contains(b.Key) ? "a relief has turned the storm into a battle outside the walls: " : "") + Names(w, theirs) + (Storms.Contains(b.Key) ? " fight there" : " struck");
+                             : (Storms.Contains(key) ? "a relief has turned the storm into a battle outside the walls: " : "") + Names(w, theirs) + (Storms.Contains(key) ? " fight there" : " struck");
                 string text = "Your siege camp at " + place + " is attacked: " + who + ". Theirs " + Side(theirs) + ", yours " + Side(ours) + ". Nobody leaves this battle until it is over.";
                 Diag.Count("camp attacked");
                 Brain.ToolNotice(text, g.Besieger, s.Hours, g.Settlement, s.Watched, "camp_attacked");

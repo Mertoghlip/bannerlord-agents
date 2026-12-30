@@ -1151,6 +1151,17 @@ namespace BannerlordAgents.Tools
                 }
                 return heading || hrs <= hours;
             }
+            // the ways these marches ask for, side by side ahead of them: at a front a hundred enemies may stand within a day
+            var ahead = new List<KeyValuePair<Common.ClockParty, float[]>>();
+            void Ahead(Common.ClockParty sp, float fromX, float fromY)
+            {
+                if (MightReach(sp, px, py, hours)) ahead.Add(new KeyValuePair<Common.ClockParty, float[]>(sp, new[] { px, py }));
+                PartyRow near = camp.Count == 0 ? null : camp.OrderBy(c => (c.X - fromX) * (c.X - fromX) + (c.Y - fromY) * (c.Y - fromY)).First();
+                if (near != null && MightReach(sp, near.X, near.Y, hours)) ahead.Add(new KeyValuePair<Common.ClockParty, float[]>(sp, new[] { near.X, near.Y }));
+            }
+            foreach (PartyRow e in _enemies) if (e.Besieging == null) Ahead(SeenOf(e), e.X, e.Y);
+            foreach (KeyValuePair<string, ViewParty> kv in SeenLately()) Ahead(Standing(kv.Value), kv.Value.X, kv.Value.Y);
+            WarmWays(ahead);
             foreach (PartyRow e in _enemies)
             {
                 if (at != null && e.InSettlement == at.Id) continue;   // its defenders, named beside them
@@ -1166,7 +1177,10 @@ namespace BannerlordAgents.Tools
             foreach (KeyValuePair<string, ViewParty> kv in SeenLately())
             {
                 ViewParty v = kv.Value;
-                bool heading = at != null && v.Toward == at.Id;
+                bool besieges = v.Doing != null && v.Doing.StartsWith("besieging ", StringComparison.Ordinal), heading = at != null && v.Toward == at.Id;
+                // as those in sight: who besieges another place, who is inside this one (its defenders), and who is shut in by a siege don't count (orders.reach-who)
+                if (besieges && !heading) continue;
+                if (v.Doing != null && v.Doing.StartsWith("inside ", StringComparison.Ordinal) && Holding(v.Entrance) is SettlementRow place && (place.Id == at?.Id || Besieged(place))) continue;
                 if (!InTime(Standing(v), v.X, v.Y, heading, out double hrs)) continue;
                 res.Who.Add(new Comer { Id = kv.Key, Name = v.Name ?? kv.Key, Doing = v.Doing, Strength = v.Strength, Eta = hrs, Heading = heading, SeenAgo = Hours - v.SeenHours });
                 res.Lords += Math.Max(1, v.ArmyParties);
@@ -1200,10 +1214,47 @@ namespace BannerlordAgents.Tools
             return sum;
         }
 
-        /// <summary>The enemy lords and armies nobody of ours sees now who still count where they were last seen (orders.reach-seen): those seen within Safer.SeenHours, at war with us today.</summary>
-        private IEnumerable<KeyValuePair<string, ViewParty>> SeenLately() =>
-            _lastSeen.Where(kv => kv.Value.Kind == "lord" && (kv.Value.Faction == null ? kv.Value.Relation == "enemy" : HostileFaction(kv.Value.Faction)) && !InView(kv.Key) && !Gone(kv.Key)
-                                  && Hours - kv.Value.SeenHours <= Safer.SeenHours && Party(kv.Key).Attached != true);
+        /// <summary>The enemy lords and armies nobody of ours sees now: those seen within Safer.SeenHours, at war with us today, by the realm's memory and what the last load brought back (SightBook).</summary>
+        internal IEnumerable<KeyValuePair<string, ViewParty>> OutOfSight()
+        {
+            bool Counts(KeyValuePair<string, ViewParty> kv) => kv.Value.Kind == "lord" && (kv.Value.Faction == null ? kv.Value.Relation == "enemy" : HostileFaction(kv.Value.Faction)) && !InView(kv.Key) && !Gone(kv.Key)
+                                                              && Hours - kv.Value.SeenHours <= Safer.SeenHours;
+            return _lastSeen.Where(Counts).Concat(SightBook.Of(Realm).Where(kv => !_lastSeen.ContainsKey(kv.Key) && Counts(kv)));
+        }
+
+        private List<KeyValuePair<string, ViewParty>> _seenLately;
+
+        /// <summary>
+        /// The same as they count where they were last seen (orders.reach-seen), each lord once, and by what the realm has seen alone: one who marched in an army when that was last seen counts with it,
+        /// not where he stood before; one seen since without it counts no longer with it. That lords out of sight have formed an army or left one is nothing the realm knows.
+        /// </summary>
+        private List<KeyValuePair<string, ViewParty>> SeenLately()
+        {
+            if (_seenLately != null) return _seenLately;
+            Dictionary<string, ViewParty> all = OutOfSight().ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+            string ArmyInSight(string id) => Party(id) is PartyRow r && r.Attached && r.ArmyLeader != null && r.ArmyLeader != id && InView(r.ArmyLeader) ? r.ArmyLeader : null;
+            var within = new HashSet<string>(all.Where(kv => kv.Value.With != null).SelectMany(kv => kv.Value.With.Where(id => !(all.TryGetValue(id, out ViewParty own) && own.SeenHours > kv.Value.SeenHours))), StringComparer.Ordinal);
+            var list = new List<KeyValuePair<string, ViewParty>>();
+            foreach (KeyValuePair<string, ViewParty> kv in all)
+            {
+                if (within.Contains(kv.Key) || ArmyInSight(kv.Key) != null) continue;
+                ViewParty v = kv.Value;
+                if (v.With != null)
+                {
+                    int men = 0, lords = 0;
+                    float strength = 0;
+                    foreach (string id in v.With)
+                    {
+                        // one of its lords who is in sight now, by himself or in another army, or was seen by himself since
+                        if (Party(id) is PartyRow r && (ArmyInSight(id) != null || (InView(id) && !r.Attached))) { men += r.Men; strength += r.Strength; lords++; }
+                        else if (all.TryGetValue(id, out ViewParty own) && own.SeenHours > v.SeenHours) { men += own.Men; strength += own.With == null ? own.Strength : 0; lords++; }
+                    }
+                    if (lords > 0) v = v.Without(lords, men, strength);
+                }
+                list.Add(new KeyValuePair<string, ViewParty>(kv.Key, v));
+            }
+            return _seenLately = list;
+        }
 
         /// <summary>One out of sight as the clock knows him where he was then, as if he stood there still; under a name of his own, so that the clock keeps the two reckonings apart.</summary>
         private Common.ClockParty Standing(ViewParty v)
