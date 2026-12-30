@@ -409,6 +409,7 @@ namespace BannerlordAgents
                 // the tools first: their call-backs of this hour go out with the next poke
                 Timed(ms, "orders", () => Tools.Runner.OnHour(v, ag));
                 Timed(ms, "look", () => Observe(v, v.Watched, v.WatchedSees, v.HostileToWatched, false));
+                Timed(ms, "front", () => FrontReading.Hour(v, ag));
                 // the realm's numbers at each day's start, for the episode index (0.13, C4)
                 if (ag.On && !ag.Config.IsLieutenant) Episodes.MaybeDay(v);
             }

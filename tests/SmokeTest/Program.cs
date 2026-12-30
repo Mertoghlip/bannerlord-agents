@@ -38,6 +38,7 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--chronicle-load") return ChronicleLoadAlone(args);   // how the realms' histories are read after a load, and ways into closed ground, their checks alone
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
             if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);
+            if (args.Length > 1 && args[0] == "--front") return FrontReadingTime(args);   // what an hour's look at a front costs, on the dashboard's saved pictures
             if (args.Length > 2 && args[0] == "--waysdump") return WaysDump(args);
             if (args.Length > 0 && args[0] == "--coverage") return Coverage(args);
             if (args.Length > 1 && args[0] == "--wake-check") return WakeCheck(args);
@@ -2092,6 +2093,7 @@ namespace SmokeTest
             LieutenantLoadTests(channel);
             LieutenantGoldTests(channel);
             LieutenantWakesTests();
+            FrontWakesChecks();   // Dec 30: what wakes a front in my lieutenant's hands, when it looks, and how it is read
             LieutenantBattleChecks();
             LieutenantBattleGameChecks();
             LieutenantLinesTests();   // Dec 26: a line my lieutenant gave, what became of men sent somewhere, and what in an order had no use
