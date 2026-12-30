@@ -470,6 +470,7 @@
   min: 1.1
   max: 5
   unit: times
+  note: "It is the enemies' strength that must have doubled, not its share of ours."
 - id: lieutenant.task-food-lord
   kind: setting
   says: At how many days of food left or fewer the food of a lord of a task counts as running out.
@@ -513,7 +514,7 @@
   kind: rule
   says: While a danger of a task waits for its answer, the game runs at normal speed at most. When the answer is there or doesn't come, it goes on as fast as I had it. If I speed it up again meanwhile, it stays so for that danger.
   uses: [lieutenant.task-danger, lieutenant.task-slows-on]
-  note: "What I press while a danger waits counts for that danger when it is another speed than the one before: fast after it was slowed, or fast when it wasn't fast before the danger. Back from a pause, mine or one the game makes by itself (a menu, an encounter, a battle that is over), to the speed the danger had set, the slowing goes on, and the answer gives fast-forward back."
+  note: "What I press while a danger waits counts for that danger when it is another speed than the one before: fast after it was slowed, or fast when it wasn't fast before the danger. Back from a pause, mine or one the game makes by itself (a menu, an encounter, a battle that is over), to the speed the danger had set, the slowing goes on, and the answer gives fast-forward back. The fast speed of a wait for my party (UnstoppableFastForwardForPartyWaitTime) counts as fast and is given back as it was."
 - id: lieutenant.task-slows-on
   kind: setting
   says: Whether the game slows down for a danger of a task (1 yes, 0 no).
@@ -550,7 +551,7 @@
   min: 20
   max: 600
   unit: seconds of real time
-  note: "The plan said a minute. Of 428 answers to my own words since Dec 17, 2026 half came within 25 seconds and nine of ten within 69, but 24 took over 90 seconds and one over 180. To ask anew throws away an answer that is almost there. A call that failed says so at once, so this wait only catches a war room that no longer runs."
+  note: "The plan said a minute. Of 428 answers to my own words since Dec 17, 2026 half came within 25 seconds and nine of ten within 69, but 24 took over 90 seconds and one over 180. To ask anew throws away an answer that is almost there. A call that failed says so at once, so this wait only catches a war room that no longer runs. It is counted by the same clock as the answers of an hour. After a jump back the wait begins anew, so that no front sleeps."
 - id: lieutenant.task-no-answer
   kind: rule
   says: If no answer comes in time or it can't be read, the task is asked once more. If that fails too, one line in the message log tells me, its lords go on by their orders, and it is asked again with its next news.
@@ -563,7 +564,7 @@
   min: 5
   max: 200
   unit: answers
-  note: "The hour is the last sixty minutes, not the one on the wall, and an answer that failed counts too. In my games of Dec 27 to 29 a front would have had about one look a day of the game; the fastest real hour held 33 days."
+  note: "The hour is the last sixty minutes, not the one on the wall, and an answer that failed counts too. In my games of Dec 27 to 29 a front would have had about one look a day of the game; the fastest real hour held 33 days. It is counted by a clock that doesn't jump when the laptop's time or time zone is changed; if real time jumps back all the same, the count begins anew."
 - id: lieutenant.task-kept-for-danger
   kind: setting
   says: How many of these answers are kept for danger.
