@@ -41,6 +41,8 @@ namespace BannerlordAgents
         internal static double AvoidHours = 3;
         /// <summary>join_hours, which every order has (Library.JoinHours): who counts in the fight that give_up_odds and bigger_ratio weigh.</summary>
         internal static double JoinHours = 8;
+        /// <summary>radius in patrol.json: how far from the place he keeps when the order says nothing of it.</summary>
+        internal static double PatrolRadius = 40;
         /// <summary>withdraw_hours in harass.json.</summary>
         internal static double WithdrawHours = 12;
 
@@ -272,7 +274,7 @@ namespace BannerlordAgents
                 if (Goes(o, d, Inside.Contains(verb) ? from ?? _w.LordAt(lord) : null, out string at) is string away) return away;
                 if (Besieges(d, at) is string siege) return siege;
                 if (Strange(o) is string strange) return strange;
-                if (Number(o, "radius") is double wide && (wide > Around || wide <= 0))
+                if ((Number(o, "radius") ?? (verb == "patrol" ? PatrolRadius : (double?)null)) is double wide && (wide > Around || wide <= 0))
                     return wide <= 0 ? "with a radius of " + wide.ToString("0.#", Text.Inv) + " nothing holds him near that place" : "a radius of " + wide.ToString("0.#", Text.Inv) + " map units is more than the " + Around.ToString(Text.Inv) + " of a task's area";
                 if (Number(o, "garrison_floor") is double floor && floor != 0) return "a task takes no men out of garrisons";
 

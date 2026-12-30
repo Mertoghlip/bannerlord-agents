@@ -6,7 +6,7 @@ Four parts that can be built and checked apart: the card and its limits, what wa
 
 ## 1. The card and its limits: `FrontCard`, `FrontBook`, `FrontRules` (they need no game)
 
-`FrontCard`: `Name`, `Goal`, `EndsWhen` (texts); `Hold`, `Take`, `Places` (ids of castles, towns and villages: held, may be taken, and others that belong to it); `Lords` (lord ids); `ClanLords` (`bool`: lords of my own clan may be on it); `PullBack` (`double`), `Stay` (`int`, a number for every place of `Hold`), `ReportDays` (`double`); `Given` (`int`, the message of mine whose answer began it or changed it last), `Since` (`double`, hours of the game).
+`FrontCard`: `Name`, `Goal`, `EndsWhen` (texts); `Hold`, `Take`, `Places` (ids of castles, towns and villages: held, may be taken, and others that belong to it); `Lords` (lord ids); `ClanLords` (`bool`: my lieutenant may suggest other lords of my own clan for it; one who stands in `Lords` is allowed whatever this says); `PullBack` (`double`), `Stay` (`int`, a number for every place of `Hold`), `ReportDays` (`double`); `Given` (`int`, the message of mine whose answer began it or changed it last), `Since` (`double`, hours of the game).
 
 - `FrontCard.Read(JObject o, FrontWorld w, out List<string> faults)`: a card as an answer writes it. `faults` are what can't stand, each with the name it is about; a card with faults isn't shown as one that can begin.
 - `card.ToJson()`, `card.Words(FrontWorld w)` (the lines I read, a `List<string>`), `card.Same(FrontCard other)`.
@@ -40,7 +40,7 @@ Settings, `internal static`, for a check to set: `FrontRules.Around`, `FrontCard
 
 - `FrontNews { double Hours, string Kind, string Text, string Lord, string Place, bool Danger }`. `Kind`: `battle`, `siege`, `place`, `host`, `lord`, `food`, `order`, `decision`, `limit`, `quiet`.
 - `FrontWakes.Of(FrontView now, FrontView before, IEnumerable<Trigger> triggers, FrontCard card)`, a list of `FrontNews`: what is new for that task between two hours. `FrontView`: `Hours`, `Lords` (id, `Name`, `InBattle`, `Besieging`, `Leads`, `Prisoner`, `Men`, `Strength`, `FoodDays`, `Near`, the strength of the enemies within a day's march), `Places` (id, `Name`, `Ours`, `Besieged`, `BesiegedByUs`), `Hosts` (`Place`, `Lords`, `Men`, `Strength`).
-- `FrontClock`: `Add(FrontNews n)`; `Due(double hours, DateTime real)`, a `string` (why it looks now) or null; `Take()`, the news of this look, the danger first; `Looked(double hours, DateTime real)`; `Answered()`; `Failed(DateTime real)`; `Left(DateTime real)`, how many answers are left in the hour; `UsedUp(DateTime real)`, `bool`, true once for each time they run out. It reads no clock of its own. `Due` gives `danger`, `news`, `quiet` or `again`, the words `kind` has in `front\chat.json`. Also `Danger` (an `int`, new for each danger), `DangerWaits(DateTime real)` and `GaveUp()` (`bool`, true once when the second answer didn't come either).
+- `FrontClock`: `Add(FrontNews n)`; `Due(double hours, DateTime real)`, a `string` (why it looks now) or null; `Take()`, the news of this look, the danger first; `Looked(double hours, DateTime real)`; `Answered()`; `Failed(DateTime real)`; `Left(DateTime real)`, how many answers are left in the hour; `UsedUp(DateTime real)`, `bool`, true once for each time they run out. It reads no clock of its own. `Due` gives `danger`, `news`, `quiet` or `again`, the words `kind` has in `front\chat.json`. Also `Danger` (an `int`, new for each danger), `DangerWaits(DateTime real)` and `GaveUp()` (`bool`, true once when the second answer didn't come either). `Overdue(DateTime real)`, a `bool`: the answer that is out has taken longer than a task waits; whoever asked then calls `Failed`, and only after that does `Due` give `again`. While an answer is out, `Take()` gives all news no answer has come to.
 - `FrontPace.Next(FrontPace.State s, CampaignTimeControlMode mode, bool dangerWaits, int danger)`: the mode the game is to have now (null: leave it), `s` remembering what I had and for which danger I sped it up again. `danger` is a number that is new for each danger.
 
 ## 3. The talk in the game: `FrontTalk` (static, internal; the game's thread unless said)
@@ -65,6 +65,14 @@ Settings, `internal static`, for a check to set: `FrontRules.Around`, `FrontCard
 - Its instructions: `agent/lieutenant-front.template.md`, in the lieutenant's folder `warroom-front.md`. Without that file no task can begin, and my lieutenant is told why.
 - The lieutenant's own instructions gain a part on tasks: when to show a card, what stands on it, and how `task` is written.
 - The answer the lieutenant's room writes for the game carries `task` as the agent wrote it. Without `warroom-front.md`, `card` and `begin` are left out of it.
+- `LieutenantRoom.Run` starts it. There is no door of its own: a check works through the files.
+- Of `front\chat.json`, `news`, `words`, `lords`, `area`, `orders` and `proposals` are lists of lines. The war room also takes objects or one text. `question` is the question that still stands. A field it doesn't know reaches the prompt whole, under its name in capitals.
+- The first line of every message says which conversation it is, also of one asked again; my lieutenant's own messages stay as they are.
+- A look is known by campaign, load and number together.
+- After a load its conversation goes back to the last answer that save holds, as my lieutenant's own does, and the message says so. A new one begins only when the save is older than the conversation.
+- `again` comes from the game. The war room repeats a failed call by itself as in the other rooms, and stops one the game no longer waits for.
+- It reads `warroom.txt` once, when the war room starts, as my lieutenant's own conversation does; the instructions with every call. It has the same `tools.txt`, and is handed over to a fresh conversation in the same way. Another task begins one of its own.
+- One order for several lords may be written once, with `each` (their ids) in place of `lord`; in the answer's file it is one order for each.
 - The file of an answer always has all its fields; `failed` is true when there was no answer or none that could be read.
 - An answer that names a field twice can't be read (`FrontRoom.Extract`).
 - For checks without Claude: `Claude.Fake`, as in the other rooms; the prompt says which conversation it is in its first line.

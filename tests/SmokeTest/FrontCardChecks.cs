@@ -465,6 +465,15 @@ namespace SmokeTest
             double Usual(string order, string name) => Library.Get(order).Settings.TryGetValue(name, out SettingDef s) ? s.Default : double.NaN;
             Check(Usual("raid", "avoid_hours") == FrontRules.AvoidHours && Usual("harass", "withdraw_hours") == FrontRules.WithdrawHours && Library.JoinHours.Default == FrontRules.JoinHours && new[] { "besiege", "relieve", "gather" }.All(o => double.IsNaN(Usual(o, "near_hours")) || Usual(o, "near_hours") == FrontRules.NearHours),
                   "front numbers: they are the values these options have in the library");
+            double around = FrontRules.Around;
+            try
+            {
+                bool usual = FrontJudgedKnown("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"town_R1\"}").Allowed;
+                FrontRules.Around = 30;
+                Check(usual && FrontKeepsKnown("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"town_R1\"}", "40", "30") && FrontJudgedKnown("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"radius\": 30}").Allowed,
+                      "front numbers: a patrol that names no radius has the usual one, and that one has to lie in the area too");
+            }
+            finally { FrontRules.Around = around; }
             Check(FrontJudgedKnown("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"radius\": 45}").Allowed && FrontKeepsKnown("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"radius\": 46}", "46", "45") && FrontKeepsKnown("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"settings\": {\"Radius\": \"80\"}}", "80")
                   && FrontKeepsKnown("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"radius\": 0}", "nothing holds him") && FrontKeepsKnown("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"radius\": -5}", "nothing holds him") && FrontKeepsKnown("{\"do\": \"adjust\", \"lord\": \"lord_1\", \"radius\": 60}", "60")
                   && FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"then\": {\"do\": \"patrol\", \"at\": \"town_R1\", \"radius\": 60}}", "next", "60"), "front numbers: no patrol wider than the area, and none that the game may range as it likes (0)");

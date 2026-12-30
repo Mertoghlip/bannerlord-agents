@@ -342,6 +342,7 @@
   kind: rule
   says: A task begins only in an answer to words I typed after I could read its card, and only as that card had it. A card that differs in anything is shown to me first and waits for my yes.
   uses: [lieutenant.task-card, lieutenant.unread-proposal, lieutenant.my-word]
+  note: "A lord I ordered away after the card was shown doesn't come with it when I say yes: the task begins without him, and I am told that a word of mine brings him back. The same holds for a changed card that waits."
 - id: lieutenant.task-changed
   kind: rule
   says: What I change in a running task by words I typed holds at once, and I am shown the changed card. A change that my lieutenant thinks of itself waits for my yes.
@@ -384,7 +385,7 @@
   kind: rule
   says: In a task it sends lords only to places, enemies and spots inside its area. The way there and back may lead outside, and a lord who pulls back may go to the nearest castle or town of ours wherever it is.
   uses: [lieutenant.task-area]
-  note: "What an order names has to lie in the area. A lord whose place nobody knows doesn't. A radius larger than the area's own distance, or none at all, isn't allowed. A reach in hours isn't judged, so a chase or a round of recruiting can lead out of the area."
+  note: "What an order names has to lie in the area. A lord whose place nobody knows doesn't. A radius larger than the area's own distance isn't allowed, nor one of nothing, by which the game would choose; an order that names none is looked at with its usual one. A reach in hours isn't judged, so a chase or a round of recruiting can lead out of the area."
 - id: lieutenant.task-never
   kind: rule
   says: No order out of a task moves my gold or my grain, touches garrisons, buildings, wages or plans, calls lords into my army, or deals with another realm. What it thinks right there, it proposes to me.
@@ -432,10 +433,12 @@
   kind: rule
   says: If I order a lord of a task myself, by my lieutenant, in the panel of Party AI Controls or by calling him into my army, he leaves the task at once and does what I said. My lieutenant is told and fills the gap, or tells me that it can't.
   uses: [lieutenant.task, lieutenant.replaces-panel]
+  note: "My yes to something the task proposed is its own order, given with my leave: its lord stays with it, also when the order goes beyond the card. An order of mine in the same answer that puts a lord on the card doesn't take him off. \"As you see fit\" in the panel of Party AI Controls is my order too."
 - id: lieutenant.task-never-over-mine
   kind: rule
   says: An order out of a task never takes the place of one I gave, however much later it comes. A lord comes back into the task only when I say so or agree to it.
   uses: [lieutenant.task-mine-wins, orders.later-word]
+  note: "An answer that was written before I took a lord can't put him back on the card."
 - id: lieutenant.task-lord-gone
   kind: rule
   says: A lord of a task who is taken, or has no party any more, stays on its card. Once he leads a party again he may be ordered there again. One who dies or leaves my realm is struck off, and the next report says so.
@@ -549,6 +552,7 @@
   kind: rule
   says: If no answer comes in time or it can't be read, the task is asked once more. If that fails too, one line in the message log tells me, its lords go on by their orders, and it is asked again with its next news.
   uses: [lieutenant.task-waits]
+  note: "A lord whom the task ordered and whose order the game then refused after a report had named it: one line in the window tells me."
 - id: lieutenant.task-answers-an-hour
   kind: setting
   says: How many answers a task gets at most in an hour of real time.
@@ -606,6 +610,7 @@
   kind: rule
   says: When I take a task back, its lords lift their sieges, go into the nearest castle or town of ours that would hold, and guard it, unless my words say something else. One in a fight does so after it, and one who guards a place of ours stays there.
   uses: [lieutenant.task-taken-back]
+  note: "If no castle or town of ours would hold, he stays where he is. What I order after I took the task back counts for more than the way home."
 - id: lieutenant.task-ends
   kind: rule
   says: When its goal is reached or out of reach, or no lord is left on its card, a task ends with a last report that says so. Its lords then guard where they are, or the nearest place of ours.
@@ -614,6 +619,7 @@
   kind: rule
   says: A running task belongs to the save, with its card, its lords and what it last reported. A load brings it back as that save had it. No answer from the game I left is carried out.
   uses: [lieutenant.task, lieutenant.own-game]
+  note: "Orders of the task that waited for the clock at the save are gone after the load: I am told at both, and the task is asked anew. Its conversation goes back to the last answer the save holds."
 - id: lieutenant.task-seen
   kind: rule
   says: "My lieutenant's window names the running task in one line: how it stands, how many lords and men, and when it last reported. A click shows its card and the button to take it back."
