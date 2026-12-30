@@ -78,11 +78,11 @@ namespace BannerlordAgents
     internal static class FrontWakes
     {
         /// <summary>The setting lieutenant.task-pulls-back (0.3 to 3), for a card that names none.</summary>
-        internal const double PullsBack = 0.75;
+        internal static double PullsBack = 0.75;
         /// <summary>The setting lieutenant.task-grown (1.1 to 5): a danger or a host is told again once it has grown to this many times what it was.</summary>
-        internal const double Grown = 2;
+        internal static double Grown = 2;
         /// <summary>The settings lieutenant.task-food-lord (0 to 10) and lieutenant.task-food-place (0 to 20): food runs out with so many days left for a lord, and for a place of ours under siege (as in the realm's report).</summary>
-        internal const double LordFood = 2, PlaceFood = 3;
+        internal static double LordFood = 2, PlaceFood = 3;
 
         public static List<FrontNews> Of(FrontView now, FrontView before, IEnumerable<Trigger> triggers, FrontCard card)
         {
