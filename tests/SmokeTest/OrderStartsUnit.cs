@@ -649,9 +649,18 @@ namespace SmokeTest
                     _check(got.Is("gather") && Same(got.Now(Stand), want) && Off(got.Now(Pull)) && Off(got.Named(Pull)) && Off(got.Named(Food)),
                            "lieutenant.stand-start: my lieutenant gathers an army with no next order and " + what + ": it stands ready for " + N(want) + " hours, and no limit for pulling back is put in, which is for sieges alone (" + got + "; now " + N(got.Now(Stand)) + ")");
                 }
-                // with a next order the army never stands ready, so whether the number stands there is open; a limit never does
-                Held led = Asks(Then(Gathers(), Next()));
-                _check(led.Is("gather") && (Same(led.Named(Stand), StandStart) || Off(led.Named(Stand))) && Off(led.Named(Pull)) && Off(led.Named(Food)), "lieutenant.limit-start: a gathering for a siege that comes next has no limit itself (" + led + ")");
+                // with a next order the army never stands ready
+                foreach (var (what, order) in new[] { ("a gathering for a siege that comes next", Then(Gathers(), Next())), ("one for a guard that comes next", Then(Gathers(), "{\"do\": \"defend\", \"at\": \"" + Far + "\"}")) })
+                {
+                    Held led = Asks(order);
+                    _check(led.Is("gather") && Off(led.Now(Stand)) && Off(led.Named(Stand)) && !Gives(led.Said, StandStart), "lieutenant.stand-start: " + what + " says what comes next, so no hours for standing ready are put in, nor said (" + led + ")");
+                    _check(led.Is("gather") && Off(led.Named(Pull)) && Off(led.Named(Food)), "lieutenant.limit-start: " + what + " has no limit itself (" + led + ")");
+                    string shown = Shown(order);
+                    _check(shown.Contains(Mine) && !Gives(shown, StandStart), "lieutenant.stand-start: nor does its line in a proposal show any (" + shown + ")");
+                }
+                Asks(Then(Ride, Then("{\"do\": \"gather\", \"at\": \"" + Mine + "\", \"lords\": [\"lord_brand\"]}", Next())));
+                Held between = GoesOn();
+                _check(between.Is("gather") && Off(between.Now(Stand)), "lieutenant.stand-start: so it is with one in the middle of three orders (" + between + ")");
             }
 
             private void FieldForField()
@@ -1282,9 +1291,12 @@ namespace SmokeTest
                 _check(Marks.TryGetValue(name, out string was) && was == mark, entry + ": " + what + (was == mark ? "" : " (" + (was == null ? "no mark was taken" : "it isn't what it was") + ": " + text + ")"));
             }
 
+            /// <summary>One of the new options at the number it has for everybody: nothing the order has of its own.</summary>
+            private static bool Usual(string tool, string option, double value) => Newer.Contains(option) && Library.Get(tool)?.Settings.TryGetValue(option, out SettingDef s) == true && Same(s.Default, value);
+
             /// <summary>The order as the runner has it, every part of it.</summary>
             private static string Facts(Held h) => h.Order == null ? "none" : h.Order.Tool + " at " + h.Order.At + " target " + h.Order.Target + " lords " + string.Join(",", h.Order.Lords) + " places " + string.Join(",", h.Order.Places) + " numbers " + Listed(h.Order.Settings) + " now "
-                + Listed((h.Live ?? new Dictionary<string, double>()).Where(kv => !Newer.Contains(kv.Key) || kv.Value != 0 && kv.Key != "near_hours")) + " then " + h.Order.Then?.ToString(Newtonsoft.Json.Formatting.None) + " why " + h.Order.Why + " source " + h.Order.Source;
+                + Listed((h.Live ?? new Dictionary<string, double>()).Where(kv => !Usual(h.Order.Tool, kv.Key, kv.Value))) + " then " + h.Order.Then?.ToString(Newtonsoft.Json.Formatting.None) + " why " + h.Order.Why + " source " + h.Order.Source;
 
             /// <summary>The game's word on it and its line in force.</summary>
             private string Said(Held h, string lord, string realm)
