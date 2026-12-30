@@ -9,7 +9,7 @@ namespace BannerlordAgents.WarRoom
     /// first words there. Until then the one before is still up, while report.txt is already the new game's: a handover written then, because a battle of mine began or I closed the game,
     /// would have put one campaign's date, orders and lords into the other's memory. After an earlier save of the same campaign it would be paid for and set aside with my next words.
     /// </summary>
-    internal sealed partial class LieutenantRoom
+    internal partial class LieutenantRoom
     {
         /// <summary>
         /// Why the conversation up can't be handed over now: the game has another campaign loaded, or a save from before the conversation's last hour (EnsureTalk takes it back there with my
@@ -39,7 +39,7 @@ namespace BannerlordAgents.WarRoom
         /// takes no answer to them any more (the module: Lieutenant.SentHere), and the conversation would keep a report of the other game. A save that holds them says so to me when I load it
         /// (the module: TellUnanswered). Null when they stand, or when it can't be told: then they are answered.
         /// </summary>
-        private string LeftBehind(JsonObject chat)
+        private protected string LeftBehind(JsonObject chat)
         {
             try
             {
@@ -57,7 +57,7 @@ namespace BannerlordAgents.WarRoom
         /// A load without the lieutenant leaves its folder as it was, so it is passed over. Nothing when there was none; throws when a list can't be read, or its last line isn't whole yet.
         /// Each line has its own time (wall): the file's is only that of its last one, which may be a test run's.
         /// </summary>
-        private (string campaign, JsonObject load) LoadedSince(DateTime then)
+        private protected (string campaign, JsonObject load) LoadedSince(DateTime then)
         {
             string data = Path.Combine(Room.RootOverride ?? RouteTool.DefaultRoot(), "data");
             if (!Directory.Exists(data)) return default;
@@ -77,7 +77,7 @@ namespace BannerlordAgents.WarRoom
             return default;
         }
 
-        private bool IsMine(string folder)
+        private protected bool IsMine(string folder)
         {
             static string Plain(string p) => Path.GetFullPath(p.Trim()).TrimEnd('\\', '/');
             try { return !string.IsNullOrWhiteSpace(folder) && string.Equals(Plain(folder), Plain(_c.AgentDir), StringComparison.OrdinalIgnoreCase); }

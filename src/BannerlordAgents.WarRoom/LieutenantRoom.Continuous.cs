@@ -18,14 +18,14 @@ namespace BannerlordAgents.WarRoom
     /// earlier save begins a new one, from the last handover written before that save's day. Every call of a conversation has the same instructions, tools, model,
     /// effort and thinking cap (continuous_*), so each reads the conversation from the one-hour cache.
     /// </summary>
-    internal sealed partial class LieutenantRoom
+    internal partial class LieutenantRoom
     {
-        private Talk _talk;
-        private string _talkDir, _campaign, _realm;
+        private protected Talk _talk;
+        private protected string _talkDir, _campaign, _realm;
         private DateTime _lastCallEnded = DateTime.MinValue, _gameLooked = DateTime.MinValue, _spareWord = DateTime.MinValue;
         private bool _gameSeen;
         /// <summary>The last message id a call of this message reached (0.18.7), checkpointed once it is answered.</summary>
-        private string _lastUuid;
+        private protected string _lastUuid;
         /// <summary>War room 0.27.0: the maps the last call drew (show_map).</summary>
         private int _lastMaps;
 
@@ -58,11 +58,11 @@ namespace BannerlordAgents.WarRoom
         /// Before a message: the conversation's transcript (or the one it is to be taken back into) put back from the agent's own copy when Claude Code has deleted it; gone both
         /// ways, the conversation cannot be carried on, so this message begins a new one from the latest handover and the notes (0.18.10, KeptTalk).
         /// </summary>
-        private void CheckTranscript()
+        private protected void CheckTranscript()
         {
             if (_talk == null || !_talk.Started || _talkDir == null) return;
             string need = _talk.ForkFrom != null && _talk.ForkAt != null ? _talk.ForkFrom : _talk.SessionId;
-            if (KeptTalk.Ensure(_talkDir, need, _c.ChannelDir, Say) != KeptTalk.State.Missing) return;
+            if (KeptTalk.Ensure(_talkDir, need, _c.SharedDir, Say) != KeptTalk.State.Missing) return;
             Say("Continuous: conversation " + need + " has no transcript left, in Claude Code or in the agent's own copies; this message begins a new conversation from the latest handover.");
             _talk.Reset("the record of your last conversation was lost, so this one begins from your latest handover and notes");
         }
@@ -97,6 +97,12 @@ namespace BannerlordAgents.WarRoom
             else _talk.Unsent = null;   // told
             JsonObject answer = null;
             string problem = r.Ok ? ExtractAnswer(r.Text, out answer) : r.Error;
+            if (NoFront(answer) is string none)
+            {
+                // asked again, so that my words have a true answer now, and not one about a front that never began
+                answer = null;
+                problem = "it takes on a front (\"task\"), and none can be handed to you: " + none + ". Leave \"task\" out and tell your ruler so";
+            }
             bool retried = false;
             if (answer == null && r.Ok)
             {
@@ -210,7 +216,7 @@ namespace BannerlordAgents.WarRoom
         private const string ReceiptKey = "#receipts";
 
         /// <summary>The lines of receipts.log after the last one this conversation was shown (its last 12 when that line is gone), and that line kept.</summary>
-        private List<string> NewReceipts(string file)
+        private protected List<string> NewReceipts(string file)
         {
             List<string> all = Tail(file, 60);
             int from = 0;
@@ -321,8 +327,9 @@ namespace BannerlordAgents.WarRoom
         /// One call in the conversation: begun under a new session (the first) or resumed, with the instructions and tools it began with, its one effort and thinking cap,
         /// the one-hour cache and Claude Code's compaction off. A call that stalls or runs away is asked once more. The conversation's size is kept after each.
         /// </summary>
-        private CallResult Converse(string prompt, string kind, int n, double hours, out string folder)
+        private protected CallResult Converse(string prompt, string kind, int n, double hours, out string folder, CancellationToken cancel = default)
         {
+            prompt = Headed(prompt);
             bool fresh = !_talk.Started;
             RouteTool routes = Routes(_campaign, _realm, n);
             if (fresh)
@@ -335,7 +342,7 @@ namespace BannerlordAgents.WarRoom
                 _talk.StartedHours = hours;
                 _talk.StartedWall = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
                 _talk.StartedWhy = _talk.NextWhy ?? "";
-                _talk.OwnTools = Room.OwnToolNames(Room.ReadShared(Path.Combine(_c.ChannelDir, "tools.txt")) ?? "");
+                _talk.OwnTools = Room.OwnToolNames(Room.ReadShared(Path.Combine(_c.SharedDir, "tools.txt")) ?? "");
                 _talk.ToldHash = null;
                 _talk.Save();
             }
@@ -351,19 +358,19 @@ namespace BannerlordAgents.WarRoom
             // 0.18.9: its earlier conversations word for word, when it began with some (on their own when the way-finding questions are not offered)
             if (_talk.PastTool && _talkDir != null)
             {
-                routes ??= new RouteTool(RouteTool.DefaultRoot(), _logDir, _campaign, _realm, n, "chat") { ChannelDir = _c.ChannelDir, BookOnly = true };
+                routes ??= new RouteTool(RouteTool.DefaultRoot(), _logDir, _campaign, _realm, n, _c.IsFront ? "front" : "chat") { ChannelDir = _c.SharedDir, BookOnly = true };
                 routes.PastMem = _talkDir;
                 routes.PastIds = _talk.Past;
             }
-            folder = Path.Combine(_logDir, "calls", DateTime.Now.ToString("yyyyMMdd"), DateTime.Now.ToString("HHmmss") + "-" + kind + "-" + n);
+            folder = Path.Combine(_logDir, "calls", DateTime.Now.ToString("yyyyMMdd"), DateTime.Now.ToString("HHmmss") + (_c.IsFront ? "-front-" : "-") + kind + "-" + n);
             Directory.CreateDirectory(folder);
             Disk.Record(Path.Combine(folder, "prompt.txt"), prompt);
             // a conversation taken back to an earlier save (0.18.7) resumes the old session just after its checkpoint, as the new session
             bool fork = !fresh && _talk.ForkFrom != null && _talk.ForkAt != null;
             if (!fresh && !fork) { _talk.SinceCheckpoint = true; _talk.Save(); }   // 0.18.8: whatever this call leaves in the conversation is past the last checkpoint
-            if (!fresh && _talkDir != null) KeptTalk.Ensure(_talkDir, fork ? _talk.ForkFrom : _talk.SessionId, _c.ChannelDir, Say);   // 0.18.10: put back if Claude Code deleted it
-            CallResult Call() => Claude.Run(_claude, _talk.SystemFile, prompt, _c.ContinuousModel, _c.ContinuousEffort, _c.ChannelDir, _c.Lookups, _c.ContinuousTimeoutSeconds, _c.ContinuousThinkingCap,
-                                      fork ? _talk.ForkFrom : _talk.SessionId, !fresh, tools: routes, env: Room.ContinuousEnv, stallSeconds: kind.StartsWith("handover", StringComparison.Ordinal) ? Claude.HandoverStallSeconds : 0,
+            if (!fresh && _talkDir != null) KeptTalk.Ensure(_talkDir, fork ? _talk.ForkFrom : _talk.SessionId, _c.SharedDir, Say);   // 0.18.10: put back if Claude Code deleted it
+            CallResult Call() => Claude.Run(_claude, _talk.SystemFile, prompt, _c.ContinuousModel, _c.ContinuousEffort, _c.SharedDir, _c.Lookups, _c.ContinuousTimeoutSeconds, _c.ContinuousThinkingCap,
+                                      fork ? _talk.ForkFrom : _talk.SessionId, !fresh, cancel, tools: routes, env: Room.ContinuousEnv, stallSeconds: kind.StartsWith("handover", StringComparison.Ordinal) ? Claude.HandoverStallSeconds : 0,
                                       forkAt: fork ? _talk.ForkAt : null, forkTo: fork ? _talk.SessionId : null);
             CallResult r = Call();
             // a stall or a runaway asked once more (0.18); Dec 7 (KNOWN-FAULTS 20): a call that died or ended in Claude Code's own error asked again at once, twice at most, from just
@@ -408,7 +415,10 @@ namespace BannerlordAgents.WarRoom
             return r;
         }
 
-        private static bool Reached(CallResult r) => r.Ok || (r.Raw != null && r.Raw.Contains("\"type\":\"assistant\""));
+        /// <summary>A message as it goes out: a front's says in its first line which conversation it is.</summary>
+        private protected virtual string Headed(string prompt) => prompt;
+
+        private protected static bool Reached(CallResult r) => r.Ok || (r.Raw != null && r.Raw.Contains("\"type\":\"assistant\""));
 
         // ---------- the campaign's conversation, and a reload ----------
 
@@ -501,6 +511,7 @@ namespace BannerlordAgents.WarRoom
                 if (h["void"] is JsonValue v && v.TryGetValue(out bool off) && off) continue;
                 double at = Hours(h["hours"]);
                 if (!double.IsNaN(hours) && !double.IsNaN(at) && at > hours + 0.5) continue;
+                if (h["begun"] != null) return null;   // a front was handed over here: the handovers before it are of another one (FrontRoom)
                 string file = Path.Combine(memDir, Str(h["file"]) ?? "");
                 string text = Str(h["file"]) != null ? Disk.Read(file) : null;
                 if (string.IsNullOrWhiteSpace(text)) continue;
@@ -536,7 +547,7 @@ namespace BannerlordAgents.WarRoom
             return name;
         }
 
-        private static List<JsonObject> ReadHandovers(string memDir)
+        private protected static List<JsonObject> ReadHandovers(string memDir)
         {
             var list = new List<JsonObject>();
             string text = Disk.Read(Path.Combine(memDir, HandoverList));
@@ -556,7 +567,7 @@ namespace BannerlordAgents.WarRoom
         /// The moments of a handover: the ruler's own battle beginning (spare.txt fresh; the clock stands still), once the conversation holds compact_at_tokens; the game
         /// closing (its program gone, after it was seen running), once it holds compact_at_close_tokens and the conversation's cache is still warm.
         /// </summary>
-        private void HandoverIfDue()
+        private protected void HandoverIfDue()
         {
             bool battle = SpareWord();
             bool closed = GameClosed();
@@ -570,7 +581,7 @@ namespace BannerlordAgents.WarRoom
         /// <summary>The game has just said the ruler's own battle began (spare.txt), once each time; a word older than two minutes is let go.</summary>
         private bool SpareWord()
         {
-            string file = Path.Combine(_c.ChannelDir, "spare.txt");
+            string file = Path.Combine(_c.SharedDir, "spare.txt");
             try
             {
                 if (!File.Exists(file)) return false;
@@ -639,17 +650,7 @@ namespace BannerlordAgents.WarRoom
             string date = ReportDate(report) ?? Str(ReadChat(_c.ChannelDir)?["date"]) ?? "";
             double hours = _talk.LastHours;
             long before = _talk.Tokens;
-            var facts = new List<string>();
-            foreach (KeyValuePair<string, string> b in Room.Blocks(report))
-                if (b.Key != null && FactSections.Any(f => Room.Key(b.Key).StartsWith(f, StringComparison.Ordinal))) facts.Add((b.Key + "\n" + b.Value.TrimEnd()).Trim());
-            string pac = Str(ReadChat(_c.ChannelDir)?["party_ai"]);
-            if (pac != null && pac.Trim().Length > 0) facts.Add("PARTY AI CONTROLS NOW\n" + pac.Trim());
-            string prompt = "WRITE YOUR HANDOVER NOW: " + why.TrimEnd('.') + ". This conversation ends with it. Your ruler's next message begins a new conversation that holds only your instructions, "
-                            + "this handover, the latest lines of your conversation with him in this save (the whole of it is conversation.txt), what became of your orders lately and the realm's report "
-                            + "of the hour, so put in it everything you will need that those do not hold (this conversation stays readable word for word through the past question, but keep at hand "
-                            + "what you will need). Write it as \"Your handover\" in your instructions says, in its parts and in your own voice, "
-                            + "as plain text beginning with the word HANDOVER and the date (" + date + "). No JSON and no orders: your orders in force carry on as they are."
-                            + (facts.Count > 0 ? " Write the part on orders in force from the game's own list below (as of " + (date.Length > 0 ? date : "its last report") + "), adding what only you know: why each lord has his order and what would end it.\n\n" + string.Join("\n\n", facts) + "\n" : "");
+            string prompt = HandoverRequest(why, date, report);
             Say("Handover (" + why + "): the conversation holds " + before.ToString("N0", CultureInfo.InvariantCulture) + " tokens...");
             CallResult r = Converse(prompt, "handover", n, hours, out string folder);
             string text = r.Ok ? Room.HandoverText(r.Text) : null;
@@ -687,6 +688,25 @@ namespace BannerlordAgents.WarRoom
             return kept;
         }
 
+        /// <summary>What it is asked for its handover: what the next conversation will hold without it, and the game's own list of its orders.</summary>
+        private protected virtual string HandoverRequest(string why, string date, string report)
+        {
+            var facts = new List<string>();
+            foreach (KeyValuePair<string, string> b in Room.Blocks(report))
+                if (b.Key != null && FactSections.Any(f => Room.Key(b.Key).StartsWith(f, StringComparison.Ordinal))) facts.Add((b.Key + "\n" + b.Value.TrimEnd()).Trim());
+            string pac = Str(ReadChat(_c.ChannelDir)?["party_ai"]);
+            if (pac != null && pac.Trim().Length > 0) facts.Add("PARTY AI CONTROLS NOW\n" + pac.Trim());
+            return "WRITE YOUR HANDOVER NOW: " + why.TrimEnd('.') + ". This conversation ends with it. Your ruler's next message begins a new conversation that holds only your instructions, "
+                   + "this handover, the latest lines of your conversation with him in this save (the whole of it is conversation.txt), what became of your orders lately and the realm's report "
+                   + "of the hour, so put in it everything you will need that those do not hold (this conversation stays readable word for word through the past question, but keep at hand "
+                   + "what you will need). Write it as \"Your handover\" in your instructions says, in its parts and in your own voice, "
+                   + "as plain text beginning with the word HANDOVER and the date (" + date + "). No JSON and no orders: your orders in force carry on as they are."
+                   + HandoverFacts(facts, date);
+        }
+
+        private protected static string HandoverFacts(List<string> facts, string date) => facts.Count == 0 ? ""
+            : " Write the part on orders in force from the game's own list below (as of " + (date.Length > 0 ? date : "its last report") + "), adding what only you know: why each lord has his order and what would end it.\n\n" + string.Join("\n\n", facts) + "\n";
+
         /// <summary>The date on the report's first line ("SITUATION AT Summer 20, 1087, 22:00 (refreshed ...)"), or null.</summary>
         internal static string ReportDate(string report)
         {
@@ -707,7 +727,7 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>An in-game hour from a message's field: NaN when it is missing or not a number.</summary>
-        private static double Hours(JsonNode n)
+        private protected static double Hours(JsonNode n)
         {
             if (n is JsonValue v)
             {
