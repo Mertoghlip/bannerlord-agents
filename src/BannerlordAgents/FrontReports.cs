@@ -32,16 +32,16 @@ namespace BannerlordAgents
         /// <summary>I said yes to it, by its number or with the same order written out, in message YesIn of mine.</summary>
         public bool Agreed;
         public int YesIn = -1;
-        /// <summary>The order as it was written.</summary>
-        public JObject Order;
+        /// <summary>The order as it goes out, with the card's limit and with ids; and as the task wrote it.</summary>
+        public JObject Order, Written;
 
-        public JObject ToJson() => new JObject { ["chat"] = Chat, ["index"] = Index, ["run"] = Run, ["lord"] = Lord, ["words"] = Words, ["state"] = State, ["why"] = Why, ["note"] = Note, ["hours"] = Hours, ["number"] = Number, ["agreed"] = Agreed, ["order"] = Order?.DeepClone() };
+        public JObject ToJson() => new JObject { ["chat"] = Chat, ["index"] = Index, ["run"] = Run, ["lord"] = Lord, ["words"] = Words, ["state"] = State, ["why"] = Why, ["note"] = Note, ["hours"] = Hours, ["number"] = Number, ["agreed"] = Agreed, ["order"] = Order?.DeepClone(), ["written"] = Written?.DeepClone() };
 
         public static FrontOrder Read(JObject o) => new FrontOrder
         {
             Chat = (int?)o["chat"] ?? -1, Index = (int?)o["index"] ?? 0, Run = (int?)o["run"] ?? 0, Lord = (string)o["lord"], Words = (string)o["words"] ?? "an order",
             State = (string)o["state"] ?? Taken, Why = (string)o["why"], Note = (string)o["note"], Hours = (double?)o["hours"] ?? 0, Number = (int?)o["number"] ?? 0, Agreed = (bool?)o["agreed"] ?? false,
-            Order = o["order"] as JObject
+            Order = o["order"] as JObject, Written = o["written"] as JObject
         };
     }
 

@@ -116,7 +116,7 @@ namespace SmokeTest
                 Bridge.CampaignId = Campaign1;
                 World();
                 Ready();
-                foreach (Action part in new Action[] { ShownAndBegun, NotOnAnOldYes, ByItsWatches, AnOrder, OnTheDoor, WithTheLimit, OverTheCard, NotAllAtOnce, WhatIOrder, CalledToMyArmy, InThePanel, TheLastLord, OneDies, TakenBackByTheButton, TakenBackInWords, AfterAFight, NoOrderAfterwards, ChangedMeanwhile, ChangedWhileItWaits, NotTwice, OneMessageForAnother, NoAnswer, Unreadable, Reports, AQuestion, ItEnds, Told, TheCardChanges, AChangeOfItsOwn, WithTheSave, ToldOverALoad, SavedWhileItWaits, DangerOverALoad, AnHour, OnTheWay, FromAnotherLoad, WithoutTheFile, InTheOrdersFile, TheWindow, NextOrders, OldSieges, WhatTheGameKnows, MineBesideAChange, MineBeforeTheAnswer, MineAfterwards, TakenBackWhileOneWaits, WaitingAtASave, AnsweredLater, FileWordsAreNoYes, RefusedAfterAReport, AnsweredMeanwhile, FileLost, MyYes, ADifferentOrder, AYesOutsideItsArea, AYesOverALoad, AYesTheGameRefuses, YesByNumber, NoYes, YesBothWays, YesToGold, YesToAnotherRealm, WithoutWhomIOrdered, AChangeWithoutWhomIOrdered, NobodyLeft, WaitingCardOverALoad, DoubledOverALoad, NotTheSameOrder, WrittenBeforeIt, NotABesiegedOne, WhatItReplaces, ANo, AfterTheFight, KeptForDanger, NotTakenAtTheSave, WithoutNumbers, ALateCard, OfAnotherGame, GoldIsNoOrder, OlderAndNewer, ToldNoMore, NoWordsOfMine, DueByItself, OnceMore, WhileItStandsStill, FirstLine, WithHim, HisArmyWithHim, TheWaitingCardToo, TheCardReachesOrders, OffByAChange, TheNextOne, MineAfterMyYes, InTheFrameOfASave, AllSinceTheLast })
+                foreach (Action part in new Action[] { ShownAndBegun, NotOnAnOldYes, ByItsWatches, AnOrder, OnTheDoor, WithTheLimit, OverTheCard, NotAllAtOnce, WhatIOrder, CalledToMyArmy, InThePanel, TheLastLord, OneDies, TakenBackByTheButton, TakenBackInWords, AfterAFight, NoOrderAfterwards, ChangedMeanwhile, ChangedWhileItWaits, NotTwice, OneMessageForAnother, NoAnswer, Unreadable, Reports, AQuestion, ItEnds, Told, TheCardChanges, AChangeOfItsOwn, WithTheSave, ToldOverALoad, SavedWhileItWaits, DangerOverALoad, AnHour, OnTheWay, FromAnotherLoad, WithoutTheFile, InTheOrdersFile, TheWindow, NextOrders, OldSieges, WhatTheGameKnows, MineBesideAChange, MineBeforeTheAnswer, MineAfterwards, TakenBackWhileOneWaits, WaitingAtASave, AnsweredLater, FileWordsAreNoYes, RefusedAfterAReport, AnsweredMeanwhile, FileLost, MyYes, ADifferentOrder, AYesOutsideItsArea, AYesOverALoad, AYesTheGameRefuses, YesByNumber, NoYes, YesBothWays, YesToGold, YesToAnotherRealm, WithoutWhomIOrdered, AChangeWithoutWhomIOrdered, NobodyLeft, WaitingCardOverALoad, DoubledOverALoad, NotTheSameOrder, WrittenBeforeIt, NotABesiegedOne, WhatItReplaces, ANo, AfterTheFight, KeptForDanger, NotTakenAtTheSave, WithoutNumbers, ALateCard, OfAnotherGame, GoldIsNoOrder, OlderAndNewer, ToldNoMore, NoWordsOfMine, DueByItself, OnceMore, WhileItStandsStill, FirstLine, WithHim, HisArmyWithHim, TheWaitingCardToo, TheCardReachesOrders, OffByAChange, TheNextOne, MineAfterMyYes, InTheFrameOfASave, AllSinceTheLast, AStricterLimit, CutOffForGood, OnTheirWayToHim, MyArmy, MineWhileItWaits, MineAndTakenBack, WhatComesAfterItToo, TheLimitOfEach })
                 {
                     FrontTalk.GivenForTest = null;
                     _given.Clear();
@@ -1667,7 +1667,9 @@ namespace SmokeTest
                     new { Asked = later, Mine = Then(Goto("lord_beorn"), Goto("lord_beorn")), Yes = false, What = "another next order" }, new { Asked = later, Mine = later, Yes = true, What = "the same next order" }, new { Asked = later, Mine = Goto("lord_beorn"), Yes = false, What = "no next order" },
                     new { Asked = Defend("lord_beorn").TrimEnd('}') + ", \"lords\": [\"lord_girion\"]}", Mine = Defend("lord_beorn").TrimEnd('}') + ", \"lords\": [\"lord_dain\"]}", Yes = false, What = "other lords" },
                     new { Asked = adjust, Mine = adjust.Replace("3}", "5}"), Yes = false, What = "adjust, which has no place, with another number" }, new { Asked = adjust, Mine = adjust, Yes = true, What = "adjust with the same" },
-                    new { Asked = Defend("lord_beorn"), Mine = Defend("lord_beorn"), Yes = true, What = "what my starting values put in" }
+                    new { Asked = Defend("lord_beorn"), Mine = Defend("lord_beorn"), Yes = true, What = "what my starting values put in" },
+                    new { Asked = Defend("lord_beorn", "town_far").Replace("defend", "besiege"), Mine = Defend("lord_beorn", "town_far").Replace("defend", "besiege"), Yes = true, What = "no word of the limit that the card put into it" },
+                    new { Asked = Defend("lord_beorn", "town_far").Replace("defend", "besiege"), Mine = Defend("lord_beorn", "town_far").Replace("defend", "besiege").TrimEnd('}') + ", \"pull_back\": 2}", Yes = false, What = "another limit" }
                 };
                 foreach (var c in cases)
                 {
@@ -2181,8 +2183,8 @@ namespace SmokeTest
                     bool before = FrontTalk.NextFits("lord_girion", (JObject)next.DeepClone(), out string why);
                     FrontRules.Around = -1;
                     Told("The front lies at the town now.", Task("change", new JObject { ["card"] = Elsewhere() }));
-                    bool fits = FrontTalk.NextFits("lord_girion", (JObject)next.DeepClone(), out why), agreed = FrontTalk.NextFits("lord_dain", (JObject)next.DeepClone(), out string _), other = FrontTalk.NextFits("lord_beorn", (JObject)next.DeepClone(), out string _);
-                    _check(before && !fits && (why ?? "").Contains("outside") && agreed && other, "contract: a next order begins only when the card allows it at that hour, but for one I agreed to; an order that is no front's isn't asked (" + before + ", " + fits + ": " + why + ", " + agreed + ", " + other + ")");
+                    bool fits = FrontTalk.NextFits("lord_girion", (JObject)next.DeepClone(), out why), agreed = FrontTalk.NextFits("lord_dain", (JObject)next.DeepClone(), out string _), other = FrontTalk.NextFits("lord_beorn", (JObject)next.DeepClone(), out string _), nobodys = FrontTalk.NextFits("lord_gothmog", (JObject)next.DeepClone(), out string _);
+                    _check(before && !fits && (why ?? "").Contains("outside") && agreed && !other && nobodys, "contract: a next order begins only when the card allows it at that hour, whatever its lord is on, but for one I agreed to; one who isn't on the card isn't asked (" + before + ", " + fits + ": " + why + ", " + agreed + ", " + other + ", " + nobodys + ")");
                     // at the game's own door
                     string refused = null;
                     Its(Number(Asked()), "\"say\": null");
@@ -2207,7 +2209,7 @@ namespace SmokeTest
                 Told("Yes to that.", Agree(1));
                 FrontTalk.Mine("lord_dain", "you called him to your army");
                 Clock();
-                _check(_given.Count == 0 && All1(Report1(), "orders").Contains("has ordered lord_dain himself"), "lieutenant.task-never-over-mine: my order beats my older yes, also for a lord on no card (" + Given() + ")");
+                _check(_given.Count == 0 && All1(Report1(), "orders").Contains("has ordered lord_dain since that yes"), "lieutenant.task-never-over-mine: my order beats my older yes, also for a lord on no card (" + Given() + ")");
             }
 
             private void InTheFrameOfASave()
@@ -2229,6 +2231,227 @@ namespace SmokeTest
                     Told("Yes, do that.", Task("begin"));
                     _check(OnCard() == "lord_girion", "also for a card that only waits (" + OnCard() + ")");
                 }, "lord_beorn");
+            }
+
+            /// <summary>Of a chain of orders the changed card keeps those before the first that doesn't fit; the rest is gone, also when the change is taken back, and over a save.</summary>
+            private void CutOffForGood()
+            {
+                double around = FrontRules.Around;
+                try
+                {
+                    JObject chat = Three();
+                    Reads(Hour(112000, false));
+                    string third = Then(Goto("lord_girion"), Then(Defend("lord_girion"), Goto("lord_girion")));
+                    Its(Number(chat), Orders1(third));
+                    Clock();
+                    ToolInstance t = Agents.Serving("player_k").Tools.TryGetValue(Orders.HeldBy(_girion.PartyBelongedTo)?.ToolId ?? 0, out ToolInstance x) ? x : null;
+                    bool whole = t?.Order.Then?["then"] != null && Orders.HeldBy(_girion.PartyBelongedTo).HasNext;
+                    _log.Clear();
+                    FrontRules.Around = -1;   // a retreat is still allowed, a guard isn't
+                    Told("The front lies at the town now.", Task("change", new JObject { ["card"] = Elsewhere() }));
+                    Quiet();
+                    string line = _log.FirstOrDefault(l => l.Contains("doesn't come any more")) ?? "";
+                    Orders.HandOrder held = Orders.HeldBy(_girion.PartyBelongedTo);
+                    bool cut = t?.Order.Then == null && !held.HasNext && !held.ToolText.Contains("then");
+                    FrontRules.Around = around;
+                    Told("Back to the castle.", Task("change", new JObject { ["card"] = new JObject { ["hold"] = new JArray("castle_mine"), ["places"] = new JArray() } }));
+                    Quiet();
+                    string kept = FrontTalk.KeepForSave()["on_now"]?["lord_girion"]?["order"]?.ToString(Newtonsoft.Json.Formatting.None) ?? "";
+                    _check(whole && cut && t.Order.Then == null && line.Contains("lord_girion: defend castle_mine") && kept.Contains("goto") && !kept.Contains("then"), "lieutenant.task-changed: a next order that doesn't fit the changed card is cut off for good, with what was to follow it, and I read which (" + whole + ", " + cut + " | " + line + " | " + kept + ")");
+                    // those before it stay
+                    Load();
+                    chat = Three();
+                    Reads(Hour(112000, false));
+                    Its(Number(chat), Orders1(Then(Goto("lord_girion"), Then(Goto("lord_girion"), Defend("lord_girion")))));
+                    Clock();
+                    t = Agents.Serving("player_k").Tools.TryGetValue(Orders.HeldBy(_girion.PartyBelongedTo)?.ToolId ?? 0, out x) ? x : null;
+                    FrontRules.Around = -1;
+                    Told("The front lies at the town now.", Task("change", new JObject { ["card"] = Elsewhere() }));
+                    Quiet();
+                    _check((string)t?.Order.Then?["do"] == "goto" && t.Order.Then["then"] == null && Orders.HeldBy(_girion.PartyBelongedTo).HasNext, "one before it that fits stays (" + t?.Order.Then?.ToString(Newtonsoft.Json.Formatting.None) + ")");
+                }
+                finally { FrontRules.Around = around; }
+            }
+
+            private void OnTheirWayToHim()
+            {
+                Take();
+                Three();
+                // Dain has been called and is still on his way; Beorn has an order to join
+                Army(_girion, _dain);
+                var active = (List<Orders.HandOrder>)Field(typeof(Orders), "Active").GetValue(null);
+                active.Add(new Orders.HandOrder { Id = 9001, Party = _beorn.PartyBelongedTo, Lord = _beorn, Tool = "join", Verb = "join", Target = _dain.PartyBelongedTo, Source = "agent" });
+                _log.Clear();
+                FrontTalk.Mine("lord_girion", "you ordered him yourself");
+                _check(FrontTalk.Book.Running == null && _log.Any(l => l.Contains("lord_dain") && l.Contains("lord_beorn") && l.Contains("left the task")), "lieutenant.task-mine-wins: those on their way to his army, and one with an order to join it, go with him (" + OnCard() + " | " + Log() + ")");
+                Clock();
+                _check(_given.Count == 0, "and nobody is sent home out of it (" + Given() + ")");
+            }
+
+            private static string Beside(string order, string lord) => order.Substring(0, order.Length - 1) + ", \"lords\": [\"" + lord + "\"]}";
+
+            /// <summary>My yes, and then an order of mine through my lieutenant, while both wait for the clock.</summary>
+            private void MineWhileItWaits()
+            {
+                Take();
+                JObject chat = Three();
+                Its(Number(chat), Asks(Goto("lord_girion"), Beside(Goto("lord_dain"), "lord_beorn")));
+                Told("Yes to both.", Agree(1, 2));
+                Told("But Girion and Beorn guard my castle.", Gives(Defend("lord_girion"), Defend("lord_beorn")));
+                string yet = OnCard();
+                Clock();
+                string became = All1(Report1(), "orders");
+                _check(yet == All3 && OnCard() == "lord_dain" && _given.Count == 0 && became.Contains("has ordered lord_girion since that yes") && became.Contains("has ordered lord_beorn since that yes"), "lieutenant.task-never-over-mine: an order of mine that still waits for the clock beats my older yes, for its lord and for one it names beside him; nobody is off the card before it is given (" + yet + ", " + OnCard() + ", " + Given() + " | " + became + ")");
+                // the other way round, and an order of mine that the game refuses
+                Load();
+                Take();
+                chat = Three();
+                Its(Number(chat), Asks(Goto("lord_girion"), Goto("lord_dain")));
+                Told("Girion guards the town.", Gives(Defend("lord_girion", "town_far")));
+                Told("Yes to both.", Agree(1, 2));
+                Clock();
+                _check(OnCard() == All3 && Given().Contains("lord_girion goto") && Given().Contains("lord_dain goto"), "a yes after it is the later word, and one that the game refuses takes nobody off (" + OnCard() + ", " + Given() + ")");
+            }
+
+            /// <summary>An order of mine and the end of the task, or a change that takes its lord off the card, in one answer.</summary>
+            private void MineAndTakenBack()
+            {
+                foreach (string how in new[] { "back", "changed", "refused" })
+                {
+                    Load();
+                    foreach (Hero h in new[] { _girion, _beorn, _dain }) Alone(h);
+                    Orders.Reset();
+                    Take();
+                    _given.Clear();
+                    Three();
+                    Army(_girion, _dain);
+                    _log.Clear();
+                    Told("Girion does what I say now.", Gives(Defend("lord_girion", how == "refused" ? "town_far" : "castle_mine")) + ", " + (how == "changed" ? With("lord_beorn") : Task("take_back")));
+                    Frame();
+                    Clock();
+                    Frame();
+                    Clock();
+                    string sent = string.Join(",", _given.Select(o => o.Lord).OrderBy(x => x, StringComparer.Ordinal)), line = _log.FirstOrDefault(l => l.Contains("off its card") || l.Contains("is over:")) ?? "";
+                    _check(how == "back" ? sent == "lord_beorn" && !line.Contains("lord_girion") : how == "changed" ? sent == "" && OnCard() == "lord_beorn" && line.Contains("lord_girion and lord_dain are off its card and go by your own order") : sent == "lord_beorn,lord_dain,lord_girion",
+                           how == "refused" ? "lieutenant.task-lords-after: when the game refuses that order he goes home like the others (" + Given() + ")"
+                                            : "lieutenant.task-mine-wins: whom I order in the very answer that " + (how == "back" ? "takes the front back" : "takes him off the card") + " isn't sent home, nor who marches with him (" + Given() + " | " + line + ")");
+                }
+                foreach (Hero h in new[] { _girion, _beorn, _dain }) Alone(h);
+            }
+
+            /// <summary>Of a chain of orders only the last has a number that the card's new limit reaches.</summary>
+            private void WhatComesAfterItToo()
+            {
+                JObject chat = Three();
+                Reads(Hour(112000, false));
+                Its(Number(chat), Orders1(Then(Goto("lord_girion"), Then(Goto("lord_girion"), Defend("lord_girion")))) + ", " + Asks(Then(Goto("lord_dain"), Defend("lord_dain"))));
+                Told("Yes to that.", Agree(1));
+                Clock();
+                ToolInstance Of(Hero h) => Agents.Serving("player_k").Tools.TryGetValue(Orders.HeldBy(h.PartyBelongedTo)?.ToolId ?? 0, out ToolInstance x) ? x : null;
+                double Now1(JObject o) => FrontCard.Number(o?["strike_below"] ?? o?["settings"]?["strike_below"]) ?? double.NaN;
+                ToolInstance his = Of(_girion), dains = Of(_dain);
+                double first = Now1(his?.Order.Then?["then"] as JObject), agreed = Now1(dains?.Order.Then);
+                _log.Clear();
+                Told("Pull back sooner.", Task("change", new JObject { ["card"] = new JObject { ["pull_back"] = 0.4 } }));
+                Quiet();
+                string line = _log.FirstOrDefault(l => l.Contains("the card's limit of 0.4")) ?? "";
+                double now = Now1(his?.Order.Then?["then"] as JObject);
+                Told("No, hold out longer.", Task("change", new JObject { ["card"] = new JObject { ["pull_back"] = 0.9 } }));
+                Quiet();
+                double after = Now1(his?.Order.Then?["then"] as JObject), kept = Now1(FrontTalk.KeepForSave()["on_now"]?["lord_girion"]?["order"]?["then"]?["then"] as JObject);
+                _check(his != null && !(first <= 0.4) && now == 0.4 && after == 0.4 && kept == 0.4 && line.Contains("goes on, and what comes after it, lord_girion: defend castle_mine") && line.Contains("carries the card's limit of 0.4 now"),
+                       "lieutenant.task-limit-in-orders: a stricter limit is written into what comes after his order at the change, two steps on too, and kept for a save; a looser one isn't (" + first + ", " + now + ", " + after + ", " + kept + " | " + line + ")");
+                _check(dains?.Order.Then != null && (Now1(dains.Order.Then).Equals(agreed)) && !line.Contains("lord_dain"), "what I agreed to stays out of it (" + agreed + ", " + Now1(dains?.Order.Then) + ")");
+            }
+
+            /// <summary>Each order that carries the limit has an option of its own for it; its rules read that from the run itself, every hour (Runner.Scope).</summary>
+            private void TheLimitOfEach()
+            {
+                var on = (Dictionary<string, FrontOrder>)Field(typeof(FrontTalk), "OnNow").GetValue(null);
+                foreach ((string verb, string at, string option, string more) in new[] { ("raid", "town_far", "avoid_ratio", ""), ("relieve", "castle_mine", "pull_back", ""), ("gather", "castle_mine", "pull_back", ", \"lords\": [\"lord_dain\"]"), ("besiege", "town_far", "pull_back", "") })
+                {
+                    Load();
+                    Orders.Reset();
+                    JObject card = Card(All3.Split(','));
+                    card["take"] = new JArray("town_far");
+                    card["pull_back"] = 0.75;
+                    Told("Take over the orc front.", Shows(card));
+                    Told("Yes, do that.", Task("begin"));
+                    JObject chat = Asked();
+                    Reads(Hour(112000, false));
+                    Its(Number(chat), Orders1(Defend("lord_girion")));
+                    Clock();
+                    Orders.HandOrder held = Orders.HeldBy(_girion.PartyBelongedTo);
+                    if (held == null || !Agents.Serving("player_k").Tools.TryGetValue(held.ToolId, out ToolInstance made)) { _check(false, verb + " could not be tried: he holds no order"); continue; }
+                    // as in AStricterLimit: the guard he got becomes the game's own order of that kind
+                    made.Def = Library.Get(verb);
+                    made.Settings[option] = 0.75;
+                    held.Tool = verb;
+                    held.Stops = null;
+                    on["lord_girion"].Order = JObject.Parse("{\"lord\": \"lord_girion\", \"do\": \"" + verb + "\", \"at\": \"" + at + "\", \"" + option + "\": 0.75" + more + "}");
+                    _log.Clear();
+                    Told("Pull back sooner.", Task("change", new JObject { ["card"] = new JObject { ["pull_back"] = 0.4 } }));
+                    Quiet();
+                    _check(made.Settings.TryGetValue(option, out double now) && now == 0.4, "lieutenant.task-limit-in-orders: the stricter limit reaches " + verb + " under way, as its " + option + " (" + now + " | " + Log() + ")");
+                }
+            }
+
+            private void MyArmy()
+            {
+                HandOver();
+                FrontTalk.MyOrder(AgentChannel.OrderFrom(JObject.Parse("{\"do\": \"my_army\", \"at\": \"castle_mine\", \"lords\": [\"lord_beorn\"]}"), null, -1, "chat-900.json"), 900);
+                bool talk = OnCard() == "lord_girion";
+                Load();
+                HandOver();
+                Frame();
+                Calls(_beorn, _me);
+                SaveAndLoad();   // no frame between
+                _check(talk && OnCard() == "lord_girion", "lieutenant.task-mine-wins: an army I raise takes its lords off the task, and so does a call in the very frame of a save (" + talk + ", " + OnCard() + ")");
+            }
+
+            private void AStricterLimit()
+            {
+                JObject card = Card(All3.Split(','));
+                card["take"] = new JArray("town_far");
+                card["pull_back"] = 0.75;
+                Told("Take over the orc front.", Shows(card));
+                Told("Yes, do that.", Task("begin"));
+                JObject chat = Asked();
+                Reads(Hour(112000, false));
+                Its(Number(chat), Orders1(Defend("lord_girion")));
+                Clock();
+                // no wars stand here, so the door lets nothing against an enemy's town through: the order is the game's own harass from here on, with the limit its card gave it
+                Orders.HandOrder held = Orders.HeldBy(_girion.PartyBelongedTo);
+                int run = held?.ToolId ?? 0;
+                var on = (Dictionary<string, FrontOrder>)Field(typeof(FrontTalk), "OnNow").GetValue(null);
+                if (run > 0 && Agents.Serving("player_k").Tools.TryGetValue(run, out ToolInstance made))
+                {
+                    made.Def = Library.Get("harass");
+                    made.Settings["withdraw_at"] = 0.75;
+                    held.Tool = "harass";
+                    held.Stops = null;
+                    on["lord_girion"].Order = JObject.Parse("{\"lord\": \"lord_girion\", \"do\": \"harass\", \"at\": \"town_far\", \"settings\": {\"withdraw_at\": 0.75}}");
+                }
+                double Limit() { Quiet(); return Agents.Serving("player_k").Tools.TryGetValue(run, out ToolInstance t) && t.Settings.TryGetValue("withdraw_at", out double v) ? v : double.NaN; }
+                string said = Receipts();
+                double first = Limit();
+                _log.Clear();
+                Told("Pull back sooner.", Task("change", new JObject { ["card"] = new JObject { ["pull_back"] = 0.5 } }));
+                double stricter = Limit();
+                bool line = _log.Any(l => l.Contains("lord_girion: harass town_far") && l.Contains("carries the card's limit of 0.5 now"));
+                _log.Clear();
+                Told("No, hold out longer.", Task("change", new JObject { ["card"] = new JObject { ["pull_back"] = 0.9 } }));
+                double after = Limit();
+                SaveAndLoad();   // the run is the game's to keep; what I know of it keeps the number
+                double Known() => FrontCard.Number(on.TryGetValue("lord_girion", out FrontOrder x) ? (x.Order["settings"]?["withdraw_at"] ?? x.Order["withdraw_at"]) : null) ?? double.NaN;
+                double kept = Known();
+                _check(run > 0 && first == 0.75 && stricter == 0.5 && after == 0.5 && kept == 0.5 && line && !_log.Any(l => l.Contains("carries the card's limit")), "lieutenant.task-limit-in-orders: a stricter limit on the changed card reaches an order under way, a looser one doesn't (" + run + ", " + first + ", " + stricter + ", " + after + ", " + kept + ", " + line + " | " + said.Split('\n').Last() + ")");
+                // the front makes it stricter still by itself: a card less strict than that loosens nothing
+                typeof(FrontTalk).GetMethod("IsOnNow", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, new object[] { new FrontOrder { Lord = "lord_girion", Order = JObject.Parse("{\"lord\": \"lord_girion\", \"do\": \"adjust\", \"withdraw_at\": 0.3}") } });
+                double own = Known();
+                _log.Clear();
+                Told("Pull back a little sooner.", Task("change", new JObject { ["card"] = new JObject { ["pull_back"] = 0.4 } }));
+                _check(own == 0.3 && Known() == 0.3, "lieutenant.task-limit-in-orders: a number the front made stricter by itself isn't loosened by the card's (" + own + ", " + Known() + ")");
             }
 
             private void AllSinceTheLast()

@@ -101,6 +101,41 @@ namespace BannerlordAgents
             return null;
         }
 
+        /// <summary>
+        /// The next orders of the order a party holds are cut off for good but for the first so many (Dec 30: a front's card has changed, FrontTalk.UnderWay). When it is over its lord goes on guard, as if none
+        /// had been named. The same order given once more, with its next ones, is another one then.
+        /// </summary>
+        internal static void CutNext(MobileParty p, int keep)
+        {
+            HandOrder o = HeldBy(p);
+            if (o == null) return;
+            o.Signature = null;
+            if (keep <= 0)
+            {
+                o.HasNext = false;
+                if (o.ToolText != null && new[] { ", then ", "; then " }.Select(x => o.ToolText.IndexOf(x, StringComparison.Ordinal)).Where(i => i > 0).DefaultIfEmpty(-1).Min() is int at && at > 0) o.ToolText = o.ToolText.Substring(0, at);
+            }
+            int run = o.ToolId;
+            if (run > 0) Background.PostFirst("next orders cut off", () => Runner.CutNext(run, keep));
+            Changed();
+        }
+
+        /// <summary>The order that comes as the step-th after the one a party holds goes by these numbers when its hour comes (Dec 30: the stricter limit of a front's changed card, FrontTalk.Tighter).</summary>
+        internal static void NextNumbers(MobileParty p, int step, Dictionary<string, double> numbers)
+        {
+            HandOrder o = HeldBy(p);
+            if (o == null || o.ToolId <= 0) return;
+            int run = o.ToolId;
+            o.Signature = null;   // given once more with the old ones it is another order
+            Background.PostFirst("a next order's numbers", () => Runner.NextNumbers(run, step, numbers));
+        }
+
+        /// <summary>Whom the order to join an army takes him to; null when he holds none.</summary>
+        internal static MobileParty Joins(MobileParty p) => HeldBy(p) is HandOrder o && (o.Tool == "join" || o.Verb == "join") ? o.Target : null;
+
+        /// <summary>The lords with an order to join one of these parties.</summary>
+        internal static List<string> Joining(ICollection<MobileParty> to) => Active.Where(o => Joins(o.Party) is MobileParty t && to.Contains(t) && o.Lord != null).Select(o => o.Lord.StringId).ToList();
+
         /// <summary>A tool order's at and places as the game's holdings, for the volunteers' count (0.16); spots and unknown ids left out.</summary>
         private static Settlement[] StopsOf(string at, IEnumerable<string> places)
         {
