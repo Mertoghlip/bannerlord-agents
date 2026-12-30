@@ -55,7 +55,7 @@
   note: Settled by the chat for my own game on Dec 25, 2026 (card mygame-guards-who-else). Not seen in play yet.
 - id: mods.guards-closed
   kind: rule
-  says: Only my bodyguards get into their formation, by whatever way a man can join one. New men go to the ordinary formation of their kind.
+  says: Only my bodyguards get into their formation, by whatever way a man can join one. New men go to the formation in which a man of their kind fell, never into this one.
   uses: [mods.my-bodyguards]
   note: "My words, Dec 25, 2026: \"When I have my bodyguards as a separate formation, it should make certain that no other men join that formation, even when new men come as reinforcements. I have seen this happen before and we should look at every possible case and make sure that that formation only includes my bodyguards\". The battle agent's fact about it is battle-game.guards-closed. I myself may stand in it."
 - id: mods.guards-not-replaced
@@ -118,13 +118,13 @@
   kind: fact
   says: The game has moves for getting on and off a horse, camel, elephant, chariot or warg, and for no other mount. If a man starts getting off another one, such as a spider, the engine reads bad memory in every frame and the battle stands still.
   known_from: read
-  where: "The engine at +0x637250, asked from +0x6056fe (off) and +0x605b6d (on), reads monster_usage_mounting of the set human by mount_id. The spider's entries are in LOTRLOME_Armory\\ModuleData\\MonsterUsage\\LOTR\\lotr_monster_usage_spider.xslt, which no project.mbproj names. Seen on Dec 28, 2026, 01:01. That the rider in that battle sat on a spider is inferred, not seen"
+  where: The engine at +0x637250, asked from +0x6056fe (off) and +0x605b6d (on), reads monster_usage_mounting of the set human by mount_id. The spider's entries are in LOTRLOME_Armory\ModuleData\MonsterUsage\LOTR\lotr_monster_usage_spider.xslt, which no project.mbproj names. Seen on Dec 28, 2026, 01:01. That the rider in that battle sat on a spider is inferred, not seen
   version: 1.4.8
 - id: mods.gets-off-when-told
   kind: fact
   says: "A soldier other than me gets off his mount in only two cases: his riding order is \"dismount\", or a script sends him on without his mount, which only the jousting tournament does. With \"free\" or \"mount\" he stays up."
   known_from: read
-  where: "The engine at +0x6a88f0 (order 2) and +0x6a792c (AIScriptedFrameFlags.GoWithoutMount), the only two places that lead to the get-off flag at +0x6ae1b7"
+  where: The engine at +0x6a88f0 (order 2) and +0x6a792c (AIScriptedFrameFlags.GoWithoutMount), the only two places that lead to the get-off flag at +0x6ae1b7
   version: 1.4.8
 - id: mods.stays-in-the-saddle
   kind: rule
@@ -138,32 +138,32 @@
   note: "The falling-off part has been in since Oct 29, 2026: a dwarf who died on a warg crashed the battle. Getting on and off came on Dec 28, 2026."
 - id: mods.ground-hangs
   kind: fact
-  says: "The engine takes a place as ground men can stand on only when the walking layer lies less than 1.5 m above or below the ground there. Anywhere else the place counts as closed, however level it is."
+  says: The engine takes a place as ground men can stand on only when the walking layer lies less than 1.5 m above or below the ground there. Anywhere else the place counts as closed, however level it is.
   known_from: read
-  where: "The engine at +0x4e0740, asked by WorldPosition.GetNavMesh (+0x5575b0) with the margin at +0xb2b65c, and so by Mission.IsOrderPositionAvailable"
+  where: The engine at +0x4e0740, asked by WorldPosition.GetNavMesh (+0x5575b0) with the margin at +0xb2b65c, and so by Mission.IsOrderPositionAvailable
   version: 1.4.8
 - id: mods.ground-coarse
   kind: fact
-  says: "On ground made from the campaign map the walking layer now and then has only a few hundred large flat pieces instead of about 100,000 small ones. They hang up to 8 m off the ground, and some plain ground has no layer at all."
+  says: On ground made from the campaign map the walking layer now and then has only a few hundred large flat pieces instead of about 100,000 small ones. They hang up to 8 m off the ground, and some plain ground has no layer at all.
   known_from: tried
   where: "ProceduralScenes, navmesh.bin. Seen in my battle of Dec 28, 2026, 16:52: 54% of the field counted as closed. Its map maker, run outside the game, gave such a layer on 14 of 187 maps, all flat; the same place got a good one from another direction"
   version: 1.4.8
 - id: mods.ground-closed-by-nature
   kind: fact
-  says: "In its good layers the map maker closes only water deeper than 2 m and what lies near a castle, a house, a wall or a rock. It makes no slope steeper than 30 degrees, so none is closed for that."
+  says: In its good layers the map maker closes only water deeper than 2 m and what lies near a castle, a house, a wall or a rock. It makes no slope steeper than 30 degrees, so none is closed for that.
   known_from: tried
   where: "ProceduralScenes: 173 maps made outside the game on Dec 28, 2026. Closed level ground lies at most 21.6 m from a single rock and 35.3 m from anything else"
   version: 1.4.8
 - id: mods.ground-follows
   kind: rule
-  says: "Before a battle opens on ground made from the campaign map, a coarse walking layer is written anew, close to the ground everywhere. Closed stays only what is steep, deep under water, or near a castle, a house or a rock."
+  says: Before a battle opens on ground made from the campaign map, a coarse walking layer is written anew, close to the ground everywhere. Closed stays only what is steep, deep under water, or near a castle, a house or a rock.
   because: [mods.ground-hangs, mods.ground-coarse, mods.ground-closed-by-nature]
-  note: "Built on Dec 28, 2026, after half of a field was closed for no reason. TAOMProceduralScenes 0.4.0, WalkingGround.cs; the switch is ground.txt."
+  note: Built on Dec 28, 2026, after half of a field was closed for no reason. TAOMProceduralScenes 0.4.0, WalkingGround.cs; the switch is ground.txt.
 - id: mods.ground-as-made
   kind: rule
-  says: "A good layer is never touched, and no layer on a map with a bridge, as the deck rightly lies above the river. Whatever goes wrong while a layer is looked at, the map stays exactly as the map maker made it, and the battle opens as before."
+  says: A good layer is never touched, and no layer on a map with a bridge, as the deck rightly lies above the river. Whatever goes wrong while a layer is looked at, the map stays exactly as the map maker made it, and the battle opens as before.
   because: [mods.ground-coarse]
-  note: "Built on Dec 28, 2026. One line in the helper's log for each map says what was found and done."
+  note: Built on Dec 28, 2026. One line in the helper's log for each map says what was found and done.
 - id: mods.crossing-wades
   kind: fact
   says: On ground made from the campaign map water less than 2 m deep is open to walking. The map maker digs its rivers 3 m deep with slanting banks, so a small one can be waded along much of its length.
@@ -211,7 +211,7 @@
   note: "My words, Dec 29, 2026: \"we didn't spawn on either sides of the river. Further, the river itself doesn't split the battlefield so the battle doesn't really feel like a 'bridge' battle over a chokepoint.\" TAOMProceduralScenes 0.5.0; the switch is crossing.txt. Where the river begins or ends on the field it can be walked around, far from the bridge."
 - id: mods.crossing-own-bank
   kind: rule
-  says: In a battle at a crossing each army starts on its own bank, in open dry ground, facing the crossing. Its reinforcements come in behind it on the same bank. Nobody starts in the water or deploys on the other bank.
+  says: In a battle at a crossing each army starts on its own bank, in open dry ground, facing the crossing. Nobody starts in the water or deploys on the other bank. New men come behind their formation, on whichever bank it stands.
   uses: [mods.crossing-parts, mods.crossing-start]
   because: [mods.crossing-overlooked, mods.lines-around-a-point]
   note: "Built on Dec 29, 2026: CrossingField.cs chooses the places, CrossingStart.cs gives them to the game."
@@ -307,3 +307,186 @@
   says: Both numbers stand in a settings file that is looked at each day. One means the game's own figure, from the next day on and without a new campaign.
   uses: [mods.land-towns, mods.land-castles]
   note: land_income.txt; the command tfaomfix.land_income says and sets them. A missing file is written with the numbers above.
+- id: mods.new-men-place
+  kind: fact
+  says: In a field battle new men come in at fixed places at their own side's end of the field, set once at the start. The places never move with the fight.
+  known_from: read
+  where: DefaultDeploymentPlan.PlanFieldBattleDeploymentFromSpawnPath, SpawnPathData.GetBaseOffset. Only on a field with several spawn paths can a side jump to another path's end, when an enemy formation comes within 50 m (DefaultTeamDeploymentPlan.UpdateReinforcementPlans)
+  version: 1.4.8
+- id: mods.new-men-by-side
+  kind: fact
+  says: The game counts the men missing on each side, never in each formation. It keeps no note of the formation a man fell in.
+  known_from: read
+  where: "DefaultBattleMissionAgentSpawnLogic.CheckGlobalReinforcementBatch, MissionBattleSideSpawnContext.ComputeBalancedBatch. Seen at Westoft, Dec 28, 2026 (recording 20261228-185049): my archers lost 173 men and got 25, my riders lost 283 and got 383"
+  version: 1.4.8
+- id: mods.new-men-order
+  kind: fact
+  says: The reserve hands out heroes first, then the men of all parties evenly, each party's best first. My own party goes by the order of the party screen. Whether a man fights on foot, with a bow or on a horse plays no part.
+  known_from: read
+  where: DefaultTroopSupplierProbabilityModel, MapEventSide.MakeReady; my party by the setting for the order of units, which stands at 0
+  version: 1.4.8
+- id: mods.gap-from-behind
+  kind: fact
+  says: When a man in a line falls, the men behind him step up at once, so the free place is in the last rank. A new man is given that place even while he is still far away.
+  known_from: read
+  where: LineFormation.RemoveUnit, LineFormation.AddUnit, LineFormation.GetNextVacancy
+  version: 1.4.8
+- id: mods.sides-wait
+  kind: fact
+  says: When both sides have men waiting, the game gives way to the side with more of them. A side with only a few men waiting gets fewer in that second, and can slow the other side down.
+  known_from: read
+  where: DefaultBattleMissionAgentSpawnLogic.CheckReinforcementSpawn, MissionBattleSideSpawnContext.TryReinforcementSpawn. Perhaps why the enemy's new men fell to three a second late in the sally at Dale, Dec 27, 2026 (20261227-184247)
+  version: 1.4.8
+- id: mods.new-men-replace
+  kind: decision
+  says: On both sides each new man replaces one who fell in a formation. He comes behind that formation in a stack, so that the numbers on the field stay as steady as they can.
+  note: "My words, Dec 30, 2026: \"have reinforcing men spawn in stacks that make the numbers as stable as possible, in moving spawn points that always get moved to the back of the formation each reinforcing man belongs to, where every new man is the replacement to the man that fell in a formation.\""
+- id: mods.new-men-storm
+  kind: decision
+  says: In a storm the defenders' new men come behind their formation wherever it stands by then, also in a last stand deep in the castle. The attackers' new men always come outside the walls, at the siege camp.
+  note: "My words, Dec 30, 2026: \"yes to all proposals except 2, for 2, I would choose the other way (what would happen if, for example, the defender decides to fall back and stage a last stand deeper in the castle? I did try that before at a siege, and my men kept spawning outside of my defensive perimeter, which was an issue. For attackers in sieges, all reinforcements should be spawning outside of the walls and at the siege camp spot regardless, since that reflects the disadvantage faced by the besieger well)\""
+- id: mods.open-place
+  kind: term
+  says: An open place is the place of a man who fell or ran off the field, in the formation he belonged to. It stays open until a new man takes it.
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
+- id: mods.new-men-into
+  kind: rule
+  says: A new man joins the formation that has an open place for his kind. When men are moved to another formation, by whomever, their share of the open places goes with them.
+  uses: [mods.open-place]
+  because: [mods.new-men-replace, mods.new-men-by-side]
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
+- id: mods.new-men-kind
+  kind: rule
+  says: "The best waiting man of the kind that fell takes the place: foot, archer, rider or horse archer, heroes first. When none of that kind waits, the next man joins a formation of his own kind and the other one shrinks."
+  uses: [mods.new-men-into]
+  because: [mods.new-men-order]
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to. The second half is my yes to question three.
+- id: mods.new-men-stack
+  kind: rule
+  says: "New men come in stacks: when enough places of a formation are open, or the oldest has waited long enough. A stack is never larger than the number of men who still stand in that formation."
+  uses: [mods.open-place, mods.new-men-enough, mods.new-men-wait, mods.new-men-most]
+  because: [mods.new-men-replace]
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to. So a handful of men behind the other line can't call in an army.
+- id: mods.new-men-behind
+  kind: rule
+  says: In the open, at a siege camp and in a sally, a stack comes behind the last rank of its formation. When the men are scattered or the enemy stands at their back, behind is the side away from the enemy.
+  uses: [mods.new-men-gap]
+  because: [mods.new-men-replace, mods.gap-from-behind]
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
+- id: mods.new-men-room
+  kind: rule
+  says: In the open a stack needs dry ground inside the field that can be walked to its formation, away from every enemy. Without it the stack comes to the side or farther back, and at last at the army's old place.
+  uses: [mods.new-men-behind, mods.new-men-enemy-near, mods.new-men-back]
+  because: [mods.new-men-place]
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
+- id: mods.new-men-inside
+  kind: rule
+  says: "A defender's new man in a storm never comes outside the ground his side still holds: not outside the walls, not beyond the enemy, not at the castle's old place."
+  because: [mods.new-men-storm]
+  note: The command center's reading of my words, Dec 30, 2026.
+- id: mods.new-men-castle-room
+  kind: rule
+  says: Without room behind them, a defender's new man comes as near beside his formation as there is ground to it that passes no enemy, else in among its rear ranks. Else he waits and is tried again.
+  uses: [mods.new-men-inside]
+  because: [mods.new-men-storm]
+  note: The command center's reading of my words, Dec 30, 2026.
+- id: mods.new-men-camp
+  kind: rule
+  says: In a storm every new man of the attackers comes at the siege camp's place, however far his formation has got. He still joins the formation in which a man of his kind fell.
+  uses: [mods.new-men-into]
+  because: [mods.new-men-storm]
+  note: The command center's reading of my words, Dec 30, 2026.
+- id: mods.new-men-gone
+  kind: rule
+  says: A formation that has lost its last man is gone. Its open places go to the nearest formation of its kind.
+  uses: [mods.open-place]
+  note: My yes to question four of the plan, Dec 30, 2026.
+- id: mods.new-men-nobody
+  kind: rule
+  says: Nobody takes the places of my bodyguards and the generals' guards, nor of men who left with their formation on a retreat. A formation on a retreat gets nobody. After a full retreat, or once the battle is decided, nobody comes.
+  uses: [mods.guards-not-replaced]
+  because: [battle-game.retreat-stops-new-men, battle-game.result-stops-both]
+  note: "Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to. The men who left on a retreat were added the same night: a rearguard must not be fed by those who run."
+- id: mods.new-men-switch
+  kind: rule
+  says: One word in a settings file brings the game's one place and our old trickle back from the next battle on. The enemy's pace and the defenders' part in a storm have settings of their own there.
+  uses: [mods.new-men-mine, mods.new-men-enemy]
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
+- id: mods.new-men-enough
+  kind: setting
+  says: So many open places in one formation bring a stack at once.
+  value: 20
+  min: 1
+  max: 100
+  unit: places
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
+- id: mods.new-men-wait
+  kind: setting
+  says: So long an open place waits before a smaller stack comes.
+  value: 10
+  min: 0
+  max: 120
+  unit: seconds
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
+- id: mods.new-men-most
+  kind: setting
+  says: The most men in one stack.
+  value: 40
+  min: 1
+  max: 100
+  unit: men
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
+- id: mods.new-men-gap
+  kind: setting
+  says: How far behind the last rank a stack comes in the open.
+  value: 15
+  min: 3
+  max: 60
+  unit: metres
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
+- id: mods.new-men-enemy-near
+  kind: setting
+  says: In the open no new man comes nearer to an enemy than this.
+  value: 20
+  min: 0
+  max: 100
+  unit: metres
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
+- id: mods.new-men-back
+  kind: setting
+  says: How far back a stack in the open may come before it goes to the army's old place.
+  value: 75
+  min: 15
+  max: 300
+  unit: metres
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
+- id: mods.new-men-mine
+  kind: setting
+  says: The most new men a second for my own side.
+  value: 20
+  min: 1
+  max: 40
+  unit: men a second
+  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
+- id: mods.new-men-enemy
+  kind: setting
+  says: The most new men a second for the enemy. Eight brings its pace of before back.
+  value: 20
+  min: 1
+  max: 40
+  unit: men a second
+  note: "Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to. Version one: both sides alike."
+- id: mods.new-men-frame
+  kind: setting
+  says: The most new men made in one picture, both sides together, so that a stack never stops the picture.
+  value: 2
+  min: 1
+  max: 10
+  unit: men
+  note: One man takes about five thousandths of a second (16 battles, Dec 25 to 30, 2026).
+- id: mods.new-men-nobody-stands
+  kind: rule
+  says: When nobody of a side stands on the field any more, its next men come at once at its old place, in a storm the castle's own or the siege camp. Not after a full retreat and not once the battle is decided.
+  uses: [mods.new-men-nobody]
+  because: [mods.new-men-storm]
+  note: Settled by the chat for my own game on Dec 30, 2026; the command center reads my words the same way. The game calls a side beaten after four seconds without a standing man (BattleEndLogic), even with thousands waiting.
