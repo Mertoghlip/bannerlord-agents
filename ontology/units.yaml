@@ -320,7 +320,7 @@
 - id: battle-retreat-map
   what: What a retreat made in the open leaves of the army on the map.
   owner: battle agent
-  entries: [battle-retreat.made, battle-retreat.saves, battle-retreat.what-i-get, battle-retreat.knocked-down, battle-retreat.lord-down, battle-retreat.lord-dies, battle-retreat.lord-dead, battle-retreat.left-before, battle-retreat.fails-as-before, battle-retreat.own-retreat, battle-retreat.no-lord-no-party, battle-retreat.sally-counts, battle-retreat.with-garrison, battle-retreat.notes-mended, battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.broke-lost]
+  entries: [battle-retreat.made, battle-retreat.saves, battle-retreat.what-i-get, battle-retreat.knocked-down, battle-retreat.lord-down, battle-retreat.lord-dies, battle-retreat.lord-dead, battle-retreat.left-before, battle-retreat.fails-as-before, battle-retreat.own-retreat, battle-retreat.no-lord-no-party, battle-retreat.sally-counts, battle-retreat.camp-stormed, battle-retreat.with-garrison, battle-retreat.notes-mended, battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.broke-lost]
   outputs: [src/BannerlordAgents/Battle/BattleSaved.cs, src/BannerlordAgents/Battle/BattleRetreatMap.cs]
   tests: [tests/SmokeTest/BattleSavedUnit.cs]
   references: [ontology/contracts/battle-retreat.md (section 5)]

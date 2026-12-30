@@ -2269,6 +2269,11 @@
   "on": "2026-12-28",
   "text": "9b0d3fa75ac2d6e9"
  },
+ "battle-retreat.camp-stormed": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "a3246f3578ebd100"
+ },
  "battle-retreat.fails-as-before": {
   "by": "battle-agent",
   "on": "2026-12-30",
@@ -2317,7 +2322,7 @@
  "battle-retreat.lord-dies": {
   "by": "battle-agent",
   "on": "2026-12-30",
-  "text": "92e747223ad8ee98"
+  "text": "95974cb349ce71c8"
  },
  "battle-retreat.lord-down": {
   "by": "battle-agent",
@@ -2362,7 +2367,7 @@
  "battle-retreat.own-retreat": {
   "by": "battle-agent",
   "on": "2026-12-30",
-  "text": "a7cab7191522b5d4"
+  "text": "7fde407627010bb7"
  },
  "battle-retreat.place-falls": {
   "by": "battle-agent",

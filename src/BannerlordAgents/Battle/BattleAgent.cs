@@ -155,6 +155,7 @@ namespace BannerlordAgents.Battle
             if (no != null) { Log.Line("the battle agent stays out of this battle: " + no); _outLine = "The battle agent stays out of this battle: " + no; return null; }
             if (o.Problem != null) Log.Line(o.Problem);
             BattleAbout about = About(me, false, out RealmAgent realm);
+            about.OpenRetreat = o.OpenRetreat;
             if (o.Attack && BattleAttack.Attacker(about.Kind, about.Side, about.Siege)) about.Attack = o.AttackNumbers();
             if (realm == null && !o.AnyEnemy && !o.Trial) { Log.Line("the battle agent stays out of this battle: " + (about.Realm ?? "the enemy") + " has no agent (battle_any_enemy = off)"); return null; }
             var e = new Early { State = state, Options = o, About = about };
@@ -721,7 +722,7 @@ namespace BannerlordAgents.Battle
         // ---------------------------------------------------------------- as the attacker
 
         private const string StoodIdle = "the game's own AI leads your army, because you neither attacked nor retreated; an answer that attacks or retreats makes you lead again";
-        private bool MayRetreat => BattleRetreat.Not(_about.Kind, _about.Side, _about.Siege, _about.OpenRetreat) == null;
+        private bool MayRetreat => NoRetreat() == null;
         /// <summary>The wake whose answer is being carried out.</summary>
         private int _weighed = -1;
 
@@ -849,6 +850,9 @@ namespace BannerlordAgents.Battle
 
         private const string LeftLoading = "it was left while it was loading";
 
+        /// <summary>Why the agent may not retreat in this battle; null where it may.</summary>
+        private string NoRetreat() => BattleRetreat.Not(_about.Kind, _about.Side, _about.Siege, _about.OpenRetreat);
+
         private void Finish()
         {
             if (_finished) return;
@@ -858,13 +862,16 @@ namespace BannerlordAgents.Battle
             Quietly("the last look", () => last = _field?.Frame == null || Mission == null ? _shown : _field.Moment(false, true, null));
             string retreat = null;
             Quietly("the retreat's end", () => { if (!Retreats) return; int left = _field.Left(); RetreatEnds(left); retreat = _hands.Retreat.Told(left); });
+            // the game's own part has already said of every man still running how he ran: it was put into the battle before ours
+            string saved = null;
+            Quietly("the retreat on the map", () => saved = BattleRetreatMap.End(_channel?.Battle, NoRetreat(), _about.Siege, _hands?.Retreat, Mission?.MissionResult));
             _finished = true;
             Quietly("the end's word", () =>
             {
                 if (_channel == null) return;
                 // one that was out before the armies stood there saw nothing of the battle, but fought it was
                 if (_stage == Stage.Opening && !(_lead.Out && (_result != null || Mission?.IsDeploymentFinished == true))) _channel.Send(new BattleOver { Result = LeftLoading });
-                else _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = _result ?? BattleEnd.Left, Recording = BattleLog.File ?? _recording, Retreat = retreat, Moment = last });
+                else _channel.Send(new BattleOver { T = Math.Round((double)(Mission?.CurrentTime ?? 0), 1), Result = _result ?? BattleEnd.Left, Recording = BattleLog.File ?? _recording, Retreat = retreat, Saved = saved, Moment = last });
                 _channel.Close();
             });
         }
