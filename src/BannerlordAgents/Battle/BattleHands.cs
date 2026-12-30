@@ -130,7 +130,7 @@ namespace BannerlordAgents.Battle
         internal void Take(BattleAnswer a, Func<BattleMoment> now, BattleGround ground)
         {
             foreach (string f in a.Faults) Tell("not understood: " + f);
-            foreach (KeyValuePair<string, string> w in a.Write) Keep(w.Key, w.Value);
+            KeepWritten(a);
             foreach (BattleMove m in a.Men) Queue(m, now);
             foreach (BattleEngineOrder e in a.Engines)
             {
@@ -751,6 +751,13 @@ namespace BannerlordAgents.Battle
         /// <summary>A look at one written order may take so long (ms), and be too slow at so many looks running before it is stopped.</summary>
         private const double RuleMs = 1.0;
         private const int SlowLooks = 3;
+
+        /// <summary>The written orders an answer brings, once: it may have been weighed before it is carried out (Would).</summary>
+        internal void KeepWritten(BattleAnswer a)
+        {
+            foreach (KeyValuePair<string, string> w in a.Write) Keep(w.Key, w.Value);
+            a.Write.Clear();
+        }
 
         /// <summary>A written order of the agent's own, new or changed: checked as a whole before it can ever run.</summary>
         internal void Keep(string name, string definition, bool quiet = false)

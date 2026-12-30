@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
+using BannerlordAgents;
 using BannerlordAgents.Battle;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Encounters;
@@ -30,7 +31,7 @@ namespace ShapedBench
         internal static void All()
         {
             object before = Game();
-            try { Made(); Shared(); Dead(); Faults(); Late(); NotMade(); AtVillage(); }
+            try { Made(); Shared(); Dead(); Faults(); Late(); NotMade(); AtVillage(); Anew(); }
             finally { Here(before); }
         }
 
@@ -289,6 +290,54 @@ namespace ShapedBench
             Set(f.Event, "_state", MapEventState.WaitingRemoval);
             CampaignEventDispatcher.Instance.Tick(0.1f);
             Check.That("then he who was sent back to the village stands, and another goes where he goes", l[0].DefaultBehavior == AiBehavior.Hold && l[1].DefaultBehavior == AiBehavior.RaidSettlement, l[0].DefaultBehavior + ", " + l[1].DefaultBehavior);
+        }
+
+        /// <summary>
+        /// The game's own word that a lord leaves me alone, given at his retreat (contract retreat-rest): an order his realm gives him afterwards and that leads him at me takes it back, for him and
+        /// for all who march with him. While it stands the game lets a lord who reaches me only talk (HeroHelper.WillLordAttack), which can't be asked here: it needs the whole campaign.
+        /// The save keeps the word as an hour, so one that was taken back before the save is over after a load too.
+        /// </summary>
+        private static void Anew()
+        {
+            var f = new Fight();
+            MobileParty Lord_(string name)
+            {
+                MobileParty p = f.Enemy(Lord(name, 100), 30, 0, 0).MobileParty;
+                Set(p, "Ai", Bare<MobilePartyAi>());
+                Set(p.Ai, "_mobileParty", p);
+                Set(p, "IsActive", true);
+                return p;
+            }
+            MethodInfo may = typeof(Orders).GetMethod("MayFightMe", Any), at = typeof(Orders).GetMethod("GoesAtMe", Any);
+            bool Keeps(MobileParty p) => p.Ai.DoNotAttackMainPartyUntil.IsFuture;
+            void Word(params MobileParty[] l) { foreach (MobileParty p in l) typeof(MobilePartyAi).GetProperty("DoNotAttackMainPartyUntil").GetSetMethod(true).Invoke(p.Ai, new object[] { CampaignTime.HoursFromNow(12) }); }
+            MobileParty led = Lord_("Zaya"), along = Lord_("Temun"), other = Lord_("Rhia");
+            ((MBList<MobileParty>)typeof(MobileParty).GetField("_attachedParties", Any).GetValue(led)).Add(along);
+            FieldInfo hour = typeof(CampaignTime).GetField("TimeTicksPerHour", Any);
+            object had = hour.GetValue(null);
+            hour.SetValue(null, new DefaultCampaignTimeModel().TimeTicksPerMillisecond * 3600000L);   // the game works this out as a campaign begins; without it no hour can be told
+            double now = CampaignTime.Now.ToHours;
+            RetreatRest.Reset();
+            try
+            {
+                Orders.HandOrder Order(int poke) => new Orders.HandOrder { Party = led, Lord = led.LeaderHero, Verb = "engage", Target = f.Me.MobileParty, Poke = poke };
+                void Give(Orders.HandOrder o) { if ((bool)at.Invoke(null, new object[] { o })) may.Invoke(null, new object[] { o }); }   // as Orders.Apply begins
+                Word(led, along, other);
+                Give(Order(9));
+                Check.That("without a retreat of his nothing of the game's own word is touched", Keeps(led) && Keeps(along));
+                RetreatRest.Made(new[] { led.StringId, along.StringId, other.StringId }, id => "orcs", r => 5, "gondor", now, 12);
+                Give(Order(5));
+                Check.That("after a retreat an order from before it leaves the game's word standing", Keeps(led) && Keeps(along) && Keeps(other));
+                Orders.HandOrder home = Order(6);
+                home.Verb = "hold";
+                home.Target = null;
+                Give(home);
+                Check.That("so does a new one that doesn't lead him at me", Keeps(led) && Keeps(along));
+                Give(Order(6));
+                Check.That("a new order that leads him at me takes it back, for him and those who march with him, and for nobody else", !Keeps(led) && !Keeps(along) && Keeps(other));
+                Check.That("and the hour it is set to is over, so that a save made now keeps it over", led.Ai.DoNotAttackMainPartyUntil.ToHours <= now + 1e-6, led.Ai.DoNotAttackMainPartyUntil.ToHours);
+            }
+            finally { RetreatRest.Reset(); hour.SetValue(null, had); }
         }
 
         private static void NotMade()

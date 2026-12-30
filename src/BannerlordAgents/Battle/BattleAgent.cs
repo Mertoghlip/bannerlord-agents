@@ -806,13 +806,15 @@ namespace BannerlordAgents.Battle
             BattleWordCount c = Said.Count;
             if (!(c.Look(_field.SideFell, _field.SideRanOff, Mission.CurrentTime) is string reached)) return;
             _lossesReached = reached;
+            c.WasAsked = _result == null && (_lead.Leads || Retreats);
             Log.Line("the battle agent: " + reached + " (" + BattleText.N(c.Since) + " s)");
             Record("the losses in its realm's word", reached);
         }
 
         // ---------------------------------------------------------------- as the attacker
 
-        private const string StoodIdle = "the game's own AI leads your army, because you neither attacked nor retreated; an answer that attacks or retreats makes you lead again";
+        private string StoodIdle => MayRetreat ? "the game's own AI leads your army, because you neither attacked nor retreated; an answer that attacks or retreats makes you lead again"
+            : "the game's own AI leads your army, because you didn't attack; an answer that attacks makes you lead again";
         private bool MayRetreat => NoRetreat() == null;
 
         /// <summary>At each look: does it stand idle, and is there something to ask? The cause goes out with the next wake, but not once it has attacked meanwhile (battle-attack.asked).</summary>
@@ -859,12 +861,14 @@ namespace BannerlordAgents.Battle
 
         /// <summary>To be handed over in the battle's next frame, not in the middle of carrying out its answer.</summary>
         private bool _failedToAttack;
-        private string Neither => MayRetreat ? "it neither attacked nor retreated" : "it didn't attack";
+        /// <summary>For the recording and my screen: by the battle itself, not by its realm's word, which I'm not to read out of it.</summary>
+        private string Neither => BattleNoRetreat == null ? "it neither attacked nor retreated" : "it didn't attack";
 
         /// <summary>The game's AI leads because it stood idle: may this answer be carried out? Weighed before anything of it is done.</summary>
         private bool LeadsAgain(BattleAnswer a)
         {
             // one without any order leaves its men in contact where they are, and that is no attack of its own
+            _hands.KeepWritten(a);   // one of its orders may go by what it writes itself
             BattleActs acts = a.Leads ? BattleAttack.Of(_hands.Would(a, Now, _ground)) : BattleActs.Neither;
             if (acts == BattleActs.Attacks || acts == BattleActs.Retreats) { _stoodIdle = false; Attacker("it attacks or retreats, and leads again (" + BattleText.N(Mission.CurrentTime) + " s)"); return true; }
             _hands.Tell("the game's own AI leads your army until an answer attacks or retreats; this one did neither, and nothing of it was carried out");
@@ -995,7 +999,7 @@ namespace BannerlordAgents.Battle
         private void Heard(BattleReply r) => _heard |= r.Ok && r.Answer != null && (r.Answer.Leads || r.Answer.Faults.Count == 0 || r.Answer.Write.Count + r.Answer.Engines.Count > 0);
 
         /// <summary>What became of the word of its realm's agent, for the report; null when none counted.</summary>
-        private string WordSaid() => Said is BattleSaid s ? BattleWord.Became(s.Word, s.MayRetreat, s.Count, s.Refused, s.Retreat, s.Against) : null;
+        private string WordSaid() => Said is BattleSaid s ? BattleWord.Became(s.Word, s.MayRetreat, s.Count, s.Refused, s.Retreat, BattleReports.Cut(s.Against)) : null;
 
         /// <summary>I leave the field: what the battle knows is noted, and the report itself is made when the battle has ended on the map.</summary>
         private void Tell()

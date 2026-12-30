@@ -1691,16 +1691,30 @@ namespace BannerlordAgents.WarRoom
         {
             answer = null;
             if (string.IsNullOrWhiteSpace(text)) return "the answer was empty";
-            // every complete top-level object in the text; the last one that reads (an answer may correct itself) wins
-            JsonObject o = null;
+            // every complete top-level object in the text; the last one that reads (an answer may correct itself) wins. One that has nothing but words for a battle
+            // never wins over one with orders before it: its words are put behind that one's, where a second for the same realm, lord or place replaces the first
+            JsonObject o = null, word = null;
             string lastError = "there is no JSON object in it";
             foreach (string candidate in Objects(text).Reverse())
             {
                 try
                 {
-                    if (ReadWhole(candidate) is JsonObject found && (found["orders"] != null || found["poke"] != null || found[BattleWordKey] != null)) { o = found; break; }
+                    if (ReadWhole(candidate) is JsonObject found)
+                    {
+                        if (found["orders"] != null || found["poke"] != null) { o = found; break; }
+                        if (found[BattleWordKey] != null) word ??= found;
+                    }
                 }
                 catch (JsonException e) { lastError = "it is not valid JSON (" + e.Message + ")"; }
+            }
+            if (o == null) o = word;
+            else if (word != null)
+            {
+                var words = new JsonArray();
+                foreach (JsonNode n in new[] { o[BattleWordKey], word[BattleWordKey] })
+                    if (n is JsonArray some) foreach (JsonNode x in some) words.Add(x?.DeepClone());
+                    else if (n != null) words.Add(n.DeepClone());
+                o[BattleWordKey] = words;
             }
             if (o == null) return lastError == "there is no JSON object in it" ? Unbalanced(text) ?? lastError : lastError;
             // one order written straight into the answer (Dec 26: it counted as an answer with no orders, and nobody was told)

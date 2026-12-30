@@ -51,6 +51,9 @@ namespace BannerlordAgents.Battle
         private static Noted _noted;
         private static readonly object Results = new object(), Raid = new object();   // under these names the game knows the two listeners
 
+        /// <summary>A campaign begins or is loaded: what was noted of the one before belongs to a map that is gone. Its listeners went with it.</summary>
+        internal static void Reset() { _noted = null; _raid = null; }
+
         // ---------------------------------------------------------------- when I leave the field
 
         /// <summary>

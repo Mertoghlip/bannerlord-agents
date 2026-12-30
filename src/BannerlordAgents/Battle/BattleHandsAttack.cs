@@ -37,21 +37,36 @@ namespace BannerlordAgents.Battle
             return l;
         }
 
-        /// <summary>The same for an answer before anything of it is carried out: a formation it leaves alone would hold its ground.</summary>
+        /// <summary>
+        /// The same for an answer before anything of it is carried out: a formation it leaves alone would hold its ground. The men it moves from one formation to another count where they
+        /// would go, also for a formation there isn't yet.
+        /// </summary>
         internal List<BattleActing> Would(BattleAnswer a, Func<BattleMoment> now, BattleGround ground)
         {
             var l = new List<BattleActing>();
             BattleMoment m = now();
-            for (int s = 0; s < 8; s++)
+            var men = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int s = 0; s < 8; s++) if (_field.Of(s).CountOfUnits > 0 && _field.Names.Has(s) is string own) men[own] = _field.Of(s).CountOfUnits;
+            foreach (BattleMove x in a.Men)
+                try
+                {
+                    if (!MayForm || x.To == null || BattleCheck.Move(x, m, Free()) != null || !(_field.By(x.From) is Formation from)) continue;
+                    int go = Math.Min(men.TryGetValue(x.From, out int had) ? had : 0, Choose(from, x).Count);
+                    men[x.From] = had - go;
+                    men[x.To] = (men.TryGetValue(x.To, out int there) ? there : 0) + go;
+                }
+                catch (Exception e) { Diag.Swallowed("weighing men who change formations", e); }
+            foreach (KeyValuePair<string, int> had in men)
             {
-                Formation f = _field.Of(s);
-                if (f.CountOfUnits == 0) continue;
-                string name = _field.Names.Has(s);
+                if (had.Value <= 0) continue;
+                string name = had.Key;
+                int s = _field.Names.Slot(name) ?? -1;
+                Formation f = s >= 0 && _field.Of(s).CountOfUnits > 0 ? _field.Of(s) : null;   // null: one it makes itself
                 BattleOrder o = a.Orders.LastOrDefault(x => BattleText.Same(x.Formation, name)), first = null;
-                if (o != null && BattleCheck.Order(o, m, ground) == null) try { first = First(o, now, ground); } catch (Exception e) { Diag.Swallowed("weighing an order", e); }
-                bool runs = BattleText.Same(first?.Do, "retreat") && NoRetreat == null, away = runs || BattleText.Same(first?.Do, "fall back") || first?.At?.Point != null && Nearer(f, _field.ToMap(first.At.Point)) < 0;
+                if (o != null && (f == null || BattleCheck.Order(o, m, ground) == null)) try { first = First(o, now, ground); } catch (Exception e) { Diag.Swallowed("weighing an order", e); }
+                bool runs = BattleText.Same(first?.Do, "retreat") && NoRetreat == null, away = runs || BattleText.Same(first?.Do, "fall back") || f != null && first?.At?.Point != null && Nearer(f, _field.ToMap(first.At.Point)) < 0;
                 bool along = first?.Thing != null && (first.Thing.IndexOf("ram", StringComparison.OrdinalIgnoreCase) >= 0 || first.Thing.IndexOf("tower", StringComparison.OrdinalIgnoreCase) >= 0);
-                l.Add(new BattleActing { Men = f.CountOfUnits, Attacks = !runs && BattleAttack.UnderWay(Contact(m, s) && !away, first?.Do, along), Retreats = runs });
+                l.Add(new BattleActing { Men = had.Value, Attacks = !runs && BattleAttack.UnderWay(f != null && Contact(m, s) && !away, first?.Do, along), Retreats = runs });
             }
             return l;
         }

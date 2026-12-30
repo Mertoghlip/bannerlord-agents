@@ -37,6 +37,15 @@ namespace BannerlordAgents.WarRoom
             Check((alone["battle_word"] as JsonArray)?.Count == 1 && (int?)alone["poke"] == 5 && !none.ContainsKey("battle_word") && (bare["battle_word"] as JsonArray)?.Count == 1 && (bare["orders"] as JsonArray)?.Count == 1 && bare["orders"][0]["battle_word"] == null,
                   "battle-word: an answer that holds nothing else is one too, and one without any writes no such key: " + alone.ToJsonString() + " / " + none.ToJsonString() + " / " + bare.ToJsonString());
 
+            // words alone, written behind the orders, take nothing away from them
+            const string hold = "{\"poke\": 5, \"orders\": [{\"lord\": \"lord_a\", \"do\": \"hold\"}]";
+            JsonObject behind = File_(hold + "} And my word: {\"battle_word\": {\"for\": \"realm\", \"say\": \"Hold.\"}}"),
+                       both = File_(hold + ", \"battle_word\": [{\"for\": \"lord_a\", \"say\": \"First.\"}]} And: {\"battle_word\": [{\"for\": \"realm\", \"say\": \"Hold.\"}]}"),
+                       before = File_("{\"battle_word\": [{\"for\": \"realm\", \"say\": \"Hold.\"}]} " + hold + "}");
+            Check((behind["orders"] as JsonArray)?.Count == 1 && (behind["battle_word"] as JsonArray)?.Count == 1 && (string)behind["battle_word"][0]["say"] == "Hold.", "battle-word: an object with nothing but a word, behind the orders, leaves the orders and gives its word: " + behind.ToJsonString());
+            Check((both["orders"] as JsonArray)?.Count == 1 && (both["battle_word"] as JsonArray)?.Count == 2 && (string)both["battle_word"][0]["say"] == "First." && (string)both["battle_word"][1]["say"] == "Hold.", "battle-word: words in both stand one behind the other: " + both.ToJsonString());
+            Check((before["orders"] as JsonArray)?.Count == 1 && !before.ContainsKey("battle_word"), "battle-word: the last object with orders counts, not what came before it: " + before.ToJsonString());
+
             // a refused one is told; what stands isn't, whatever its text says
             room.TakeRefusals();
             File.AppendAllText(receipts, "20:16:18  poke #5, poke-5.json word 1 (Khamûl [lord_3_1]): REFUSED. \"losses_men\" must be a whole number, 1 or more; \"until\" must be a number of hours from now, above 0.\n"

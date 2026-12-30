@@ -103,6 +103,9 @@ namespace ShapedBench
             Is("not reached", BattleWord.Became(both, true, Count(both, true, 2000, 210), 0, 300, null), head + " The losses it named (3,000 men or 40 percent) weren't reached: 2,210 men were lost. Your commander's whole army retreated from 300 s on.");
             Is("reached and retreated", BattleWord.Became(both, true, Count(both, true, 3000, 350), 0, 431.4, null), head + " The losses it named (3,000 men or 40 percent) were reached after 412 s, and 3,350 men were lost in the end. Your commander's whole army retreated from 431 s on.");
             Is("reached and went on", BattleWord.Became(both, true, Count(both, true, 3000, 350), 0, null, " "), head + " The losses it named (3,000 men or 40 percent) were reached after 412 s, and 3,350 men were lost in the end. Your commander went on. It gave no reason.");
+            BattleWordCount led = Count(both, true, 3000, 350);
+            led.WasAsked = false;
+            Is("reached once it was decided, or while the game's AI led", BattleWord.Became(both, true, led, 0, null, null), head + " The losses it named (3,000 men or 40 percent) were reached after 412 s, and 3,350 men were lost in the end.");
             Is("and said why", BattleWord.Became(both, true, Count(both, true, 3000, 350), 0, null, "They break."), head + " The losses it named (3,000 men or 40 percent) were reached after 412 s, and 3,350 men were lost in the end. Your commander went on. Why it went against your word: \"They break.\"");
             string long_ = BattleWord.Became(Word(say: string.Join(" ", Enumerable.Repeat("word", 60))), true, null, 0, null, null);
             Check.That("a long text is cut at a space", long_.EndsWith("word...\".") && long_.Length <= 250, long_.Length);

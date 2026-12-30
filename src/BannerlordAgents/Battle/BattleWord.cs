@@ -144,7 +144,7 @@ namespace BannerlordAgents.Battle
                     l.Add(count.Reached ? "The losses it named " + named + " were reached after " + BattleText.N(count.Since) + " s, and " + Text.N(count.Lost) + " men were lost in the end."
                         : "The losses it named " + named + " weren't reached: " + Text.N(count.Lost) + " men were lost.");
                     if (retreat.HasValue) l.Add("Your commander's whole army retreated from " + BattleText.N(retreat.Value) + " s on.");
-                    else if (count.Reached) l.Add("Your commander went on." + (why == null ? " It gave no reason." : ""));
+                    else if (count.Reached && count.WasAsked) l.Add("Your commander went on." + (why == null ? " It gave no reason." : ""));
                 }
             }
             if (why != null) l.Add("Why it went against your word: \"" + why + "\"");
@@ -202,6 +202,8 @@ namespace BannerlordAgents.Battle
         internal bool Reached { get; private set; }
         /// <summary>The battle's time (s) at which it was reached.</summary>
         internal double Since { get; private set; }
+        /// <summary>The battle was still open then and the commander led, so that going on was its own doing (battle-report, section 3). False: nothing is said of what it did.</summary>
+        internal bool WasAsked { get; set; } = true;
         /// <summary>At the last look; also where nothing is counted against a word.</summary>
         internal int Lost { get; private set; }
 

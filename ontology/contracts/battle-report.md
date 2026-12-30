@@ -81,7 +81,7 @@ internal static class BattleReports
 | losses, not reached | `The losses it named (<short>) weren't reached: 2,210 men were lost.` |
 | losses, reached | `The losses it named (<short>) were reached after 412 s, and 3,350 men were lost in the end.` |
 | after either of the last two, with `retreat` | `Your commander's whole army retreated from 431 s on.` |
-| after "reached", without `retreat` | `Your commander went on.`, and without `against` also `It gave no reason.` |
+| after "reached", without `retreat` | `Your commander went on.`, and without `against` also `It gave no reason.` Neither is said when the battle was already decided as they were reached, or the game's own AI led then: going on wasn't its doing |
 | any word, with `against`, last | `Why it went against your word: "<against>"` |
 
 `<short>`: `3,000 men`, `40 percent`, `3,000 men or 40 percent`. With `count` null nothing is said of losses.
