@@ -665,7 +665,8 @@ namespace SmokeTest
             _check(ranks.Count == grave + 5 && ranks.SequenceEqual(ranks.OrderBy(x => x)) && ranks.Take(grave).All(x => x < 9), "lieutenant.news-grave: a message has its grave lines in the entry's order (" + string.Join(" ", ranks) + ")");
             List<string> mine = OrderNews.ForMe(all);
             _check(mine.Count <= 3 && mine.Count > 0 && RankIn(mine[0]) == 1 && mine.All(l => RankIn(l) == 1 || RankIn(l) == 9), "lieutenant.news-grave: of " + grave + " grave things I see the gravest, the reliefs and fights at our camps, though all others are newer (" + NewsTexts.Few(mine) + ")");
-            ranks = OrderNews.Watched(all.Select(l => W("east_guard", l))).Select(RankIn).ToList();
+            // the same at hours that say nothing of how grave it is
+            ranks = OrderNews.Watched(all.Select((l, i) => W("east_guard", new OrderNews.Line { Hours = Start + i * 17 % 41, Kind = l.Kind, Text = l.Text, Party = l.Party, Place = l.Place }))).Select(RankIn).ToList();
             _check(ranks.Count >= grave && ranks.SequenceEqual(ranks.OrderBy(x => x)) && ranks.Take(grave).All(x => x < 9), "lieutenant.news-watched: a watch's news comes in the same order (" + string.Join(" ", ranks) + ")");
         }
 
@@ -692,6 +693,20 @@ namespace SmokeTest
             two.AddRange(Enumerable.Range(70, 15).Select(i => L(Start, NewsTexts.Supplied(H(i), T(91)), H(i), null, "order_ended")));
             string count = OrderNews.ForLieutenant(two).Last();
             _check(NewsTexts.Says(count, 20) && NewsTexts.Says(count, 15), "lieutenant.news-beyond: how many more there were of which kind: 20 of the one and 15 of the other, in pieces of news, not in lines (" + count + ")");
+            // very many kinds of it: the line is long, and what it says of each kind still makes up the whole
+            two = Enumerable.Range(0, 30).Select(i => L(Start + 100 + i, NewsTexts.Rested(H(i), T(i)), H(i), T(i))).ToList();
+            string[] orders = { "supply", "goto", "patrol", "screen", "shadow", "follow", "sell", "watch", "rest", "gather" };
+            for (int k = 0; k < orders.Length; k++)
+                for (int i = 0; i < 11 + k; i++) two.Add(L(Start, "The order \"" + H(300 + k * 30 + i) + " " + orders[k] + " " + T(80 + k) + "\" ended: arrived.", H(300 + k * 30 + i), null, "order_ended"));
+            two.AddRange(Enumerable.Range(700, 21).Select(i => L(Start, NewsTexts.Waited(H(i), T(95)), H(i), T(95))));
+            two.AddRange(Enumerable.Range(730, 22).Select(i => L(Start, NewsTexts.Stayed(H(i), T(96)), H(i), T(96))));
+            two.AddRange(Enumerable.Range(760, 23).Select(i => L(Start, NewsTexts.Hungry(H(i), T(97)), H(i), T(97))));
+            int hidden = two.Count - 30;
+            count = OrderNews.ForLieutenant(two).Last();
+            List<string> parts = NewsTexts.Numbers(count);
+            bool whole = parts.Remove(hidden.ToString(CultureInfo.InvariantCulture));
+            _check(NewsTexts.Accounts(string.Join(" ; ", parts), hidden) && count.IndexOf("conversation", StringComparison.OrdinalIgnoreCase) >= 0, "lieutenant.news-beyond: " + hidden + " pieces of many kinds: what the last line says of each kind makes up all of them, and it still says where they stand, however long it gets ("
+                   + (whole ? "" : "the whole isn't named; ") + NewsTexts.Short(count, 900) + ")");
             // grave news is never cut, and takes no line from the rest
             foreach (int grave in new[] { 30, 31, 200 })
             {
@@ -772,12 +787,12 @@ namespace SmokeTest
             _check(lines.Count == 1 && Enumerable.Range(0, 5).All(i => NewsTexts.Has(lines[0], H(i))), "lieutenant.news-watched: five followed lords who say the same of one place are one line (" + NewsTexts.Few(lines) + ")");
             foreach (int things in new[] { 4, 5, 9, 60, 3000 })
             {
-                // the grave one is the oldest and stands in the middle
-                List<KeyValuePair<string, OrderNews.Line>> news = Enumerable.Range(0, things).Select(i => W("east_guard", i == things / 2 ? Grave(Start - 5, i, i) : L(Start + i, NewsTexts.Waited(H(i), T(i), "35 of 36"), H(i), T(i)))).ToList();
+                // the grave one comes in the middle, neither the oldest nor the newest
+                List<KeyValuePair<string, OrderNews.Line>> news = Enumerable.Range(0, things).Select(i => W("east_guard", i == things / 2 ? Grave(Start + i, i, i) : L(Start + i, NewsTexts.Waited(H(i), T(i), "35 of 36"), H(i), T(i)))).ToList();
                 lines = OrderNews.Watched(news);
                 string wrong = Uncounted(lines, things, T);
                 _check(wrong == null, "lieutenant.news-watched: of " + things + " different things none is dropped without a word: what isn't shown line by line is counted (" + (wrong ?? lines.Count + " lines") + "; the last: " + NewsTexts.Short(lines.LastOrDefault()) + ")");
-                _check(lines.Count > 0 && NewsTexts.Has(lines[0], T(things / 2)), "lieutenant.news-watched: the gravest first, though it is the oldest of the " + things + " (" + NewsTexts.Short(lines.FirstOrDefault()) + ")");
+                _check(lines.Count > 0 && NewsTexts.Has(lines[0], T(things / 2)), "lieutenant.news-watched: the gravest first, though it came in the middle of the " + things + " (" + NewsTexts.Short(lines.FirstOrDefault()) + ")");
             }
             // every grave thing is shown, however many
             lines = OrderNews.Watched(Enumerable.Range(0, 80).Select(i => W("east_guard", i % 2 == 0 ? Grave(Start + i, i, i) : Small(Start + i, i, i))));
@@ -1272,6 +1287,16 @@ namespace SmokeTest
             news = Enumerable.Range(0, 35).Select(i => NewsTexts.Line(_now, NewsTexts.Relief("Tabadab"), NewsTexts.Lord(i), "Tabadab")).ToList();
             Hear(news);
             _check(Since(news) == null, "lieutenant.news-none-lost: the same warning from 35 lords is 35 pieces of news (" + (Since(news) ?? "just those") + ")");
+            // the long ones too, word for word
+            var longOnes = new[] { NewsTexts.Relief("Tabadab"), NewsTexts.Decide("Tabadab"), NewsTexts.DecideOthers("Tabadab") };
+            Hear(longOnes.Skip(1).Select(t => NewsTexts.Line(_now, t, NewsTexts.Lord(1), "Tabadab")));
+            chat = Write("What of the relief?");
+            whole = Whole();
+            kept = Kept().Where(l => (string)l["k"] == "heard").Select(l => (string)l["t"] ?? "").ToList();
+            int inWhole = longOnes.Count(t => NewsTexts.Has(whole, t)), inSave = longOnes.Count(t => kept.Any(k => NewsTexts.Has(k, t)));
+            _check(inWhole == 3 && inSave == 3, "contract On the way: news of 700 letters and more stands whole in conversation.txt and in the save's conversation (" + inWhole + " and " + inSave + " of 3)");
+            Answer(Number(chat));
+            Hear(news);
             // what is no order news; news with no words, no lord, no place
             At(_now + 1);
             Background.Ask(() =>
@@ -1549,6 +1574,11 @@ namespace SmokeTest
                 // on fast-forward forty hours come at one time, the relief the oldest of it
                 window = Shown(Enumerable.Range(100, 40).Select(i => { OrderNews.Line l = Besieged(i); l.Hours = _now + i - 100; return l; }).Concat(new[] { NewsTexts.Line(_now - 5, NewsTexts.Relief(P(150)), "Lek", P(150)) }), out said);
                 _check(window.Count > 0 && window.Count <= 3 && said.Count == window.Count && NewsTexts.Has(window[0], P(150)), "lieutenant.news-my-lines: forty hours of grave news at one time are at most three lines, and the relief, the oldest, is the first (" + window.Count + " and " + said.Count + ": " + NewsTexts.Few(window, 3) + ")");
+                // long lines, of 900 letters each: the last still says how many more there are, at its end
+                window = Shown(Enumerable.Range(160, 9).Select(i => NewsTexts.Line(_now, NewsTexts.Decide(P(i)), NewsTexts.Lord(i), P(i))), out said);
+                left = 9 - Enumerable.Range(160, 9).Count(i => window.Any(l => NewsTexts.Has(l, P(i))));
+                _check(window.Count > 0 && window.Count <= 3 && NewsTexts.Says(window.Last(), left) && said.Count == window.Count && NewsTexts.Says(said.Last(), left), "lieutenant.news-for-me: nine storms to decide on, each a long line: the last line in window and log still counts the other " + left
+                       + " (" + (window.Count == 0 ? "no line" : "it ends: ..." + window.Last().Substring(Math.Max(0, window.Last().Length - 90))) + ")");
                 // 35 lords warn of one relief
                 window = Shown(Enumerable.Range(0, 35).Select(i => NewsTexts.Line(_now, NewsTexts.Relief(P(50)), NewsTexts.Lord(i), P(50))), out said);
                 _check(window.Count == 1 && said.Count == 1 && NewsTexts.Has(window[0], P(50)), "lieutenant.news-for-me: one relief that 35 lords warn of is one line, drawn together (" + window.Count + " and " + said.Count + ")");

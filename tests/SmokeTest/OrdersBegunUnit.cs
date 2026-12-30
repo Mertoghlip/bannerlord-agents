@@ -721,15 +721,17 @@ namespace SmokeTest
                 told = Of(Heard(), NotBegun);
                 Check(Due(told), "orders.begin-told: a new order, and he still stands there: told again, for that one (" + Show(told) + ")");
                 // over a load, the hours run on, and so does the way from where he was
-                foreach (double by in new[] { 0, 2.6 })
+                foreach (var (before, after) in new[] { (0d, 0d), (2.6, 0), (1.4, 0), (1.4, 1.4) })
                 {
                     Fresh();
                     Give(Order(_me, "goto", East));
-                    Hours(3, h => { if (h == 2) Nearer(Spot(East), by); });
+                    Hours(3, h => { if (h == 2) Nearer(Spot(East), before); });
                     Loaded();
-                    Hours(12);
+                    Hours(12, h => { if (h == 5) Nearer(Spot(East), after); });
                     told = Of(Heard(), NotBegun);
-                    Check(by == 0 ? Due(told) : told.Count == 0, "contract, begin_told and begin_from: a save is loaded in the third hour" + (by == 0 ? ": told in the sixth hour after the order, not after the load" : ", when he had come 2.6 nearer: he has set out") + " (" + Show(told) + ")");
+                    bool out_ = before + after > 2;
+                    Check(out_ ? told.Count == 0 : Due(told), "contract, begin_told and begin_from: a save is loaded in the third hour, when he had come " + before.ToString(CultureInfo.InvariantCulture) + " nearer, and in the fifth he comes " + after.ToString(CultureInfo.InvariantCulture) + " nearer: "
+                          + (out_ ? "counted from where he was when he got the order, he has set out" : "told in the sixth hour after the order, not after the load") + " (" + Show(told) + ")");
                 }
                 Fresh();
                 int id = Give(Order(_me, "goto", East));
@@ -926,6 +928,7 @@ namespace SmokeTest
                 None("one who is no lord of this gathering is taken", () => { int id = Musters("gather"); Ours("other", "Shagrat", 560, 640); return id; }, () => Losses()[0].Falls(_parties.First(p => p.Id == "p_other")));
                 // the meeting place itself is besieged, with the leader and one of his lords inside
                 None("the meeting place is besieged, and he is shut in there with one of the lords", () => { int id = Musters("gather"); _me.InSettlement = East; _a.X = 700; _a.Y = 600; _a.InSettlement = East; return id; }, () => { Shut(_a, East); });
+                None("he is inside the meeting place, a lord he waits for rides in, and in that very hour the siege of it begins", () => { int id = Musters("gather"); _me.InSettlement = East; return id; }, () => Shut(_a, East));
                 // the lords a guard or a harasser names ride with him
                 foreach (string tool in new[] { "defend", "harass" })
                     None("a lord who rides with a " + (tool == "defend" ? "guard" : "harasser") + " is taken", () =>
@@ -946,6 +949,14 @@ namespace SmokeTest
                     foreach (PartyRow p in new[] { _a, _b, _c }) p.Y = 503;
                     Hours(2);
                     Camp(_me);
+                    return id;
+                }, () => Losses()[0].Falls(_a), 3);
+                None("he has waited his six hours before the siege, laid it with those who came, and one who never came is taken", () =>
+                {
+                    int id = Musters("besiege", ("wait_hours", 6));
+                    _b.Y = _c.Y = 503;
+                    Hours(8);
+                    Camp(_me, _b, _c);
                     return id;
                 }, () => Losses()[0].Falls(_a), 3);
             }

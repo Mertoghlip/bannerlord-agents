@@ -101,6 +101,41 @@ namespace BannerlordAgents
             return null;
         }
 
+        /// <summary>
+        /// The next orders of the order a party holds are cut off for good but for the first so many (Dec 30: a front's card has changed, FrontTalk.UnderWay). When it is over its lord goes on guard, as if none
+        /// had been named. The same order given once more, with its next ones, is another one then.
+        /// </summary>
+        internal static void CutNext(MobileParty p, int keep)
+        {
+            HandOrder o = HeldBy(p);
+            if (o == null) return;
+            o.Signature = null;
+            if (keep <= 0)
+            {
+                o.HasNext = false;
+                if (o.ToolText != null && new[] { ", then ", "; then " }.Select(x => o.ToolText.IndexOf(x, StringComparison.Ordinal)).Where(i => i > 0).DefaultIfEmpty(-1).Min() is int at && at > 0) o.ToolText = o.ToolText.Substring(0, at);
+            }
+            int run = o.ToolId;
+            if (run > 0) Background.PostFirst("next orders cut off", () => Runner.CutNext(run, keep));
+            Changed();
+        }
+
+        /// <summary>The order that comes as the step-th after the one a party holds goes by these numbers when its hour comes (Dec 30: the stricter limit of a front's changed card, FrontTalk.Tighter).</summary>
+        internal static void NextNumbers(MobileParty p, int step, Dictionary<string, double> numbers)
+        {
+            HandOrder o = HeldBy(p);
+            if (o == null || o.ToolId <= 0) return;
+            int run = o.ToolId;
+            o.Signature = null;   // given once more with the old ones it is another order
+            Background.PostFirst("a next order's numbers", () => Runner.NextNumbers(run, step, numbers));
+        }
+
+        /// <summary>Whom the order to join an army takes him to; null when he holds none.</summary>
+        internal static MobileParty Joins(MobileParty p) => HeldBy(p) is HandOrder o && (o.Tool == "join" || o.Verb == "join") ? o.Target : null;
+
+        /// <summary>The lords with an order to join one of these parties.</summary>
+        internal static List<string> Joining(ICollection<MobileParty> to) => Active.Where(o => Joins(o.Party) is MobileParty t && to.Contains(t) && o.Lord != null).Select(o => o.Lord.StringId).ToList();
+
         /// <summary>A tool order's at and places as the game's holdings, for the volunteers' count (0.16); spots and unknown ids left out.</summary>
         private static Settlement[] StopsOf(string at, IEnumerable<string> places)
         {
@@ -1158,13 +1193,18 @@ namespace BannerlordAgents
         {
             // the agent's next order was named before the ruler gave this lord one by hand, or called him to an army: that is the later word, and it isn't laid over
             if ((byItself != null || CalledByRuler(lord.PartyBelongedTo) || (realm != null && RulersOrder(lord, realm) != null)) && GivesWay(lord, realm, source, poke, byItself)) return;
+            // the next order of one out of a front in my lieutenant's hands is that front's too, and its card is asked again at this hour (Dec 30, lieutenant.task-changed)
+            bool front = source == "agent" && FrontTalk.IsIts(lord.StringId);
+            string no = null;
+            bool fits = !front || byItself != null || FrontTalk.NextFits(lord.StringId, then, out no);
             var a = AgentChannel.OrderFrom(then, lord.StringId, poke, "then");
             a.ByItself = byItself;
             a.Follows = true;
             a.Realm = realm?.StringId;
+            a.Front = front;
             string status = "refused";
             string reason;
-            try { reason = realm == null ? "no realm is under watch" : Issue(a, realm, source, true, ref status); }
+            try { reason = !fits ? no : realm == null ? "no realm is under watch" : Issue(a, realm, source, true, ref status); }
             catch (Exception e) { reason = "it could not be carried out (" + e.Message + ")"; Diag.Error("starting a next order", e); }
             if (status != "applied" && status != "posted") refused(reason);
             double hours = CampaignTime.Now.ToHours;
@@ -1720,6 +1760,33 @@ namespace BannerlordAgents
             => far.Sum(m => Campaign.Current.Models.ArmyManagementCalculationModel.CalculatePartyInfluenceCost(leader, m));
 
         /// <summary>
+        /// What the ruler's own clan would pay for an order that calls lords to an army (gather, add, join) or buys one cohesion (boost), at the game's prices now, for a front in the lieutenant's hands
+        /// (Dec 30, lieutenant.task-never): those who are still too far to be called are counted too, since the same clan pays for them on arrival. 0 when another clan leads the army.
+        /// </summary>
+        internal static double MyInfluence(Kingdom realm, JObject o)
+        {
+            string verb = (LieutenantWords.VerbOf(o) ?? "").Trim().ToLowerInvariant();
+            MobileParty Of(string word) => LordFor(realm, word)?.PartyBelongedTo;
+            MobileParty his = Of((string)o["lord"]), leader = his;
+            if (verb == "join")
+            {
+                MobileParty to = Of(FrontCard.Listed(o["target"]).FirstOrDefault());
+                leader = to?.Army?.LeaderParty ?? to;
+            }
+            if (leader?.LeaderHero == null || leader.LeaderHero.Clan != Clan.PlayerClan) return 0;
+            var model = Campaign.Current.Models.ArmyManagementCalculationModel;
+            if (verb == "boost")
+            {
+                if (leader.Army == null || leader.Army.LeaderParty != leader) return 0;
+                int room = (int)Math.Floor(100f - leader.Army.Cohesion);
+                double want = FrontCard.Number(o["cohesion"] ?? (o["settings"] as JObject)?["cohesion"]) ?? room;
+                return room < 1 ? 0 : model.CalculateTotalInfluenceCost(leader.Army, Math.Max(1, Math.Min(room, (int)Math.Round(want))));
+            }
+            IEnumerable<MobileParty> called = verb == "join" ? new[] { his } : FrontCard.Listed(o["lords"]).Select(Of);
+            return called.Where(m => m != null && m != leader && (m.Army == null || m.Army != leader.Army)).Distinct().Sum(m => model.CalculatePartyInfluenceCost(leader, m));
+        }
+
+        /// <summary>
         /// A join order's lord, every hour and when its move is made: joins the target's army once the game would let it be
         /// called (paying the leader's clan's influence, like add), keeps marching while it is only too far or busy, and
         /// gives up for good when the army is gone or cannot pay. Returns true when the hold is over (the caller drops it); a lord who could not join is held still and goes on guard (EndMove).
@@ -1825,6 +1892,7 @@ namespace BannerlordAgents
             End(o, why, "taken back");
             Active.Remove(o);
             Changed();
+            FrontTalk.Mine(o.Lord?.StringId, why);   // Dec 30: a lord of a front in my lieutenant's hands whom I order or let go myself leaves it
         }
 
         /// <summary>A talk with a lord is over: what the ruler told him holds from now on, not from the next hour.</summary>
@@ -2882,6 +2950,7 @@ namespace BannerlordAgents
         internal static bool At(MobileParty p, Settlement s) => s != null && p != null && (p.CurrentSettlement == s || Where(p) == s);
 
         internal static Settlement SettlementFor(string words, out string error) => FindSettlement(words, out error);
+        internal static Hero LordFor(Kingdom realm, string words) => FindLord(realm, words, out _);
         internal static MobileParty PartyFor(string words, out string error) => FindParty(words, out error);
         internal static MobileParty PartyById(string id) => FindPartyById(id);
 

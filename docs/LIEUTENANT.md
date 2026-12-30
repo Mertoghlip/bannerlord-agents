@@ -150,6 +150,31 @@ What the game says of an order while it runs or as it ends: its lord waits, hold
 - **Apart from the rest.** The conversation's last 60 lines in a message hold no order news any more, so it can't push my words out. WHAT BECAME OF ORDERS has only the receipts of orders given and refused, and says how many more there are. The talks of my other saves are written without order news and say so.
 - **Checked:** `LieutenantNewsChecks` in the smoke test, with both bundles of my game, and `LieutenantNewsTests` in `WarRoom selftest`. **Not seen in a game yet.**
 
+## A front in the lieutenant's hands (since Dec 30, 2026)
+
+I can hand the lieutenant a front, or another piece of work, and it runs it without asking me about every step. Until then it acted only on my word, and what happened far from me came to me too late: on Spring 19, 1091 the enemies near my camp at Nanduhirion had grown past what it could face, the attack came seven days later, and 35 lords were lost.
+
+**Handing it over.** I tell it in words what it should take over. It shows me a card: what I want, which places it holds and which it may take, the lords by name, when an army pulls back, how many lords stay in a place, how often it reports, and what ends it. Nothing begins before I have read the card and typed my yes. One front runs at a time.
+
+**What it may do.** It orders the lords on the card, and nobody else: never my own party. Its orders stay in the front's area, 45 map units round the places on the card. It lays siege only to places the card lets it take. It can't use my gold or grain, touch garrisons, buildings or wages, call lords into my army or deal with other realms. An order that the card doesn't allow isn't given but proposed to me with the reason, and the rest of the answer is carried out.
+
+**The limit for pulling back.** Every siege, relief or attack it orders carries the card's limit, three quarters unless I say otherwise: when the enemies who could be there within a day reach that share of our strength, the camp leaves for the nearest castle or town of ours. An army on a march or on guard has no such limit of its own; the front is woken and has to order it back.
+
+**What wakes it.** Danger does at once: an army or camp of the front that is attacked or reaches its limit, and a place it holds that is besieged. Other news waits six hours of the game and comes together. After a day without news it looks by itself. While a danger waits for its answer the game runs at normal speed at most; what I press myself counts for more. It gets at most 30 answers in an hour of real time, ten of them kept for danger.
+
+**What I see.** The first line of each report stands in the game's message log, the whole of it in the lieutenant's window. The window names the front in one line; a click shows the card and the button to take it back. A question it has for me stands there until I answer it or it has settled itself. When I say yes to something it proposed, that is its own order with my leave, and the lord stays with it.
+
+**My word counts for more.** A lord I order myself leaves the front at once and comes back only when I say so. When I take the front back, its lords lift their sieges, go into the nearest castle or town of ours that would hold, and guard it, unless I say something else.
+
+**How it works.**
+- The front has a conversation of its own beside the one I have with the lieutenant (`FrontRoom.cs`), with the instructions `warroom-front.md` (template `agent/lieutenant-front.template.md`). Without that file no front can begin.
+- Its messages and answers lie in `front\` inside the lieutenant's channel folder, its memory in `memory-front\`.
+- `FrontCard.cs` and `FrontRules.cs` hold the card and what an order may do, `FrontReading.cs` and `FrontWakes.cs` read the front's lords and area in every hour of the game, `FrontClock.cs` says when it looks, `FrontPace.cs` slows the game, `FrontTalk.cs` holds it together.
+- A running front belongs to the save, with its card, its lords and what it last reported.
+- When no answer comes within three minutes, or none that can be read, it asks once more. After that one line in the message log tells me, and its lords go on by their orders.
+
+**Tried on old hours of my game** (Dec 30, outside the game, `ontology/contracts/handed-over.md` has the shapes): at Nanduhirion it lifted the siege at the hour the limit was reached and sent all 35 lords to Rivendell. At Dale it first gave up a storm that won, because it counted only the lords who were in the camp already. It is told since then who is on the way and when they arrive; asked again, it left my storm as I had ordered it and put the choice to me. **Not yet seen in a game.**
+
 ## In a battle (since module 0.38.0 / war room 0.32.0, off as it ships)
 
 Dec 25: I want my lieutenant to see the battles too. I would have it put archers where they overlook the infantry, or sidestep an enemy; and by talking to it in a fight I see how an agent works with the battle tools, and can improve them for it and for the enemy's agent.

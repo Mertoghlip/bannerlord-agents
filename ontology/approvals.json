@@ -4621,8 +4621,8 @@
  },
  "decision.i-decide": {
   "by": "lieutenant",
-  "on": "2026-12-25",
-  "text": "9ee19c095b3f9879"
+  "on": "2026-12-30",
+  "text": "e9abd5e92f80e050"
  },
  "decision.same-for-all": {
   "by": "campaign-agents",
@@ -5829,6 +5829,11 @@
   "on": "2026-12-25",
   "text": "7de64eaad1fd1272"
  },
+ "lieutenant.hands-over": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "f8e9e79f1cef5e40"
+ },
  "lieutenant.last-answer": {
   "by": "lieutenant",
   "on": "2026-12-25",
@@ -5902,7 +5907,7 @@
  "lieutenant.news-no-new-right": {
   "by": "lieutenant",
   "on": "2026-12-30",
-  "text": "3ed71a7a11040638"
+  "text": "06bf23b1d792bd04"
  },
  "lieutenant.news-none-lost": {
   "by": "lieutenant",
@@ -5926,8 +5931,8 @@
  },
  "lieutenant.only-on-word": {
   "by": "lieutenant",
-  "on": "2026-12-25",
-  "text": "34d588edac825e52"
+  "on": "2026-12-30",
+  "text": "9de3a25b9205b636"
  },
  "lieutenant.own-game": {
   "by": "lieutenant",
@@ -5994,6 +5999,296 @@
   "on": "2026-12-30",
   "text": "e8907360a55fdb6a"
  },
+ "lieutenant.task": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "f76fadf12c8f64ec"
+ },
+ "lieutenant.task-alone": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "6e4438734004229f"
+ },
+ "lieutenant.task-answers-an-hour": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "34e21fbdf4ca3b86"
+ },
+ "lieutenant.task-area": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "597c1e8a329c528e"
+ },
+ "lieutenant.task-around": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "94fb841764ee71fb"
+ },
+ "lieutenant.task-asked": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "5b37e5f5a713c0de"
+ },
+ "lieutenant.task-asks-first": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "50a907f37f5300f8"
+ },
+ "lieutenant.task-begins": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "1027154c2f701850"
+ },
+ "lieutenant.task-card": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "d0c220bbb7fe35db"
+ },
+ "lieutenant.task-changed": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "931a0d3c42bb8c80"
+ },
+ "lieutenant.task-changed-meanwhile": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "6519fcc9f9987279"
+ },
+ "lieutenant.task-danger": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "a81cd0f313b4cc68"
+ },
+ "lieutenant.task-ends": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "c2fe0be3d4e91574"
+ },
+ "lieutenant.task-every-hour": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "5b19d793de164370"
+ },
+ "lieutenant.task-food-lord": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "0628563c4b0eefbc"
+ },
+ "lieutenant.task-food-place": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "8f5cd661d6cada2c"
+ },
+ "lieutenant.task-gathers-news": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "bc443a27e00d3c19"
+ },
+ "lieutenant.task-gets": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "34a7a0d6160d0d77"
+ },
+ "lieutenant.task-grown": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "5229dd6bcb2d603a"
+ },
+ "lieutenant.task-host": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "92742c185f4ea6cc"
+ },
+ "lieutenant.task-keeps-places": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "d7f58e3fbdd46983"
+ },
+ "lieutenant.task-kept-for-danger": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "fd136650303d93ca"
+ },
+ "lieutenant.task-limit-in-orders": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "57b27972b11a2543"
+ },
+ "lieutenant.task-lord-gone": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "7da61d7dc198f22e"
+ },
+ "lieutenant.task-lords-after": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "50ea4b15b74add10"
+ },
+ "lieutenant.task-mine-wins": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "673c773e36c6341a"
+ },
+ "lieutenant.task-model": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "a0023cff8bac3956"
+ },
+ "lieutenant.task-most": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "9b22c93f759beaea"
+ },
+ "lieutenant.task-needs-me": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "222b17b6a826c548"
+ },
+ "lieutenant.task-never": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "6b200088bd241692"
+ },
+ "lieutenant.task-never-over-mine": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "879c5380ba3e9111"
+ },
+ "lieutenant.task-news": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "575c6df1613a5602"
+ },
+ "lieutenant.task-no-answer": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "f365de5c09cd6720"
+ },
+ "lieutenant.task-on-the-way": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "09ca8a008b6aa524"
+ },
+ "lieutenant.task-one-more": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "4f3afb42a582d5cd"
+ },
+ "lieutenant.task-over-the-card": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "eff26a0cbca00b4d"
+ },
+ "lieutenant.task-own-talk": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "d742dcfd0f660ea9"
+ },
+ "lieutenant.task-pulls-back": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "824129b0142a1f85"
+ },
+ "lieutenant.task-quiet": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "0ad04fae8684382e"
+ },
+ "lieutenant.task-report-days": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "d0cd54ccbd10b29b"
+ },
+ "lieutenant.task-report-says": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "bf43ba758ec90049"
+ },
+ "lieutenant.task-report-true": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "f29d97ffe437f87a"
+ },
+ "lieutenant.task-report-where": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "0a7bd1a98e8c84c0"
+ },
+ "lieutenant.task-reports": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "89b91596d57dd27d"
+ },
+ "lieutenant.task-seen": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "bec01583f3b672d1"
+ },
+ "lieutenant.task-sieges": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "824934011e8d84b5"
+ },
+ "lieutenant.task-slows": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "b7987dc7efc30b33"
+ },
+ "lieutenant.task-slows-on": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "306a468980b1804e"
+ },
+ "lieutenant.task-stays-behind": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "d5c3b63cdff3dbbf"
+ },
+ "lieutenant.task-taken-back": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "5bf4746896ce5c6f"
+ },
+ "lieutenant.task-told-again": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "49fb5cf61bb9a32d"
+ },
+ "lieutenant.task-told-to-other": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "39d0c3ec5431142d"
+ },
+ "lieutenant.task-used-up": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "a02b62d6ee829561"
+ },
+ "lieutenant.task-waits": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "467471a7d54ca579"
+ },
+ "lieutenant.task-when": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "3f7a515246bec777"
+ },
+ "lieutenant.task-where": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "05cc379fdf7e04fa"
+ },
+ "lieutenant.task-whom": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "114b5dac0aafe370"
+ },
+ "lieutenant.task-with-the-save": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "7a05fa9bb1ff1490"
+ },
  "lieutenant.told-of-load": {
   "by": "lieutenant",
   "on": "2026-12-25",
@@ -6016,8 +6311,8 @@
  },
  "lieutenant.wake-proposes": {
   "by": "lieutenant",
-  "on": "2026-12-25",
-  "text": "4e43e10d18ae7e63"
+  "on": "2026-12-30",
+  "text": "6c5863199a096d3d"
  },
  "lieutenant.wake-short": {
   "by": "lieutenant",
@@ -6041,8 +6336,8 @@
  },
  "lieutenant.what-wakes": {
   "by": "lieutenant",
-  "on": "2026-12-25",
-  "text": "362caf6a3aa26202"
+  "on": "2026-12-30",
+  "text": "349b90c3dec2978f"
  },
  "lieutenant.who-obeys": {
   "by": "lieutenant",

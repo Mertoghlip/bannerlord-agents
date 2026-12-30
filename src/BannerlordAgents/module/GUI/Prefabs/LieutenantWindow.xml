@@ -3,7 +3,8 @@
        (Native\GUI\Prefabs\Information\Inquiries\TextQueryPopup.xml): its title, the conversation (everything since the load,
        newest at the bottom, scrolled with the wheel or the bar as the game's chat log is, SPChatLog.xml; the bar in the look of
        MultiSelectionQueryPopup.xml's), the proposal waiting with Decline and Approve (its list scrolls when long), the line to
-       type in (focused when the window opens), and Close, Send grain and Send. LieutenantWindow.cs opens it with Enter on the campaign map
+       type in (focused when the window opens), and Close, Send grain and Send. While a front is in the lieutenant's hands (Dec 30), its line stands under
+       the title; a click puts its card in the conversation's place. LieutenantWindow.cs opens it with Enter on the campaign map
        and finds LinesScrollbar by its Id to follow the newest line; the data is LieutenantVM. -->
   <Window>
     <TextQueryParentWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" TextInputWidget="Panel\Content\InputParent\InputPanel\InputClip\InputWidget">
@@ -23,9 +24,55 @@
                 <TextWidget WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="50" MarginLeft="30" MarginRight="30" MarginTop="10" Brush="Popup.Title.Text" Text="@TitleText" />
                 <Widget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="23" Sprite="StdAssets\Popup\divider" />
 
+                <!--The front in the lieutenant's hands: how it stands, in a line or two (more while it asks something); a click opens its card, another closes it-->
+                <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" MinHeight="50" MarginLeft="26" MarginRight="26" MarginTop="6" Brush="Popup.SelectionElement.Tuple" Command.Click="ExecuteFront" IsVisible="@HasFront">
+                  <Children>
+                    <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" VerticalAlignment="Center" MarginLeft="14" MarginRight="14" MarginTop="8" MarginBottom="8" Brush="Popup.Description.Text" Brush.FontSize="18" Brush.TextHorizontalAlignment="Left" Text="@FrontText" />
+                  </Children>
+                </ButtonWidget>
+
+                <!--Its card, in the conversation's place; it scrolls when long. The button to take it back says what happens to the lords before it does it-->
+                <ListPanel WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="34" MarginRight="24" MarginTop="8" StackLayout.LayoutMethod="VerticalTopToBottom" IsVisible="@FrontCardShown">
+                  <Children>
+                    <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent">
+                      <Children>
+                        <ScrollablePanel Id="FrontPanel" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="20" AutoHideScrollBars="true" ClipRect="ClipRect" InnerPanel="ClipRect\FrontCard" VerticalScrollbar="..\FrontScrollbar">
+                          <Children>
+                            <Widget Id="ClipRect" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" ClipContents="true">
+                              <Children>
+                                <RichTextWidget Id="FrontCard" DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="CoverChildren" Brush="Popup.Description.Text" Brush.FontSize="20" Brush.TextHorizontalAlignment="Left" Text="@FrontCardText" />
+                              </Children>
+                            </Widget>
+                          </Children>
+                        </ScrollablePanel>
+                        <ScrollbarWidget Id="FrontScrollbar" WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="8" HorizontalAlignment="Right" VerticalAlignment="Top" AlignmentAxis="Vertical" Handle="FrontScrollbarHandle" MaxValue="100" MinValue="0">
+                          <Children>
+                            <Widget WidthSizePolicy="Fixed" HeightSizePolicy="StretchToParent" SuggestedWidth="4" HorizontalAlignment="Center" Sprite="BlankWhiteSquare_9" Color="#5A4033FF" AlphaFactor="0.5" />
+                            <ImageWidget Id="FrontScrollbarHandle" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedHeight="10" SuggestedWidth="10" HorizontalAlignment="Center" Brush="FaceGen.Scrollbar.Handle" />
+                          </Children>
+                        </ScrollbarWidget>
+                      </Children>
+                    </Widget>
+                    <ListPanel WidthSizePolicy="CoverChildren" HeightSizePolicy="CoverChildren" HorizontalAlignment="Center" MarginTop="4" StackLayout.LayoutMethod="HorizontalLeftToRight">
+                      <Children>
+                        <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="64" Brush="Popup.Done.Button" Command.Click="ExecuteFront">
+                          <Children>
+                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="32" VerticalAlignment="Center" MarginLeft="20" MarginRight="20" Brush="Popup.Button.Text" Text="@FrontBackText" />
+                          </Children>
+                        </ButtonWidget>
+                        <ButtonWidget DoNotPassEventsToChildren="true" WidthSizePolicy="Fixed" HeightSizePolicy="Fixed" SuggestedWidth="260" SuggestedHeight="64" MarginLeft="16" Brush="Popup.Cancel.Button" Command.Click="ExecuteTakeBack">
+                          <Children>
+                            <TextWidget DoNotAcceptEvents="true" WidthSizePolicy="StretchToParent" HeightSizePolicy="Fixed" SuggestedHeight="32" VerticalAlignment="Center" MarginLeft="20" MarginRight="20" Brush="Popup.Button.Text" Text="@TakeBackText" />
+                          </Children>
+                        </ButtonWidget>
+                      </Children>
+                    </ListPanel>
+                  </Children>
+                </ListPanel>
+
                 <!--The conversation: everything since the load, newest at the bottom; it takes the room the rest leaves and scrolls
                     (the wheel over it, or the bar on its right)-->
-                <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="34" MarginRight="24" MarginTop="8">
+                <Widget WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginLeft="34" MarginRight="24" MarginTop="8" IsHidden="@FrontCardShown">
                   <Children>
                     <ScrollablePanel Id="LinesPanel" WidthSizePolicy="StretchToParent" HeightSizePolicy="StretchToParent" MarginRight="20" AutoHideScrollBars="true" ReverseInitialScrollBarAlignment="true" VerticalAlignment="Bottom" ClipRect="ClipRect" InnerPanel="ClipRect\LinesList" VerticalScrollbar="..\LinesScrollbar">
                       <Children>

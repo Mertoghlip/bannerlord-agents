@@ -124,7 +124,7 @@ New-Item -ItemType Directory -Force (Join-Path $channel 'lookups') | Out-Null
 # the instructions: only where the folder has none (or with -Force), so the agent's own prompts are never lost
 $fresh = @()
 # a lieutenant's instructions are its own, and it has no chronicler
-if ($Kind -eq 'lieutenant') { $pairs = @(@('lieutenant-system.template.md', 'warroom-system.md'), @('lieutenant-continuous.template.md', 'warroom-continuous.md')) }
+if ($Kind -eq 'lieutenant') { $pairs = @(@('lieutenant-system.template.md', 'warroom-system.md'), @('lieutenant-continuous.template.md', 'warroom-continuous.md'), @('lieutenant-front.template.md', 'warroom-front.md')) }
 else { $pairs = @(@('warroom-system.template.md', 'warroom-system.md'), @('chronicler-system.template.md', 'chronicler-system.md'), @('warroom-news.template.md', 'warroom-news.md'), @('warroom-continuous.template.md', 'warroom-continuous.md'), @('warroom-files.template.md', 'warroom-files.md')) }
 foreach ($pair in $pairs) {
     $to = Join-Path $Workspace $pair[1]

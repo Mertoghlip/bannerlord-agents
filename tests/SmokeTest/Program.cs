@@ -45,8 +45,13 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--safer-options") return SaferOptionsAlone(args);   // the safer options of besiege, relieve and gather, their checks alone
             if (args.Length > 0 && args[0] == "--order-starts") return OrderStartsAlone(args);   // the numbers my lieutenant's orders start with, their checks alone
             if (args.Length > 0 && args[0] == "--orders-begun") return OrdersBegunAlone(args);   // orders that haven't begun and lords who can't come, their checks alone
+            if (args.Length > 0 && args[0] == "--front-wakes") return FrontWakesUnitAlone(args);   // what wakes a front I handed to my lieutenant, its checks alone, in seconds
+            if (args.Length > 0 && args[0] == "--front-card") return FrontCardUnitAlone(args);   // the card of a front handed to my lieutenant, its checks alone
+            if (args.Length > 0 && args[0] == "--front-own") return FrontOwnAlone();   // the builder's own checks of a front's card alone, with the older guard order the whole test has by then
+            if (args.Length > 0 && args[0] == "--front-talk-unit") return FrontTalkUnitAlone(args);   // a front in my lieutenant's hands, as it goes in the game, its checks alone
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
             if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);
+            if (args.Length > 1 && args[0] == "--front") return FrontReadingTime(args);   // what an hour's look at a front costs, on the dashboard's saved pictures
             if (args.Length > 2 && args[0] == "--waysdump") return WaysDump(args);
             if (args.Length > 0 && args[0] == "--coverage") return Coverage(args);
             if (args.Length > 1 && args[0] == "--wake-check") return WakeCheck(args);
@@ -335,6 +340,9 @@ namespace SmokeTest
             SaferOptionsTests(root);   // Dec 30: a limit for pulling back, the food for the way home, a relief that asks and an army that stands ready
             OrderStartsTests(root);   // Dec 30: the numbers my lieutenant's orders start with where they name none
             OrdersBegunTests(root);   // Dec 30: an order, a gathering or a storm that hasn't begun, and a lord who can't come any more
+            FrontWakesUnitTests(root);   // Dec 30: what wakes a front I handed to my lieutenant, how many answers it may use, and the game slowing down for a danger
+            FrontCardUnitTests(root);   // Dec 30: the card of a front handed to my lieutenant: how it begins, changes and ends, and which orders it lets through
+            FrontTalkUnitTests(root);   // Dec 30: a front I hand over to my lieutenant, in the game: my yes, its orders and mine, taking it back, its reports, saves
             LieutenantAnswersTests(root);   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
             OneOrderEndsUnitTests(root);   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
             LineAskedUnitTests(root);
@@ -2113,6 +2121,7 @@ namespace SmokeTest
             LieutenantGoldTests(channel);
             LieutenantGrainChecks(channel);
             LieutenantWakesTests();
+            FrontWakesChecks();   // Dec 30: what wakes a front in my lieutenant's hands, when it looks, and how it is read
             LieutenantBattleChecks();
             LieutenantBattleGameChecks();
             LieutenantLinesTests();   // Dec 26: a line my lieutenant gave, what became of men sent somewhere, and what in an order had no use
@@ -2122,6 +2131,8 @@ namespace SmokeTest
             ProposalsAndNextChecks(channel);
             LieutenantNewsChecks(channel);   // Dec 30: what the game says of orders reaches my lieutenant whole, and me the grave kind
             RulersOwnOrderChecks();   // Dec 25: what I do by hand with a lord my lieutenant orders (orders.rulers-waiting, orders.ruler-first)
+            FrontTalkChecks(channel);   // Dec 30: a front in my lieutenant's hands in the game: its messages and answers, my own orders, its reports, the window, saves, taking it back
+            FrontCardChecks();   // Dec 30: a front handed to my lieutenant: its card, how it begins and ends, and which orders it allows
             CatchUpLieutenantTests(Seated, channel);
             Settings.AgentFolders.Clear();
             Settings.AgentDir = agentDir;
