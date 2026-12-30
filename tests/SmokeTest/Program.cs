@@ -44,6 +44,7 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--safer-count") return SaferCountAlone(args);   // who could be at a place within a day, limits against them and the enemy hosts, their checks alone
             if (args.Length > 0 && args[0] == "--safer-options") return SaferOptionsAlone(args);   // the safer options of besiege, relieve and gather, their checks alone
             if (args.Length > 0 && args[0] == "--order-starts") return OrderStartsAlone(args);   // the numbers my lieutenant's orders start with, their checks alone
+            if (args.Length > 0 && args[0] == "--orders-begun") return OrdersBegunAlone(args);   // orders that haven't begun and lords who can't come, their checks alone
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
             if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);
             if (args.Length > 2 && args[0] == "--waysdump") return WaysDump(args);
@@ -333,6 +334,7 @@ namespace SmokeTest
             SaferCountTests(root);   // Dec 30: who could be at a place within a day, a limit held against them, and the enemy hosts
             SaferOptionsTests(root);   // Dec 30: a limit for pulling back, the food for the way home, a relief that asks and an army that stands ready
             OrderStartsTests(root);   // Dec 30: the numbers my lieutenant's orders start with where they name none
+            OrdersBegunTests(root);   // Dec 30: an order, a gathering or a storm that hasn't begun, and a lord who can't come any more
             LieutenantAnswersTests(root);   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
             OneOrderEndsUnitTests(root);   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
             LineAskedUnitTests(root);
