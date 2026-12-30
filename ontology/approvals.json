@@ -72,7 +72,7 @@
  "battle-attack.acts": {
   "by": "battle-agent",
   "on": "2026-12-30",
-  "text": "41db478b2c0b52c8"
+  "text": "bb2b0ed399616205"
  },
  "battle-attack.ai-attacks": {
   "by": "battle-agent",
@@ -129,6 +129,11 @@
   "on": "2026-12-30",
   "text": "e3f2938ad7e0704c"
  },
+ "battle-attack.march-is-wait": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "e7df9489708650b3"
+ },
  "battle-attack.march-nearer": {
   "by": "battle-agent",
   "on": "2026-12-30",
@@ -158,6 +163,11 @@
   "by": "battle-agent",
   "on": "2026-12-30",
   "text": "13a25d1a5a6c2b6d"
+ },
+ "battle-attack.put-off": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "9f16dc0d833f2537"
  },
  "battle-attack.retreat-men": {
   "by": "battle-agent",

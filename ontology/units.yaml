@@ -334,7 +334,7 @@
 - id: battle-attack
   what: As the attacker the enemy's agent attacks or retreats, and is asked for it when it stands idle.
   owner: battle agent
-  entries: [battle-attack.or-retreat, battle-attack.ai-attacks, battle-attack.told, battle-attack.not-known, battle-attack.under-way, battle-attack.march-nearer, battle-attack.nearer, battle-attack.enough-men, battle-attack.idle, battle-attack.idle-after, battle-attack.idle-losses, battle-attack.asked, battle-attack.acts, battle-attack.retreat-men, battle-attack.may-wait, battle-attack.wait-most, battle-attack.waits-most, battle-attack.count-anew, battle-attack.told-again, battle-attack.asks-again, battle-attack.handed-over, battle-attack.leads-again, battle-attack.sally, battle-attack.no-asking, battle-attack.log, battle-talk.causes, battle-orders.given-back]
+  entries: [battle-attack.or-retreat, battle-attack.ai-attacks, battle-attack.told, battle-attack.not-known, battle-attack.under-way, battle-attack.march-nearer, battle-attack.nearer, battle-attack.enough-men, battle-attack.idle, battle-attack.idle-after, battle-attack.idle-losses, battle-attack.asked, battle-attack.acts, battle-attack.retreat-men, battle-attack.may-wait, battle-attack.march-is-wait, battle-attack.put-off, battle-attack.wait-most, battle-attack.waits-most, battle-attack.count-anew, battle-attack.told-again, battle-attack.asks-again, battle-attack.handed-over, battle-attack.leads-again, battle-attack.sally, battle-attack.no-asking, battle-attack.log, battle-talk.causes, battle-orders.given-back]
   outputs: [src/BannerlordAgents/Battle/BattleAttack.cs]
   tests: [tests/SmokeTest/BattleAttackUnit.cs, tests/BattleTests/AttackChecks.cs]
   references: [ontology/contracts/battle-attack.md]

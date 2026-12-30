@@ -69,8 +69,8 @@
   uses: [battle-attack.idle, battle-attack.or-retreat, battle-talk.causes, battle-retreat.where-allowed]
 - id: battle-attack.acts
   kind: rule
-  says: An answer attacks when after it enough of the agent's men attack or march nearer. It retreats when after it a set share of its men on the field is on a retreat, so that a rearguard can cover the others.
-  uses: [battle-attack.under-way, battle-attack.march-nearer, battle-attack.enough-men, battle-attack.retreat-men]
+  says: An answer attacks when after it an attack is under way with enough of the agent's men. It retreats when after it a set share of its men on the field is on a retreat, so that a rearguard can cover the others.
+  uses: [battle-attack.under-way, battle-attack.enough-men, battle-attack.retreat-men]
   note: A retreat is made only as a full one all the same.
 - id: battle-attack.retreat-men
   kind: setting
@@ -83,6 +83,15 @@
   kind: rule
   says: "Asked so, the agent may wait instead, if it says what for and how long: for a set time at most, and only a set number of times. It is woken when that time is up. Until then it isn't asked again, and its other answers aren't weighed."
   uses: [battle-attack.asked, battle-attack.wait-most, battle-attack.waits-most]
+- id: battle-attack.march-is-wait
+  kind: rule
+  says: An answer to such a question that only marches nearer with enough men uses up one of these waits. When none is left, it counts as one that neither attacks nor retreats. Marches it orders unasked use up nothing.
+  uses: [battle-attack.asked, battle-attack.may-wait, battle-attack.march-nearer]
+  note: "Settled by the command center on Dec 30, 2026, on the tester's finding: else twenty metres forward and back again would do for ever."
+- id: battle-attack.put-off
+  kind: rule
+  says: While the army marches nearer no question comes, but what was asked stays open, and what is due comes as soon as the army stands idle again. Only a fight closes a question. An answer that comes after that has no consequence.
+  uses: [battle-attack.asked, battle-attack.told-again]
 - id: battle-attack.wait-most
   kind: setting
   says: How long one such wait may last.

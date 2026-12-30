@@ -19,14 +19,14 @@ internal static class BattleAttack
     internal static BattleActs Of(IEnumerable<BattleActing> formations, double share = 0.25, double retreat = 0.75);
 }
 internal sealed class BattleActing { public int Men; public bool Attacks, Marches, Retreats; }
-internal enum BattleActs { Neither, Attacks, Retreats }
+internal enum BattleActs { Neither, Marches, Attacks, Retreats }
 ```
 
 - `Attacker`: side `attacker` and a kind that `BattleKinds` has, an ambush left out; or side `attacker` and siege. Anything missing or unknown: false.
 - `UnderWay`: true in contact, whatever the order; true for `charge`, `advance`, `storm`, `strike`; for `work` when `along`. Else false.
 - `Marches`: an order with a place (`go`, `shape`, `shoot from`) whose `nearer` is at least `clearly`. Any other order, no order, or `nearer` null: false.
 - `Enough`: `some >= share * men`, and `some > 0`. No men: false.
-- `Of`: `Retreats` when the men of the retreating ones are enough for `retreat` of all these men; else `Attacks` when the men of those that attack or march nearer are enough for `share`; else `Neither`. Formations with no men don't count, and one is counted once.
+- `Of`: `Retreats` when the men of the retreating ones are enough for `retreat` of all these men; else `Attacks` when the men of those that attack are enough for `share`; else `Marches` when they are together with those that march nearer; else `Neither`. Formations with no men don't count, and one is counted once.
 
 ## 2. Standing idle
 
@@ -54,7 +54,7 @@ internal sealed class BattleIdle
 
 ```csharp
 internal sealed class BattleWaits { public string For; public double Seconds; }   // what an answer says of a wait; For null or empty, or Seconds not above 0: it isn't one
-internal enum BattleAsked { NotAsked, Acts, Waits, ToldAgain, HandOver }
+internal enum BattleAsked { NotAsked, Acts, Marches, Waits, ToldAgain, HandOver }
 internal sealed class BattleAsking
 {
     internal BattleAsking(bool mayRetreat, double waitMost = 180, int waitsMost = 2, double again = 60);
@@ -77,13 +77,16 @@ internal sealed class BattleAsking
 | an answer to it attacks or retreats | `Acts`; what was asked is closed. At the next look at which it is `Idle`, cause A comes anew |
 | it waits as it may, and fewer than `waitsMost` waits so far | `Waits`; when its time is up and it is still `Idle`, `Look` gives cause B once |
 | the same with more seconds than `waitMost` | `Waits` for `waitMost`; `Told`: `you may wait 180 s at most: you are asked again then` |
-| it does neither, or its wait isn't allowed | `ToldAgain`; `Told` as below; after `again` seconds `Look` gives cause C once |
-| the answer to cause C does neither, or waits | `HandOver` |
+| it only marches nearer, and fewer than `waitsMost` waits so far | `Marches`: it uses up one wait, and what was asked is closed. With a wait of its own that is allowed it is `Waits`, and one is used up |
+| it does neither, or a wait or a march of it isn't allowed any more | `ToldAgain`; `Told` as below; after `again` seconds, once it is `Idle`, `Look` gives cause C once |
+| the answer to cause C does neither, waits, or only marches nearer | `HandOver` |
 | an answer to a wake without such a cause | `NotAsked`, unless it acts: then `Acts`, and what was asked is closed |
 | `Fights` | no cause; what was asked is closed, a wait too, and the count goes back to 0 |
-| `Moves`, `Stands`, or quiet | no cause; what was asked is closed, a wait too. The count stays |
+| `Moves` | no cause. Everything stays as it is, and what is due comes at the next look at which it is `Idle` |
+| `Stands`, or quiet | no cause; what was asked is closed, a wait too. The count stays |
+| an answer after what was asked had been closed | `NotAsked`, unless it acts |
 
-An answer that acts leaves the count as it is.
+An answer that acts leaves the count as it is. A march in an answer that wasn't asked uses up nothing.
 
 The causes, with the numbers of the case:
 - A: `you are the attacker, and for 180 s there was no attack: attack, or retreat`
@@ -92,7 +95,7 @@ The causes, with the numbers of the case:
 
 Without a retreat the end of A and B is `: attack`, and C is `still no attack: if this answer brings none, the game's own AI takes your army over`.
 
-`Told` after an answer that brought neither: `you are the attacker, and this was neither an attack nor a retreat. In 60 s you are asked again; if that answer brings neither, the game's own AI takes your army over`. Without a retreat: `you are the attacker, and this was no attack. In 60 s you are asked again; if that answer brings none, the game's own AI takes your army over`. In front of it, when a wait wasn't allowed: `you have waited 2 times since your last attack, and that is all there is; ` or `a wait needs "for" and "seconds"; `.
+`Told` after an answer that brought neither: `you are the attacker, and this was neither an attack nor a retreat. In 60 s you are asked again; if that answer brings neither, the game's own AI takes your army over`. Without a retreat: `you are the attacker, and this was no attack. In 60 s you are asked again; if that answer brings none, the game's own AI takes your army over`. In front of it, when a wait or a march nearer wasn't allowed any more: `you have waited 2 times since your last attack, and that is all there is; ` or `a wait needs "for" and "seconds"; `.
 
 ## 4. The answer
 
@@ -101,7 +104,7 @@ A field of its own beside `orders`: `"waits": {"for": "the new men", "seconds": 
 ## 5. What the agent reads
 
 - `BattleRetreat.Means` (contract battle-retreat) begins for an attacker, unless `battle_attack` is off, with: `You are the attacker: your side came to fight, and the other side needn't come to you. Waiting takes no field.` Then, where it may retreat, ` You attack and try to take the field, or you retreat.`, else ` You attack and try to take the field.`
-- `Room.Instructions(language, garrison = false, retreat = true, attack = null)`: `attack` is a `JObject` with the numbers of section 6, null for no attacker. With null the text is word for word what it was for the same battle without this part. With it, it has a part that begins with the line `You are the attacker` and says: what stands above; when it counts as standing idle and what counts as an attack, with the numbers; that it is asked then; the field `waits`, how long and how often; what follows on an answer that brings none of these; and that the game's own AI leads until an answer attacks or retreats. Where it has no retreat, the part doesn't offer one.
+- `Room.Instructions(language, garrison = false, retreat = true, attack = null)`: `attack` is a `JObject` with the numbers of section 6, null for no attacker. With null the text is word for word what it was for the same battle without this part. With it, it has a part that begins with the line `You are the attacker` and says: what stands above; when it counts as standing idle and what counts as an attack, with the numbers; that it is asked then; the field `waits`, how long and how often, and that an answer which only marches nearer counts as one of these waits; what follows on an answer that brings none of these; and that the game's own AI leads until an answer attacks or retreats. Where it has no retreat, the part doesn't offer one.
 - `Role.Enemy.Instructions(language, battle)` chooses by `about.attack`. It is told facts and rules, no advice on how to attack.
 
 ## 6. The numbers

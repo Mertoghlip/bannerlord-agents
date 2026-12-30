@@ -4,7 +4,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **battle-after.** battle-first, begun-most (setting), end-in-words, failed-most (setting), folder (term), how-it-ended, kept, lessons-mended, nobody-left, none, sees, session, summary, writes
 
-**battle-attack.** acts, ai-attacks (fact), asked, asks-again (setting), count-anew, enough-men (setting), handed-over, idle (term), idle-after (setting), idle-losses (setting), leads-again, log, march-nearer (term), may-wait, nearer (setting), no-asking, not-known, or-retreat (decision), retreat-men (setting), sally, told, told-again, under-way (term), wait-most (setting), waits-most (setting)
+**battle-attack.** acts, ai-attacks (fact), asked, asks-again (setting), count-anew, enough-men (setting), handed-over, idle (term), idle-after (setting), idle-losses (setting), leads-again, log, march-is-wait, march-nearer (term), may-wait, nearer (setting), no-asking, not-known, or-retreat (decision), put-off, retreat-men (setting), sally, told, told-again, under-way (term), wait-most (setting), waits-most (setting)
 
 **battle-forming.** captain-stays, come-back, frame-time (setting), makes, men-first, moves, names, only-that-kind, spread-out, starts-with, which-men, who-first
 
