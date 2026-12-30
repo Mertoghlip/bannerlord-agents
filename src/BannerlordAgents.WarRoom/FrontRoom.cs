@@ -491,7 +491,7 @@ namespace BannerlordAgents.WarRoom
             JsonObject found = null;
             foreach (string candidate in Objects(text).Reverse())
             {
-                try { if (JsonNode.Parse(candidate) is JsonObject o && new[] { "say", "orders", "propose", "ask", "ended", "detail" }.Any(o.ContainsKey)) { found = o; break; } }
+                try { if (Room.ReadWhole(candidate) is JsonObject o && new[] { "say", "orders", "propose", "ask", "ended", "detail" }.Any(o.ContainsKey)) { found = o; break; } }
                 catch (JsonException e) { why = "it is not valid JSON (" + e.Message + ")"; }
             }
             if (found == null) return why;

@@ -431,7 +431,7 @@ namespace BannerlordAgents.WarRoom
             {
                 try
                 {
-                    if (JsonNode.Parse(candidate) is JsonObject o && o["say"] != null) { answer = o; YesOrNo(o, "carry_out", "drop"); break; }
+                    if (Room.ReadWhole(candidate) is JsonObject o && o["say"] != null) { answer = o; YesOrNo(o, "carry_out", "drop"); break; }
                 }
                 catch (JsonException e) { lastError = "it is not valid JSON (" + e.Message + ")"; }
             }

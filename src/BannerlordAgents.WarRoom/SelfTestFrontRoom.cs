@@ -182,6 +182,9 @@ namespace BannerlordAgents.WarRoom
             string shape = text.Substring(text.IndexOf("## Answer format", StringComparison.Ordinal));
             string example = shape.Substring(shape.LastIndexOf("{\"say\": \"Northgate", StringComparison.Ordinal));
             Check(FrontRoom.Extract(example.Substring(0, example.IndexOf('\n')), false, out JsonObject ex) == null && (ex["orders"] as JsonArray)?.Count == 2 && ((string)ex["say"]).Split(' ').Length <= 25, "the example in the instructions is an answer that can be read, its first line short enough");
+            // an answer that writes a name twice is one that can't be read, and it is told so: nothing breaks
+            foreach (string twice in new[] { "{\"say\": \"a\", \"say\": \"b\", \"orders\": []}", "{\"say\": \"a\", \"orders\": [{\"lord\": \"lord_harl\", \"do\": \"defend\", \"at\": \"town_x\", \"at\": \"town_y\"}]}" })
+                Check(FrontRoom.Extract(twice, false, out JsonObject no) is string said && said.Contains("twice") && no == null && LieutenantRoom.ExtractAnswer(twice, out JsonObject none) is string also && also.Contains("twice") && none == null, "a name written twice in an answer: said, and nothing of it is taken");
             string setup = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(TemplatePath("lieutenant-front.template.md"))) ?? "", "scripts", "setup-agent.ps1");
             Check(File.Exists(setup) && File.ReadAllText(setup).Contains("@('lieutenant-front.template.md', 'warroom-front.md')"), "the setup script puts them into the lieutenant's folder");
         }
