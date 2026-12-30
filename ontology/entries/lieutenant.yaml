@@ -170,12 +170,17 @@
   note: From my words of Dec 30, 2026. That the button stands in that window is a choice made for me, see the decisions.
 - id: lieutenant.grain-no-list
   kind: rule
-  says: If I can't send any grain at all just then, because I have none or am in no place to send it, the button says why instead of showing me the lords.
+  says: If I can't send any grain at all just then, because I have none, am in no place to send it, serve no realm or no other lord of it leads a party, the button says why instead of showing me the lords.
   uses: [grain.not-out-of-a-siege, grain.inventory-open]
 - id: lieutenant.grain-lords
   kind: rule
   says: The list has every lord of my realm who leads a party, him whose food ends first at the top. It says how many men he has, how many days his food lasts and how much grain is on its way to him.
   uses: [grain.to-whom]
+- id: lieutenant.grain-search
+  kind: rule
+  says: The list of lords has a field for searching, in which I type a part of a name.
+  uses: [lieutenant.grain-lords]
+  note: With a hundred lords in the realm the list is long.
 - id: lieutenant.grain-lord-barred
   kind: rule
   says: A lord to whom no grain can be sent stands in the list with the reason and can't be chosen.
@@ -192,6 +197,7 @@
   kind: rule
   says: "The last question names the lord and the amount and says that it can't be called back. It says when it arrives, how long his food lasts then, what he can't carry of it, and how long my own food lasts without it. Only my yes sends it."
   uses: [grain.at-once, grain.time, grain.room]
+  note: One question is one gift. A yes that was given counts once, whatever calls the box's action again, also when that yes couldn't be carried out.
 - id: lieutenant.grain-my-own-food
   kind: rule
   says: My own hand may send all my grain. If my food would then last fewer days than any other giver has to keep, the last question warns me of it.
@@ -222,6 +228,7 @@
   kind: rule
   says: My party keeps the days of food that every giver keeps. If the orders of one answer name other days, the most that any of them names holds for all of them.
   uses: [grain.keeps-food, grain.keep-days]
+  note: "An order that names no days counts with every giver's own number, so one day beside it doesn't hold. What takes grain back, or fails for its lord's sake, has no say in the days."
 - id: lieutenant.grain-fails-alone
   kind: rule
   says: An order for my grain that fails because of its lord, who can't be sent any or whom no way leads to, is refused by itself. The grain of the same answer for others is sent.
@@ -234,6 +241,7 @@
   kind: rule
   says: What keeps gold of mine from being given twice, by an old answer or in place of a gift that was already made keeps my grain from it in the same way, lord by lord and not clan by clan.
   uses: [gold.once, gold.unread-answer, gold.late-answer, gold.changed-too-late, gold.after-save, gold.asked-again]
+  note: "When my grain for a lord is on its way, I have read that, and I name another amount for him, it is a new gift on top. Refused is only what was meant to change the old one. What I sent by my own hand doesn't count as given already. A change of grain that comes too late doesn't stop the gold of the same answer, nor the other way round."
 - id: lieutenant.grain-nothing-after
   kind: rule
   says: An order for my grain moves only the grain. My own party does nothing for it, and an order that is to come after it isn't given, and my lieutenant is told so.
@@ -260,13 +268,14 @@
   note: "My yes of Dec 30, 2026. Until then it got only the first six of each bundle and, once there were too many, the last twelve of all. On Spring 14 and Summer 6, 1091 the warnings for the camp at Nanduhirion were among the lost ones."
 - id: lieutenant.news-grave
   kind: rule
-  says: "Grave is news of these: a relief for a place we besiege, a fight at our camp, a lord or an army of ours attacked, beaten or taken, a storm that is held back or waits for a decision, a place of ours besieged, and an order that failed."
+  says: "Grave is news of these, the gravest first: a relief for a place we besiege or a fight at our camp, a storm held back or waiting for a decision, a place of ours besieged or lost, a lord or an army attacked, beaten or taken, an order that failed."
   uses: [lieutenant.news]
-  note: An order that ended because it was done is no failed one. That a lord goes on as ordered, waits, rests or has long stayed inside isn't grave.
+  note: "An order that ended because it was done is no failed one. That a lord goes on as ordered, waits, rests or has long stayed inside isn't grave. A lord who rides to relieve another in a fight, or turns back from it, is news of a lord attacked. News of two kinds counts as the graver one. An order that ended undone has failed, for whatever reason. The end of a recruiting round never counts as that, unless its lord was beaten or taken; nor does a lord without food alone, an order that hasn't begun yet, or an army that went home after standing ready."
 - id: lieutenant.news-together
   kind: rule
-  says: News that says the same of the same place or the same enemy is one line, whatever lords or numbers it names. It has the newest numbers and hour, and names the lords it holds for up to a set number, the others as a count.
+  says: News is one line when it says the same of the same place, the same enemy and the same kind of order, whatever our lords or the numbers in it. It has the newest numbers and hour, and names those lords up to a set number, the others as a count.
   uses: [lieutenant.news, lieutenant.news-names]
+  note: "Several lords riding to one fight are one line, also when their own orders are for different places. A relief for one place warned of twice is one line with the newest names. The two questions on the storm of one place, about the besieged realm's lords and about other realms' lords, stay two: each asks for another answer."
 - id: lieutenant.news-names
   kind: setting
   says: How many lords a line of order news drawn together names before it only counts them.
@@ -287,24 +296,26 @@
   uses: [lieutenant.news-lines, lieutenant.news-grave]
 - id: lieutenant.news-answered
   kind: rule
-  says: News counts as told only once my lieutenant has answered a message that held it. Until then the next one brings it again. A load leaves it with the game it was heard in.
+  says: News counts as told only once my lieutenant has answered a message that held it. Until then the next one brings it again, also when I load a save that has it. What was heard after that save stays with the game I left.
   uses: [lieutenant.news-none-lost, lieutenant.own-game]
 - id: lieutenant.news-for-me
   kind: rule
-  says: Of order news I see only the grave kind, drawn together, in my lieutenant's window and in the game's message log. From one hour come at most a set number of lines, and the last of them says how many more there are.
+  says: Of order news I see only the grave kind, drawn together, in my lieutenant's window and in the game's message log. Of what comes at one time I see at most a set number of lines, and the last of them says how many more there are.
   uses: [lieutenant.news-grave, lieutenant.news-together, lieutenant.news-my-lines, lieutenant.window]
   note: "Read more exactly for me on Dec 30, 2026: on Nov 8 I didn't want the window to list what the game did with each order. A danger to an army isn't that. Everything else stays out of it."
 - id: lieutenant.news-my-lines
   kind: setting
-  says: How many lines of grave order news from one hour I am shown at most.
+  says: How many lines of grave order news I am shown at most of what comes at one time.
   value: 3
   min: 1
   max: 20
   unit: lines
+  note: "Watched news and other grave news each have this number for themselves."
 - id: lieutenant.news-watched
   kind: rule
-  says: The order news of lords whom a watch follows is told in the same way, the gravest first and drawn together. It wakes my lieutenant as before, and what isn't shown line by line is counted.
+  says: The order news of lords whom a watch follows is told in the same way, as that watch's news and not a second time beside it. It wakes my lieutenant as before, and I see no more lines of it at one time than of other grave news.
   uses: [lieutenant.watch, lieutenant.news-together, lieutenant.news-grave]
+  note: "Those lines stay out of the conversation's last lines too. What my lieutenant hadn't answered yet comes back after a load, once, as watch news or as order news."
 - id: lieutenant.news-no-new-right
   kind: rule
   says: Outside a task I handed over, order news alone doesn't wake my lieutenant, however grave it is, and lets it do nothing it may not do anyway.
@@ -322,6 +333,7 @@
   kind: rule
   says: The card of a task says what I want, which castles and towns it holds and which it may take, the lords who work on it by name, when an army pulls back, how many lords stay in a place, how often it reports and what ends it.
   uses: [lieutenant.task]
+  note: "Without a name, a goal, lords or any place a card has a fault and can't begin. Without an end it has the usual one: when its goal is reached or I take it back."
 - id: lieutenant.task-asked
   kind: rule
   says: When I ask my lieutenant in words to take over a front or a piece of work, it shows me a card. It may also offer one by itself, as a proposal like any other.
@@ -330,10 +342,12 @@
   kind: rule
   says: A task begins only in an answer to words I typed after I could read its card, and only as that card had it. A card that differs in anything is shown to me first and waits for my yes.
   uses: [lieutenant.task-card, lieutenant.unread-proposal, lieutenant.my-word]
+  note: "A lord I ordered away after the card was shown doesn't come with it when I say yes: the task begins without him, and I am told that a word of mine brings him back. The same holds for a changed card that waits."
 - id: lieutenant.task-changed
   kind: rule
   says: What I change in a running task by words I typed holds at once, and I am shown the changed card. A change that my lieutenant thinks of itself waits for my yes.
   uses: [lieutenant.task-card]
+  note: "A plain yes that I typed makes a change that waits hold as well. A place on the card that has fallen since doesn't stand in the way of my change."
 - id: lieutenant.task-most
   kind: setting
   says: How many tasks run at the same time.
@@ -354,6 +368,7 @@
   kind: rule
   says: In a task it orders only the lords on its card. My own party is never among them. A lord of my own clan is only when I named him or said that my clan's lords may be used.
   uses: [lieutenant.task-card, lieutenant.who-obeys]
+  note: "A lord of my own clan who stands in the card's list was named: the card marks him as of my own clan, so my yes covers him. He is allowed also where the card doesn't open my clan's other lords. A lord who leads no party just now gets no order. Lords who march in the army of a lord on the card come along, but an army is broken up only when all in it are on the card, and nobody follows, joins or backs a lord of ours who isn't."
 - id: lieutenant.task-area
   kind: term
   says: The area of a task is every castle, town and village on its card and all land within a set distance of one of them.
@@ -370,11 +385,12 @@
   kind: rule
   says: In a task it sends lords only to places, enemies and spots inside its area. The way there and back may lead outside, and a lord who pulls back may go to the nearest castle or town of ours wherever it is.
   uses: [lieutenant.task-area]
+  note: "What an order names has to lie in the area. A lord whose place nobody knows doesn't. A radius larger than the area's own distance isn't allowed, nor one of nothing, by which the game would choose; an order that names none is looked at with its usual one. A reach in hours isn't judged, so a chase or a round of recruiting can lead out of the area."
 - id: lieutenant.task-never
   kind: rule
   says: No order out of a task moves my gold or my grain, touches garrisons, buildings, wages or plans, calls lords into my army, or deals with another realm. What it thinks right there, it proposes to me.
   uses: [lieutenant.task-alone]
-  note: Amounts of gold and grain that a card allows are a later step of the plan.
+  note: "Amounts of gold and grain that a card allows are a later step of the plan. An order my lieutenant wrote itself isn't given out of a task either: what it does isn't known."
 - id: lieutenant.task-sieges
   kind: rule
   says: In a task it lays siege only to places its card says it may take.
@@ -390,6 +406,7 @@
   kind: rule
   says: An order out of a task that would leave fewer of its lords guarding a place it holds than its card says isn't given while an enemy host stands within a day's march of that place.
   uses: [lieutenant.task-stays-behind, lieutenant.task-host]
+  note: "A lord who garrisons a place guards it. One whose next order leads away doesn't. The orders given just before in the same answer count."
 - id: lieutenant.task-pulls-back
   kind: setting
   says: The share of an army's strength that the enemies within a day's march may reach before it pulls back, unless the card of its task says another.
@@ -402,6 +419,7 @@
   kind: rule
   says: Every order to besiege, relieve or attack that a task gives carries the card's limit for pulling back. My lieutenant may set a stricter one for an order, never a looser one.
   uses: [lieutenant.task-pulls-back, lieutenant.task-card]
+  note: "A limit of nothing would mean never and counts as the card's own. The numbers a limit is counted by, how far ahead it looks for one, go back to their usual value when an order would make them smaller."
 - id: lieutenant.task-over-the-card
   kind: rule
   says: An order out of a task that its card or these rules don't allow isn't given. It becomes a proposal to me with the reason, and the other orders of the same answer are given.
@@ -415,26 +433,56 @@
   kind: rule
   says: If I order a lord of a task myself, by my lieutenant, in the panel of Party AI Controls or by calling him into my army, he leaves the task at once and does what I said. My lieutenant is told and fills the gap, or tells me that it can't.
   uses: [lieutenant.task, lieutenant.replaces-panel]
+  note: "My yes to something the task proposed is its own order, given with my leave: its lord stays with it, also when the order goes beyond the card. An order of mine in the same answer that puts a lord on the card doesn't take him off. \"As you see fit\" in the panel of Party AI Controls is my order too."
 - id: lieutenant.task-never-over-mine
   kind: rule
   says: An order out of a task never takes the place of one I gave, however much later it comes. A lord comes back into the task only when I say so or agree to it.
   uses: [lieutenant.task-mine-wins, orders.later-word]
+  note: "An answer that was written before I took a lord can't put him back on the card."
 - id: lieutenant.task-lord-gone
   kind: rule
   says: A lord of a task who is taken, or has no party any more, stays on its card. Once he leads a party again he may be ordered there again. One who dies or leaves my realm is struck off, and the next report says so.
   uses: [lieutenant.task-card]
 - id: lieutenant.task-news
   kind: rule
-  says: "These wake a task: a fight of its lords, a siege in its area that begins, ends or changes hands, a host that gathers near it, a lord of it beaten or taken, food that runs out, and an order that ended, failed, didn't begin or asks for a decision."
+  says: "These wake a task: a fight of its lords that begins or ends, a siege in its area that does or changes hands, a host near it that gathers or breaks up, a lord beaten or taken, food that runs out, an order that ended, failed, didn't begin or asks."
   uses: [lieutenant.task, lieutenant.task-area, lieutenant.task-host]
 - id: lieutenant.task-host
   kind: term
-  says: "An enemy host is what the realm's report names as one that gathers: enemy lords in sight close to each other, more than a set number of men together."
+  says: "An enemy host is what the realm's report names as one that gathers: enemy lords in sight who stand close to each other, at least a set number of them with a set strength together."
   note: The numbers belong to the report's own rules (the safer orders of the same day).
 - id: lieutenant.task-danger
   kind: term
   says: Danger for a task is an army or a siege camp of it that is attacked or whose enemies within a day's march reach its limit for pulling back, and a place it holds that is besieged.
   uses: [lieutenant.task-pulls-back]
+  note: "Attacked is one whose fight the enemy began. A fight he began himself is news, and a danger only when his limit is reached: else every chase of bandits would slow the game. A lord who rides by himself, neither in a camp, an army nor a fight, has no limit that rings."
+- id: lieutenant.task-told-again
+  kind: rule
+  says: What lasts is told to a task once, when it begins. A danger or an enemy host is told again when it was over in between, or when it has grown by a set share since it was last told.
+  uses: [lieutenant.task-news, lieutenant.task-danger, lieutenant.task-host, lieutenant.task-grown]
+  note: "What was told is kept with the save: after a load a danger or a host is told again only when it has grown by that share since."
+- id: lieutenant.task-grown
+  kind: setting
+  says: To how many times its strength when last told a danger or an enemy host must have grown before a task is told of it again.
+  value: 2
+  min: 1.1
+  max: 5
+  unit: times
+- id: lieutenant.task-food-lord
+  kind: setting
+  says: At how many days of food left or fewer the food of a lord of a task counts as running out.
+  value: 2
+  min: 0
+  max: 10
+  unit: days
+- id: lieutenant.task-food-place
+  kind: setting
+  says: At how many days of food left or fewer the food of a besieged place of ours in a task's area counts as running out.
+  value: 3
+  min: 0
+  max: 20
+  unit: days
+  note: The same number as in the realm's report.
 - id: lieutenant.task-gathers-news
   kind: setting
   says: How long after its last look news that is no danger waits, so that it comes together.
@@ -446,6 +494,7 @@
   kind: rule
   says: Danger wakes a task at once. All other news waits until a set time has passed since its last look and then comes together. If nothing came for a set time, it looks once by itself.
   uses: [lieutenant.task-danger, lieutenant.task-news, lieutenant.task-gathers-news, lieutenant.task-quiet]
+  note: "A task has one conversation: a danger that comes while an answer is being written waits for that answer, no longer than a task waits for any, and is asked right after it."
 - id: lieutenant.task-quiet
   kind: setting
   says: After how long without a look a task looks at its front by itself.
@@ -462,6 +511,7 @@
   kind: rule
   says: While a danger of a task waits for its answer, the game runs at normal speed at most. When the answer is there or doesn't come, it goes on as fast as I had it. If I speed it up again meanwhile, it stays so for that danger.
   uses: [lieutenant.task-danger, lieutenant.task-slows-on]
+  note: "What I press while a danger waits counts for that danger when it is another speed than the one before: fast after it was slowed, or fast when it wasn't fast before the danger. Back from a pause, mine or one the game makes by itself (a menu, an encounter, a battle that is over), to the speed the danger had set, the slowing goes on, and the answer gives fast-forward back."
 - id: lieutenant.task-slows-on
   kind: setting
   says: Whether the game slows down for a danger of a task (1 yes, 0 no).
@@ -478,6 +528,11 @@
   kind: rule
   says: With each look a task gets its card, my words about it since the last one, how each of its lords stands and by which order, its news, the enemies and places of its area, and what became of the orders it gave before.
   uses: [lieutenant.task-own-talk, lieutenant.news-none-lost]
+- id: lieutenant.task-on-the-way
+  kind: rule
+  says: For each place its lords besiege, gather at or ride to, a task is told who of ours is there now, who is on the way and in how many hours each arrives, and the strength of all of them together once they are there.
+  uses: [lieutenant.task-gets]
+  note: "Tried on an old hour of my game: at Dale on Summer 16, 1091 it gave up a storm that won, because it counted the four lords in the camp and not the 22 on the road."
 - id: lieutenant.task-told-to-other
   kind: rule
   says: What a task did, reported and asked goes with my next words to the conversation I have with my lieutenant, so that I can ask about it there. What I say there about the task goes to the task at once.
@@ -489,15 +544,16 @@
 - id: lieutenant.task-waits
   kind: setting
   says: How long a task waits for an answer before it asks once more.
-  value: 90
+  value: 180
   min: 20
   max: 600
   unit: seconds of real time
-  note: The plan said a minute. Nine of ten answers to my own words came within 65 seconds, so a minute would ask twice too often.
+  note: "The plan said a minute. Of 428 answers to my own words since Dec 17, 2026 half came within 25 seconds and nine of ten within 69, but 24 took over 90 seconds and one over 180. To ask anew throws away an answer that is almost there. A call that failed says so at once, so this wait only catches a war room that no longer runs."
 - id: lieutenant.task-no-answer
   kind: rule
   says: If no answer comes in time or it can't be read, the task is asked once more. If that fails too, one line in the message log tells me, its lords go on by their orders, and it is asked again with its next news.
   uses: [lieutenant.task-waits]
+  note: "A lord whom the task ordered and whose order the game then refused after a report had named it: one line in the window tells me."
 - id: lieutenant.task-answers-an-hour
   kind: setting
   says: How many answers a task gets at most in an hour of real time.
@@ -505,7 +561,7 @@
   min: 5
   max: 200
   unit: answers
-  note: In my games of Dec 27 to 29 a front would have had about one look a day of the game; the fastest real hour held 33 days.
+  note: "The hour is the last sixty minutes, not the one on the wall, and an answer that failed counts too. In my games of Dec 27 to 29 a front would have had about one look a day of the game; the fastest real hour held 33 days."
 - id: lieutenant.task-kept-for-danger
   kind: setting
   says: How many of these answers are kept for danger.
@@ -555,6 +611,7 @@
   kind: rule
   says: When I take a task back, its lords lift their sieges, go into the nearest castle or town of ours that would hold, and guard it, unless my words say something else. One in a fight does so after it, and one who guards a place of ours stays there.
   uses: [lieutenant.task-taken-back]
+  note: "If no castle or town of ours would hold, he stays where he is. What I order after I took the task back counts for more than the way home."
 - id: lieutenant.task-ends
   kind: rule
   says: When its goal is reached or out of reach, or no lord is left on its card, a task ends with a last report that says so. Its lords then guard where they are, or the nearest place of ours.
@@ -563,6 +620,7 @@
   kind: rule
   says: A running task belongs to the save, with its card, its lords and what it last reported. A load brings it back as that save had it. No answer from the game I left is carried out.
   uses: [lieutenant.task, lieutenant.own-game]
+  note: "Orders of the task that waited for the clock at the save are gone after the load: I am told at both, and the task is asked anew. Its conversation goes back to the last answer the save holds."
 - id: lieutenant.task-seen
   kind: rule
   says: "My lieutenant's window names the running task in one line: how it stands, how many lords and men, and when it last reported. A click shows its card and the button to take it back."
@@ -571,3 +629,49 @@
   kind: rule
   says: The conversation of a task runs on the same model as my lieutenant on the map, with the same effort.
   uses: [lieutenant.task-own-talk]
+- id: lieutenant.old-sieges
+  kind: rule
+  says: At the first load with these rules my lieutenant is told with my next words which sieges of ours under way have no limit for pulling back, so that it can offer me to order them anew.
+  uses: [orders.older-version, lieutenant.told-of-load, lieutenant.only-on-word]
+  note: An order from before goes on as it was given, without a limit, an end or a way home, and nothing new is told of it. Given again it goes by the new rules (besiege.given-again).
+- id: lieutenant.limit-start
+  kind: setting
+  says: The limit for pulling back that my lieutenant's siege orders start with, as a share of our side at the siege.
+  value: 0.75
+  min: 0
+  max: 10
+  unit: of our side
+  uses: [besiege.pull-back]
+  because: [decision.same-for-all]
+  note: From the plan I read on Dec 30, 2026 and my word to build it.
+- id: lieutenant.food-start
+  kind: setting
+  says: How many days beyond the way home my lieutenant's siege orders start with as the food a lord must still have to stay.
+  value: 1
+  min: 0
+  max: 5
+  unit: days
+  uses: [besiege.food-home]
+  because: [decision.same-for-all]
+- id: lieutenant.stand-start
+  kind: setting
+  says: How long an army my lieutenant has gathered without naming what comes next stands ready before it goes home.
+  value: 48
+  min: 0
+  max: 240
+  unit: hours
+  uses: [gather.stand-hours]
+  because: [decision.same-for-all]
+- id: lieutenant.starts-unnamed
+  kind: rule
+  says: The starting limit holds only for a siege order that names no number at all for withdrawing or pulling back. A zero it names is a number too, and then the camp stays. Food and standing ready go each by its own number.
+  uses: [lieutenant.limit-start, lieutenant.food-start, lieutenant.stand-start, besiege.withdraw-at, besiege.pull-back]
+- id: lieutenant.starts-whose
+  kind: rule
+  says: These starting numbers hold for every such order out of an answer of my lieutenant's, also as a next order. No other agent's orders have them, not even those of the one that leads my realm in test runs.
+  uses: [lieutenant.starts-unnamed]
+  because: [decision.same-for-all]
+- id: lieutenant.starts-said
+  kind: rule
+  says: The answer to such an order, the proposal of one and its line among the orders in force say which numbers it started with, and that a zero switches them off.
+  uses: [lieutenant.starts-unnamed, lieutenant.proposal-whole]
