@@ -103,7 +103,7 @@ namespace BannerlordAgents.Battle
                 .Select(p => p.MapFaction?.StringId).Where(x => x != null).Distinct().ToList();
 
         /// <summary>Until when orders of that realm's agent against me rest for the lords who retreated, and that a new one goes at once (contract retreat-rest, section 2); null when none do.</summary>
-        private static string Rests(string realm) => null;   // the sentence of RetreatRest for this realm
+        private static string Rests(string realm) => null;   // RetreatRest.Sentence(realm, Names.Hero(Hero.MainHero), CampaignTime.Now.ToHours)
 
         /// <summary>The realm has an agent of its own that is switched on. My lieutenant is none.</summary>
         private static bool Serves(string realm) => Agents.Of(realm) is RealmAgent a && a.On && !a.Config.IsLieutenant;

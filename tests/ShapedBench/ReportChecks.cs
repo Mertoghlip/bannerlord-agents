@@ -259,6 +259,7 @@ namespace ShapedBench
                 BattleReportDesk.Hour(agent, 102);
                 n = m.Pending.SingleOrDefault();
                 Check.That("its words come at the next hour, and may wait like other news", n != null && n.News == "battle_words" && Lane(n) == "wait" && n.Text.StartsWith("Your commander on the battle at Osgiliath") && n.Text.Contains("\"because\""), n?.Text);
+                Check.That("which are six hours of the map", WakeRules.WaitHours == BattleReports.WordsWait);
                 Check.That("those on a won one open the next message", m.SinceLast.Count == 1 && m.SinceLast[0].Contains("(won)"));
                 // a load: the message with the words was never written
                 BattleReportDesk.Reset(data, "camp", After("L2", "L1", 101.5, "2199-01-01 00:00:00.000+03:00"), 101.5);
