@@ -28,6 +28,7 @@ internal static class RetreatRest
 
 - `Of`: a row whose `Until` is later than `now`. `From` isn't later than `now` in a save that holds the battle; a row from after the hour loaded is left out by `Read`.
 - The numbers rise for ever, over loads and new starts of the war room too; a session in which no message was sent yet has the highest one of before.
+- In the game `Made` is called at once with `int.MaxValue` for each realm, so that every order counts as old, and the helper then calls it again with the right number and the same hours. A number an agent has written into its order that is higher than any given so far counts as the number of the message the answer belongs to.
 - `Holds`: there is such a row and `poke` isn't higher than its `Poke`. An order's number is that of the message it answers (`HandOrder.Poke`); it stays with it through next orders, the guard that begins by itself, the time in an army, and a save and a load.
 - The save's orders file has the rows under `rests`, beside `hosts`. A load clears the table and then reads the save's. A save without them: nothing holds.
 - `PartyRow.RestsTill` (hours, `NaN` when nothing holds) and `PartyRow.RestsPoke` (int, -1 then) give the runner the same, in the hourly copy.
