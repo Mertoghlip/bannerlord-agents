@@ -79,6 +79,7 @@
   kind: rule
   says: If the order has no bar for withdrawing and a relief as strong as our side is already coming, the agent is warned while he is still on the march.
   uses: [besiege.relief, besiege.withdraw-at]
+  note: A limit for pulling back is such a bar too.
 - id: besiege.withdraws
   kind: rule
   says: When the relief reaches the bar for withdrawing, he lifts the siege, marches to our nearest castle or town that isn't besieged and goes on guard there once he arrives. The agent is told. A next order he carries doesn't start.
@@ -299,13 +300,13 @@
   kind: rule
   says: If the storm guard finds a storm safe at that hour and the order's own rule for it is met, the camp storms instead, and nobody pulls back. If no storm is being fought a set time later, he pulls back after all.
   uses: [besiege.pulls-back, besiege.guard-holds, besiege.who-storms, besiege.asks-first, orders.begin-hours]
-  note: "The rule of the order of the camp's leader, for all lords in the camp. With the guard switched off nothing finds the storm safe, so he pulls back. The second sentence is my own addition: else a storm that never begins would hold the camp there for good."
+  note: "The rule of the order of the camp's leader, for all lords in the camp. With the guard switched off nothing finds the storm safe, so he pulls back. So he does whenever anything else keeps the camp from storming now: a storm left to the game's commander or to nobody, the question about whole realms, preparations that aren't done, a leader without a siege order, a storm that would be lost with nobody coming. The want of food goes on counting beside it. The second sentence is my own addition: else a storm that never begins would hold the camp there for good."
 - id: besiege.my-camp
   kind: rule
   says: In a siege camp that I lead no lord leaves by himself, neither for a limit for pulling back nor for hunger.
   uses: [besiege.pulls-back, besiege.hungry-goes]
   because: [decision.i-decide]
-  note: Whatever number his order names. Once I am gone from the camp they count again from the next hour on.
+  note: "Whatever number his order names. Once I am gone from the camp they count again from the next hour on. The older bar for withdrawing before a relief acts there as before."
 - id: besiege.pulls-back-told
   kind: rule
   says: Of a siege lifted by that limit the agent is told how many lords and men were counted, their strength beside our side's, the nearest of them with their hours and where they stand, the defenders apart, and where our lord goes.

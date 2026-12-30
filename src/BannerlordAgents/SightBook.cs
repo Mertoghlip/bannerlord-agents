@@ -46,7 +46,7 @@ namespace BannerlordAgents
                         o[realm.Key] = new JArray(realm.Value.Select(kv => new JObject
                         {
                             ["id"] = kv.Key, ["lord"] = kv.Value.Lord, ["name"] = kv.Value.Name, ["faction"] = kv.Value.Faction, ["doing"] = kv.Value.Doing, ["toward"] = kv.Value.Toward, ["entrance"] = kv.Value.Entrance,
-                            ["men"] = kv.Value.Men, ["army_men"] = kv.Value.ArmyMen, ["army_parties"] = kv.Value.ArmyParties, ["with"] = kv.Value.With == null ? null : new JArray(kv.Value.With),
+                            ["men"] = kv.Value.Men, ["army_men"] = kv.Value.ArmyMen, ["army_parties"] = kv.Value.ArmyParties, ["shut"] = kv.Value.Shut ? true : (bool?)null, ["with"] = kv.Value.With == null ? null : new JArray(kv.Value.With),
                             ["strength"] = kv.Value.Strength, ["x"] = kv.Value.X, ["y"] = kv.Value.Y, ["seen"] = kv.Value.SeenHours, ["march"] = kv.Value.March == null ? null : JObject.FromObject(kv.Value.March)
                         }));
             return o;
@@ -68,7 +68,7 @@ namespace BannerlordAgents
                             {
                                 Id = (string)j["id"], Lord = (string)j["lord"], Name = (string)j["name"], Faction = (string)j["faction"], Relation = "enemy", Kind = "lord", Doing = (string)j["doing"], Toward = (string)j["toward"],
                                 Entrance = (string)j["entrance"], Men = (int?)j["men"] ?? 0, ArmyMen = (int?)j["army_men"] ?? 0, ArmyParties = (int?)j["army_parties"] ?? 0,
-                                With = (j["with"] as JArray)?.Select(x => (string)x).ToList(), Strength = (float?)j["strength"] ?? 0, X = (float?)j["x"] ?? 0, Y = (float?)j["y"] ?? 0, SeenHours = (double)j["seen"],
+                                Shut = (bool?)j["shut"] == true, With = (j["with"] as JArray)?.Select(x => (string)x).ToList(), Strength = (float?)j["strength"] ?? 0, X = (float?)j["x"] ?? 0, Y = (float?)j["y"] ?? 0, SeenHours = (double)j["seen"],
                                 March = (j["march"] as JObject)?.ToObject<Common.Pace>()
                             };
                         if (seen.Count > 0) Brought[p.Name] = seen;
