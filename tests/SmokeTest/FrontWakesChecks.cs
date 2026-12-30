@@ -92,6 +92,14 @@ namespace SmokeTest
                 return v;
             }
             Says(Fight(2, true, true), Fight(1, false), "battle!", "a siege camp that is attacked is one danger");
+            FrontView In(double h, string battle)
+            {
+                FrontView v = Fight(h, true, true);
+                foreach (FrontView.Lord l in v.Lords) l.Battle = battle;
+                return v;
+            }
+            Says(In(2, "one"), In(1, "one"), "nothing", "the same battle an hour later is told no second time");
+            Says(In(2, "two"), In(1, "one"), "battle!", "one battle over and another begun within the hour: the new one is a danger of its own");
             Says(Fight(2, true), Fight(1, false), "battle!", "a fight nobody says more of counts as an attack on them");
             Says(Fight(3, true, true), Fight(2, true, true), "nothing", "a fight that lasts isn't told each hour");
             Says(Fight(2, true, false), Fight(1, false), "battle", "a fight they began is news, no danger");
