@@ -172,6 +172,21 @@ namespace BannerlordAgents.Tools
         public bool HasKept;
         /// <summary>The sort of news, and the word for why, of the rule that ends the order now (Finish says it with where its lord goes).</summary>
         public string EndNews, EndReason;
+        /// <summary>
+        /// Whether his order has begun (Dec 30, orders.not-set-out): since when he should have set out (his order's hour, or the end of a step that let him wait), how far off what it names was then
+        /// (NaN: not known) and where he stood, whether he has set out since, and the hour in which something last held him.
+        /// </summary>
+        public double BeginAt = double.NaN, BeginFrom = double.NaN, BeginHeld = double.NaN;
+        public float BeginX = float.NaN, BeginY = float.NaN;
+        public bool SetOut, BeginWaits;
+        /// <summary>Whether the agent was told that it hasn't (once an order), whether somebody it waits for came or was on his way, and whether there is no way by land (looked up once).</summary>
+        public bool BeginTold, SomeoneCame;
+        public bool? NoWay;
+        /// <summary>When a rule of his order last told the agent something, and whether one did in the hour in which something began to hold him (a guard's own rules for shelter tell of a siege, not of an enemy near).</summary>
+        public double SaidAt = double.NaN;
+        public bool HeldSaid;
+        /// <summary>His order comes from a save made before Dec 30: nothing is told of whether it has begun (orders.older-version).</summary>
+        public bool BeginOld;
         /// <summary>The siege of ours whose camp he left to ride to a fight, until he is back in it with no fight to ride to: he counts as gone from it (orders.help-from-camp).</summary>
         public string FromCamp;
         /// <summary>The order he was handed on to (Left), for a save made before the game's side has started it: it starts at his first hour after the load.</summary>
@@ -180,8 +195,8 @@ namespace BannerlordAgents.Tools
         public string GuardDue;
         public readonly List<string> Held = new List<string>();
         /// <summary>
-        /// The limit for pulling back as this hour's look found it (Dec 30, Runner.NoteLimit; null: it doesn't count now), and for how many hourly looks running each of its two counts has
-        /// met it, the last of them when and against which limit.
+        /// The limit for pulling back as this hour's look found it (Dec 30, Runner.NoteLimit, for a relief and a gathering Runner.LimitLook; null: it doesn't count now), and for a siege for how many
+        /// hourly looks running each of its two counts has met it, the last of them when and against which limit.
         /// </summary>
         public PullBack Limit;
         public int NearRun, ReliefRun;
@@ -226,6 +241,8 @@ namespace BannerlordAgents.Tools
         public static Action<int, JObject> ThenSink = (id, then) => Background.ToMain.Enqueue(() => Orders.ToolThen(id, then));
         /// <summary>A move that ended on the game's side (MoveEnded): its lord's next order starts; the hold is already over.</summary>
         public static Action<ToolOrder, JObject> NextSink = (o, then) => Background.ToMain.Enqueue(() => Orders.MoveThen(o.Lord, o.Realm, o.Source, o.Poke, then, o.ByItself));
+        /// <summary>The army this run's lord leads breaks up now, before anything else that comes of his order (Dec 30, orders.goes-home): each of its lords goes on guard (Orders.OutOfArmies).</summary>
+        public static Action<int> BreakSink = id => Background.ToMain.Enqueue(() => Orders.BreakArmy(id));
         /// <summary>The storm rules for the game's storm hook (StormGate is safe to write from the worker); a null party clears them all.</summary>
         public static Action<string, StormRule> StormSink = StormGate.Set;
         /// <summary>The engine rules for the siege drill (0.20.0, SiegeDrill, safe to write from the worker); a null party clears them all.</summary>
@@ -481,6 +498,9 @@ namespace BannerlordAgents.Tools
                 ["finished"] = t.Finished, ["stand"] = t.HasStand ? MoveJson(t.Stand) : null, ["going_back"] = t.GoingBack, ["guard_due"] = t.GuardDue,
                 ["next"] = t.Next, ["on_guard"] = t.OnGuard, ["nowhere"] = t.Nowhere, ["guard_refused"] = t.GuardRefused, ["guard_from"] = double.IsNaN(t.GuardFrom) ? null : (JToken)t.GuardFrom, ["from_camp"] = t.FromCamp,
                 ["shelter_reach"] = Num(t.ShelterReach), ["shelter_floor"] = Num(t.ShelterFloor), ["supply_best"] = Num(t.SupplyBest), ["supply_best_at"] = Num(t.SupplyBestAt), ["food_bought"] = t.FoodBought,
+                // an order from before these fields keeps none, so that it stays one after the next save too
+                ["begin_told"] = t.BeginOld ? JValue.CreateNull() : new JValue(t.BeginTold), ["begin_from"] = Num(t.BeginFrom), ["begin_at"] = Num(t.BeginAt), ["begin_x"] = Num(t.BeginX), ["begin_y"] = Num(t.BeginY),
+                ["begin_waits"] = t.BeginWaits, ["set_out"] = t.SetOut, ["someone_came"] = t.SomeoneCame, ["held_said"] = t.HeldSaid,
                 ["hungry_since"] = Num(t.HungrySince), ["hungry_men"] = t.HungryMen, ["hungry_told"] = t.HungryTold, ["raid_told"] = t.RaidTold,
                 ["detour_until"] = Num(t.DetourUntil), ["detour_tried"] = t.DetourTried, ["detour_x"] = t.DetourX, ["detour_y"] = t.DetourY,
                 ["close_on"] = t.CloseOn, ["struck"] = t.Struck, ["close_since"] = Num(t.CloseSince),
@@ -571,6 +591,21 @@ namespace BannerlordAgents.Tools
             t.SupplyBest = Dbl(j["supply_best"]);
             t.SupplyBestAt = Dbl(j["supply_best_at"]);
             t.FoodBought = (int?)j["food_bought"] ?? -1;
+            t.HeldSaid = (bool?)j["held_said"] ?? false;
+            t.BeginOld = j["begin_told"]?.Type != JTokenType.Boolean;
+            if (!t.BeginOld)
+            {
+                t.BeginTold = (bool)j["begin_told"];
+                t.BeginFrom = Dbl(j["begin_from"]);
+                t.BeginAt = Dbl(j["begin_at"]);
+                if (double.IsNaN(t.BeginAt)) t.BeginAt = t.Started;
+                t.BeginX = (float?)j["begin_x"] ?? float.NaN;
+                t.BeginY = (float?)j["begin_y"] ?? float.NaN;
+                t.BeginWaits = (bool?)j["begin_waits"] ?? false;
+                t.SetOut = (bool?)j["set_out"] ?? false;
+                t.SomeoneCame = (bool?)j["someone_came"] ?? false;
+                t.BeginHeld = Diag.Hours;   // held until this load: he gets a moment to set out again
+            }
             t.HungrySince = Dbl(j["hungry_since"]);
             t.HungryMen = (int?)j["hungry_men"] ?? 0;
             t.HungryTold = (bool?)j["hungry_told"] ?? false;
@@ -988,6 +1023,7 @@ namespace BannerlordAgents.Tools
         private static long Step(ToolInstance t, World w)
         {
             PartyRow me = w.Party(t.Order.Party);
+            if (me != null && me.Attached && !t.Left) Begins(t, me, w);   // his order can't move him there, and until Dec 30 nobody was told
             if (me == null || me.Attached || t.Left) return 0;   // gone (the game's thread ends the order and tells us), marching in another's army, or handed on already
             if (t.GuardDue != null)
             {
@@ -1041,6 +1077,8 @@ namespace BannerlordAgents.Tools
             NoteAside(t, w);
             NoteSight(t, w);
             KnowsUnled(t, w);
+            KnowsAsked(t, w);
+            LimitReady(t);
             NoteLimit(t, me, w, scope, behind);
             t.AskedAt = w.Hours;
             // the rules run in the hour a tool starts too, so a first step that decides at once (go in, or stop close) does;
@@ -1069,10 +1107,13 @@ namespace BannerlordAgents.Tools
                 Detour(t, me, w, scope);
                 Stalled(t, me, w, scope);
             }
+            Begins(t, me, w);   // a lord who shelters, buys food or rides to help is asked about too
             StayInSiege(t, me, w);
             Issue(t, w);
             if (t.Settings.ContainsKey("storm")) HandStorm(t, StormRuleOf(t, w));
             if (t.Settings.ContainsKey("engines")) DrillSink(t.Order.Party, DrillRuleOf(t));
+            LimitLook(t, w, scope);
+            StormBegins(t, w);
             return own;
         }
 
@@ -1207,28 +1248,46 @@ namespace BannerlordAgents.Tools
         /// Is a siege order's own rule for the storm met now, whatever holds the storm: what the game's side asks (StormGate.Decide), read from the hour's copy of the siege. Left to the game's
         /// commander it is met once he could choose to storm.
         /// </summary>
-        private static bool RuleMet(StormRule r, DrillRule drill, SiegeRow g, World w)
+        private static bool RuleMet(StormRule r, DrillRule drill, SiegeRow g, World w) => RuleMet(r, drill, g, w, out _);
+
+        /// <param name="waits">What it still waits for, in words, when it isn't met (besiege.storm-not-begun); null when it is.</param>
+        private static bool RuleMet(StormRule r, DrillRule drill, SiegeRow g, World w, out string waits)
         {
-            if (!(w.PrepHours(g.Settlement) <= 0.05)) return false;   // no camp storms before its preparations are done
+            waits = null;
+            double prep = w.PrepHours(g.Settlement);
+            if (!(prep <= 0.05))   // no camp storms before its preparations are done
+            {
+                waits = "the camp's preparations aren't done" + (double.IsNaN(prep) ? "" : " for about " + Forecast.HoursText(prep) + " more (" + Text.When(w.Hours + prep) + ")") + ", and no camp storms before";
+                return false;
+            }
             if (r.Now) return true;
             bool Works(EngineRow e) => e?.Type != null && !e.Reserve && e.Progress >= 1f && e.Redeploy >= 1f;
             switch (r.Mode)
             {
-                case 1: return g.Engines.Count(Works) >= r.Engines && (r.Ratio <= 0 || g.Defenders <= 0 || g.Attackers / g.Defenders >= r.Ratio);
-                case 2: return false;
+                case 1:
+                    int stand = g.Engines.Count(Works);
+                    if (stand < r.Engines) { waits = stand + " of the " + r.Engines + " engines it asks for stand in place and work (storm_engines)"; return false; }
+                    if (r.Ratio <= 0 || g.Defenders <= 0 || g.Attackers / g.Defenders >= r.Ratio) return true;
+                    waits = "the besiegers are " + ToolDef.Num(Math.Round(g.Attackers / g.Defenders, 2)) + " times the defenders, and it asks for " + ToolDef.Num(Math.Round(r.Ratio, 2)) + " times (storm_ratio)";
+                    return false;
+                case 2:
+                    waits = "it says that nobody storms (storm 2)";
+                    return false;
                 case 3:
-                    return SiegeDrill.Storms(drill, g.WallsDown || (g.WallSections.Count > 0 && g.WallSections.All(x => x <= 1e-4f)), g.PlayerInside, g.DefEngines.Count(e => Works(e) && SiegeDrill.IsRanged(e.Type)),
-                                             g.Engines.Count(e => Works(e) && e.Type == SiegeDrill.FireOnager), g.Engines.Count(e => Works(e) && e.Type == SiegeDrill.Tower), g.Engines.Any(e => Works(e) && SiegeDrill.IsRam(e.Type)), out _);
+                    bool met = SiegeDrill.Storms(drill, g.WallsDown || (g.WallSections.Count > 0 && g.WallSections.All(x => x <= 1e-4f)), g.PlayerInside, g.DefEngines.Count(e => Works(e) && SiegeDrill.IsRanged(e.Type)),
+                                             g.Engines.Count(e => Works(e) && e.Type == SiegeDrill.FireOnager), g.Engines.Count(e => Works(e) && e.Type == SiegeDrill.Tower), g.Engines.Any(e => Works(e) && SiegeDrill.IsRam(e.Type)), out string stands);
+                    waits = met ? null : stands;
+                    return met;
                 default: return Forecast.Siege(g, w.Hours).FirstChanceAt <= w.Hours + 0.2;
             }
         }
 
         /// <summary>
         /// A lord's limit for pulling back, as his order's last hourly look found it; null when he holds no order with one that counts now: none was named, his camp doesn't stand yet, or the human
-        /// player leads it, where nobody leaves by himself (besiege.my-camp). Nothing is reckoned here.
+        /// player leads it, where nobody leaves by himself (besiege.my-camp); for a relief and a gathering, its step doesn't go by it any more (LimitLook). Nothing is reckoned here.
         /// </summary>
         public static PullBack PullBackOf(string party)
-            => ForParty(party) is ToolInstance t && t.Limit != null && Besieges(t) && !MyCamp((t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm)), t.Limit.Place) ? t.Limit : null;
+            => ForParty(party) is ToolInstance t && t.Limit != null && !t.Finished && (!OurSiege(t) || Besieges(t) && !MyCamp((t.Owner?.Latest ?? Brain.LatestFor(t.Order.Realm)), t.Limit.Place)) ? t.Limit : null;
 
         /// <summary>Does the human player lead the siege camp at a place?</summary>
         private static bool MyCamp(Snapshot s, string place)
@@ -1547,6 +1606,7 @@ namespace BannerlordAgents.Tools
                 string says = fired.Poke != null ? Template.Fill(fired.Poke, scope, v => Show(v, w)) : null;
                 bool ends = t.Def.States.TryGetValue(fired.Go, out StateDef last) && last.End != null && !string.Equals(fired.Go, t.State, StringComparison.OrdinalIgnoreCase);
                 if (says != null && !ends) Poke(t, says, w, fired.News, fired.Reason);
+                if (says != null) t.SaidAt = w.Hours;
                 t.EndNews = ends ? fired.News : null;
                 t.EndReason = ends ? fired.Reason : null;
                 string from = t.State;
@@ -1841,6 +1901,607 @@ namespace BannerlordAgents.Tools
             else Resume(t, scope, w);
         }
 
+        // ontology:begin orders-begun
+        // ---------- an order that doesn't begin, and a lord who can't come any more (Dec 30) ----------
+
+        private static bool Ours(ToolInstance t, string tool) => t?.Def != null && t.Def.Author == "ours" && string.Equals(t.Def.Name, tool, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// Every hour of every order in force, whatever keeps its lord from it: whether it has begun, and whether a lord it waits for can't come any more. In my own game a guard sat in Erebor for
+        /// two days with an order to Dale, 14 lords waited 160 hours for one who was shut in, and nobody told my lieutenant. It only tells: no order does anything else for it.
+        /// </summary>
+        private static void Begins(ToolInstance t, PartyRow me, World w)
+        {
+            if (t.Tried || t.BeginOld || t.Finished || t.Left) return;
+            NoteBegin(t, me, w);
+            if (w.FirstLook) return;   // the others ordered in the same answer still hold what they held before
+            LordsLost(t, w);
+            if (t.BeginTold) return;
+            string holds = NotBegun(t, w, out string reason, out bool told);
+            if (holds == null)
+            {
+                if (!t.SomeoneCame && w.Hours - t.Started >= Safer.BeginHours - 1e-6 && WaitedFor(t, w, true).Count > 0 && NobodyComes(t, w, out _) == null) t.SomeoneCame = true;
+                return;
+            }
+            if (told) return;   // he shelters, rides to help or stands still, and the agent has heard so already
+            t.BeginTold = true;
+            string lord = t.Order.LordName ?? t.Order.Lord, hours = Math.Round(w.Hours - (reason == "nobody_came" ? t.Started : t.BeginAt)) + " hours";
+            string to = Named(t).FirstOrDefault();
+            double far = to == null ? double.NaN : Gap(w, me.X, me.Y, to);
+            Diag.Count("tool:not begun, " + reason);
+            Diag.Event("tool", "not begun", new { id = t.Id, tool = t.Def.Name, lord = t.Order.Lord, state = t.State, reason, holds, from = Num(Math.Round(t.BeginFrom, 1)), distance = Num(Math.Round(far, 1)) });
+            string text = reason == "nobody_came"
+                ? "Nobody whom " + lord + " waits for" + (MeetsAt(t) is string meets ? " at " + w.Name(meets) : "") + " is there or on his way, " + hours + " after his order: " + holds + ". " + WaitsUntil(t, w, lord + " waits on")
+                : lord + " has not set out on his " + t.Def.Name + " order" + (to != null ? " (" + Show(to, w) + ")" : "") + ", " + hours + (t.BeginAt > t.Started + 1 ? " after his waiting was over: " : " after it was given: ")
+                  + (holds.Length > 0 ? holds : "nothing is known that holds him") + "." + (double.IsNaN(far) ? "" : " He is " + Text.D((float)far) + " from " + (w.Holding(to) != null || Spots.Is(to) ? "there" : "him") + (double.IsNaN(t.BeginFrom) ? "" : ", and was " + Text.D((float)t.BeginFrom) + " then") + ".");
+            Tell(t, text + " His order goes on.", w, "not_begun", reason);
+        }
+
+        /// <summary>
+        /// What holds an order that hasn't begun, in words; empty when nothing is known that does; null when it has begun, isn't due yet or is never meant (orders.not-set-out,
+        /// gather.nobody-comes). Asked for a list or a page, nothing is told or noted.
+        /// </summary>
+        public static string NotBegun(ToolInstance t, World w) => NotBegun(t, w, out _, out _);
+
+        private static string NotBegun(ToolInstance t, World w, out string reason, out bool told)
+        {
+            reason = null;
+            told = false;
+            PartyRow me = t == null || t.BeginOld || t.Finished || t.Left || double.IsNaN(t.BeginAt) ? null : w.Party(t.Order.Party);
+            if (me == null) return null;
+            bool stays = !t.SetOut && !LetsHimWait(t) && w.Hours - t.BeginAt >= Safer.BeginHours - 1e-6 && (Leaves(t) || Named(t).Count > 0);
+            if (stays)
+            {
+                string holds = HeldBy(t, me, w, out reason, out told);
+                if (holds != null) return holds;
+                if (w.Hours - t.BeginHeld < 3) return null;   // let go an hour or two ago: his way has just begun
+                if (t.NoWay == null) t.NoWay = HasNoWay(t, me, w);
+                told = !double.IsNaN(t.StallTold);
+                if (t.NoWay == true) { reason = "no_way"; return "there is no way by land to it from where he stands"; }
+            }
+            if (w.Hours - t.Started >= Safer.BeginHours - 1e-6 && NobodyComes(t, w, out bool known) is string nobody) { reason = "nobody_came"; told = known; return nobody; }
+            if (!stays) return null;
+            reason = "unknown";
+            return "";
+        }
+
+        /// <summary>
+        /// Has he set out: is he at one of the things his order names, or nearer to it by Safer.BeginNearer than when he should have left? Behind a party that moves, on an errand that takes him
+        /// elsewhere first (a tour, a market on the way) and on a road the game marches him there by, the way he has gone counts as well. Once he has, the order has begun for good.
+        /// </summary>
+        private static void NoteBegin(ToolInstance t, PartyRow me, World w)
+        {
+            NoteWaited(t, me, w);
+            bool first = double.IsNaN(t.BeginAt), waits = LetsHimWait(t);
+            List<string> names = Named(t);
+            if (first || (!t.SetOut && (waits || t.BeginWaits)))
+            {
+                t.BeginAt = first && !double.IsNaN(t.Started) ? t.Started : w.Hours;
+                t.BeginFrom = names.Count == 0 ? double.NaN : Gap(w, me.X, me.Y, names[0]);
+                t.BeginX = me.X;
+                t.BeginY = me.Y;
+                t.NoWay = null;
+            }
+            t.BeginWaits = waits;
+            if (t.SetOut || waits) return;
+            if (float.IsNaN(t.BeginX) || float.IsNaN(t.BeginY)) { t.BeginX = me.X; t.BeginY = me.Y; }
+            if (Leaves(t)) { t.SetOut = me.InSettlement == null; return; }
+            bool held = HeldBy(t, me, w, out _, out _) != null;
+            bool gone = !held && Math.Sqrt((me.X - t.BeginX) * (me.X - t.BeginX) + (me.Y - t.BeginY) * (me.Y - t.BeginY)) >= Safer.BeginNearer;
+            string verb = MoveNow(t, out Move m) ? m.Verb : null;
+            bool errand = verb == "tour" || verb == "supply" || verb == "recruit";
+            for (int i = 0; i < names.Count && !t.SetOut; i++)
+            {
+                string x = names[i];
+                double now = Gap(w, me.X, me.Y, x), was = i == 0 && !double.IsNaN(t.BeginFrom) ? t.BeginFrom : Gap(w, t.BeginX, t.BeginY, x);
+                PartyRow p = w.Holding(x) == null ? w.Party(x) : null;
+                bool marches = Forecast.Marching(me) && (Views.Toward(me) == x || (w.Locate(x, out float px, out float py, out _, out _) && (me.Tx != 0 || me.Ty != 0) && (me.Tx - px) * (me.Tx - px) + (me.Ty - py) * (me.Ty - py) <= 25f));
+                t.SetOut = IsAt(t, me, w, x, now) || was - now >= Safer.BeginNearer - 1e-6 || (gone && (errand || marches || p != null || (w.Holding(x) == null && !Spots.Is(x))));
+            }
+            if (!held) return;
+            if (!(w.Hours - t.BeginHeld < 3)) t.HeldSaid = t.SaidAt == w.Hours;
+            // where a shelter, a market or a fight took him is no way behind his enemy
+            t.BeginHeld = w.Hours;
+            t.BeginX = me.X;
+            t.BeginY = me.Y;
+        }
+
+        /// <summary>An order that is over once he is out of the holding he stands in: it names no place, and he has begun it when he is outside.</summary>
+        private static bool Leaves(ToolInstance t) => Ours(t, "leave");
+
+        /// <summary>
+        /// What an order names, first what its lord goes to: its place, its lord or enemy, its stops. A relief that strikes goes at the camp's leader, and one that gathers or besieges at its place alone.
+        /// </summary>
+        private static List<string> Named(ToolInstance t)
+        {
+            var list = new List<string>();
+            void Add(string x) { if (x != null && !list.Contains(x)) list.Add(x); }
+            if (Ours(t, "relieve") && t.Memory.TryGetValue("target", out object foe)) Add(foe as string);
+            Add(t.Order.At);
+            Add(t.Order.Target);
+            foreach (string x in t.Order.Places) Add(x);
+            return list;
+        }
+
+        /// <summary>
+        /// Does the step his order is in let him stay where he is (hold, wait): an order to stand, a relief until it is strong enough, a leader near the walls who waits for the others? Not a step that
+        /// only decides which comes next and always goes on (goto's first), where a food trip or a shelter may have caught him.
+        /// </summary>
+        private static bool LetsHimWait(ToolInstance t)
+        {
+            if (t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st)) return false;
+            if (!Ours(t, "relieve") && st.When.Exists(r => string.Equals(r.IfText?.Trim(), "true", StringComparison.OrdinalIgnoreCase))) return false;
+            string verb = st.Do?.Verb ?? (MoveNow(t, out Move m) ? m.Verb : null);
+            return verb == null || verb == "hold" || verb == "wait" || verb == "recruit_here";
+        }
+
+        /// <summary>How far a point is from a holding (the nearer of its centre and its gate), a spot or a party as the realm knows it; NaN when it doesn't.</summary>
+        private static double Gap(World w, float x, float y, string id)
+        {
+            if (!w.Where(id, out float ax, out float ay)) return double.NaN;
+            double d = Math.Sqrt((ax - x) * (ax - x) + (ay - y) * (ay - y));
+            SettlementRow h = w.Holding(id);
+            return h == null || (h.Gx == 0 && h.Gy == 0) ? d : Math.Min(d, Math.Sqrt((h.Gx - x) * (h.Gx - x) + (h.Gy - y) * (h.Gy - y)));
+        }
+
+        /// <summary>Does he fight at the siege of this place now, in a storm, a sally or a battle outside the walls (which the game gives no place: World.AtSiegeOf)?</summary>
+        private static bool FightsAt(PartyRow me, string place, World w) => me.InBattle && World.AtSiegeOf(w.S, w.BattleOf(me.Id), place);
+
+        /// <summary>Is he at it: in it, besieging or raiding it, in a fight at its siege, within StallNear of it, on the ground his patrol keeps, or beside the party his order names (as near as a shadow or a reserve keeps)?</summary>
+        private static bool IsAt(ToolInstance t, PartyRow me, World w, string x, double gap)
+        {
+            double Set(string name) => t.Settings.TryGetValue(name, out double v) ? v : 0;
+            if (w.Holding(x) != null || Spots.Is(x))
+            {
+                if (me.InSettlement == x || me.Besieging == x || me.Raiding == x || FightsAt(me, x, w)) return true;
+                // the ground he patrols or harasses counts as the place itself
+                double ground = MoveNow(t, out Move m) && m.Verb == "patrol" && m.Place == x ? m.R : Ours(t, "patrol") || Ours(t, "harass") ? Set("radius") : 0;
+                return gap <= Math.Max(ground, StallNear);
+            }
+            PartyRow p = w.Lead(w.Party(x));
+            return (p != null && me.Attached && me.ArmyLeader == p.Id) || gap <= Math.Max(StallNear, Set("keep") + 3);
+        }
+
+        /// <summary>
+        /// What holds a lord now, in words, the first that fits, with the word for it: a fight, a raid, a shelter, a siege around him, an army, a food trip, a ride to help; null when nothing does.
+        /// told: the agent has heard of it already. t: his order (null: none of ours).
+        /// </summary>
+        private static string HeldBy(ToolInstance t, PartyRow me, World w, out string reason, out bool told)
+        {
+            told = t?.ReliefOf != null || t?.Sally != null;
+            if (me.InBattle || t?.Sally != null)
+            {
+                reason = "fight";
+                string foe = me.InBattle ? w.BattleFoeOf(me.Id) : w.Holding(t.Sally)?.Besieger;
+                return "he is in a fight" + (foe != null ? " with " + w.Name(foe) : "");
+            }
+            if (me.Raiding != null && (t == null || !Named(t).Contains(me.Raiding)))
+            {
+                reason = "raid";
+                told = t != null && t.RaidTold;
+                return "he is held in a raid of " + w.Name(me.Raiding) + " that the game began, and can leave only once it is over";
+            }
+            // the rule for shelter tells when he goes; an order with rules of its own for it (a guard, a harasser) doesn't always
+            string own = t != null && t.Shelter == null && t.Def.OwnShelter && MoveNow(t, out Move m) && m.Verb == "enter" && !Named(t).Contains(m.Place) ? m.Place : null;
+            if (t?.Shelter != null || own != null)
+            {
+                reason = "shelter";
+                told = own == null || t.HeldSaid;
+                string from = own == null ? t.ShelterFrom : null;
+                return (own ?? t.Shelter) == Away ? "he keeps out of reach of " + w.Name(from) + " in the open" : "he shelters in " + w.Name(own ?? t.Shelter) + (from != null ? " from " + w.Name(from) : " from enemies too strong for him");
+            }
+            if (Shut(me, w) is SettlementRow shut)
+            {
+                reason = "siege";
+                return "he is shut in at " + w.Name(shut.Id) + " by a siege" + (shut.Besieger != null ? " (" + w.Name(shut.Besieger) + "'s camp)" : "");
+            }
+            if (me.Attached || (me.ArmyLeader != null && me.ArmyLeader != me.Id))
+            {
+                reason = "army";
+                return "he " + (me.Attached ? "marches in " : "is called to ") + w.Name(me.ArmyLeader) + "'s army";
+            }
+            if (t?.SupplyAt != null)
+            {
+                reason = "food";
+                return "he is away to buy food at " + w.Name(t.SupplyAt) + (me.FoodDays >= 0 ? " (he has food for " + me.FoodDays + (me.FoodDays == 1 ? " day)" : " days)") : "");
+            }
+            if (t?.ReliefOf != null)
+            {
+                reason = "help";
+                return "he rides to help in a fight against " + w.Name(t.ReliefTarget);
+            }
+            reason = null;
+            return null;
+        }
+
+        /// <summary>Is there no way by land from him to what his order names, by the proven copy of the game's own way-finder? False while that isn't proven.</summary>
+        private static bool HasNoWay(ToolInstance t, PartyRow me, World w)
+        {
+            string to = Named(t).FirstOrDefault();
+            if (to == null || !w.Locate(to, out float x, out float y, out _, out _)) return false;
+            return Ways.Between(me.X, me.Y, x, y, out bool real) == null && real;
+        }
+
+        // ---------- the lords an order names and waits for ----------
+
+        // under names no rule can write, as an order's other memory of itself: party -> [name, how far he was from the meeting place], and party -> the hour the agent was told that he can't come
+        private const string WaitedKey = "(lords waited for)", LostKey = "(lords lost)";
+
+        /// <summary>Where the lords an order names meet: its place, else its first stop; null when it names neither (then beside its lord).</summary>
+        private static string MeetsAt(ToolInstance t) => t.Order.At ?? t.Order.Places.FirstOrDefault();
+
+        /// <summary>
+        /// The lords an order waits for: all it names (a siege order given again may name others), but at our gathering not one whom the game couldn't call when it began (gather.left-out): the answer to
+        /// the order named him, and nobody waits for him.
+        /// </summary>
+        private static void NoteWaited(ToolInstance t, PartyRow me, World w)
+        {
+            bool gathers = Ours(t, "gather");
+            if (t.Order.Lords.Count == 0 || !(gathers || OurSiege(t) || t.Def.Own)) return;
+            var table = t.Memory.TryGetValue(WaitedKey, out object v) ? v as Dictionary<string, object> : null;
+            if (table != null && gathers) return;
+            if (table != null) foreach (string gone in table.Keys.Where(x => !t.Order.Lords.Contains(x)).ToList()) table.Remove(gone);
+            else table = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            string meets = MeetsAt(t);
+            foreach (string id in t.Order.Lords)
+            {
+                PartyRow r = w.Party(id);
+                if (id == me.Id || table.ContainsKey(id)) continue;
+                if (gathers && (r == null || r.InBattle || r.Besieging != null || Shut(w.Lead(r) ?? r, w) != null || (r.ArmyLeader != null && r.ArmyLeader != me.Id))) continue;
+                double far = r == null ? double.NaN : meets != null ? Gap(w, r.X, r.Y, meets) : w.Distance(id, me.Id);
+                table[id] = new List<object> { NameOf(t, id, w), double.IsNaN(far) ? null : (object)far };
+            }
+            t.Memory[WaitedKey] = table;
+        }
+
+        /// <summary>A lord an order names, by his name, also once his party is gone and after a load.</summary>
+        private static string NameOf(ToolInstance t, string id, World w)
+        {
+            string name = w.Name(id);
+            if (name != id) return name;
+            if (NamesSeen.TryGetValue(id, out string known)) return known;
+            return t.Memory.TryGetValue(WaitedKey, out object v) && v is Dictionary<string, object> table && table.TryGetValue(id, out object kept) && (kept as List<object>)?.FirstOrDefault() is string his ? his : id;
+        }
+
+        /// <summary>
+        /// The lords an order waits for now, those who are there already left out unless all are asked for: our gathering until it has formed, our siege until it besieges, and an order an agent wrote
+        /// while its step doesn't send its lord at an enemy. None when it waits for nobody: the lords a guard or a harasser names ride with him.
+        /// </summary>
+        private static List<string> WaitedFor(ToolInstance t, World w, bool all = false)
+        {
+            var list = new List<string>();
+            if (t.State == null || !t.Def.States.TryGetValue(t.State, out StateDef st) || st.End != null || !(t.Memory.TryGetValue(WaitedKey, out object v) && v is Dictionary<string, object> table)) return list;
+            bool waits;
+            if (Ours(t, "gather")) waits = string.Equals(st.Name, "wait", StringComparison.OrdinalIgnoreCase);
+            else if (OurSiege(t))
+                waits = (string.Equals(st.Name, "march", StringComparison.OrdinalIgnoreCase) || string.Equals(st.Name, "muster", StringComparison.OrdinalIgnoreCase))
+                        && !(t.Memory.TryGetValue("mustered", out object m) && Expr.Number(m) > 0) && t.Settings.TryGetValue("wait_hours", out double hours) && hours > 0;
+            else waits = t.Def.Own && !(st.Do?.Verb == "engage" || st.Do?.Verb == "besiege" || st.Do?.Verb == "raid");
+            if (waits) list.AddRange(table.Keys.Where(id => all || !IsThere(t, w.Party(id), w)));
+            return list;
+        }
+
+        /// <summary>Is a lord whom an order waits for with its lord or at its place?</summary>
+        private static bool IsThere(ToolInstance t, PartyRow r, World w)
+        {
+            if (r == null) return false;
+            if (r.Attached && r.ArmyLeader == t.Order.Party) return true;
+            string meets = MeetsAt(t);
+            return meets == null ? w.Distance(r.Id, t.Order.Party) <= StallNear : r.InSettlement == meets || r.Besieging == meets || FightsAt(r, meets, w) || w.Near(r.Id, meets) <= StallNear;
+        }
+
+        /// <summary>
+        /// Why a lord can't come any more to where he is waited for (orders.cant-come), after his name; null when he still can: he is dead or taken, leads no party, is shut in by a siege somewhere
+        /// else, or has an order (his own, or that of the army he is in) that takes him elsewhere. One told to stand, or led by the game, may still come. leader: the lord he would come to. called: his
+        /// name as an order remembers it, for one whose party is gone since a load.
+        /// </summary>
+        private static string CantCome(World w, string party, string place, string leader, string called = null)
+        {
+            PartyRow r = w.Party(party);
+            if (r == null)
+            {
+                string hero = LordsSeen.TryGetValue(party, out string l) ? l : null, name = NamesSeen.TryGetValue(party, out string n) ? n : called;
+                if (w.S.Captives?.FirstOrDefault(c => hero != null ? c.Hero == hero : c.Name != null && c.Name == name) is CaptiveRow taken) return "was taken prisoner" + (taken.Holding != null ? " (held in " + w.Name(taken.Holding) + ")" : "");
+                return w.S.Unled?.Any(u => u != null && (hero != null ? u.Hero == hero : u.Name != null && u.Name == name)) == true ? "leads no party now" : "is dead or taken, or leads no party any more";
+            }
+            if (r.Faction != w.Realm) return "is no longer a lord of your realm";
+            PartyRow lead = w.Lead(r) ?? r;
+            if (Shut(lead, w) is SettlementRow shut && shut.Id != place) return "is shut in at " + w.Name(shut.Id) + " by a siege";
+            if (r.ArmyLeader != null && r.ArmyLeader == leader) return null;
+            if (r.ArmyLeader != null && r.ArmyLeader != r.Id)
+            {
+                ToolInstance army = ForParty(r.ArmyLeader);
+                return army != null && LeadsTo(army, place, leader, w) ? null : (r.Attached ? "marches in " : "is called to ") + w.Name(r.ArmyLeader) + "'s army";
+            }
+            ToolInstance o = ForParty(r.Id);
+            if (o == null || o.Finished || o.Left || o.Def == null || Ours(o, "hold") || Ours(o, "leave") || LeadsTo(o, place, leader, w)) return null;
+            string to = o.Order.At ?? o.Order.Target ?? o.Order.Places.FirstOrDefault();
+            return "has another order now (" + o.Def.Name + (to != null ? " " + Show(to, w) : "") + ")";
+        }
+
+        /// <summary>Does an order take its lord to this place, at the camp that besieges it, or to this lord, by itself, by the next one it carries, or by the order of the lord of ours it has him ride with?</summary>
+        private static bool LeadsTo(ToolInstance o, string place, string leader, World w, int deep = 0)
+        {
+            bool To(string at, string target, IEnumerable<string> places)
+            {
+                if (place != null && (at == place || places.Contains(place))) return true;
+                PartyRow p = target == null ? null : w.Lead(w.Party(target) ?? w.S.Parties.FirstOrDefault(r => r.Leader == target));
+                if (p == null) return false;
+                if (p.Id == leader || (place != null && p.Besieging == place)) return true;
+                return deep < 3 && w.Own(p) && ForParty(p.Id) is ToolInstance his && his != o && !his.Finished && LeadsTo(his, place, leader, w, deep + 1);
+            }
+            string Id(JToken x) => AgentChannel.Str(x)?.Trim().Trim('[', ']');
+            if (o.Order.Party == leader || To(o.Order.At, o.Order.Target, o.Order.Places)) return true;
+            for (JObject n = o.Order.Then; n != null; n = n["then"] as JObject)
+                if (To(Id(n["at"]), Id(n["target"]), (n["places"] as JArray)?.Select(Id) ?? Enumerable.Empty<string>())) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// A lord an order still waits for can't come any more (orders.named-lost): the agent is told at once who, why and until when the others wait, once for all the orders that wait for him at one
+        /// place. In Summer 1090 14 lords sat in Caras Laerolin until their 160 hours were over, because the fifteenth was shut in at Erebor.
+        /// </summary>
+        private static void LordsLost(ToolInstance t, World w)
+        {
+            if (Ours(t, "gather") && t.Memory.TryGetValue(WaitedKey, out object v) && v is Dictionary<string, object> table)
+                foreach (string id in table.Keys.ToList())
+                    if (w.Party(id) is PartyRow r && r.Attached && r.ArmyLeader == t.Order.Party) { table.Remove(id); t.SomeoneCame = true; }   // he has joined: nobody waits for him any more
+            List<string> waited = WaitedFor(t, w);
+            if (waited.Count == 0) return;
+            Dictionary<string, object> Lost(ToolInstance x) => x.Memory.TryGetValue(LostKey, out object l) ? l as Dictionary<string, object> : null;
+            Dictionary<string, object> lost = Lost(t) ?? new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+            string meets = MeetsAt(t);
+            var said = new List<string>();
+            foreach (string id in waited)
+            {
+                string why = CantCome(w, id, meets, t.Order.Party, NameOf(t, id, w));
+                if (why == null) { lost.Remove(id); continue; }
+                if (lost.ContainsKey(id)) continue;
+                bool known = InForceOf(w).Any(o => o != t && !o.Finished && meets != null && MeetsAt(o) == meets && Lost(o)?.ContainsKey(id) == true);
+                lost[id] = w.Hours;
+                if (!known) said.Add(NameOf(t, id, w) + " " + why);
+            }
+            t.Memory[LostKey] = lost;
+            if (said.Count == 0) return;
+            string lord = t.Order.LordName ?? t.Order.Lord;
+            int can = t.Order.Lords.Count(id => CantCome(w, id, meets, t.Order.Party) == null);
+            Diag.Count("tool:lords lost", said.Count);
+            Tell(t, (said.Count == 1 ? "One of the lords" : said.Count + " of the lords") + " whom " + lord + "'s " + t.Def.Name + " order waits for" + (meets != null ? " at " + w.Name(meets) : "") + " can't come any more: " + string.Join("; ", said)
+                    + ". Of the " + t.Order.Lords.Count + " it names " + can + (can == 1 ? " is" : " are") + " there or can still come. " + WaitsUntil(t, w, "The others wait on"), w, "lord_lost");
+        }
+
+        /// <summary>
+        /// Nobody an order waits for is there or on his way (gather.nobody-comes): each of them with what keeps him; null when somebody is, or it waits for nobody. known: the agent was told of every
+        /// one of them that he can't come.
+        /// </summary>
+        private static string NobodyComes(ToolInstance t, World w, out bool known)
+        {
+            known = false;
+            if (t.SomeoneCame) return null;
+            List<string> named = WaitedFor(t, w, true);
+            if (named.Count == 0) return null;
+            var each = new List<string>();
+            foreach (string id in named)
+            {
+                if (KeptFrom(t, id, w) is string why) each.Add(NameOf(t, id, w) + " " + why);
+                else return null;
+            }
+            known = t.Memory.TryGetValue(LostKey, out object v) && v is Dictionary<string, object> lost && named.All(lost.ContainsKey);
+            return string.Join("; ", each);
+        }
+
+        /// <summary>What keeps a lord from where an order waits for him, after his name; null when he is there or on his way: he has come nearer since the order, the game marches him there, or his own order there is young.</summary>
+        private static string KeptFrom(ToolInstance t, string id, World w)
+        {
+            PartyRow r = w.Party(id);
+            if (IsThere(t, r, w)) return null;
+            string meets = MeetsAt(t), leader = t.Order.Party;
+            if (CantCome(w, id, meets, leader, NameOf(t, id, w)) is string cant) return cant;
+            PartyRow lead = w.Lead(r) ?? r;
+            ToolInstance o = ForParty(lead.Id);
+            bool called = r.ArmyLeader == leader, bound = called || (o != null && !o.Finished && LeadsTo(o, meets, leader, w));
+            string holds = HeldBy(o, lead, w, out string reason, out _);
+            if (holds != null && !(called && reason == "army")) return holds.Substring(3);   // "he is in a fight": his name stands before it
+            double was = t.Memory.TryGetValue(WaitedKey, out object v) && v is Dictionary<string, object> table && table.TryGetValue(id, out object kept) && kept is List<object> his && his.Count > 1 ? Expr.Number(his[1]) : double.NaN;
+            double now = meets != null ? Gap(w, lead.X, lead.Y, meets) : w.Distance(lead.Id, leader);
+            if (was - now >= Safer.BeginNearer - 1e-6) return null;
+            if (Forecast.Marching(lead) && ((meets != null && Views.Toward(lead) == meets) || lead.TargetParty == leader)) return null;
+            if (bound && o != null && w.Hours - o.Started < Safer.BeginHours - 1e-6) return null;
+            string far = double.IsNaN(now) ? "" : ", " + Text.D((float)now) + " away";
+            return bound ? "has come no nearer, and nothing is known that holds him" + far : lead.Besieging != null ? "besieges " + w.Name(lead.Besieging) : "has no order that takes him there" + (Ours(o, "hold") ? " (his order is to hold where he is)" : "") + far;
+        }
+
+        /// <summary>
+        /// Until when those who are there wait, as a sentence that begins with who: by our own orders' wait_hours, or by the hours an order an agent wrote asks about in the step it is in, the last of
+        /// them; when it asks about none, that its rules say.
+        /// </summary>
+        private static string WaitsUntil(ToolInstance t, World w, string who)
+        {
+            StateDef st = t.Def.States[t.State];
+            double until = double.NaN;
+            if (Ours(t, "gather") || OurSiege(t))
+            {
+                double hours = t.Settings.TryGetValue("wait_hours", out double h) ? h : 0;
+                if (OurSiege(t) && string.Equals(st.Name, "march", StringComparison.OrdinalIgnoreCase)) return who + " for " + ToolDef.Num(hours) + " hours at most once " + (t.Order.LordName ?? t.Order.Lord) + " is near it.";
+                until = t.StateSince + hours;
+            }
+            else
+            {
+                var scope = new Scope(t, w);
+                foreach (TransitionDef tr in st.When.Where(x => x.If != null && !string.Equals(x.Go, st.Name, StringComparison.OrdinalIgnoreCase)))
+                    foreach (KeyValuePair<string, Expr> x in tr.If.Reached(Clocks))
+                    {
+                        double at = (string.Equals(x.Key, "hours_running", StringComparison.OrdinalIgnoreCase) ? t.Started : t.StateSince) + Expr.Number(x.Value.Eval(scope));
+                        if (at > w.Hours && !(until > at)) until = at;
+                    }
+            }
+            return who + (double.IsNaN(until) ? " as long as the order's own rules say." : " until " + Text.When(until) + " at the latest.");
+        }
+
+        private static readonly HashSet<string> Clocks = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "hours_in_state", "hours_running" };
+
+        // ---------- the limit for pulling back of a relief and of a gathering (relieve.pull-back, gather.pull-back) ----------
+
+        private const string LimitRunKey = "(limit, looks running)", LimitWasKey = "(limit, as looked at)", LimitAtKey = "(limit, hour)";
+
+        private static double Kept(ToolInstance t, string key) => t.Memory.TryGetValue(key, out object v) && v is double d ? d : 0;
+
+        private static bool HasLimit(ToolInstance t, out double limit)
+        {
+            limit = 0;
+            return t.Def.Author == "ours" && t.Settings.TryGetValue("pull_back", out limit) && t.Def.Init.Exists(kv => kv.Key == "limit_due");
+        }
+
+        /// <summary>
+        /// Before an order's rules are asked: whether the looks before this one were enough for its limit to be met with this one (limit_due), which the rules look at themselves. So a relief that is
+        /// weighed with the others who would go (WouldGo) goes by the side it would have with them, and lords whom only the limit held one by one still set out together. A limit raised since counts anew.
+        /// </summary>
+        private static void LimitReady(ToolInstance t)
+        {
+            if (!HasLimit(t, out double limit) || (!(limit > 0) && Kept(t, LimitRunKey) == 0 && Kept(t, "limit_due") == 0)) return;
+            if (!(limit > 0) || limit > Kept(t, LimitWasKey) + 1e-9) t.Memory[LimitRunKey] = 0.0;
+            t.Memory["limit_due"] = limit > 0 && Kept(t, LimitRunKey) + 1 >= Safer.LimitHours - 1e-9 ? 1.0 : 0.0;
+        }
+
+        /// <summary>
+        /// After them: this hour's look (orders.limit-met). The enemies within reach against our side as the order counts it: a relief as for its strike, a gathering those who are at the meeting place or
+        /// could be there as soon. It counts only in a step whose rules go by it, a relief's only while there is a siege, and never while nobody of ours could be there to hold it against.
+        /// </summary>
+        private static void LimitLook(ToolInstance t, World w, Scope scope)
+        {
+            if (t.Tried || !HasLimit(t, out double limit)) return;
+            if (!(limit > 0)) { t.Limit = null; return; }
+            int look = Math.Abs(Kept(t, LimitAtKey) - w.Hours) < 1e-6 ? 0 : 1;   // a second look at the same hour is none of its own
+            string at = t.Order.At;
+            t.Limit = null;
+            double run = 0;
+            if (at != null && !t.Finished && !t.Left && t.State != null && t.Def.States.TryGetValue(t.State, out StateDef st) && st.When.Exists(r => r.IfText != null && r.IfText.Contains("limit_due")))
+            {
+                World.Reach reach = w.WithinADay(at, t.Settings.TryGetValue("near_hours", out double hours) ? hours : double.NaN);
+                double ours = !Ours(t, "relieve") ? reach.Ours : w.Holding(at) is SettlementRow h && w.Besieged(h) && h.Besieger != null ? scope.SideAt(h.Besieger) : 0;
+                if (ours > 0)
+                {
+                    if (reach.Strength / ours >= limit - 1e-9) run = Math.Max(1, Kept(t, LimitRunKey) + look);
+                    t.Limit = new PullBack { Limit = limit, Share = reach.Strength / ours, Hours = (int)run, Reach = reach, Place = at };
+                }
+            }
+            t.Memory[LimitRunKey] = run;
+            t.Memory[LimitWasKey] = limit;
+            t.Memory[LimitAtKey] = w.Hours;
+            LimitReady(t);
+        }
+
+        /// <summary>
+        /// An army whose order is given up or over breaks up, and each of its lords goes home (orders.goes-home): those who march in it once the game has let them out (Orders.OutOfArmies, which tells
+        /// where), those still on their way to it now. What the message says of them.
+        /// </summary>
+        private static string BreaksUp(ToolInstance t, World w)
+        {
+            if (t.Tried) return "";
+            List<string> with = w.S.Parties.Where(r => r.ArmyLeader == t.Order.Party && r.Id != t.Order.Party && r.Faction == w.Realm).Select(r => w.Name(r.Id)).ToList();
+            var where = new List<string>();
+            foreach (ToolInstance x in InForceOf(w).Where(x => x != t && !x.Finished && !x.Left && Ours(x, "join") && x.Order.Target == t.Order.Party).ToList())
+            {
+                SkippedNext(x, true);
+                GoOnGuard(x, w, null, where: where);
+            }
+            BreakSink(t.Id);
+            Diag.Event("tool", "army goes home", new { id = t.Id, lord = t.Order.Lord, with, coming = where });
+            return (with.Count == 0 ? "" : " The army breaks up: " + Text.List(with) + (with.Count == 1 ? " goes" : " go") + " on guard too, each at the nearest holding of yours that will do (you are told where).") + (where.Count == 0 ? "" : " " + string.Join(", ", where) + ".");
+        }
+
+        // ---------- a relief that asks (relieve.asks, relieve.out-of-reach) ----------
+
+        /// <summary>Is this one of our relief orders that waits for the strength to break the siege of this place?</summary>
+        private static bool AsksFor(ToolInstance o, string place) => Ours(o, "relieve") && !o.Finished && !o.Left && o.Order.At == place && string.Equals(o.State, "wait", StringComparison.OrdinalIgnoreCase) && o.Memory.ContainsKey("asked_at");
+
+        /// <summary>
+        /// One lord asks for all whose orders wait to break the same siege: each knows what another has asked, so that nothing is asked twice when that one is gone or another speaks. short_at is the
+        /// hour in which the agent was told that all together fall short, or, below 0, in which they no longer did.
+        /// </summary>
+        private static void KnowsAsked(ToolInstance t, World w)
+        {
+            if (!AsksFor(t, t.Order.At)) return;
+            foreach (ToolInstance o in InForceOf(w))
+            {
+                if (o == t || !AsksFor(o, t.Order.At)) continue;
+                if (Kept(o, "asked_at") > Kept(t, "asked_at")) t.Memory["asked_at"] = Kept(o, "asked_at");
+                if (Math.Abs(Kept(o, "short_at")) > Math.Abs(Kept(t, "short_at"))) t.Memory["short_at"] = Kept(o, "short_at");
+            }
+        }
+
+        // ---------- a storm that doesn't begin (besiege.storm-allowed, besiege.storm-not-begun) ----------
+
+        // since when the storm is allowed by the order's own rule (-1: that it hasn't begun was told), whether the agent was told so since the last storm, and the last change of its numbers dealt with
+        private const string StormSinceKey = "(storm allowed)", StormToldKey = "(storm told)", StormSeenKey = "(storm change seen)";
+
+        /// <summary>
+        /// A storm that was allowed and isn't being fought Safer.BeginHours later is told of, with what holds it or what the order still waits for. Allowed: the rule of the order that decides is met and
+        /// nothing holds the storm, or the agent has changed one of the order's numbers about it and leaves the camp free to storm. In my own game I let the camp at Nanduhirion storm; the guard held
+        /// it for days, and I was told that it stormed. Once for each change, and once for each time the rule is met. What the order's own rules have told of a hold isn't repeated, but after a change it is.
+        /// </summary>
+        private static void StormBegins(ToolInstance t, World w)
+        {
+            string at = t.Order.At;
+            if (t.Tried || t.BeginOld || at == null || !t.Settings.ContainsKey("storm")) return;
+            SiegeRow g = Besieges(t) ? w.Siege(at) : null;
+            if (g == null || t.Storm == null || w.Party(t.Order.Party)?.Besieging != at) { t.Memory.Remove(StormSinceKey); return; }
+            double changed = Kept(t, ChangedKey);
+            bool free = t.Storm.Mode != 2 || t.Storm.Now, change = free && changed > Kept(t, StormSeenKey);
+            if (w.CampBattle(at) || w.Storming(at) || w.S.Battles.Any(b => World.AtSiegeOf(w.S, b, at)))
+            {
+                // the storm begins: said when the agent has let it, or was told that it hadn't
+                if (w.Storming(at) && (change || Kept(t, StormToldKey) > 0) && Decider(w.S, w.Realm, at) == t.Order.Party)
+                    Tell(t, "The storm of " + w.Name(at) + " has begun: it is being fought now.", w, "storm_begun");
+                if (w.Storming(at)) { t.Memory[StormSeenKey] = changed; t.Memory[StormToldKey] = 0.0; t.Memory.Remove(StormSinceKey); }
+                return;
+            }
+            string decides = Decider(w.S, w.Realm, at);
+            bool mine = decides == t.Order.Party;
+            string waits = null;
+            // allowed by the rule from the hour it is met with nothing in its way; of what holds it the order's own rules have told, and once that is gone the hours count anew. Left to the game's
+            // commander it has no rule of its own that could be met
+            bool game = t.Storm.Mode == 0 && !t.Storm.Now, met = mine && RuleMet(t.Storm, DrillRuleOf(t), g, w, out waits);
+            if (!met || game || t.Storm.Hold) t.Memory.Remove(StormSinceKey);
+            else if (!t.Memory.ContainsKey(StormSinceKey)) t.Memory[StormSinceKey] = w.Hours;
+            double since = change ? changed : Kept(t, StormSinceKey);
+            if (!(since > 0) || w.Hours - since < Safer.BeginHours - 1e-6) return;
+            string reason, why;
+            if (!mine)
+            {
+                // only a change of numbers that decide nothing comes here; one of those lords says it for all, unless the leader's own order was changed with theirs and tells
+                List<ToolInstance> all = SiegesAt(w.Realm, at).Where(o => o.Order.Party != decides && Kept(o, ChangedKey) > Kept(o, StormSeenKey)).ToList();
+                ToolInstance leads = decides == null ? null : ForParty(decides);
+                foreach (ToolInstance o in all) o.Memory[StormSeenKey] = Kept(o, ChangedKey);
+                t.Memory[StormSeenKey] = changed;
+                if (leads != null && Kept(leads, ChangedKey) >= changed - 1) return;
+                string head = w.Holding(at)?.Besieger;
+                reason = "leader";
+                why = w.Name(head) + " leads the camp, and only the order of its leader decides on the storm; " + (head != null && head == w.S.PlayerParty ? "there it is his own word" : leads != null ? "his says: " + leads.Storm?.Words() : "he has no siege order, so the game's own commander does");
+            }
+            else if (t.Storm.Hold)
+            {
+                string by = t.Storm.HoldBy ?? "the storm guard";
+                if (by.Contains("the load of the save")) return;
+                reason = by.Contains("storm guard") ? "guard" : "realms";
+                why = Forecast.HoldText(t.Storm);
+            }
+            else
+            {
+                reason = "rule";
+                double fall = !met && t.Storm.Mode == 3 && !t.Storm.Now && w.PrepHours(at) <= 0.05 && w.WallsLeft(at) > 0 ? w.WallsDownIn(at) : 0;
+                why = waits != null ? "the order still waits: " + waits + (double.IsNaN(fall) ? " (they won't be down within 10 days at this pace)" : fall > 0 ? " (both stretches down in about " + Forecast.HoursText(fall) + ")" : "")
+                    : game ? "the order leaves it to the game's own commander (storm 0), and he hasn't begun it" : "its rule for the storm is met, and nothing is known that holds it";
+            }
+            t.Memory[StormSeenKey] = changed;
+            t.Memory[StormToldKey] = 1.0;
+            if (t.Memory.ContainsKey(StormSinceKey)) t.Memory[StormSinceKey] = -1.0;
+            Diag.Count("tool:storm not begun, " + reason);
+            Tell(t, "The storm of " + w.Name(at) + " has not begun, " + Math.Round(w.Hours - since) + " hours after " + (change ? "you changed the numbers for it in " + (t.Order.LordName ?? t.Order.Lord) + "'s order" : "his order's own rule for it was met") + ": " + why + ".", w, "storm_not_begun", reason);
+        }
+
+        // ontology:end orders-begun
+
         /// <summary>The move a state makes, worked out now: a holding, a party, or the point a party was last seen at. problems: a try's (it says, instead of counting).</summary>
         private static Move Resolve(ToolInstance t, ActionDef a, Scope scope, World w, List<string> problems = null)
         {
@@ -1976,6 +2637,7 @@ namespace BannerlordAgents.Tools
             string what = says ?? t.Order.LordName + "'s " + t.Def.Name + " order " + (end == "free" ? "is over." : end == "stop" ? "was broken off." : "could not be carried out.");
             // a guard's or garrison lord's own holding, given up or lost, isn't the one he goes on guard at, whatever reach his order looks for an enemy marching on it with
             bool gaveUp = failed && t.Def.Author == "ours" && (string.Equals(t.Def.Name, "defend", StringComparison.OrdinalIgnoreCase) || string.Equals(t.Def.Name, "garrison", StringComparison.OrdinalIgnoreCase));
+            if (last.BreaksUp) what += BreaksUp(t, w);
             GoOnGuard(t, w, what + SkippedNext(t, failed), given: gaveUp ? t.Order.At : null, at: last.GuardAt?.Eval(scope) as string);
         }
 
@@ -5223,6 +5885,160 @@ namespace BannerlordAgents.Tools
             }
             // ontology:end relief-together
 
+            // ontology:begin orders-begun
+            /// <summary>
+            /// The relief of one of our castles or towns (Dec 30, orders.can-bring): its siege camp as a strike weighs it (Camp; null at one the human player leads), the lords of ours who wait to break
+            /// that siege, those who still come for it, wherever they stand, each army by its leader, and the one who speaks for all who wait.
+            /// </summary>
+            private sealed class ReliefForce
+            {
+                public SettlementRow Place;
+                public PartyRow Leader;
+                public Siege Camp;
+                public readonly List<PartyRow> Waiting = new List<PartyRow>(), Coming = new List<PartyRow>();
+                /// <summary>Null while some of ours fight at the camp or ride at it and could be there within a day: what they bring about is waited for before anything is asked.</summary>
+                public ToolInstance Speaker;
+                public string Line;
+            }
+
+            // worked out once for an hour's world, as each siege of ours is
+            [ThreadStatic] private static World _forcesOf;
+            [ThreadStatic] private static Dictionary<string, ReliefForce> _forces;
+
+            /// <summary>The relief of a castle or town of our own; null for any other place.</summary>
+            private ReliefForce ForceFor(SettlementRow h)
+            {
+                if (h == null || h.Faction != _w.Realm || !World.IsFort(h)) return null;
+                if (!ReferenceEquals(_forcesOf, _w) || _forces == null) { _forcesOf = _w; _forces = new Dictionary<string, ReliefForce>(StringComparer.Ordinal); }
+                if (_forces.TryGetValue(h.Id, out ReliefForce f)) return f;
+                // kept before the orders are looked at: one an agent wrote is tried on the way, and may ask this very question
+                _forces[h.Id] = f = new ReliefForce { Place = h, Leader = _w.Besieged(h) ? _w.Lead(_w.Party(h.Besieger)) : null };
+                if (f.Leader != null && AtOurSiege(f.Leader.Id, out _, out PartyRow head)) { f.Leader = head; f.Camp = SiegeAt(h, head); }
+                bool InCamp(string party) => party != null && _w.Lead(_w.Party(party))?.Besieging == h.Id;
+                List<ToolInstance> orders = InForceOf(_w).Where(o => !o.Finished && !o.Left && o.Def != null).ToList();
+                var counted = new HashSet<string>(StringComparer.Ordinal);
+                void Add(string party, string to, string leader, bool waits)
+                {
+                    PartyRow r = _w.Party(party);
+                    if (r == null || r.Kind != "lord" || CantCome(_w, party, to, leader) != null) return;
+                    r = _w.Lead(r) ?? r;
+                    if (counted.Add(r.Id)) (waits ? f.Waiting : f.Coming).Add(r);
+                }
+                foreach (ToolInstance o in orders.Where(o => Ours(o, "relieve") && o.Order.At == h.Id).OrderByDescending(o => AsksFor(o, h.Id))) Add(o.Order.Party, h.Id, null, AsksFor(o, h.Id));
+                foreach (ToolInstance o in orders)
+                {
+                    bool strikes = InCamp(o.Order.Target) || (MoveNow(o, out Move m) && m.Verb == "engage" && InCamp(m.Party));
+                    if (((Ours(o, "engage") || Ours(o, "hunt")) && InCamp(o.Order.Target)) || (o.Def.Own && (strikes || (f.Camp != null && o.Order.At == h.Id)) && (f.Camp == null || WouldGo(o, new Fight { Hours = 1, Ours = 1e9, Odds = 1e-3 }, f.Camp))))
+                        Add(o.Order.Party, h.Id, null, !(MoveNow(o, out Move goes) && goes.Verb == "engage"));
+                    if (!Ours(o, "gather") || !Relieves(o, h.Id, InCamp)) continue;
+                    // one who gathers for it, with the lords he still waits for and those who have joined him
+                    Add(o.Order.Party, h.Id, null, false);
+                    IEnumerable<string> his = o.Memory.TryGetValue(WaitedKey, out object v) && v is Dictionary<string, object> table ? table.Keys : (IEnumerable<string>)o.Order.Lords;
+                    foreach (string lord in his) Add(lord, o.Order.At, o.Order.Party, false);
+                }
+                // and who rides with one of them, or is on his way into his army
+                for (bool more = true; more;)
+                {
+                    more = false;
+                    foreach (ToolInstance o in orders.Where(o => Ours(o, "follow") || Ours(o, "join")))
+                    {
+                        string with = _w.Lead(_w.Party(o.Order.Target))?.Id;
+                        if (with == null || !counted.Contains(with) || counted.Contains(_w.Lead(_w.Party(o.Order.Party))?.Id ?? "")) continue;
+                        int before = counted.Count;
+                        Add(o.Order.Party, h.Id, with, f.Waiting.Any(r => r.Id == with));
+                        more |= counted.Count > before;
+                    }
+                }
+                // a battle of ours at that siege already, whoever fights it, or lords of ours who ride at the camp
+                if (_w.S.Battles.Any(b => World.AtSiegeOf(_w.S, b, h.Id) && b.Attackers.Parties.Concat(b.Defenders.Parties).Any(id => _w.Party(id) is PartyRow r && r.Kind == "lord" && _w.Own(r) && r.InSettlement != h.Id))) return f;
+                if (orders.Any(o => o.Shelter == null && o.SupplyAt == null && MoveNow(o, out Move m) && m.Verb == "engage" && InCamp(m.Party) && _w.Party(o.Order.Party) is PartyRow rides && f.Leader != null && _w.CanReachWithin(_w.SeenOf(rides), f.Leader.X, f.Leader.Y, 24, out _))) return f;
+                double Asks(ToolInstance o) => o.Settings.TryGetValue("ask_hours", out double hours) ? hours : 0;
+                // of those whose own rules are asked now (none taken aside), the one who has waited longest, with one whom the agent wants to be asked by before the others
+                f.Speaker = orders.Where(o => AsksFor(o, h.Id) && o.Shelter == null && o.SupplyAt == null && o.ReliefOf == null && o.Sally == null && _w.Party(o.Order.Party) is PartyRow r && !r.Attached)
+                                  .OrderByDescending(o => Asks(o) > 0).ThenBy(o => o.StateSince).ThenByDescending(o => World.StrengthOf(_w.Party(o.Order.Party))).ThenBy(o => o.Order.Party, StringComparer.Ordinal).FirstOrDefault();
+                return f;
+            }
+
+            /// <summary>Does an order lead, by a next one it carries, to breaking the siege of this place: relieve there, or an attack on its camp?</summary>
+            private bool Relieves(ToolInstance o, string place, Func<string, bool> inCamp)
+            {
+                string Bare(JToken x) => AgentChannel.Str(x)?.Trim().Trim('[', ']');
+                for (JObject n = o.Order.Then; n != null; n = n["then"] as JObject)
+                {
+                    string does = ((string)(n["do"] ?? n["order"]) ?? "").Trim(), target = Bare(n["target"]);
+                    if (string.Equals(does, "relieve", StringComparison.OrdinalIgnoreCase) && (Bare(n["at"]) ?? Bare(n["place"])) == place) return true;
+                    if (target != null && (string.Equals(does, "engage", StringComparison.OrdinalIgnoreCase) || string.Equals(does, "hunt", StringComparison.OrdinalIgnoreCase)) && inCamp(_w.Party(target)?.Id ?? _w.S.Parties.FirstOrDefault(r => r.Leader == target)?.Id)) return true;
+                }
+                return false;
+            }
+
+            /// <summary>
+            /// These lords' side in a battle at that camp, with the defenders when they would come out beside them (game.defenders-come-out; inside: those who would, 0 when they stay in), and the
+            /// enemy's (theirs) as a strike counts it (relieve.their-side), but for a battle that began now: whoever comes later finds more of them, never fewer.
+            /// </summary>
+            private double SideOf(ReliefForce f, IEnumerable<PartyRow> lords, out double theirs, out double inside)
+            {
+                List<PartyRow> all = lords.ToList();
+                double sum = all.Sum(World.StrengthOf), there = f.Camp != null ? f.Camp.There(0) : f.Leader != null ? Math.Max(_w.SiegeStrength(f.Place) ?? 0, World.StrengthOf(f.Leader)) : 0;
+                double within = f.Leader == null ? 0 : (f.Camp?.Inside ?? _w.InsideStrength(f.Place) ?? 0) - all.Where(r => r.InSettlement == f.Place.Id).Sum(World.StrengthOf);
+                inside = within > 0 && sum + within > World.SallyRatio * there ? within : 0;
+                double ours = sum + inside;
+                if (f.Camp == null) theirs = f.Leader == null ? 0 : _w.RingEnemy(f.Leader.Id);
+                else { double hours = BattleHours(f.Camp.By(0), ours); theirs = Math.Max(f.Camp.By(hours / 2), f.Camp.By(hours)); }
+                return ours;
+            }
+
+            /// <summary>The relief in one line (relieve.asks): who waits, both sides, what is missing, the food inside, and who of ours and of theirs could still come, and by when. Made only when it is told.</summary>
+            private string ReliefLine(ReliefForce f)
+            {
+                const int most = 4;
+                string place = f.Place.Id, name = _w.Name(place);
+                double Set(string option, double otherwise) => f.Speaker.Settings.TryGetValue(option, out double v) ? v : otherwise;
+                double bar = Set("strike_at", 1), near = Set("near_hours", Safer.ReachHours);
+                string N(double x) => Text.N((int)Math.Round(x));
+                string Percent(double part, double of) => Math.Round(100 * part / Math.Max(1, of)) + "%";
+                double HoursOf(PartyRow r) => f.Camp != null ? HoursToCamp(_w.SeenOf(r), f.Place, f.Leader) : _w.HoursFor(r, place);
+                string By(double hours) => double.IsNaN(hours) || double.IsInfinity(hours) ? "no way by land known" : "there by " + Text.When(_w.Hours + hours);
+                string Order(PartyRow r) => ForParty(r.Id) is ToolInstance o && !o.Finished ? o.Def.Name + ((o.Order.At ?? o.Order.Target) is string to ? " " + _w.Name(to) : "") : null;
+                string Lord(PartyRow r, double hours, bool tag) => _w.Name(r.Id) + (tag ? " [" + _w.Tag(r.Id) + "]" : "") + " (strength " + N(World.StrengthOf(r)) + ", " + By(hours) + (Order(r) is string his ? "; " + his : "") + ")";
+
+                List<PartyRow> waiting = f.Waiting.OrderByDescending(r => r.Id == f.Speaker.Order.Party).ThenByDescending(World.StrengthOf).ToList();
+                double ours = SideOf(f, waiting, out double theirs, out double inside), within = f.Camp?.Inside ?? _w.InsideStrength(f.Place) ?? 0, camp = f.Camp?.Camp ?? _w.SiegeStrength(f.Place) ?? theirs;
+                List<string> names = waiting.Take(6).Select(r => _w.Name(r.Id)).ToList();
+                if (waiting.Count > 6) names.Add((waiting.Count - 6) + " more");
+                var sb = new StringBuilder(Text.List(names) + (waiting.Count == 1 ? " waits" : " wait") + " to break the siege of " + name + ". Our side: " + N(ours)
+                                           + (inside > 0 ? ", with the " + N(inside) + " inside who would come out beside " + (waiting.Count == 1 ? "him" : "them") : within > 0 ? " (the " + N(within) + " inside would not come out beside so few)" : "")
+                                           + ". Theirs: " + N(theirs) + " (the camp " + N(camp) + "), " + Percent(theirs, ours) + " of ours. ");
+                double missing = bar * theirs - ours;
+                string limit = PullBackOf(f.Speaker.Order.Party) is PullBack held && held.Hours >= Safer.LimitHours
+                    ? "his limit for pulling back holds " + _w.Name(f.Speaker.Order.Party) + ": the enemies within " + ToolDef.Num(near) + " hours of march are " + Math.Round(100 * held.Share) + "% of our side (pull_back " + ToolDef.Num(held.Limit) + ")" : null;
+                if (missing > 0.5) sb.Append("The order strikes once our side is " + ToolDef.Num(bar) + " times theirs: " + N(missing) + " is missing" + (limit != null ? ", and " + limit : "") + ".");
+                else sb.Append(limit != null ? "Together that would be enough for the order (strike_at " + ToolDef.Num(bar) + "), but " + limit + "." : "Together that would be enough for the order (strike_at " + ToolDef.Num(bar) + "), but they can't all be there within " + ToolDef.Num(Library.HoursBehind.Default) + " hours of each other.");
+
+                // who of ours still comes, and who could: the ways of all of them looked up side by side
+                var ordered = new HashSet<string>(waiting.Concat(f.Coming).Select(r => r.Id), StringComparer.Ordinal);
+                List<PartyRow> free = _w.S.Parties.Where(r => _w.Own(r) && r.Kind == "lord" && !r.Attached && r.Id != _w.S.PlayerParty && !ordered.Contains(r.Id) && !r.InBattle && Shut(r, _w) == null).ToList();
+                if (_w.Locate(place, out float px, out float py, out _, out _))
+                    _w.WarmWays(free.Concat(f.Coming).Select(r => new KeyValuePair<Common.ClockParty, float[]>(_w.SeenOf(r), f.Camp != null ? new[] { f.Leader.X, f.Leader.Y } : new[] { px, py })).ToList());
+                List<KeyValuePair<PartyRow, double>> InTime(IEnumerable<PartyRow> lords) => lords.Select(r => new KeyValuePair<PartyRow, double>(r, HoursOf(r))).OrderBy(x => double.IsNaN(x.Value) ? double.PositiveInfinity : x.Value).ToList();
+                string Listed(List<KeyValuePair<PartyRow, double>> lords, bool tags) => string.Join(", ", lords.Take(most).Select(x => Lord(x.Key, x.Value, tags))) + (lords.Count > most ? " and " + (lords.Count - most) + " more (strength " + N(lords.Skip(most).Sum(x => World.StrengthOf(x.Key))) + ")" : "");
+                if (f.Coming.Count > 0)
+                {
+                    double all = SideOf(f, waiting.Concat(f.Coming), out double then, out _);
+                    sb.Append(" Still to come by their orders: " + Listed(InTime(f.Coming), false) + "; with them our side would be " + N(all) + ", and theirs " + Percent(then, all) + " of it.");
+                }
+                else sb.Append(" Nobody else is ordered there.");
+                List<KeyValuePair<PartyRow, double>> could = InTime(free).Where(x => x.Value <= 72).ToList();
+                sb.Append(could.Count == 0 ? " No other lord of yours could be there within 3 days." : " Other lords of yours who could be there within 3 days: " + Listed(could, true) + ".");
+                List<World.Comer> foes = _w.WithinADay(place, near).Who.Where(c => _w.Party(c.Id)?.Besieging != place).ToList();
+                sb.Append(foes.Count == 0 ? " No other enemy in sight could be there within " + ToolDef.Num(near) + " hours."
+                          : " Of theirs there could still come: " + string.Join(", ", foes.Take(most).Select(c => c.Name + " (strength " + N(c.Strength) + ", " + (double.IsInfinity(c.Eta) ? "on the way" : By(c.Eta)) + ")")) + (foes.Count > most ? " and " + (foes.Count - most) + " more (strength " + N(foes.Skip(most).Sum(c => c.Strength)) + ")" : "") + ".");
+                double food = Expr.Number(Call("food_days_at", new object[] { place }));
+                if (!double.IsNaN(food)) sb.Append(food >= 999 ? " The food inside does not run out." : " The food inside lasts " + ToolDef.Num(food) + " more day" + (food == 1 ? "." : "s."));
+                return sb.ToString();
+            }
+            // ontology:end orders-begun
+
             /// <summary>
             /// The strength of the realm's other lords whose orders are aimed at this foe (its target, or the party their current move goes at) and who can be at
             /// him within so many hours (0.25.2): each army once, by its leader; not a lord sheltering, inside walls or in a fight of his own.
@@ -5685,6 +6501,22 @@ namespace BannerlordAgents.Tools
                     case "reach_count": return (double)_w.WithinADay(Id(a[0]), Expr.Number(a[1])).Lords;
                     case "reach_side": return _w.WithinADay(Id(a[0]), Expr.Number(a[1])).Ours;
                     case "reach_text": return _w.ReachText(Id(a[0]), Expr.Number(a[1]));
+                    // and the order's lords who can't come any more, what a relief can still bring, and its line for the agent (orders.cant-come, orders.can-bring, relieve.asks)
+                    case "lords_can_come": return (double)_t.Order.Lords.Count(p => CantCome(_w, p, MeetsAt(_t), _t.Order.Party) == null);
+                    case "lost_text":
+                        {
+                            List<string> lost = _t.Order.Lords.Select(p => new { p, why = CantCome(_w, p, MeetsAt(_t), _t.Order.Party, NameOf(_t, p, _w)) }).Where(x => x.why != null).Select(x => NameOf(_t, x.p, _w) + " " + x.why).ToList();
+                            return lost.Count == 0 ? null : string.Join("; ", lost);
+                        }
+                    case "can_bring": { ReliefForce force = ForceFor(H(a[0])); return force == null ? null : (object)SideOf(force, force.Waiting.Concat(force.Coming), out _, out _); }
+                    case "can_bring_odds":
+                        {
+                            ReliefForce force = ForceFor(H(a[0]));
+                            if (force?.Leader == null) return null;
+                            double ours = SideOf(force, force.Waiting.Concat(force.Coming), out double theirs, out _);
+                            return theirs / Math.Max(1, ours);
+                        }
+                    case "relief_line": { ReliefForce force = ForceFor(H(a[0])); return force != null && force.Speaker?.Order.Party == _t.Order.Party ? force.Line ?? (force.Line = ReliefLine(force)) : null; }
                     case "prep_hours": return Nan(_w.PrepHours(Id(a[0])));
                     case "storm_text": return _w.StormText(Id(a[0]));
                     // what a lord's last sale brought, if he made it while this order ran (0.9.4, the sell order's call-back)

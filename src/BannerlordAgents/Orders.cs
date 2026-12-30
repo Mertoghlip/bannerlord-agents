@@ -1525,6 +1525,30 @@ namespace BannerlordAgents
                    + Views.CohesionText(army.Cohesion, army.DailyCohesionChange);
         }
 
+        /// <summary>
+        /// The army a run's lord leads breaks up, because its order was given up or is over (Dec 30, orders.goes-home; Runner.BreaksUp), before he goes on guard himself: its lords go on guard within
+        /// the hour, as those of any army an order of ours led (OutOfArmies). Not one the ruler has called a lord to by hand meanwhile: that is the later word (orders.later-word).
+        /// </summary>
+        public static void BreakArmy(int toolId)
+        {
+            HandOrder o = Active.FirstOrDefault(x => x.ToolId == toolId);
+            Army army = o?.Party?.Army;
+            if (army == null || army.LeaderParty != o.Party || o.Party == MobileParty.MainParty || PacLink.LookAt(o.Party) || army.Parties.Any(m => m != null && CalledByRuler(m))) return;
+            foreach (MobileParty m in army.Parties.Where(m => m != null && m != o.Party)) Marches(m, o.Party, o.Realm, o.Source, o.Poke);
+            BreakUp(army);
+        }
+
+        private static void BreakUp(Army army)
+        {
+            try
+            {
+                Witness.Ours = true;
+                DisbandArmyAction.ApplyByObjectiveFinished(army);
+            }
+            finally { Witness.Ours = false; }
+            Diag.Count("army:disbanded");
+        }
+
         private static string ArmyChange(string verb, Hero lord, MobileParty lp, AgentChannel.AgentOrder a, Kingdom realm, string source, bool shadow, bool live, ref string status)
         {
             string name = Names.Hero(lord);
@@ -1541,13 +1565,7 @@ namespace BannerlordAgents
                 foreach (MobileParty m in army.Parties.Where(m => m != null && m != lp)) Marches(m, lp, realm, source, a.Poke);
                 List<string> inIt = army.Parties.Where(p => p != null && p != lp && p.LeaderHero != null).Select(p => Names.Hero(p.LeaderHero) + " [" + p.LeaderHero.StringId + "]").ToList();
                 if (!Active.Any(x => x.Party == lp)) Marches(lp, lp, realm, source, a.Poke);
-                try
-                {
-                    Witness.Ours = true;
-                    DisbandArmyAction.ApplyByObjectiveFinished(army);
-                }
-                finally { Witness.Ours = false; }
-                Diag.Count("army:disbanded");
+                BreakUp(army);
                 status = "applied";
                 return name + "'s army breaks up. " + (inIt.Count > 0 ? "Its lords (" + string.Join(", ", inIt) + ") go on guard, each at the nearest holding of yours fit for it, unless given an order of his own; " : "")
                        + name + " " + (Active.Any(x => x.Party == lp) ? "keeps the order he holds" : "goes on guard too, unless given one");

@@ -52,6 +52,24 @@ namespace BannerlordAgents.Tools
             return found;
         }
 
+        /// <summary>What each of these names must have reached somewhere in the expression ("hours_in_state >= wait_hours": wait_hours), with the name (Dec 30: until when an order an agent wrote waits, Runner.WaitsUntil).</summary>
+        public List<KeyValuePair<string, Expr>> Reached(ICollection<string> names)
+        {
+            var found = new List<KeyValuePair<string, Expr>>();
+            void Look(Expr e)
+            {
+                switch (e)
+                {
+                    case Unary u: Look(u.E); break;
+                    case Binary b when b.Op == "and" || b.Op == "or": Look(b.L); Look(b.R); break;
+                    case Binary b when (b.Op == ">=" || b.Op == ">") && b.L is Name l && names.Contains(l.Id): found.Add(new KeyValuePair<string, Expr>(l.Id, b.R)); break;
+                    case Binary b when (b.Op == "<=" || b.Op == "<") && b.R is Name r && names.Contains(r.Id): found.Add(new KeyValuePair<string, Expr>(r.Id, b.L)); break;
+                }
+            }
+            Look(this);
+            return found;
+        }
+
         public static Expr Parse(string text) => new Parser(text ?? "").ParseAll();
 
         /// <summary>A table's key for a value: an id as it is, a number as its text, anything else (none) as no key.</summary>
