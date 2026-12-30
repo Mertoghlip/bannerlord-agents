@@ -17,8 +17,8 @@ namespace SmokeTest
     internal static partial class Program
     {
         /// <summary>
-        /// An order, a gathering or a storm that hasn't begun, and a lord who can't come any more (unit orders-begun, Dec 30). Written from the entries orders.not-set-out, .begin-told, .cant-come,
-        /// .can-bring, .named-lost, gather.nobody-comes, besiege.storm-allowed, .storm-not-begun and the contract safer-orders alone. The orders run on a made-up world through Runner, an hour at
+        /// An order, a gathering or a storm that hasn't begun, a lord who can't come any more, and a battle at a camp of ours (unit orders-begun, Dec 30). Written from the entries orders.not-set-out, .begin-told, .cant-come,
+        /// .can-bring, .named-lost, gather.nobody-comes, besiege.storm-allowed, .storm-not-begun, .camp-attacked and the contract safer-orders alone. The orders run on a made-up world through Runner, an hour at
         /// a time, with the game's thread replaced by catchers. A message is known by its kind and its reason, never by its words. What an order is without all this was taken down as marks from
         /// the code as it was, for new orders and for those out of a save from before.
         /// </summary>
@@ -75,6 +75,19 @@ namespace SmokeTest
                 Runner.DrillSink = drillSink;
                 Library.DangerHours.Default = danger;
             }
+            if (only.Length == 0 || only.Any("a battle at our camp, over a save".Contains)) CampOverASave(Path.Combine(root, "begun-camp"));
+        }
+
+        /// <summary>A battle at our camp, and the game is saved and loaded while it is fought: the save's own files, written and read by the module, in a domain that has the game's DLLs.</summary>
+        private static void CampOverASave(string dir)
+        {
+            AppDomain own = AppDomain.CreateDomain("a battle at our camp, over a save", null, AppDomain.CurrentDomain.SetupInformation);
+            try
+            {
+                var bench = (CampSavedBench)own.CreateInstanceAndUnwrap(typeof(CampSavedBench).Assembly.FullName, typeof(CampSavedBench).FullName);
+                foreach (string line in bench.Run(dir)) Check(line[0] == '+', line.Substring(1));
+            }
+            finally { AppDomain.Unload(own); }
         }
 
         /// <summary>The names the code from before doesn't have, looked up, so that this file builds on both.</summary>
@@ -154,6 +167,7 @@ namespace SmokeTest
                 Named("a storm, what counts as allowed", StormAllowed);
                 Named("a storm, when", StormWhen);
                 Named("a storm, whose camp", StormWhose);
+                Named("a battle at our camp", CampAttacked);
                 Named("from before", FromBefore);
                 Named("in no hurry", Lanes);
                 Named("as before", AsBefore);
@@ -212,7 +226,7 @@ namespace SmokeTest
                 if (_siege != null)
                 {
                     s.SettlementById[Dale].Besieger = _siege.Besieger;
-                    s.SettlementById[Dale].BesiegedBy = "orcs";
+                    s.SettlementById[Dale].BesiegedBy = _siege.BesiegerFaction;
                     _siege.Attackers = _parties.Where(p => p.Besieging == Dale).Sum(p => p.Strength);
                     _siege.AttackerMen = (int)_siege.Attackers;
                     s.Sieges.Add(_siege);
@@ -1165,7 +1179,7 @@ namespace SmokeTest
                 Ready();
                 Hours(20);
                 List<Said> told = Of(Heard(), NoStorm);
-                Check(Due(told), "besiege.storm-allowed: the walls are down and nothing holds the storm, and still nobody fights it: told once, six hours after the rule was met (" + Show(told) + ")");
+                Check(Due(told) && told[0].Reason == null, "besiege.storm-allowed: the walls are down and nothing holds the storm, and still nobody fights it: told once, six hours after the rule was met, with no reason, for none is known (" + Show(told) + ")");
                 foreach (var (what, set, name, value) in new (string, (string, double)[], string, double)[]
                 {
                     ("the camp holds the storm by the guard, and the agent changes nothing", new (string, double)[] { ("storm_whole_realm", 2) }, null, 0), ("it changes relief_ratio, which is no number of the storm", new (string, double)[] { ("storm_whole_realm", 2) }, "relief_ratio", 4),
@@ -1228,7 +1242,7 @@ namespace SmokeTest
 
             private void StormWhose()
             {
-                // a camp I lead
+                // a camp I lead: no order decides there, so what was allowed is told of by the order it was allowed to
                 foreach (bool adjusts in new[] { true, false })
                 {
                     int id = Camped(("storm_guard", 0), ("storm_whole_realm", 1));
@@ -1241,7 +1255,8 @@ namespace SmokeTest
                     if (adjusts) Adjust(id, "storm_whole_realm", 2);
                     Hours(20);
                     List<Said> mine = Of(Heard(), NoStorm);
-                    Check(mine.Count == 0, "besiege.leader-decides: I lead that camp myself, and no order of ours decides on its storm" + (adjusts ? ", whatever the agent changes in it" : "") + ": nobody is told that it hasn't begun (" + Show(mine) + ")");
+                    Check(adjusts ? Due(mine, 1) && mine[0].Reason == "leader" && mine[0].Party == _me.Id : mine.Count <= 1 && mine.All(m => m.Reason == "leader"), "besiege.leader-decides: I lead that camp myself, and no order of ours decides on its storm: "
+                          + (adjusts ? "the agent lets it storm by a lord's order there, and six hours later that order tells, once, that it hasn't begun and that the leader decides" : "nobody let it storm; if anything is told, then that the leader decides") + " (" + Show(mine) + ")");
                 }
                 // two orders in one camp: the leader's tells, and it alone
                 Camped(("storm_guard", 0), ("storm_whole_realm", 2));
@@ -1257,6 +1272,128 @@ namespace SmokeTest
                 Hours(30);
                 List<Said> begun = Of(Heard(), NotBegun);
                 Check(begun.Count == 0, "orders.not-set-out: a camp stands: the siege order has begun (" + Show(begun) + ")");
+            }
+
+            // ---------- besiege.camp-attacked ----------
+
+            private const string Attacked = "camp_attacked";
+
+            /// <summary>
+            /// Halbarad with 1,300 men, 1,700 strong, and Grishnakh with 800, 1,000 strong, are in a battle at that place, of that kind. The game names the place of some battles outside the walls and
+            /// not of others (at: null), so where it is must be known without.
+            /// </summary>
+            private BattleRow AtCamp(string kind, bool weAttack = false, string at = Dale)
+            {
+                PartyRow foe = _parties.FirstOrDefault(p => p.Name == "Halbarad") ?? Enemy("foe", "Halbarad", _me.X, _me.Y, 1700);
+                foe.Men = 1300;
+                _me.Men = 800;
+                BattleRow b = Fight(_me, foe, kind);
+                if (weAttack) { (b.Attackers, b.Defenders) = (b.Defenders, b.Attackers); b.Key = b.Key.Replace(foe.Id, _me.Id); }
+                b.Settlement = at;
+                _battles.Add(b);
+                if (_siege != null) { _siege.CampBattle = kind == "siege" ? "storm" : kind == "sally" ? "sally" : "outside"; _siege.Storming = kind == "siege"; }
+                return b;
+            }
+
+            private void Over()
+            {
+                _battles.Clear();
+                foreach (PartyRow p in _parties) p.InBattle = false;
+                if (_siege != null) { _siege.CampBattle = null; _siege.Storming = false; }
+            }
+
+            private void CampAttacked()
+            {
+                bool Numbers(Said m) => new[] { 800d, 1300, 1000, 1700 }.All(n => Number(m.Text, n, 0.02 * n));
+                (string, double)[] quiet = { ("storm_guard", 0), ("storm_whole_realm", 2), ("storm", 2) };
+                foreach (var (what, kind, at, inside) in new[] { ("a relief attacks our camp", "siege_outside", Dale, false), ("a relief attacks our camp, and the game doesn't name the place", "siege_outside", null, false), ("the defenders come out at our camp", "sally", Dale, true) })
+                {
+                    Camped(quiet);
+                    AtCamp(kind, at: at);
+                    if (inside) _parties.First(p => p.Name == "Halbarad").InSettlement = Dale;
+                    Hours(1);
+                    List<Said> first = Of(Heard(), Attacked);
+                    Hours(12);
+                    List<Said> later = Of(Heard(), Attacked);
+                    Check(first.Count == 1 && later.Count == 0 && first[0].Party == _me.Id && first[0].Reason == null, "besiege.camp-attacked: " + what + ": the agent is told in that very hour, once in thirteen, by its leader's name (" + Show(first.Concat(later)) + ")");
+                    Check(first.Count == 1 && Names(first[0].Text, "Halbarad") && Numbers(first[0]), "besiege.camp-attacked: the same: with who attacks, Halbarad, the men of both sides, 1,300 and 800, and their strength, 1,700 and 1,000 (" + Show(first) + ")");
+                    Over();
+                    Hours(3);
+                    AtCamp(kind, at: at);
+                    Hours(3);
+                    List<Said> second = Of(Heard(), Attacked);
+                    Check(second.Count == 1, "besiege.camp-attacked: " + what + ", is beaten off and comes again three hours later: another battle, told once too (" + Show(second) + ")");
+                }
+                // our own storm, and one that a relief turns into a battle outside the walls, whose place the game no longer names
+                Camped(("storm_guard", 0), ("storm_whole_realm", 2));
+                Ready();
+                BattleRow storm = AtCamp("siege", weAttack: true);
+                Hours(4);
+                List<Said> own = Of(Heard(), Attacked);
+                storm.Kind = "siege_outside";
+                storm.Settlement = null;
+                _siege.CampBattle = "outside";
+                _siege.Storming = false;
+                Hours(1);
+                List<Said> turned = Of(Heard(), Attacked);
+                Hours(6);
+                List<Said> after = Of(Heard(), Attacked);
+                Check(own.Count == 0, "besiege.camp-attacked: our own storm is no attack on the camp: nobody is told (" + Show(own) + ")");
+                Check(turned.Count == 1 && after.Count == 0, "besiege.camp-attacked: a relief joins that storm, and it becomes a battle outside the walls: told then, once (" + Show(turned.Concat(after)) + ")");
+                // a camp I lead, one whose leader has no order, and one of orders from before
+                foreach (string whose in new[] { "I lead that camp myself", "nobody in that camp has an order", "the siege order there comes out of a save from before" })
+                {
+                    Camped(quiet);
+                    string leader = _me.Id;
+                    if (whose.Contains("save")) Loaded(true);
+                    else
+                    {
+                        PartyRow boss = Ours("boss", whose[0] == 'I' ? "Aragorn" : "Shagrat", 600, 503, 3000);
+                        Joins(boss);
+                        _siege.Besieger = leader = boss.Id;
+                        if (whose[0] == 'I') _more = s => s.PlayerParty = boss.Id;
+                        else foreach (ToolInstance t in Runner.All()) Runner.Ended(t.Id, "test: let go");
+                    }
+                    Hours(2);
+                    Heard();
+                    AtCamp("siege_outside");
+                    Hours(6);
+                    List<Said> told = Of(Heard(), Attacked);
+                    Check(told.Count == 1 && told[0].Party == leader, "besiege.camp-attacked: " + whose + ": the agent is told of the battle all the same, once (" + Show(told) + ")");
+                }
+                // no camp of ours
+                foreach (string whose in new[] { "an enemy's camp before our castle", "an ally's camp before Dale" })
+                {
+                    bool ally = whose.StartsWith("an ally");
+                    Fresh(ally ? 600 : 700, 503 + (ally ? 0 : 100));
+                    Give(Order(_me, "hold"));
+                    if (ally)
+                    {
+                        PartyRow friend = Put(Lord("ally", "Khamul", "dg", 600, 503, 2000));
+                        Camp(friend);
+                        _siege.BesiegerFaction = "dg";
+                        _more = s => { s.Factions["dg"] = new FactionRow { Id = "dg", Name = "Dol Guldur", Ruler = "Khamul", AtWar = { "player_k" }, Allies = { "orcs" } }; s.FactionNames["dg"] = "Dol Guldur"; s.Factions["orcs"].Allies.Add("dg"); s.Factions["player_k"].AtWar.Add("dg"); };
+                    }
+                    else
+                    {
+                        PartyRow sieger = Enemy("foe", "Halbarad", 701, 602, 1700);
+                        sieger.Besieging = East;
+                        sieger.Doing = "BesiegeSettlement";
+                        _besieged[East] = sieger.Id;
+                    }
+                    Hours(1);
+                    AtCamp("siege_outside", weAttack: !ally, at: ally ? Dale : East);
+                    Hours(6);
+                    List<Said> none = Of(Heard(), Attacked);
+                    Check(none.Count == 0, "besiege.camp-attacked: a battle at " + whose + ", with a lord of ours in it: no camp of ours, nobody is told (" + Show(none) + ")");
+                }
+                // and one in the open, by a lord of ours who besieges nothing
+                Fresh();
+                Give(Order(_me, "hold"));
+                AtCamp("field", at: null);
+                Hours(6);
+                List<Said> field = Of(Heard(), Attacked);
+                Check(field.Count == 0, "besiege.camp-attacked: a battle in the open field: nobody is told that a camp is attacked (" + Show(field) + ")");
             }
 
             // ---------- orders from before ----------
@@ -1353,11 +1490,11 @@ namespace SmokeTest
 
             private void Lanes()
             {
-                foreach (var (news, want) in new[] { (NotBegun, WakeRules.Digest), (NoStorm, WakeRules.Digest), ("storm_begun", WakeRules.Digest), (Lost, WakeRules.Wait) })
+                foreach (var (news, want) in new[] { (NotBegun, WakeRules.Digest), (NoStorm, WakeRules.Digest), ("storm_begun", WakeRules.Digest), (Lost, WakeRules.Wait), (Attacked, WakeRules.Now) })
                     foreach (string text in new[] { "Grishnakh's order hasn't begun.", "A relief is coming to Dale: 3 enemy lords and armies within 15 of it.", "" })
                     {
                         string lane = Begun.Lane(news, text);
-                        Check(lane == want, "wakes.not-begun: a message of the kind " + news + " comes in the lane " + want + ", whatever its words are (" + (lane ?? "a message has no kind") + "; \"" + text + "\")");
+                        Check(lane == want, (news == Attacked || news == Lost ? "contract, Messages" : "wakes.not-begun") + ": a message of the kind " + news + " comes in the lane " + want + ", whatever its words are (" + (lane ?? "a message has no kind") + "; \"" + text + "\")");
                     }
             }
 
@@ -1369,49 +1506,49 @@ namespace SmokeTest
                 ["new/facts/0"] = "2f36b2b211e9",
                 ["new/words/0"] = "1e14ded82820",
                 ["new/facts/1"] = "d0142a13cd43",
-                ["new/words/1"] = "8d3444323108",
+                ["new/words/1"] = "081be987cdf6",
                 ["new/facts/2"] = "b5dcd3e62842",
                 ["new/words/2"] = "5777c7021e4f",
                 ["new/facts/3"] = "d721a91af542",
-                ["new/words/3"] = "09f210b5fa13",
+                ["new/words/3"] = "eea84cc483ba",
                 ["new/facts/4"] = "c37dcbf4a73c",
-                ["new/words/4"] = "916b07fbf920",
+                ["new/words/4"] = "2533854332a6",
                 ["new/facts/5"] = "380bbde8f787",
-                ["new/words/5"] = "1b15ebafafe4",
+                ["new/words/5"] = "09d1ab27e8b2",
                 ["new/facts/6"] = "a7dce11b17c2",
-                ["new/words/6"] = "3cf6da3156e2",
+                ["new/words/6"] = "0290fea1afe7",
                 ["new/facts/7"] = "9d64c55e00f0",
-                ["new/words/7"] = "54e9502dfab4",
+                ["new/words/7"] = "5bfbdf25cb57",
                 ["new/facts/8"] = "6c098f5b8ebb",
-                ["new/words/8"] = "bb5469a8faa5",
+                ["new/words/8"] = "33935d3d97ec",
                 ["new/facts/9"] = "4bd664c9f1a7",
-                ["new/words/9"] = "622047e67205",
+                ["new/words/9"] = "10fbbf655cde",
                 ["new/facts/10"] = "54d74b4d0504",
-                ["new/words/10"] = "c2a5ee3f9498",
+                ["new/words/10"] = "9ae7bf71328a",
                 ["new/facts/11"] = "ffc47c1ab415",
                 ["new/words/11"] = "002720ab029c",
                 ["saved/facts/0"] = "2f36b2b211e9",
                 ["saved/words/0"] = "1e14ded82820",
                 ["saved/facts/1"] = "d0142a13cd43",
-                ["saved/words/1"] = "8d3444323108",
+                ["saved/words/1"] = "081be987cdf6",
                 ["saved/facts/2"] = "b5dcd3e62842",
                 ["saved/words/2"] = "5777c7021e4f",
                 ["saved/facts/3"] = "d721a91af542",
-                ["saved/words/3"] = "09f210b5fa13",
+                ["saved/words/3"] = "eea84cc483ba",
                 ["saved/facts/4"] = "c37dcbf4a73c",
-                ["saved/words/4"] = "916b07fbf920",
+                ["saved/words/4"] = "2533854332a6",
                 ["saved/facts/5"] = "380bbde8f787",
-                ["saved/words/5"] = "1b15ebafafe4",
+                ["saved/words/5"] = "09d1ab27e8b2",
                 ["saved/facts/6"] = "a7dce11b17c2",
-                ["saved/words/6"] = "3cf6da3156e2",
+                ["saved/words/6"] = "0290fea1afe7",
                 ["saved/facts/7"] = "9d64c55e00f0",
-                ["saved/words/7"] = "54e9502dfab4",
+                ["saved/words/7"] = "5bfbdf25cb57",
                 ["saved/facts/8"] = "6c098f5b8ebb",
-                ["saved/words/8"] = "bb5469a8faa5",
+                ["saved/words/8"] = "33935d3d97ec",
                 ["saved/facts/9"] = "4bd664c9f1a7",
-                ["saved/words/9"] = "622047e67205",
+                ["saved/words/9"] = "10fbbf655cde",
                 ["saved/facts/10"] = "54d74b4d0504",
-                ["saved/words/10"] = "c2a5ee3f9498",
+                ["saved/words/10"] = "9ae7bf71328a",
                 ["saved/facts/11"] = "ffc47c1ab415",
                 ["saved/words/11"] = "002720ab029c",
             };
@@ -1499,17 +1636,25 @@ namespace SmokeTest
                     if (_siege != null && !ours.Any(p => _parties.Contains(p) && p.Besieging == Dale)) _siege = null;
                     else if (_siege != null && !_parties.Any(p => p.Id == _siege.Besieger && p.Besieging == Dale)) _siege.Besieger = ours.First(p => _parties.Contains(p) && p.Besieging == Dale).Id;
                     int moves = _moves.Count, next = _next.Count;
+                    bool held = Held();
                     if (h == 6 && old) Loaded(true);
                     else if (h == 6) Loaded();
                     moves = Math.Min(moves, _moves.Count);
                     Look();
+                    held |= Held();
                     foreach (KeyValuePair<int, Move> m in _moves.Skip(moves)) facts.Append(h).Append(" #").Append(m.Key - first).Append(' ').Append(m.Value.Verb).Append(' ').Append(m.Value.Place).Append(' ').Append(m.Value.Party).Append(' ').Append(Math.Round(m.Value.X)).Append(',').Append(Math.Round(m.Value.Y)).Append('\n');
                     foreach (KeyValuePair<int, string> n in _next.Skip(next)) facts.Append(h).Append(" #").Append(n.Key - first).Append(" then ").Append(n.Value).Append('\n');
                     foreach (KeyValuePair<string, StormRule> r in _storm.Where(r => r.Value != null).OrderBy(r => r.Key, StringComparer.Ordinal)) facts.Append(h).Append(' ').Append(r.Key).Append(" storm ").Append(r.Value.Mode).Append(r.Value.Now ? " now" : "").Append(r.Value.Hold ? " held" : "").Append('\n');
-                    foreach (Said s in Heard().Where(s => old && h >= 6 || s.News == null)) { facts.Append(h).Append(" told ").Append(s.Party).Append('\n'); words.Append(h).Append(' ').Append(s.Party).Append(s.News == null ? "" : " " + s.News).Append(": ").Append(s.Text).Append('\n'); }
+                    foreach (Said s in Heard().Where(s => old && h >= 6 && s.News != Attacked || s.News == null)) { facts.Append(h).Append(" told ").Append(s.Party).Append('\n'); words.Append(h).Append(' ').Append(s.Party).Append(s.News == null ? "" : " " + s.News).Append(": ").Append(held && Names(s.Text, "storm") ? "(of a storm that is held)" : s.Text).Append('\n'); }
                 }
                 foreach (ToolInstance t in Runner.All().OrderBy(t => t.Id)) facts.Append("in the end #").Append(t.Id - first).Append(' ').Append(t.Def.Name).Append(' ').Append(t.State).Append(t.Finished ? " finished" : "").Append('\n');
             }
+
+            /// <summary>
+            /// Something holds the storm of our camp this hour: a guard, a question, a load, or that its leader has no order. What is told of such a storm says so since the unit storm-held (besiege.held-said),
+            /// so its words are left out here; without a hold they stay as they were.
+            /// </summary>
+            private bool Held() => _storm.Values.Any(r => r?.Hold == true) || (_siege != null && !(_storm.TryGetValue(_siege.Besieger, out StormRule its) && its != null));
 
             /// <summary>He rides an hour as his last move says; one who besieges has laid the siege once he is there.</summary>
             private void Ride(PartyRow p, Move m)
@@ -1624,6 +1769,138 @@ namespace SmokeTest
                     "NmJd2MDGBKA8nU0dKFlNFK8LDe+t0OFN9dwU4m6g6bsdzVdEZ33Vvn+0Ev9izDshZe2kHfB3SXymkt4mkAmX2JVA+3lSh5fmmWrjNUz31WYD/A6LqVb0t4o5Zj1zqB1NomOBj+97KpzjIZUDkfFN/Gs/Xp+/NxvtT2L81yIPL2/8K6Te6UNDnLgkJ0uHbSnfndb2/itIcSi8y/AIjw0Tc4JRY/a+MX+5O" +
                     "OdZpNtR++dWxp4b/Neip0XeNC1627xrnx+XN7v07fP4F"
             };
+        }
+    }
+
+    /// <summary>A battle at our siege camp over a save and a load, on the game's own types, bare. Each line it returns is a check: "+" or "-", then its words.</summary>
+    internal sealed class CampSavedBench : MarshalByRefObject
+    {
+        private readonly List<string> _lines = new List<string>();
+
+        public override object InitializeLifetimeService() => null;
+
+        public string[] Run(string dir)
+        {
+            InstalledGame.Find();
+            return Checks(dir);
+        }
+
+        private string[] Checks(string dir)
+        {
+            void Check(bool ok, string what) => _lines.Add((ok ? "+" : "-") + what.Replace("\r", "").Replace("\n", " / "));
+            try { new Walk(dir, Check).Run(); }
+            catch (Exception e) { Check(false, "besiege.camp-attacked: a save and a load could not be tried on the game's own types: " + e); }
+            return _lines.ToArray();
+        }
+
+        private sealed class Walk : LieutenantWorld
+        {
+            private const double At = 112000;   // the hour of the game's clock here, and of the save
+            private const string Campaign = "camp-over-a-save", Dale = "castle_dale";
+            private int _read;
+
+            public Walk(string dir, Action<bool, string> check) : base(dir, check) { }
+
+            /// <summary>My realm's hour: Girion besieges a castle of Mordor's, and fights at his camp there with Gothmog, who attacked at that hour (none: no battle).</summary>
+            private static Snapshot Hour(double hours, double? began)
+            {
+                Snapshot s = Picture("player_k", "lord_girion", "castle_mine", hours);
+                s.Campaign = Campaign;
+                s.Factions["player_k"].AtWar.Add("mordor");
+                s.Factions["mordor"].AtWar.Add("player_k");
+                s.HostileToWatched.Add("mordor");
+                var place = new SettlementRow { Id = Dale, Name = "Dale", Kind = "castle", Faction = "mordor", X = 400, Y = 100, Garrison = 300, GarrisonStrength = 300, WallLevel = 1, BesiegedBy = "player_k", Besieger = "p_girion" };
+                s.Settlements.Add(place);
+                s.SettlementById[Dale] = place;
+                PartyRow girion = s.PartyById["p_girion"];
+                girion.X = 401;
+                girion.Besieging = girion.TargetSettlement = Dale;
+                girion.Doing = "BesiegeSettlement";
+                var foe = new PartyRow { Id = "p_gothmog", Leader = "lord_gothmog", Name = "Gothmog", Faction = "mordor", Kind = "lord", Men = 1300, SizeLimit = 1300, Strength = 1700, Speed = 4, FoodDays = 30, X = 401, Y = 101, Doing = "Hold", Spottable = true };
+                s.Parties.Add(foe);
+                s.PartyById[foe.Id] = foe;
+                s.WatchedSees[foe.Id] = new Sighting { Party = foe.Id, By = "Girion", Distance = 1f };
+                s.Sieges.Add(new SiegeRow { Settlement = Dale, Besieger = "p_girion", BesiegerFaction = "player_k", StartHours = At - 100, Prep = 1, Attackers = 200, AttackerMen = 200, Defenders = 300, DefenderMen = 300, WallSections = new List<float> { 1, 1 }, WallSectionHp = 1000, CampBattle = began == null ? null : "outside" });
+                if (began == null) return s;
+                girion.InBattle = foe.InBattle = true;
+                s.Battles.Add(new BattleRow
+                {
+                    Key = "p_gothmog@" + began.Value.ToString("0.00", CultureInfo.InvariantCulture), Kind = "siege_outside", Settlement = Dale, X = 401, Y = 100, StartHours = began.Value,
+                    Attackers = new BattleSideRow { Leader = "p_gothmog", Faction = "mordor", Healthy = 1300, StartHealthy = 1300, Parties = { "p_gothmog" } }, Defenders = new BattleSideRow { Leader = "p_girion", Faction = "player_k", Healthy = 200, StartHealthy = 200, Parties = { "p_girion" } }
+                });
+                return s;
+            }
+
+            private void Look(double hours, double? began)
+            {
+                Snapshot s = Hour(hours, began);
+                Background.Ask(() => { Diag.Hours = hours; Brain.Decide(s); return true; }, 20000, out bool _);
+                Quiet();
+            }
+
+            /// <summary>How often my realm's agent was told that a camp is attacked, since I last looked.</summary>
+            private int Told()
+            {
+                Background.Ask(() => { Files.FlushAll(); return true; }, 20000, out bool _);
+                string f = Path.Combine(Paths.Data(Campaign), "notices.jsonl");
+                if (!File.Exists(f)) return 0;
+                string all;
+                using (var fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var sr = new StreamReader(fs)) all = sr.ReadToEnd();
+                string fresh = all.Length > _read ? all.Substring(_read) : "";
+                _read = all.Length;
+                return fresh.Split('\n').Where(l => l.Trim().Length > 0).Select(JObject.Parse).Count(j => (string)j["news"] == "camp_attacked" && (string)j["party"] == "p_girion");
+            }
+
+            /// <summary>A game begins, or that save is loaded: the helper's side starts anew, as at every load, and then the save's own files are read.</summary>
+            private void Begins(string save)
+            {
+                Load();
+                List<AgentConfig> configs = Bridge.Configs;
+                Background.Ask(() => { Brain.Reset(Campaign, save == null ? double.NaN : At, configs, null); Runner.Reset(); return true; }, 20000, out bool _);
+                if (save != null) CarryOn.AtLoad(save, At);
+                Quiet();
+            }
+
+            private string Saved(string name)
+            {
+                CarryOn.OnSaved(name, SaveMoment.Take());
+                Quiet();
+                Background.Ask(() => { Files.FlushAll(); return true; }, 20000, out bool _);
+                return name;
+            }
+
+            public void Run()
+            {
+                Bridge.CampaignId = Campaign;
+                World();
+                Begins(null);
+                Look(At - 3, null);
+                Look(At - 2, At - 2);
+                Look(At - 1, At - 2);
+                Look(At, At - 2);
+                int before = Told();
+                Begins(Saved("in the battle"));
+                Look(At + 1, At - 2);
+                Look(At + 2, At - 2);
+                int again = Told();
+                Look(At + 3, null);
+                Look(At + 4, At + 4);
+                int another = Told();
+                _check(before == 1 && again == 0, "besiege.camp-attacked: a battle at our camp, and the game is saved and loaded while it is fought: told once, not again after the load (told " + before + " before, " + again + " after)");
+                _check(another == 1, "besiege.camp-attacked: another battle there after the load is told (" + another + ")");
+                // a save made before the battle, loaded after it was told
+                Begins(null);
+                Look(At - 1, null);
+                string save = Saved("before the battle");
+                Look(At + 1, At + 1);
+                int first = Told();
+                Begins(save);
+                Look(At + 0.5, null);
+                Look(At + 1, At + 1);   // the same enemy comes in the same hour, as he well may
+                int second = Told();
+                _check(first == 1 && second == 1, "besiege.camp-attacked: a save from before the battle is loaded after it was told, and it begins again: told in the loaded game too (told " + first + ", then " + second + ")");
+            }
         }
     }
 }
