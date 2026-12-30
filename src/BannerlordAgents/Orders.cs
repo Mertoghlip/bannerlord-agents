@@ -120,6 +120,16 @@ namespace BannerlordAgents
             Changed();
         }
 
+        /// <summary>The order that comes as the step-th after the one a party holds goes by these numbers when its hour comes (Dec 30: the stricter limit of a front's changed card, FrontTalk.Tighter).</summary>
+        internal static void NextNumbers(MobileParty p, int step, Dictionary<string, double> numbers)
+        {
+            HandOrder o = HeldBy(p);
+            if (o == null || o.ToolId <= 0) return;
+            int run = o.ToolId;
+            o.Signature = null;   // given once more with the old ones it is another order
+            Background.PostFirst("a next order's numbers", () => Runner.NextNumbers(run, step, numbers));
+        }
+
         /// <summary>Whom the order to join an army takes him to; null when he holds none.</summary>
         internal static MobileParty Joins(MobileParty p) => HeldBy(p) is HandOrder o && (o.Tool == "join" || o.Verb == "join") ? o.Target : null;
 

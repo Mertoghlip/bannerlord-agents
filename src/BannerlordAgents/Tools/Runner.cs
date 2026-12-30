@@ -742,6 +742,23 @@ namespace BannerlordAgents.Tools
             Diag.Event("tool", "next cut off", new { id, tool = t.Def.Name, lord = t.Order.Lord, left = t.Order.Then?.ToString(Newtonsoft.Json.Formatting.None) });
         }
 
+        /// <summary>Worker: the step-th next order of a run gets these numbers (Orders.NextNumbers), each where the one that counts stands: at its top, else among its settings (AgentChannel.OrderFrom).</summary>
+        internal static void NextNumbers(int id, int step, Dictionary<string, double> numbers)
+        {
+            if (!ById.TryGetValue(id, out ToolInstance t) || t.Order.Then == null) return;
+            var then = (JObject)t.Order.Then.DeepClone();
+            JObject at = then;
+            for (int i = 1; i < step && at != null; i++) at = at["then"] as JObject;
+            if (at == null) return;
+            foreach (KeyValuePair<string, double> kv in numbers)
+            {
+                JProperty top = at.Property(kv.Key, StringComparison.OrdinalIgnoreCase), set = (at["settings"] as JObject)?.Property(kv.Key, StringComparison.OrdinalIgnoreCase);
+                if ((top ?? set) is JProperty there) there.Value = kv.Value; else at[kv.Key] = kv.Value;
+            }
+            t.Order.Then = then;
+            Diag.Event("tool", "next one's numbers", new { id, tool = t.Def.Name, lord = t.Order.Lord, then = then.ToString(Newtonsoft.Json.Formatting.None) });
+        }
+
         /// <summary>
         /// A move that ends on the game's side ended (0.14.2): supply and recruit have no rule of their own to finish by (Finish), so the game's
         /// thread says what came of them (Orders.Hourly). reached: it did what it was sent to do, and its next order (then) starts, as at

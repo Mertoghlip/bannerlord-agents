@@ -1043,6 +1043,7 @@ namespace BannerlordAgents
                 }
             }
             if (!string.IsNullOrWhiteSpace(detail)) { LieutenantWindow.Add(detail.Trim(), Voice, false); Keep("detail", detail.Trim(), n); }
+            FrontTalk.Coming(carry ? orders : null, n);   // Dec 30: whom its orders move, before a front is taken back or changed in the same answer
             FrontTalk.FromAnswer(a["task"], n, !fromWatch);   // Dec 30: a front it takes over, changes or gives back, before its orders, which may be for that front's lords
             double now = Campaign.Current != null ? CampaignTime.Now.ToHours : 0;
             // an answer to my words on a proposal I could not be shown: whatever it would give is shown anew and waits for my yes, for I hadn't seen what I was agreeing to (Dec 25)
@@ -1057,6 +1058,7 @@ namespace BannerlordAgents
             drop = LieutenantRules.InBattle(BattleWords, n, _pending != null, extras, ref carry, drop, ref orders, ref propose, out bool heldBack);
             if (heldBack) LieutenantWindow.Add("(You wrote this in a battle, while a proposal waited here. So nothing was given: it waits for your answer.)", Aside, true);
             if (carry) orders = FrontTalk.WithoutYes(orders, n);   // Dec 30: my yes to what a front asked for, where its order is written out: it goes out as the front's own
+            FrontTalk.Coming(carry ? orders : null, n);   // without those, and nothing when all of it only waits for my yes
             // Dec 30: gold, grain or another realm that a front in its hands had asked for, with my yes to it: from here on like its own orders and acts of that kind
             if (FrontTalk.HandedOn(out JArray handed, out JArray acts))
             {
@@ -1315,7 +1317,7 @@ namespace BannerlordAgents
                 {
                     LieutenantGold.Over(order);
                     LieutenantGrain.Over(order);
-                    if (status == "applied" || status == "posted") FrontTalk.MyOrder(order, chat);   // Dec 30: a lord of a front I order myself leaves it
+                    FrontTalk.MyOrder(order, chat, status == "applied" || status == "posted");   // Dec 30: a lord of a front I order myself leaves it
                     if (status == "refused") Say("(" + (reason ?? "an order for " + lord + " was refused") + ")", Refused, !LieutenantGold.Changed(order) && !LieutenantGrain.Changed(order), about);
                     else if (status == "applied" && reason != null && reason.Contains(Garrisons.Projects.NoGold)) Say("(" + reason + ")", Refused, !LieutenantGold.Changed(order), about);
                     // gold of mine: kept in the call that paid it, so that no save falls between the two
