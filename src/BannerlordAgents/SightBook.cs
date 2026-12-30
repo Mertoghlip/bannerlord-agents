@@ -7,41 +7,38 @@ using Newtonsoft.Json.Linq;
 namespace BannerlordAgents
 {
     /// <summary>
-    /// Where each realm last saw the enemies who are out of its sight now, kept with the save (Dec 30, orders.sightings-kept). The realm's own memory of them (Brain.Memory.LastSeen) begins empty
+    /// Where each realm last saw its enemies, kept with the save (Dec 30, orders.sightings-kept). The realm's own memory of them (Brain.Memory.LastSeen) begins empty
     /// at a load: a siege whose limit had been met at two looks running then counted only those in sight, the third look found nobody, and a host that had stood there for days came out as new.
     /// Only the count of who is within reach and the hosts read this (World.SeenLately); every older rule goes by the realm's memory alone, as before. Worker, once an hour, but for the save.
     /// </summary>
     internal static class SightBook
     {
-        // by realm: what a load brought back, and what the last hourly picture held
-        private static readonly Dictionary<string, Dictionary<string, ViewParty>> Brought = new Dictionary<string, Dictionary<string, ViewParty>>(StringComparer.Ordinal);
-        private static readonly Dictionary<string, List<KeyValuePair<string, ViewParty>>> Now = new Dictionary<string, List<KeyValuePair<string, ViewParty>>>(StringComparer.Ordinal);
+        // by realm and party: the enemy lords and armies seen in the last day, each as he was last seen, by the last hourly picture or by the save that was loaded
+        private static readonly Dictionary<string, Dictionary<string, ViewParty>> Books = new Dictionary<string, Dictionary<string, ViewParty>>(StringComparer.Ordinal);
 
-        public static void Reset() { lock (Brought) { Brought.Clear(); Now.Clear(); } }
+        public static void Reset() { lock (Books) Books.Clear(); }
 
-        /// <summary>This hour's, once for each hourly picture.</summary>
+        /// <summary>This hour's, once for each hourly picture: those in sight now as they stand, the others where they were last seen as long as they count there.</summary>
         public static void Note(World w)
         {
             if (w?.Realm == null) return;
-            List<KeyValuePair<string, ViewParty>> seen = w.OutOfSight().ToList();
-            lock (Brought)
-            {
-                Now[w.Realm] = seen;
-                if (Brought.TryGetValue(w.Realm, out Dictionary<string, ViewParty> old) && old.Values.All(v => w.Hours - v.SeenHours > Safer.SeenHours)) Brought.Remove(w.Realm);
-            }
+            var seen = new Dictionary<string, ViewParty>(StringComparer.Ordinal);
+            foreach (KeyValuePair<string, ViewParty> kv in w.OutOfSight()) seen[kv.Key] = kv.Value;
+            foreach (KeyValuePair<string, ViewParty> kv in w.InSightNow()) seen[kv.Key] = kv.Value;
+            lock (Books) Books[w.Realm] = seen;
         }
 
-        /// <summary>What a load brought back for a realm; empty when there is nothing.</summary>
+        /// <summary>What the book of a realm holds; empty when there is none.</summary>
         public static IEnumerable<KeyValuePair<string, ViewParty>> Of(string realm)
         {
-            lock (Brought) return realm != null && Brought.TryGetValue(realm, out Dictionary<string, ViewParty> kept) ? kept.ToList() : new List<KeyValuePair<string, ViewParty>>();
+            lock (Books) return realm != null && Books.TryGetValue(realm, out Dictionary<string, ViewParty> kept) ? kept.ToList() : new List<KeyValuePair<string, ViewParty>>();
         }
 
         public static JObject KeepForSave()
         {
             var o = new JObject();
-            lock (Brought)
-                foreach (KeyValuePair<string, List<KeyValuePair<string, ViewParty>>> realm in Now)
+            lock (Books)
+                foreach (KeyValuePair<string, Dictionary<string, ViewParty>> realm in Books)
                     if (realm.Value.Count > 0)
                         o[realm.Key] = new JArray(realm.Value.Select(kv => new JObject
                         {
@@ -55,10 +52,9 @@ namespace BannerlordAgents
         /// <summary>At a load: what that save had, in place of what is here (null: nothing).</summary>
         public static void AtLoad(JObject kept)
         {
-            lock (Brought)
+            lock (Books)
             {
-                Brought.Clear();
-                Now.Clear();
+                Books.Clear();
                 foreach (JProperty p in kept?.Properties() ?? Enumerable.Empty<JProperty>())
                     try
                     {
@@ -71,7 +67,7 @@ namespace BannerlordAgents
                                 Shut = (bool?)j["shut"] == true, With = (j["with"] as JArray)?.Select(x => (string)x).ToList(), Strength = (float?)j["strength"] ?? 0, X = (float?)j["x"] ?? 0, Y = (float?)j["y"] ?? 0, SeenHours = (double)j["seen"],
                                 March = (j["march"] as JObject)?.ToObject<Common.Pace>()
                             };
-                        if (seen.Count > 0) Brought[p.Name] = seen;
+                        if (seen.Count > 0) Books[p.Name] = seen;
                     }
                     catch (Exception e) { Diag.Error("the enemies out of sight written down at the save", e); }
             }
