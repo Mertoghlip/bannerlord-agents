@@ -140,7 +140,7 @@ namespace BannerlordAgents.BattleRoom
             bool blind = l.Theirs.Count > 0 && l.Theirs.All(r => l.B(r) == null);
             sb.Append("\nTHEIR FORMATIONS").Append(blind || (placing && l.Theirs.Count == 0) ? " (where they stand is not known before the fight begins)" : "").Append('\n');
             if (l.Theirs.Count == 0) sb.Append(placing ? "not known\n" : "none\n");
-            else l.TheirTable(sb, l.Theirs);
+            else l.TheirTable(sb, l.Theirs, b.NewMenBehind);
 
             if (moment["general"] is JObject gen && (Js.Str(gen["name"]) != null || gen["at"] != null))
                 sb.Append("\nYour general: ").Append(Js.Str(gen["name"]) ?? "?").Append(Js.Pair(gen["at"]) is double[] at ? " at " + Js.At(at) : "").Append('\n');
@@ -167,7 +167,7 @@ namespace BannerlordAgents.BattleRoom
         internal static void Rows(StringBuilder sb, Battle b, JObject moment, FieldMap map, Func<JObject, bool> which, bool mine)
         {
             var l = new Laid(b, moment, map);
-            if (!mine) { l.TheirTable(sb, l.Theirs.Where(which).ToList()); return; }
+            if (!mine) { l.TheirTable(sb, l.Theirs.Where(which).ToList(), b.NewMenBehind); return; }
             List<JObject> rows = l.Own.Where(which).ToList();
             l.OwnTable(sb, rows);
             foreach (JObject r in rows) sb.Append("Its order: ").Append(Js.Str(r["order"]) is string o && o.Trim().Length > 0 ? o.Trim() : "none, it holds its ground").Append('\n');
@@ -206,9 +206,9 @@ namespace BannerlordAgents.BattleRoom
                 ("stands on", r => On(B(r), G, F, r)), ("where", r => Js.Str(r["where"])), ("in contact with", r => Js.Lines(r["contact"]) is { Count: > 0 } c ? string.Join(", ", c) : B(r) == null ? null : "-"), ("nearest of theirs", r => Near(r, B(r), _blocks.Values, false))
             });
 
-            public void TheirTable(StringBuilder sb, List<JObject> rows) => Table(sb, rows, new (string, Func<JObject, string>)[]
+            public void TheirTable(StringBuilder sb, List<JObject> rows, bool refilled = false) => Table(sb, rows, new (string, Func<JObject, string>)[]
             {
-                ("name", r => Js.Str(r["name"])), ("kind", Kind), ("men", r => Num(r, "men")), ("front at", r => B(r) is { } q ? Js.At(q.Front) : null), ("faces", r => Js.Pair(r["facing"]) is double[] d ? Js.At(d, 1) : null), ("wide x deep, m", Size), ("its men stand", r => Stand(B(r), false)),
+                ("name", r => Js.Str(r["name"])), ("kind", Kind), ("men", r => Num(r, "men")), ("lost so far", r => refilled ? Num(r, "losses") : null), ("front at", r => B(r) is { } q ? Js.At(q.Front) : null), ("faces", r => Js.Pair(r["facing"]) is double[] d ? Js.At(d, 1) : null), ("wide x deep, m", Size), ("its men stand", r => Stand(B(r), false)),
                 ("shape", r => Js.Str(r["shape"])), ("moves", r => B(r) == null ? null : Moves(r)), ("stands on", r => On(B(r), G, F, r)), ("where", r => Js.Str(r["where"])), ("nearest of yours", r => Near(r, B(r), _blocks.Values, true))
             }, false);
         }

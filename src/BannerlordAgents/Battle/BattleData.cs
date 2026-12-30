@@ -19,6 +19,8 @@ namespace BannerlordAgents.Battle
         /// <summary>In a siege: the height of the ground its men stand on. On a wall and in the yard below it the same metres are two places.</summary>
         public double? Z;
         // only its own
+        /// <summary>Of either side: how many of its men have fallen or fled off the field so far, for written orders (battle-written.lost-of-theirs).</summary>
+        public int? Losses;
         public int? Had, Fallen, Fled, Running, Arrows, Shields, Spears, Javelins, Mounted, Morale;
         public bool? Shooting;
         public string Order, Captain;
@@ -223,6 +225,8 @@ namespace BannerlordAgents.Battle
         public List<string> TheirOrders;
         /// <summary>An army that attacks me in the open may retreat, and what is left of it stays on the map (battle_retreat_open).</summary>
         public bool OpenRetreat = true;
+        /// <summary>How new men come (BattleNewMen.Way): "behind" their formation, or null for the old way.</summary>
+        public string NewMen;
         /// <summary>What is asked of it as the attacker, in numbers; null when nothing is.</summary>
         public BattleAttackNumbers Attack;
         /// <summary>Battles the agent's memory holds that don't stand in the save now played.</summary>

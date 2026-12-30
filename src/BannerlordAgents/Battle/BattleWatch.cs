@@ -28,7 +28,7 @@ namespace BannerlordAgents.Battle
         private static readonly HashSet<string> Names = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "battle_seconds", "seconds", "enemies", "general_there", "infantry", "archers", "cavalry", "horse_archers" };
         private static readonly Dictionary<string, int> Functions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {
-            ["men"] = 1, ["had"] = 1, ["fallen"] = 1, ["fled"] = 1, ["arrows"] = 1, ["morale"] = 1, ["running"] = 1, ["speed"] = 1, ["ahead"] = 1, ["beside"] = 1, ["kind"] = 1, ["gone"] = 1,
+            ["men"] = 1, ["losses"] = 1, ["had"] = 1, ["fallen"] = 1, ["fled"] = 1, ["arrows"] = 1, ["morale"] = 1, ["running"] = 1, ["speed"] = 1, ["ahead"] = 1, ["beside"] = 1, ["kind"] = 1, ["gone"] = 1,
             ["in_contact"] = 1, ["distance"] = 2, ["coming"] = 2, ["nearest"] = 1, ["min"] = 2, ["max"] = 2, ["abs"] = 1
         };
         private static readonly string[] AboutMen = { "arrows", "morale", "running" };
@@ -139,6 +139,7 @@ namespace BannerlordAgents.Battle
                 switch (fn)
                 {
                     case "men": return Known(f.Men);
+                    case "losses": return Known(f.Losses);
                     case "had": return Known(f.Had);
                     case "fallen": return Known(f.Fallen);
                     case "fled": return Known(f.Fled);

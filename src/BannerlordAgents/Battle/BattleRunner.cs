@@ -251,6 +251,7 @@ namespace BannerlordAgents.Battle
                 switch (fn.ToLowerInvariant())
                 {
                     case "men": return Known(f.Men);
+                    case "losses": return Known(f.Losses);
                     case "speed": return Known(f.Speed);
                     case "ahead": return f.At?[0];
                     case "beside": return f.At?[1];

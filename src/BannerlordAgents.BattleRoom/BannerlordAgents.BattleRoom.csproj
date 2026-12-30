@@ -39,6 +39,7 @@
     <Compile Include="..\BannerlordAgents\Battle\BattleRetreat.cs" Link="Module\BattleRetreat.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleSaved.cs" Link="Module\BattleSaved.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleAttack.cs" Link="Module\BattleAttack.cs" />
+    <Compile Include="..\BannerlordAgents\Battle\BattleNewMen.cs" Link="Module\BattleNewMen.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleGarrison.cs" Link="Module\BattleGarrison.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleSiegeSides.cs" Link="Module\BattleSiegeSides.cs" />
     <Compile Include="..\BannerlordAgents\Battle\BattleSiegeOrders.cs" Link="Module\BattleSiegeOrders.cs" />

@@ -69,6 +69,7 @@ namespace BannerlordAgents.Battle
             _own = seat.Own;
             _theirs = seat.Theirs;
             _spawner = mission.GetMissionBehavior<DefaultBattleMissionAgentSpawnLogic>();
+            _behind = BattleNewMen.Way(mission.IsSiegeBattle) != null;
         }
 
         /// <summary>Both armies stand on the field.</summary>
@@ -235,6 +236,7 @@ namespace BannerlordAgents.Battle
                 else if (_theirs.Contains(a.Team)) { _theirFallen++; if (engine) _theirToEngines++; }
             }
             else if (a.Team != null && _theirs.Contains(a.Team)) _theirFled++;
+            if (a.Team != null && _theirs.Contains(a.Team)) LostOfTheirs(a);
             // whoever has panicked is in no formation any more when he is struck down: he counts for the one he ran from
             if (!Ours(a, out int s) && (!fell || (s = Array.FindIndex(_fled, x => x != null && x.Contains(a))) < 0)) return;
             Had(s).Add(a);
@@ -248,9 +250,26 @@ namespace BannerlordAgents.Battle
         /// <summary>A man panics and leaves his formation; the game says so while he still has it. Men whom somebody moves to another formation neither fell nor fled.</summary>
         internal void Flees(Agent a)
         {
+            if (a?.Formation != null && a.Team != null && _theirs.Contains(a.Team)) _ranFrom[a] = Key(a.Formation);
             if (!Ours(a, out int s)) return;
             Had(s).Add(a);
             Fled(s).Add(a);
+        }
+
+        /// <summary>New men come behind their formations in this battle.</summary>
+        private readonly bool _behind;
+
+        // of the other side only this much is kept of each formation: how many men it has lost, by the formation they stood in last (battle-written.lost-of-theirs)
+        private readonly Dictionary<int, int> _lostOfTheirs = new Dictionary<int, int>();
+        private readonly Dictionary<Agent, int> _ranFrom = new Dictionary<Agent, int>();
+        private static int Key(Formation f) => Key(f.Team.TeamIndex, f.Index);
+        private static int Key(int team, int slot) => team * 100 + slot;
+
+        private void LostOfTheirs(Agent a)
+        {
+            int key = a.Formation != null ? Key(a.Formation) : _ranFrom.TryGetValue(a, out int k) ? k : -1;
+            _ranFrom.Remove(a);
+            if (key >= 0) _lostOfTheirs[key] = (_lostOfTheirs.TryGetValue(key, out int had) ? had : 0) + 1;
         }
 
         /// <summary>The agent moves this man from one formation to another.</summary>
@@ -308,6 +327,7 @@ namespace BannerlordAgents.Battle
                 b.Had = _had[s].Count;
                 b.Fallen = _fell[s];
                 b.Fled = _fled[s]?.Count ?? 0;
+                b.Losses = b.Fallen + b.Fled;
                 b.MovedOn = Math.Max(0, b.Had.Value - b.Men - b.Fallen.Value - b.Fled.Value);
                 b.Felled = _felled[s]?.Copy() ?? new BattleFelled();
                 b.Retreats = f.GetReadonlyMovementOrderReference().OrderEnum == MovementOrder.MovementOrderEnum.Retreat;
@@ -329,8 +349,11 @@ namespace BannerlordAgents.Battle
                 for (int s = 0; s < 8; s++)
                 {
                     Formation f = t.GetFormation((FormationClass)s);
-                    if (f.CountOfUnits == 0) { Names.GoneTheirs(t.TeamIndex, s); continue; }
-                    if (_seat.Sees(f)) m.Theirs.Add(Block(f, Names.Theirs(t.TeamIndex, s, Kind(f)), seen));
+                    if (f.CountOfUnits == 0) { Names.GoneTheirs(t.TeamIndex, s); _lostOfTheirs.Remove(Key(t.TeamIndex, s)); continue; }
+                    if (!_seat.Sees(f)) continue;
+                    BattleFormation b = Block(f, Names.Theirs(t.TeamIndex, s, Kind(f)), seen);
+                    b.Losses = _lostOfTheirs.TryGetValue(Key(t.TeamIndex, s), out int lost) ? lost : 0;
+                    m.Theirs.Add(b);
                 }
             // whoever stands on the field at the first look was there from the start, in whichever formation: the general's guard is put among the others later
             if (!_seenOnce) foreach (Agent a in _own.ActiveAgents) if (a.IsHuman) _known.Add(a);
@@ -361,7 +384,8 @@ namespace BannerlordAgents.Battle
                 m.TheirToCome = _own.Side == BattleSideEnum.Attacker ? defenders : attackers;
             }
             m.Fallen = _fallen; m.TheirFallen = _theirFallen; m.ToEngines = _toEngines; m.TheirToEngines = _theirToEngines;
-            if (_arrivals.Count >= 3) m.NewMenAt = FromMap(Usual(_arrivals));
+            // in the new way there is no one place at which they arrive, but for those who storm: theirs is the siege camp (battle-talk.where-new-men)
+            if (_arrivals.Count >= 3 && (!_behind || _mission.IsSiegeBattle && _own.Side == BattleSideEnum.Attacker)) m.NewMenAt = FromMap(Usual(_arrivals));
             Sides?.Invoke(m);
         }
 

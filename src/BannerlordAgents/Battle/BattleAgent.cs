@@ -662,7 +662,7 @@ namespace BannerlordAgents.Battle
             var w = new BattleWake
             {
                 N = _fightWake, Battle = _channel.Battle, Kind = _shown == null || _shown.Theirs.All(f => f.At == null) ? "fight" : "event", T = now.T, Asks = "orders", Frame = _field.Frame, Moment = now,
-                Why = why, Last = _hands.TakeTold(), Changes = BattleDesk.Changes(_shown, now)
+                Why = why, Last = _hands.TakeTold(), Changes = BattleDesk.Changes(_shown, now, _about.NewMen != null)
             };
             if (_anew) { w.Kind = "fight"; w.About = _about; w.Ground = Copy(_ground); w.Changes.Clear(); _anew = false; }
             // a castle's things change with almost every wake: they go along each time, with what its engines could hit now
@@ -909,7 +909,8 @@ namespace BannerlordAgents.Battle
                 Load = Bridge.LoadId,
                 Siege = me.IsSiegeAssault || me.IsSiegeAmbush,
                 OwnMen = me.GetNumberOfInvolvedMen(his),
-                TheirMen = me.GetNumberOfInvolvedMen(mine)
+                TheirMen = me.GetNumberOfInvolvedMen(mine),
+                NewMen = BattleNewMen.Way(me.IsSiegeAssault)
             };
             foreach (MapEventParty p in me.PartiesOnSide(his)) a.Lords.Add(new BattleLord { Name = Leader(p), Men = p.HealthyManCountAtStart });
             foreach (MapEventParty p in me.PartiesOnSide(mine)) a.TheirLords.Add(new BattleLord { Name = Leader(p), Men = p.HealthyManCountAtStart });

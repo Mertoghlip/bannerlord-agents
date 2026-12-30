@@ -168,6 +168,8 @@ namespace BannerlordAgents.BattleRoom
         public bool MayRetreat => BattleRetreat.Not(Js.Str(About["kind"]), Js.Str(About["side"]), Siege, OpenRetreat) == null;
         /// <summary>A retreat in the open leaves its army on the map; false only when that is switched off.</summary>
         public bool OpenRetreat => About["open_retreat"] == null || Js.Yes(About["open_retreat"]);
+        /// <summary>New men come behind their formation, a mod of mine brings them (contract battle-new-men).</summary>
+        public bool NewMenBehind => Js.Str(About["new_men"]) == BattleNewMen.Behind;
         /// <summary>What is asked of it as the attacker, in numbers; null when nothing is (contract battle-attack, section 6).</summary>
         public JObject Attack => About["attack"] as JObject;
 

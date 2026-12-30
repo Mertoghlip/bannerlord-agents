@@ -851,7 +851,7 @@ namespace BannerlordAgents.BattleRoom
         {
             string text = Room.Instructions("English");
             Check(!BattleWritten.OurFaults.Any() && BattleWritten.OurNames.Count() >= 4 && BattleWritten.OurNames.All(n => text.Contains("- \"" + n + "\"")) && !text.Contains("{{"), "the instructions name every order that is always there");
-            Check(text.Length < 35200, "the instructions keep their length: " + text.Length);
+            Check(text.Length < 35400, "the instructions keep their length: " + text.Length);   // 0.45.0: from 35200, the function losses(x) and what counts as beaten in a strike
             string example = ObjectAt(text, "{\"name\": \"go and wait\"");
             BattleWritten w = BattleWritten.Read(example, out List<string> faults);
             Check(w != null, "the example of a written order is one: " + string.Join("; ", faults));
@@ -876,6 +876,7 @@ namespace BannerlordAgents.BattleRoom
             Retreats();
             LeftOnTheMap();
             Attacks();
+            NewMen();
             // written in a battle: into the folder only when it is over
             string root = NewRoot("written"), battle = "20260112-000000";
             Room room = NewRoom(root, out _);
@@ -1028,6 +1029,43 @@ namespace BannerlordAgents.BattleRoom
             Check(Role.Enemy.Instructions("English", b) == with && b.MayRetreat && Page.Compose(b, 1, Wake("x", 1, "opening"), new Page.Extra()).Contains("Waiting takes no field."), "the battle chooses its text");
             b.About["open_retreat"] = false; b.About.Remove("attack");
             Check(Role.Enemy.Instructions("English", b) == Room.Instructions("English", false, false) && !b.MayRetreat, "with both switched off it is the text for a fight to the death");
+        }
+
+        public static class WithTheWord { public static bool BehindFormations => true; public static bool StormDefenders = true; }
+        public static class WithoutIt { public static bool Other => true; }
+        public static class Off { public static bool BehindFormations => false; }
+
+        /// <summary>How new men come is told as it is in this battle, and a strike counts the fallen (contract battle-new-men).</summary>
+        private static void NewMen()
+        {
+            Check(BattleNewMen.Way(typeof(WithTheWord)) == "behind" && BattleNewMen.Way(typeof(WithoutIt)) == null && BattleNewMen.Way(typeof(Off)) == null && BattleNewMen.Way((Type)null) == null && BattleNewMen.Way(false) == null, "which way it is");
+            WithTheWord.StormDefenders = false;
+            Check(BattleNewMen.Way(typeof(WithTheWord), true) == null && BattleNewMen.Way(typeof(WithTheWord), false) == "behind", "storms have a switch of their own");
+            WithTheWord.StormDefenders = true;
+            Check(BattleNewMen.Way(typeof(WithTheWord), true) == "behind", "and it is on");
+            foreach (Role role in new[] { Role.Enemy, LieutenantRole.One })
+            {
+                Battle Of(string way) { var b = new Battle(NewRoot("men")) { About = new JObject { ["kind"] = BattleKinds.Field, ["side"] = "defender", ["siege"] = false } }; if (way != null) b.About["new_men"] = way; return b; }
+                string old = role.Instructions("English", Of(null)), now = role.Instructions("English", Of("behind"));
+                Check(old.Contains("at most eight a second") && old.Contains("New men arrive at places the map fixes.") && !old.Contains("in stacks") && !old.Contains("{{"), role.Name + ": the old way, word for word");
+                Check(!now.Contains("at most eight a second") && !now.Contains("places the map fixes") && now.Contains("New men come in stacks of up to about 40") && now.Contains("One on a \"retreat\" gets nobody.") == (role != Role.Enemy) && !now.Contains("{{"), role.Name + ": the new way");
+                Check(old.Contains("losses(") && now.Contains("men(x) shows who stands there"), role.Name + ": what a formation has lost can be asked");
+            }
+            Check(Room.Instructions("English", false, true, null, true).Contains("One on a \"retreat\" gets nobody."), "a commander who may retreat reads that too");
+            // the change line and the table
+            BattleMoment At(int men, int lost) => new BattleMoment { Theirs = { new BattleFormation { Name = "their cavalry", Men = men, Losses = lost } } };
+            Check(BattleDesk.Changes(At(100, 10), At(98, 70), true).Single() == "their cavalry: 60 men lost, 58 joined (98 now)" && BattleDesk.Changes(At(100, 10), At(40, 70), true).Single() == "their cavalry: 60 men lost (40 now)"
+                && BattleDesk.Changes(At(100, 10), At(98, 70)).Single() == "their cavalry: 2 men fewer (98 left)" && BattleDesk.Changes(At(100, 10), At(120, 10), true).Single() == "their cavalry: 20 men more (120 now)", "what a refilled formation has lost");
+            // the strike that is always there
+            BattleWritten strike = BattleWritten.Ours("strike");
+            var order = new BattleOrder { Do = "rules", Rules = "strike", Formation = "foot", Target = "their foot" };
+            BattleMoment Now(double t, int men, int lost) => new BattleMoment { T = t, Own = { new BattleFormation { Name = "foot", Men = 100, At = new double[] { 0, 0 } } }, Theirs = { new BattleFormation { Name = "their foot", Men = men, Losses = lost, At = new double[] { 50, 0 } } } };
+            BattleRunner run = BattleRunner.Start(strike, order, Now(0, 100, 20), out string refused);
+            Check(refused == null && run != null, "a strike begins: " + refused);
+            run.Look(Now(1, 100, 20), false); run.Look(Now(5, 100, 69), false);
+            string still = run.Step;
+            run.Look(Now(6, 100, 70), false);
+            Check(still == "charge" && run.Step == "gather", "it ends once half as many have fallen as stood there, however many have joined: " + still + ", " + run.Step);
         }
 
         /// <summary>The same room for my lieutenant: a folder of its own, no session after a battle, and an order it wrote stays only when I said so.</summary>

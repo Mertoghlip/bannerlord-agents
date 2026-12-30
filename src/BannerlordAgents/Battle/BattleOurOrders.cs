@@ -24,13 +24,13 @@ namespace BannerlordAgents.Battle
  ""does"": ""charges one formation, stops when it is beaten or the time is up, and gathers again at a place, or where it started when no place is named"",
  ""needs"": [""target""],
  ""settings"": {
-  ""beaten"": {""value"": 0.5, ""min"": 0, ""max"": 0.95, ""says"": ""the share of the men it had at the start at which the target counts as beaten""},
+  ""beaten"": {""value"": 0.5, ""min"": 0, ""max"": 0.95, ""says"": ""the share of the men it had at the start at which the target counts as beaten, counted by the men it has lost, not by those who have joined it""},
   ""time"": {""value"": 60, ""min"": 5, ""max"": 600, ""says"": ""seconds: how long at most the charge lasts""}},
- ""init"": {""size"": ""men(target)""},
+ ""init"": {""size"": ""men(target)"", ""before"": ""losses(target)""},
  ""start"": ""charge"",
  ""steps"": {
   ""charge"": {""order"": {""do"": ""charge"", ""target"": ""=target""}, ""rules"": [
-   {""if"": ""gone(target) or men(target) <= size * beaten or seconds_in_step > time"", ""go_on"": ""gather""}]},
+   {""if"": ""gone(target) or losses(target) - before >= size * (1 - beaten) or seconds_in_step > time"", ""go_on"": ""gather""}]},
   ""gather"": {""order"": {""do"": ""go"", ""at"": ""=place""}, ""rules"": [
    {""if"": ""done"", ""end"": ""the strike is over and it has gathered""}]}}}",
 

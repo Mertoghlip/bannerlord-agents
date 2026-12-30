@@ -693,13 +693,21 @@ namespace BannerlordAgents.BattleRoom
         private static string For(bool garrison, bool retreat, string text)
             => string.Join("\n", text.Split('\n').Select(l => (was: l, now: ForSome.Replace(l, m => (m.Groups[1].Value switch { "retreat" => retreat, "no retreat" => !retreat, "garrison" => garrison, _ => !retreat && !garrison }) ? m.Groups[2].Value : ""))).Where(l => l.now.Length > 0 || l.was.Length == 0).Select(l => l.now));
 
+        /// <summary>Lines that hold for one way of new men alone begin with {{behind}} or {{old way}}: those of the way of this battle stay, without the mark.</summary>
+        internal static string OneWay(string text, bool behind)
+        {
+            string stays = behind ? "{{behind}}" : "{{old way}}", goes = behind ? "{{old way}}" : "{{behind}}";
+            return string.Join("\n", text.Split('\n').Where(l => !l.StartsWith(goes, StringComparison.Ordinal)).Select(l => l.StartsWith(stays, StringComparison.Ordinal) ? l.Substring(stays.Length) : l));
+        }
+
         /// <summary>garrison: it commands a stormed castle's garrison, which fights to the end (battle-siege.told-to-the-end). retreat: it may retreat (battle-retreat.where-allowed); a garrison never may.</summary>
         /// <remarks>attack: the numbers of what is asked of an attacker (about.attack, contract battle-attack); null when nothing is, and then not a word of it stands there.</remarks>
-        internal static string Instructions(string language, bool garrison = false, bool retreat = true, JObject attack = null)
+        /// <remarks>newMen: they come behind their formation (contract battle-new-men), else the game's old way.</remarks>
+        internal static string Instructions(string language, bool garrison = false, bool retreat = true, JObject attack = null, bool newMen = false)
         {
             using Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("BannerlordAgents.BattleRoom.Instructions.md");
             using var r = new StreamReader(s, Encoding.UTF8);
-            string text = For(garrison, retreat && !garrison, r.ReadToEnd().Replace("\r\n", "\n").Trim())
+            string text = For(garrison, retreat && !garrison, OneWay(r.ReadToEnd().Replace("\r\n", "\n").Trim(), newMen))
                 .Replace("\n{{attacker}}", attack == null ? "" : "\n\n" + Attacker(attack, retreat && !garrison)).Replace("\n{{a wait}}", attack == null ? "" : "\n \"waits\": {\"for\": \"<what you wait for>\", \"seconds\": <how long>},")
                 .Replace("{{our orders}}", OurOrders()).Replace("{{spot near}}", Js.N(BattleSpotWait.Near)) + "\n";
             return string.Equals(language, "English", StringComparison.OrdinalIgnoreCase) ? text : text + "\nWrite \"note\", \"why\", \"notes\" and \"summary\" in " + language + ". Everything else in an answer stays as it is described here.\n";

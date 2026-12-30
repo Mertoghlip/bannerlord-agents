@@ -271,7 +271,7 @@
   note: From my first battle against the agent, Dec 25, 2026.
 - id: battle-talk.where-new-men
   kind: rule
-  says: In the old way of new men the agent is told, once the first have come, where on the field they arrive. In the new way there is no such place, and none is named.
+  says: In the old way of new men the agent is told, once the first have come, where on the field they arrive. In the new way there is no such place but for the side that storms, whose men arrive at the siege camp.
   uses: [mods.new-men-switch]
   note: "From my first battle against the agent, Dec 25, 2026. Reworded on Dec 30, 2026, for the new way (mods.new-men-replace)."
 - id: battle-talk.new-men-way
@@ -279,6 +279,11 @@
   says: Both commanders, the enemy's and my lieutenant, are told how new men come in this very battle. Which way it is, is read from my mod as the battle opens. Without its word, or when it is switched off, they read the old way.
   uses: [mods.new-men-switch]
   note: "Settled by the battle agent's chat on Dec 30, 2026, for the new way of new men (mods.new-men-switch): what they are told must be true in the battle they fight."
+- id: battle-talk.their-losses
+  kind: rule
+  says: In the new way of new men both commanders are told of each formation of the other side how many men it has lost, because the number who stand there no longer shows it.
+  uses: [battle-talk.new-men-way]
+  note: Settled by the command center on Dec 30, 2026, on the lieutenant chat's reading.
 - id: battle-talk.new-men-told
   kind: rule
   says: "In the new way they read: a new man takes the place of one who fell, in his formation, by his kind. He comes behind it in a stack, in a storm the attackers' only at the siege camp. A formation that is gone or retreats gets none."

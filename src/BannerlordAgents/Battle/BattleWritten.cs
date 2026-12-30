@@ -55,7 +55,7 @@ namespace BannerlordAgents.Battle
         };
         internal static readonly Dictionary<string, int> Functions = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
         {
-            ["men"] = 1, ["speed"] = 1, ["ahead"] = 1, ["beside"] = 1, ["kind"] = 1, ["gone"] = 1, ["distance"] = 1, ["coming"] = 1, ["nearest_of"] = 1, ["near"] = 2, ["not_behind"] = 2, ["min"] = 2, ["max"] = 2, ["abs"] = 1
+            ["men"] = 1, ["losses"] = 1, ["speed"] = 1, ["ahead"] = 1, ["beside"] = 1, ["kind"] = 1, ["gone"] = 1, ["distance"] = 1, ["coming"] = 1, ["nearest_of"] = 1, ["near"] = 2, ["not_behind"] = 2, ["min"] = 2, ["max"] = 2, ["abs"] = 1
         };
 
         /// <summary>What an order in a step may hold; formation and then have faults of their own.</summary>

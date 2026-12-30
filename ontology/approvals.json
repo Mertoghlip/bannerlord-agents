@@ -4399,6 +4399,11 @@
   "on": "2026-12-26",
   "text": "8d776525daa4be86"
  },
+ "battle-talk.their-losses": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "796481897b0b2d28"
+ },
  "battle-talk.there-within": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -4442,7 +4447,7 @@
  "battle-talk.where-new-men": {
   "by": "battle-agent",
   "on": "2026-12-30",
-  "text": "d6353fb8e452a723"
+  "text": "64d9cf506110c99d"
  },
  "battle-talk.whole-answer": {
   "by": "battle-agent",
@@ -4787,7 +4792,7 @@
  "battle-written.lost-of-theirs": {
   "by": "battle-agent",
   "on": "2026-12-30",
-  "text": "761bac89e0dee37d"
+  "text": "ebdba4ae63deb75d"
  },
  "battle-written.name-beside": {
   "by": "battle-agent",
