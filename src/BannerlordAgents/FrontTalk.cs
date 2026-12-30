@@ -390,7 +390,8 @@ namespace BannerlordAgents
                 GuardOf = id => Try(() => GuardOf(id, but), null),
                 // one that isn't besieged; when none is free the rules let him go to any of ours, and say so beside the order (Note)
                 NearestOurs = at => Try(() => Settlement.All.Where(s => s.IsFortification && s.MapFaction == realm && !s.IsUnderSiege).OrderBy(s => s.GetPosition2D.DistanceSquared(new Vec2((float)at[0], (float)at[1]))).FirstOrDefault()?.StringId, null),
-                OwnOrder = name => Try(() => LieutenantWords.Own(realm?.StringId, null)(name), null)
+                OwnOrder = name => Try(() => LieutenantWords.Own(realm?.StringId, null)(name), null),
+                Influence = o => Try(() => Orders.MyInfluence(realm, o), double.NaN)
             };
             // whoever is of my clan and leads a party, a companion of mine too, who stands in no list of its heroes
             foreach (string id in Try(() => (Clan.PlayerClan?.Heroes ?? Enumerable.Empty<Hero>()).Concat(MobileParty.AllLordParties.Select(p => p?.LeaderHero)).Where(h => h != null && h.Clan == Clan.PlayerClan).Select(h => h.StringId).ToList(), new List<string>()))

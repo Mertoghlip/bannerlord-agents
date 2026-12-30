@@ -1721,6 +1721,33 @@ namespace BannerlordAgents
             => far.Sum(m => Campaign.Current.Models.ArmyManagementCalculationModel.CalculatePartyInfluenceCost(leader, m));
 
         /// <summary>
+        /// What the ruler's own clan would pay for an order that calls lords to an army (gather, add, join) or buys one cohesion (boost), at the game's prices now, for a front in the lieutenant's hands
+        /// (Dec 30, lieutenant.task-never): those who are still too far to be called are counted too, since the same clan pays for them on arrival. 0 when another clan leads the army.
+        /// </summary>
+        internal static double MyInfluence(Kingdom realm, JObject o)
+        {
+            string verb = (LieutenantWords.VerbOf(o) ?? "").Trim().ToLowerInvariant();
+            MobileParty Of(string word) => LordFor(realm, word)?.PartyBelongedTo;
+            MobileParty his = Of((string)o["lord"]), leader = his;
+            if (verb == "join")
+            {
+                MobileParty to = Of(FrontCard.Listed(o["target"]).FirstOrDefault());
+                leader = to?.Army?.LeaderParty ?? to;
+            }
+            if (leader?.LeaderHero == null || leader.LeaderHero.Clan != Clan.PlayerClan) return 0;
+            var model = Campaign.Current.Models.ArmyManagementCalculationModel;
+            if (verb == "boost")
+            {
+                if (leader.Army == null || leader.Army.LeaderParty != leader) return 0;
+                int room = (int)Math.Floor(100f - leader.Army.Cohesion);
+                double want = FrontCard.Number(o["cohesion"] ?? (o["settings"] as JObject)?["cohesion"]) ?? room;
+                return room < 1 ? 0 : model.CalculateTotalInfluenceCost(leader.Army, Math.Max(1, Math.Min(room, (int)Math.Round(want))));
+            }
+            IEnumerable<MobileParty> called = verb == "join" ? new[] { his } : FrontCard.Listed(o["lords"]).Select(Of);
+            return called.Where(m => m != null && m != leader && (m.Army == null || m.Army != leader.Army)).Distinct().Sum(m => model.CalculatePartyInfluenceCost(leader, m));
+        }
+
+        /// <summary>
         /// A join order's lord, every hour and when its move is made: joins the target's army once the game would let it be
         /// called (paying the leader's clan's influence, like add), keeps marching while it is only too far or busy, and
         /// gives up for good when the army is gone or cannot pay. Returns true when the hold is over (the caller drops it); a lord who could not join is held still and goes on guard (EndMove).

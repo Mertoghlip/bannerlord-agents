@@ -32,6 +32,11 @@ namespace BannerlordAgents
         /// nobody knows which that is, and no order leads out of the area.
         /// </summary>
         public Func<double[], string> NearestOurs;
+        /// <summary>
+        /// What my own clan would pay in influence for that order (gather, add, join or boost, without its next ones): 0 for nothing, NaN when nobody can say. While nobody fills it, one under a lord of my
+        /// clan counts as one that costs.
+        /// </summary>
+        public Func<JObject, double> Influence;
         /// <summary>An order my lieutenant wrote itself, by its name (LieutenantWords.Own); null when there is none. A task gives none of them; this only says so in the reason.</summary>
         public Func<string, ToolDef> OwnOrder = _ => null;
 
