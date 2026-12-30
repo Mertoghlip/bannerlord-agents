@@ -267,7 +267,7 @@ namespace SmokeTest
                     {
                         if (rnd.Next(25) == 0) { a = rnd.Next(3) == 0 ? rnd.Next(500) : 0; m = rnd.Next(3) == 0 ? rnd.Next(500) : 0; r = rnd.Next(6) == 0 ? rnd.Next(1000 - a - m) : 0; }
                         if (rnd.Next(120) == 0) men = men == 0 ? Men : 0;
-                        if (rnd.Next(12) == 0) lost += rnd.Next(12);
+                        if (n > 0 && rnd.Next(12) == 0) lost += rnd.Next(12);
                         fell.Add((t, lost));
                         bool field = men > 0, attacks = field && a >= 250, moves = field && (a + m >= 250 || r >= 750);
                         int then = fell.Where(f => f.T <= t - after).Select(f => f.Lost).DefaultIfEmpty(0).Last();
@@ -276,7 +276,7 @@ namespace SmokeTest
                         double need = losses * Mine;
                         bool sure = more >= need == less >= need;   // at the very edge of the time either is right
                         bool heavy = gone >= need;
-                        if (!field || !begun || attacks) clock = 0; else if (heavy || !moves) clock += t - was;
+                        if (!field || !begun || attacks) clock = 0; else if (!moves) clock += t - was;   // while it marches nearer the time stands still, whatever falls meanwhile
                         BattleStanding want = !field ? BattleStanding.Stands : attacks || heavy ? BattleStanding.Fights : moves ? BattleStanding.Moves : clock >= after ? BattleStanding.Idle : BattleStanding.Stands;
                         BattleStanding got = i.Look(t, men, field ? a : 0, field ? m : 0, field ? r : 0, Mine, lost);
                         begun = true; looks++;

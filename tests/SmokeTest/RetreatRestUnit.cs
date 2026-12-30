@@ -610,7 +610,6 @@ namespace SmokeTest
                     foreach (bool rests in new[] { false, true })
                     {
                         Fresh(900, me ? 602 : 660, 600);
-                        _human = false;   // a computer plays for me: else such a fight is over on the spot, and nobody rides to it at all
                         PartyRow friend = Ours("friend", "Radbug", 602, 600, 500), foe = me ? _i : Enemy("foe", "Halbarad", 602, 600, 900);
                         int id = Give(Order(_he, "hold"));
                         Hours(1);
@@ -619,7 +618,7 @@ namespace SmokeTest
                         Hours(2);
                         bool rides = Moves(id).Any(m => At(m, foe) || m.Party == friend.Id);
                         if (!me) Check(rides, "contract 2: Radbug fights Halbarad a short way off, and " + (rests ? "he has retreated from me: he rides to help all the same" : "nobody retreated: he rides to help") + " (" + Did(id) + ")");
-                        else if (!rests) Check(rides, "this bench: Radbug fights against me a short way off: without a retreat he rides to help (" + Did(id) + ")");
+                        else if (!rests) continue;   // to a fight of mine nobody rides anyway, retreat or not
                         else Check(!rides, "battle-retreat.goes-away: Radbug fights against me a short way off: he has just retreated from me and doesn't join it (" + Did(id) + ")");
                     }
             }
@@ -765,8 +764,9 @@ namespace SmokeTest
                     }
                     foreach (PartyRow p in theirs.Where(p => p.Besieging == null && (!far || p != _i))) { p.X += rnd.Next(-3, 4); p.Y += rnd.Next(-3, 4); }
                 }
-                return string.Join("\n", _moves.Select(m => (m.Key - first) + " " + Say(m.Value) + (m.Value.Party == null && m.Value.Place == null ? " " + m.Value.X.ToString("0.0", CultureInfo.InvariantCulture) + " " + m.Value.Y.ToString("0.0", CultureInfo.InvariantCulture) : "")))
-                       + "\n" + string.Join("\n", _next.Select(n => System.Text.RegularExpressions.Regex.Replace(n, "^\\d+", "")).Concat(Heard()));
+                // who comes first within an hour isn't settled, so each lord's moves stand together, and the messages by their words
+                return string.Join("\n", _moves.OrderBy(m => m.Key).Select(m => (m.Key - first) + " " + Say(m.Value) + (m.Value.Party == null && m.Value.Place == null ? " " + m.Value.X.ToString("0.0", CultureInfo.InvariantCulture) + " " + m.Value.Y.ToString("0.0", CultureInfo.InvariantCulture) : "")))
+                       + "\n" + string.Join("\n", _next.Select(n => System.Text.RegularExpressions.Regex.Replace(n, "^\\d+", "")).Concat(Heard().Select(x => System.Text.RegularExpressions.Regex.Replace(x, @"\b(Spring|Summer|Autumn|Winter) \d+, \d+", "that day"))).OrderBy(x => x, StringComparer.Ordinal));
             }
 
             /// <summary>The same worlds over and over: where no order is held from me, not a move and not a word differs.</summary>

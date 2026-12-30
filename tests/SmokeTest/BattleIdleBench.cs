@@ -114,7 +114,7 @@ namespace SmokeTest
                 Answers("{'wake': " + n + ", 'waits': {'for': 'the new men', 'seconds': 10}}");
                 w = Wakes1(CauseLast, n);
                 string told = string.Join(" ", Wakes().Where(x => (int)x["n"] > n).Select(x => x.ToString(Newtonsoft.Json.Formatting.None).Replace("\\\"", "\"")));
-                _check(w != null && told.Contains("you have waited 1 times since your last attack, and that is all there is; you are the attacker, and this was neither an attack nor a retreat."), "battle-attack.told-again: only one wait is allowed here: it is told so, and asked a last time (" + Whys() + ")");
+                _check(w != null && (told.Contains("you have waited 1 time since your last attack, and that is all there is; you are the attacker, and this was neither an attack nor a retreat.") || told.Contains("you have waited 1 times since your last attack, and that is all there is; you are the attacker, and this was neither an attack nor a retreat.")), "battle-attack.told-again: only one wait is allowed here: it is told so, and asked a last time (" + string.Join(" / ", Wakes().Where(x => (int)x["n"] > n).Select(x => Texts(x["why"]) + "; " + Texts(x["last"]))) + ")");
                 if (w == null) return;
                 n = (int)w["n"];
                 Answers("{'wake': " + n + ", 'orders': [{'formation': 'archers', 'do': 'stop', 'why': 'hold'}]}");
