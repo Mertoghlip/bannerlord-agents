@@ -270,14 +270,14 @@ Lords first, then places, then the realm; the oldest first within each. It is th
 The same words in both sets. All of it stands in `## The human player`, because that section goes as a whole where nobody plays in person: in `agent/facts-only/warroom-system.template.md`, `agent/warroom-system.template.md` and `agent/warroom-continuous.template.md`, as its last point, on one line:
 
 ```text
-- When a lord of yours leads the side he fights in person, a commander, another agent, gives the orders on the field. It reads your plan pages and your word for the battle: `"battle_word": [{"for": "lord_A", "say": "Take the bridge.", "losses_men": 3000, "losses_percent": 40, "until": 48}]`. `for` is a lord, a castle, town, village or spot (battles within 6 of it) or "realm"; of several the first of these counts. Once one of the losses is reached it is to retreat, where it can; `"at_all_costs": true` instead forbids that. A word stands for `until` hours, else until you change it or send `"end": true`; a fight goes by the one in force as it begins (plan/battle-words). Its report wakes you unless you won (intelligence/commander-reports).
+- When a lord of yours leads the army he meets in person, a commander, another agent, gives its orders on the field. It reads your plan pages and your word for the battle: `"battle_word": [{"for": "lord_A", "say": "Take the bridge.", "losses_men": 3000, "losses_percent": 40, "until": 48}]`. `for` is a lord, a castle, town, village or spot (battles within 6 of it) or "realm"; of several the first of these counts. Once one of the losses is reached it is to retreat, where it can; `"at_all_costs": true` instead forbids that. A word stands for `until` hours, else until you change it or send `"end": true`; a fight goes by the one in force as it begins (plan/battle-words). Its report wakes you unless you won (intelligence/commander-reports).
 ```
 
 Where its commander may retreat and what that saves (contract battle-retreat) goes in after `forbids that.`
 
 In the list of what always wakes it (`agent/facts-only/warroom-system.template.md`, `agent/warroom-continuous.template.md`, `agent/warroom-files.template.md`), the line on a battle with more than 1,000 fallen ends `(once for each battle; where your commander led it: The human player);`. `Room.NoHumanEdits` gets `("; where your commander led it: The human player", "")`.
 
-The two together have 794 characters. The facts-only instructions, joined as an agent reads them, have 53,984 today and stay below 55,000, so about 220 are left for the sentence on the retreat; `SelfTest.cs` gets that limit, with the reason beside it: `0.45.0: to 55,000 (the commander, its word and its report)`.
+The two together have 792 characters. The facts-only instructions, joined as an agent reads them, have 53,984 today and stay below 55,000, so about 220 are left for the sentence on the retreat; `SelfTest.cs` gets that limit, with the reason beside it: `0.45.0: to 55,000 (the commander, its word and its report)`.
 
 ## 9. On its way through the programs (a reader checks it)
 
