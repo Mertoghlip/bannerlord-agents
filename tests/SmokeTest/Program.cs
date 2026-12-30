@@ -344,6 +344,9 @@ namespace SmokeTest
             SaferOptionsTests(root);   // Dec 30: a limit for pulling back, the food for the way home, a relief that asks and an army that stands ready
             OrderStartsTests(root);   // Dec 30: the numbers my lieutenant's orders start with where they name none
             OrdersBegunTests(root);   // Dec 30: an order, a gathering or a storm that hasn't begun, and a lord who can't come any more
+            BattleWordUnitTests();   // Dec 30: a realm's agent gives its commander a word for battles against me
+            BattleWordChannelTests(root);
+            BattleReportUnitTests(root);   // Dec 30: and learns from it why a battle went as it did
             RetreatRestTests(root);   // Dec 30: an army that has retreated from me keeps away from me for a while
             FrontWakesUnitTests(root);   // Dec 30: what wakes a front I handed to my lieutenant, how many answers it may use, and the game slowing down for a danger
             FrontCardUnitTests(root);   // Dec 30: the card of a front handed to my lieutenant: how it begins, changes and ends, and which orders it lets through
