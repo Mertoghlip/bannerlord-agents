@@ -46,6 +46,8 @@ namespace BannerlordAgents
         {
             public string Id, Name;
             public bool Ours, Besieged, BesiegedByUs;
+            /// <summary>A place the task holds: an enemy host could be there within a day of its march.</summary>
+            public bool HostNear;
             /// <summary>Ours: how many days its food would last under a siege.</summary>
             public double FoodDays = double.PositiveInfinity;
         }

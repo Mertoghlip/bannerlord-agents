@@ -307,7 +307,7 @@ namespace BannerlordAgents
         {
             List<string> load = LoadNotes(), all = load.Concat(Notes).Concat(BattlesFor(n)).ToList();
             Notes.Clear();
-            if (_loadToldIn < 0 && (load.Count > 0 || _lostAtLoad > 0)) _loadToldIn = n;
+            if (_loadToldIn < 0 && (load.Count > 0 || _lostAtLoad > 0 || CarryOn.SiegesWithoutLimit().Count > 0)) _loadToldIn = n;
             return all;
         }
 
@@ -629,6 +629,8 @@ namespace BannerlordAgents
                 Run = RunTags.Id, Arm = RunTags.Arm, OrdersWaiting = WaitingOrders, AnswersWaiting = WaitingAnswers,
                 // Dec 23: the last answer of the lieutenant's taken before these words (-1: none in this load); the war room tells it what an answer taken since gave
                 AnswerTaken = _lastAnswered,
+                // Dec 30: its sieges carried on from a save made before there was a limit for pulling back, a line for each, until an answer to a message that said so is taken (LoadTold)
+                SiegesWithoutLimit = CarryOn.SiegesWithoutLimit() is List<string> old && old.Count > 0 ? old : null,
                 // the orders the loaded save did not hold (0.19.2), until an answer to a message that said so is taken (LoadTold)
                 NotInSave = _lostAtLoad > 0 ? new { Save = _lostSave, Orders = _lostAtLoad, Answers = _lostAnswersAtLoad } : null,
                 // Dec 24: my purse as I write, for gifts of my gold, and those agreed to that wait for the clock (LieutenantGold)

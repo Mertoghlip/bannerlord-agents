@@ -16,7 +16,7 @@ namespace BannerlordAgents
         /// <summary>The settings lieutenant.task-gathers-news (1 to 48) and lieutenant.task-quiet (6 to 240), in hours of the game.</summary>
         internal const double GathersHours = 6, QuietHours = 24;
         /// <summary>The setting lieutenant.task-waits (20 to 600), in seconds of real time.</summary>
-        internal const double WaitsSeconds = 90;
+        internal const double WaitsSeconds = 180;
 
         /// <summary>Why it looks (Due), in the words front\chat.json uses.</summary>
         internal const string ForDanger = "danger", ForNews = "news", ForQuiet = "quiet", Again = "again";
@@ -63,19 +63,19 @@ namespace BannerlordAgents
             return _quiet ? ForQuiet : null;
         }
 
-        /// <summary>The news of this look, the danger first, the rest as it came. A look after a quiet time has one line that says so.</summary>
+        /// <summary>
+        /// The news of this look, the danger first, the rest as it came. A look after a quiet time has one line that says so. A message that goes out while another waits for its answer takes that
+        /// one's place in chat.json, so it brings its news too: all that no answer has come to yet.
+        /// </summary>
         public List<FrontNews> Take()
         {
             if (!_out || _taken)
             {
-                List<FrontNews> now = _left.Concat(_news).ToList();
-                if (now.Count == 0 && _quiet)
-                    now.Add(new FrontNews { Hours = _now, Kind = ForQuiet, Text = "Nothing new has come for " + QuietHours + " hours. This is a look by itself." });
+                _look.AddRange(_left.Concat(_news));
+                if (_look.Count == 0 && _quiet)
+                    _look.Add(new FrontNews { Hours = _now, Kind = ForQuiet, Text = "Nothing new has come for " + QuietHours + " hours. This is a look by itself." });
                 _left.Clear();
                 _news.Clear();
-                _look.AddRange(now);
-                _taken = true;
-                return Sorted(now);
             }
             _taken = true;
             return Sorted(_look);

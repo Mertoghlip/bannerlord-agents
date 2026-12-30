@@ -122,7 +122,9 @@ namespace BannerlordAgents
                 v.Places.Add(new FrontView.Place
                 {
                     Id = h.Id, Name = h.Name, Ours = ours, Besieged = w.Besieged(h), BesiegedByUs = w.OurSiege(h),
-                    FoodDays = ours && w.Besieged(h) ? FoodOf(w.Siege(h.Id)) : double.PositiveInfinity
+                    FoodDays = ours && w.Besieged(h) ? FoodOf(w.Siege(h.Id)) : double.PositiveInfinity,
+                    // only for what is held: the way of a host is dear to work out, and only there must lords stay (lieutenant.task-keeps-places)
+                    HostNear = ours && card.Hold.Contains(h.Id) && w.HostNear(h.Id, Safer.ReachHours) != null
                 });
             }
         }
@@ -201,74 +203,6 @@ namespace BannerlordAgents
             l.Attacked = attacks == null ? me.Raiding != null ? false : (bool?)null : !attacks;
             if (attacks != true) return;
             l.Small = !b.Defenders.Parties.Any(p => w.Party(p)?.Kind == "lord") && !World.IsFort(w.Holding(b.Settlement));
-        }
-    }
-
-    // ---------- stand-in ----------
-
-    /// <summary>
-    /// The enemy hosts, until World has them itself (contract safer-orders, unit safer-count). It is written as an addition to World under the same names, so a World with a Hosts of its own is
-    /// asked instead at once, and this class can be deleted. What a front doesn't need is missing: Realms, StrengthBefore, HoursBefore, Doing, and how far a host is from what is ours. Helper's
-    /// thread.
-    /// </summary>
-    internal static class HostsStandIn
-    {
-        /// <summary>The settings reports.host-near, reports.host-lords and reports.host-strength.</summary>
-        internal const double Near = 10, Strength = 1500;
-        internal const int Lords = 5;
-
-        internal sealed class Host
-        {
-            public int Id;
-            public string Place;
-            public float X, Y;
-            public List<string> Lords;
-            public int Men;
-            public double Strength;
-        }
-
-        private static List<Host> _last = new List<Host>();
-        private static double _lastHours = double.NaN;
-        private static int _ids;
-
-        /// <summary>Each group of enemy lords in sight within Near of one of them, the strongest first; those who besiege a place left out.</summary>
-        public static List<Host> Hosts(this World w)
-        {
-            var hosts = new List<Host>();
-            List<PartyRow> free = w.Enemies.Where(e => e.Besieging == null).OrderByDescending(World.StrengthOf).ToList();
-            bool In(PartyRow a, PartyRow b) => (a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y) <= Near * Near;
-            while (free.Count > 0)
-            {
-                // the one with the most strength round him
-                PartyRow mid = free.OrderByDescending(e => free.Where(x => In(e, x)).Sum(World.StrengthOf)).First();
-                List<PartyRow> with = free.Where(e => In(mid, e)).ToList();
-                double strength = with.Sum(World.StrengthOf);
-                if (strength < Strength) break;
-                free.RemoveAll(with.Contains);
-                if (with.Sum(e => Math.Max(1, e.ArmyParties)) < Lords) continue;
-                hosts.Add(new Host
-                {
-                    X = mid.X, Y = mid.Y, Lords = with.Select(e => e.Id).ToList(), Men = with.Sum(World.MenOf), Strength = strength,
-                    Place = w.S.Settlements.OrderBy(h => (h.X - mid.X) * (h.X - mid.X) + (h.Y - mid.Y) * (h.Y - mid.Y)).FirstOrDefault()?.Id
-                });
-            }
-            // the same host as long as it has most of its lords of the look before
-            var taken = new HashSet<int>();
-            foreach (Host h in hosts)
-            {
-                Host was = _last.Where(l => !taken.Contains(l.Id)).OrderByDescending(l => l.Lords.Intersect(h.Lords).Count()).FirstOrDefault(l => l.Lords.Intersect(h.Lords).Count() * 2 > l.Lords.Count);
-                h.Id = was?.Id ?? ++_ids;
-                taken.Add(h.Id);
-            }
-            if (w.Hours != _lastHours) { _last = hosts; _lastHours = w.Hours; }
-            return hosts.OrderByDescending(h => h.Strength).ToList();
-        }
-
-        /// <summary>The strongest host that could be at a place within so many hours; null for none.</summary>
-        public static Host HostNear(this World w, string place, double hours)
-        {
-            if (!w.Where(place, out float x, out float y)) return null;
-            return w.Hosts().FirstOrDefault(h => h.Lords.Select(w.Party).Any(p => p != null && w.CanReachWithin(w.SeenOf(p), x, y, hours, out _)));
         }
     }
 }
