@@ -28,6 +28,8 @@ namespace BannerlordAgents.WarRoom
             {
                 NewsInEveryMessage(root);
                 NewsWhole(root);
+                NewsToldOnce(root);
+                NewsThatLooksAlike(root);
                 ReceiptsWithoutNews(root);
                 ReceiptsCounted(root);
             }
@@ -119,9 +121,9 @@ namespace BannerlordAgents.WarRoom
             b = new OverlapBench(root, "news-fresh", continuous: false);
             NewsChat(b, 7, "How do we stand?", ThreeNews);
             string fresh = b.Answer(OverlapTalk);
-            NewsChat(b, 8, "", ThreeNews, refused);
+            NewsChat(b, 8, "", Other(8), refused);
             wake = b.Answer(OverlapTalk);
-            Check(NewsWrong(fresh, ThreeNews) == null && NewsWrong(wake, ThreeNews) == null, "contract On the way: a lieutenant without one conversation gets it with my words and with a wake (" + (NewsWrong(fresh, ThreeNews) ?? NewsWrong(wake, ThreeNews) ?? "both") + ")");
+            Check(NewsWrong(fresh, ThreeNews) == null && NewsWrong(wake, Other(8)) == null, "contract On the way: a lieutenant without one conversation gets it with my words and with a wake (" + (NewsWrong(fresh, ThreeNews) ?? NewsWrong(wake, Other(8)) ?? "both") + ")");
             // the same, as the message is made
             string made = LieutenantRoom.Message(NewsChat(b, 9, "How do we stand?", ThreeNews), new List<JsonObject>(), "THE REPORT", new List<string> { "09:00:05  poke #-1, chat-3.json order 1 (lord_a besiege): APPLIED. Dain besieges Torndal." });
             Check(NewsWrong(made, ThreeNews) == null && made.Contains("THE CONVERSATION IN THIS SAVE SO FAR") && made.Contains("They are held.") && made.TrimEnd().EndsWith("\"How do we stand?\"", StringComparison.Ordinal)
@@ -131,17 +133,77 @@ namespace BannerlordAgents.WarRoom
         private static void NewsWhole(string root)
         {
             // 200 grave lines, thirty others and the count; one of them very long, one with signs of its own
-            string[] many = Enumerable.Range(1, 200).Select(i => "Summer 6, 13:00: Place" + i + "x is besieged by strength " + (1000 + i) + ", too strong for Lek to break.").Concat(Enumerable.Range(1, 30).Select(i => "Summer 5, 09:00: Lord" + i + "x rested 5 days at Dale."))
-                .Concat(new[] { "Summer 5, 08:00: Decide on the storm of Nanduhirion: " + string.Join(" ", Enumerable.Repeat("a storm begun now would last long", 90)) + " (the end of it).", "Summer 5, 07:00: \u00c6lfwynn \"the {0} old\" \u00b7 100% <b>", "And 512 more: 512 of lords rested. All of them stand in conversation.txt." }).ToArray();
+            string[] Many(int day) => Enumerable.Range(1, 200).Select(i => "Summer " + day + ", 13:00: Place" + i + "x is besieged by strength " + (1000 + i) + ", too strong for Lek to break.").Concat(Enumerable.Range(1, 30).Select(i => "Summer " + day + ", 09:00: Lord" + i + "x rested 5 days at Dale."))
+                .Concat(new[] { "Summer " + day + ", 08:00: Decide on the storm of Nanduhirion: " + string.Join(" ", Enumerable.Repeat("a storm begun now would last long", 90)) + " (the end of it).", "Summer " + day + ", 07:00: \u00c6lfwynn \"the {0} old\" \u00b7 100% <b>", "And 512 more since Summer " + day + ", 01:00: 512 of lords rested. All of them stand in conversation.txt." }).ToArray();
+            string[] many = Many(6), more = Many(7), most = Many(8);   // each message has news of its own
             var b = new OverlapBench(root, "news-many");
             NewsChat(b, 1, "How do we stand?", many);
             string first = b.Answer(OverlapTalk);
-            NewsChat(b, 2, "And now?", many);
+            NewsChat(b, 2, "And now?", more);
             string later = b.Answer(OverlapTalk);
-            NewsChat(b, 3, "", many, new[] { "The game refused 1." });
+            NewsChat(b, 3, "", most, new[] { "The game refused 1." });
             string wake = b.Answer(OverlapTalk);
             Check(NewsWrong(first, many) == null, "lieutenant.news-beyond: " + many.Length + " lines, 200 of them grave, are all in the message, each whole and in its order (" + (NewsWrong(first, many) ?? "all") + ")");
-            Check(NewsWrong(later, many) == null && NewsWrong(wake, many) == null, "lieutenant.news-beyond: in a later message and in a wake as well (" + (NewsWrong(later, many) ?? NewsWrong(wake, many) ?? "all") + ")");
+            Check(NewsWrong(later, more) == null && NewsWrong(wake, most) == null, "lieutenant.news-beyond: in a later message and in a wake as well (" + (NewsWrong(later, more) ?? NewsWrong(wake, most) ?? "all") + ")");
+        }
+
+        /// <summary>The game may write a message before the last answer has reached it, so with news that answer has already told: the war room leaves that out, and nothing else.</summary>
+        private static void NewsToldOnce(string root)
+        {
+            string[] ten = Enumerable.Range(1, 10).Select(i => "Summer 6, 1" + i % 10 + ":00: Place" + i + "x is besieged by strength " + (1000 + i) + ", too strong for Lek to break.").ToArray(), three = ten.Take(3).ToArray(), seven = ten.Skip(3).ToArray();
+            string Again(string message, string[] told) => told.FirstOrDefault(l => message.Contains(l, StringComparison.Ordinal));
+            foreach (bool continuous in new[] { true, false })
+            {
+                string how = continuous ? "" : ", without one conversation";
+                var b = new OverlapBench(root, "news-once-" + continuous, continuous);
+                NewsChat(b, 1, "How do we stand?", three);
+                b.Answer(OverlapTalk);
+                NewsChat(b, 2, "And now?", ten);
+                string next = b.Answer(OverlapTalk);
+                Check(Again(next, three) == null, "lieutenant.news-answered: a line whose message was answered isn't told a second time" + how + " (" + (Again(next, three) ?? "none of the three") + ")");
+                Check(NewsWrong(next, seven) == null, "lieutenant.news-none-lost: of ten lines three were answered: the seven others all come, whole and in their order" + how + " (" + (NewsWrong(next, seven) ?? "all seven") + ")");
+                // nobody answered: a call that failed, and an answer that couldn't be read
+                b = new OverlapBench(root, "news-failed-" + continuous, continuous);
+                Func<string, string, CallResult> answers = Claude.Fake;
+                Claude.Fake = (prompt, session) => new CallResult { Ok = false, Error = "made up: no answer came", Raw = "" };
+                NewsChat(b, 1, "How do we stand?", three);
+                b.Room.Answer(LieutenantRoom.ReadChat(b.Channel));
+                Claude.Fake = answers;
+                NewsChat(b, 2, "And now?", ten);
+                int asked = b.Prompts.Count;
+                b.Answer("no JSON here");
+                next = b.Prompts[asked];   // the message itself; after it the war room asks once more for an answer it can read
+                Check(NewsWrong(next, ten) == null, "lieutenant.news-answered: a line whose message got no answer is told again" + how + " (" + (NewsWrong(next, ten) ?? "all ten") + ")");
+                NewsChat(b, 3, "Well?", ten);
+                next = b.Answer(OverlapTalk);
+                Check(NewsWrong(next, ten) == null, "lieutenant.news-answered: and so is one whose message's answer couldn't be read" + how + " (" + (NewsWrong(next, ten) ?? "all ten") + ")");
+                NewsChat(b, 4, "Good.", ten);
+                next = b.Answer(OverlapTalk);
+                Check(Again(next, ten) == null, "lieutenant.news-answered: answered at last, it isn't told again" + how + " (" + (Again(next, ten) ?? "none of the ten") + ")");
+            }
+        }
+
+        /// <summary>News that only looks like what was answered is new: the same words with a later hour, another number or a higher count.</summary>
+        private static void NewsThatLooksAlike(string root)
+        {
+            const string relief = "Summer 6, 13:00: A relief is coming to Nanduhirion: 42 enemy lords and armies within 15 of it or heading for it, strength 19,156 together, against your side's 18,225 at the siege. (the same 35 times)";
+            const string waited = "Summer 5, 09:00: Idren, Lek, Galyk and 3 more waited 36 hours near Nanduhirion; 5 of 6 lords came. Besieging now. (the same 6 times)";
+            const string rest = "And 7 more since Summer 5, 01:00: 7 of lords rested. All of them stand word for word in the conversation's file (conversation.txt).";
+            foreach (bool continuous in new[] { true, false })
+                foreach ((string what, string line) in new[]
+                {
+                    ("a later hour", relief.Replace("Summer 6, 13:00", "Summer 6, 14:00")), ("a later day", relief.Replace("Summer 6, 13:00", "Summer 7, 13:00")), ("another number", relief.Replace("19,156", "19,157")), ("a higher count", relief.Replace("35 times", "36 times")),
+                    ("one lord more in the count of the others", waited.Replace("3 more", "4 more")), ("a line drawn together that has grown by one piece", waited.Replace("the same 6 times", "the same 7 times")), ("one more that isn't shown", rest.Replace("7 more", "8 more").Replace("7 of", "8 of")),
+                    ("the same count since a later hour", rest.Replace("Summer 5, 01:00", "Summer 6, 14:00"))
+                })
+                {
+                    var b = new OverlapBench(root, "news-alike-" + continuous + "-" + what.Replace(' ', '-').Replace("'", ""), continuous);
+                    NewsChat(b, 1, "How do we stand?", new[] { relief, waited, rest });
+                    b.Answer(OverlapTalk);
+                    NewsChat(b, 2, "And now?", new[] { line });
+                    string next = b.Answer(OverlapTalk);
+                    Check(NewsWrong(next, new[] { line }) == null, "lieutenant.news-none-lost: the same words with " + what + " are new, so they are told" + (continuous ? "" : ", without one conversation") + " (" + (NewsWrong(next, new[] { line }) ?? "told") + ")");
+                }
         }
 
         // ---------- receipts.log: the game's receipts and, between them, the words of the order tools ----------
