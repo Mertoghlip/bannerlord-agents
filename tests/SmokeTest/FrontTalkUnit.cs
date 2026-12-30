@@ -935,18 +935,21 @@ namespace SmokeTest
             Answer(yes, Task("begin"));
             _check(Now != null && Now.Given == yes, "lieutenant.task-begins: typed afterwards, the same yes begins it (" + State() + ")");
 
-            // typed, while words from a file still wait for their answer beside it
-            Anew();
-            n = Say("Take over the orc front for me.");
-            Answer(n, Task("card", Card()));
-            Say("And keep the roads safe.", fromFile: true);
-            yes = Say("Yes, begin it.");
-            Answer(yes, Task("begin"));
-            Refuses("lieutenant.task-begins", "I typed yes while words from a file still waited, which the same answer covers", yes);
-            bool there = FrontTalk.Book.Shown != null;
-            yes = Say("Yes, as I said.");
-            Answer(yes, Task("begin"));
-            _check(there && Now != null && Now.Given == yes, "lieutenant.task-begins: the card stayed and waited for a yes of its own, which begins it (" + State() + ")");
+            // typed, while words from a file or out of a battle still wait for their answer beside it
+            foreach (bool file in new[] { true, false })
+            {
+                Anew();
+                n = Say("Take over the orc front for me.");
+                Answer(n, Task("card", Card()));
+                Say("And keep the roads safe.", fromFile: file, inBattle: !file);
+                yes = Say("Yes, begin it.");
+                Answer(yes, Task("begin"));
+                Refuses("lieutenant.task-begins", "I typed yes while words " + (file ? "from a file" : "out of a battle") + " still waited, which the same answer covers", yes);
+                bool there = FrontTalk.Book.Shown != null;
+                yes = Say("Yes, as I said.");
+                Answer(yes, Task("begin"));
+                _check(there && Now != null && Now.Given == yes, "lieutenant.task-begins: beside words " + (file ? "from a file" : "out of a battle") + " the card stayed and waited for a yes of its own, which begins it (" + State() + ")");
+            }
 
             // out of a battle
             Anew();
@@ -1188,7 +1191,6 @@ namespace SmokeTest
                 int cards = 0, shownAt = int.MaxValue, newest = -1;
                 string shown = null;             // the goal of the card shown last: each has another
                 var open = new List<(int n, bool typed, int at)>();
-                var files = new HashSet<int>();   // the messages whose words came from a file
                 var did = new List<string>();
                 for (int step = 0; step < 9; step++)
                 {
@@ -1198,15 +1200,14 @@ namespace SmokeTest
                         bool file = r.Next(5) == 0, battle = !file && r.Next(5) == 0;
                         int n = Say("Words " + step, file, battle);
                         open.Add((n, !file && !battle, ++seq));
-                        if (file) files.Add(n);
                         did.Add("#" + n + (file ? " from a file" : battle ? " in a battle" : " typed"));
                         continue;
                     }
                     (int n, bool typed, int at) m = open[r.Next(3) == 0 ? r.Next(open.Count) : open.Count - 1];
                     open.Remove(m);
-                    // words from a file that no answer has come to yet are among those this one answers, and then my typed yes is none, as for my gold. Out of a battle, or long covered: not held here
-                    bool fromFile = open.Any(o => files.Contains(o.n) && o.n < m.n && o.n > newest), beside = open.Any(o => !o.typed && o.n < m.n);
-                    bool late = m.n < newest, yes = shown != null && m.typed && m.at > shownAt && !fromFile, must = false, may = false;
+                    // words from a file or out of a battle that no answer has come to yet are among those this one answers, and then my typed yes is none, as for my grain. Long covered by a newer answer: not held here
+                    bool besideThem = open.Any(o => !o.typed && o.n < m.n && o.n > newest), beside = open.Any(o => !o.typed && o.n < m.n);
+                    bool late = m.n < newest, yes = shown != null && m.typed && m.at > shownAt && !besideThem, must = false, may = false;
                     int kind = late ? 2 + r.Next(3) : r.Next(5);
                     string goal = null;
                     if (kind <= 1)
@@ -4123,11 +4124,15 @@ namespace SmokeTest
         {
             HandOver();                                    // its card says: every 2 days
             Tells(Number(_first), "", "The front is taken over.");
+            // an army of it is attacked: that is told in its own hour, by the game's side when the task has nothing to say
+            Mark();
             News("battle", "Gothmog attacks Beorn.", "lord_beorn", null, true);
             Look();
             if (Out() is JObject fight) Tells(Number(fight), "");
             Look();
+            _check(Names_(string.Join("\n", InWindow().Concat(InLog())), _beorn), "lieutenant.task-reports: an army of it is attacked and the task's \"say\" is null: a line of it comes at once (" + Cut(string.Join(" / ", InWindow())) + ")");
             Mark();
+            News("food", "Dain's food runs low.", "lord_dain");   // and this comes after that report
             // each hour's messages, answered with nothing to report
             double Until(double hours, string say, out int messages, out int early)
             {
@@ -4156,7 +4161,9 @@ namespace SmokeTest
             _check(first >= 48 && first <= 72, "lieutenant.task-reports: at the interval of its card, two days, a report is due (first said after " + first + " hours)");
             // it had nothing to say to that: the game's side makes the line out of what happened since the last report, and that counts
             _check(InLog().Count > 0 && InWindow().Count > 0, "lieutenant.task-reports: a report is due and the task's \"say\" is null: a line comes all the same (" + Cut(string.Join(" / ", InWindow())) + ")");
-            _check(Names_(string.Join("\n", InWindow().Concat(InLog())), _beorn), "contract 3, report_due: out of what happened since the last report: Beorn was attacked (" + Cut(string.Join(" / ", InWindow()), 500) + ")");
+            string since = string.Join("\n", InWindow().Concat(InLog()));
+            _check(Names_(since, _dain), "contract 3, report_due: out of what happened since the last report: Dain's food runs low (" + Cut(since, 500) + ")");
+            _check(!Names_(since, _beorn), "contract 3, report_due: and not of what was reported in its own hour: Beorn's fight isn't told a second time (" + Cut(since, 500) + ")");
             JObject n = Out() ?? NextMessage();
             _check(n != null && (bool?)n["report_due"] != true, "lieutenant.task-reports: once it has reported, none is due any more (" + n?["report_due"] + ")");
             Tells(Number(n), "");
