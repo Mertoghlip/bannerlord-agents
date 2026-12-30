@@ -1113,6 +1113,8 @@ namespace BannerlordAgents.Tools
         /// Is a battle fought at the siege of a place: a storm or a sally, which name the place, or one outside the walls, which the game gives no place at all: there a lord who besieges it is
         /// among the fighters (at Nanduhirion the count of who could come fell to nobody the hour the relief struck).
         /// </summary>
+        private bool FoughtAt(BattleRow b, SettlementRow at, float px, float py) => AtSiegeOf(S, b, at.Id) || (b != null && (b.X - px) * (b.X - px) + (b.Y - py) * (b.Y - py) <= Safer.There * Safer.There);
+
         internal static bool AtSiegeOf(Snapshot s, BattleRow b, string place)
             => b != null && place != null && (b.Settlement == place || b.Attackers.Parties.Concat(b.Defenders.Parties).Any(id => s.PartyById.TryGetValue(id, out PartyRow r) && r.Besieging == place));
 
@@ -1174,7 +1176,7 @@ namespace BannerlordAgents.Tools
                 bool here = at != null ? e.Besieging == at.Id : e.TargetParty == who.Id;
                 if (e.Besieging != null && !here) continue;
                 // who loots a village is in no fight he couldn't leave; every other battle elsewhere holds him
-                bool fights = e.InBattle && BattleOf(e.Id) is BattleRow b && (at != null ? AtSiegeOf(S, b, at.Id) : b.Attackers.Parties.Contains(who.Id) || b.Defenders.Parties.Contains(who.Id));
+                bool fights = e.InBattle && BattleOf(e.Id) is BattleRow b && (at != null ? FoughtAt(b, at, px, py) : b.Attackers.Parties.Contains(who.Id) || b.Defenders.Parties.Contains(who.Id));
                 if (e.InBattle && e.Raiding == null && !here && !fights) continue;
                 bool heading = here || (at != null && (Views.Toward(e) == at.Id || (e.TargetParty != null && ours.Contains(e.TargetParty))));
                 Common.ClockParty known = SeenOf(e);
@@ -1196,13 +1198,21 @@ namespace BannerlordAgents.Tools
                 if (v.Doing != null && v.Doing.StartsWith("inside ", StringComparison.Ordinal) && (Holding(v.Entrance) ?? S.Settlements.FirstOrDefault(h => v.Doing == "inside " + h.Name)) is SettlementRow place && ((place.Id == at?.Id && camped) || Besieged(place))) continue;
                 if (!InTime(Standing(v), v.X, v.Y, heading, out double hrs)) continue;
                 res.Who.Add(new Comer { Id = kv.Key, Name = v.Name ?? kv.Key, Doing = v.Doing, Strength = v.Strength, Eta = hrs, Heading = heading, SeenAgo = Hours - v.SeenHours });
-                res.Lords += Math.Max(1, v.ArmyParties);
+                res.Lords += v.Lords;
                 res.Men += v.ArmyMen > 0 ? v.ArmyMen : v.Men;
             }
             res.Who.Sort((a, b) => a.Eta.CompareTo(b.Eta));
             res.Strength = res.Who.Sum(c => c.Strength);
             res.Ours = OursAt(at, who, px, py, hours);
-            if (at != null && Siege(at.Id) is SiegeRow g && g.BesiegerFaction == Realm) { res.Defenders = g.Defenders; res.DefenderMen = g.DefenderMen; }
+            if (at != null && Siege(at.Id) is SiegeRow g && g.BesiegerFaction == Realm)
+            {
+                // the garrison, the militia and the lords inside: what the game's storm test counts, and no fewer than are there (it counts half with the human player inside)
+                double inside = Math.Max(0, at.GarrisonStrength) + Math.Max(0, at.MilitiaStrength);
+                int men = Math.Max(0, at.Garrison) + Math.Max(0, at.Militia);
+                foreach (PartyRow r in S.Parties) if (r.InSettlement == at.Id && r.Kind == "lord" && !r.Attached && !Own(r)) { inside += StrengthOf(r); men += MenOf(r); }
+                res.Defenders = Math.Max(g.Defenders, inside);
+                res.DefenderMen = Math.Max(g.DefenderMen, men);
+            }
             return res;
         }
 
@@ -1231,7 +1241,20 @@ namespace BannerlordAgents.Tools
         {
             bool Counts(KeyValuePair<string, ViewParty> kv) => kv.Value.Kind == "lord" && (kv.Value.Faction == null ? kv.Value.Relation == "enemy" : HostileFaction(kv.Value.Faction)) && !InView(kv.Key) && !Gone(kv.Key)
                                                               && Hours - kv.Value.SeenHours <= Safer.SeenHours + 1e-6;
-            return _lastSeen.Where(Counts).Concat(SightBook.Of(Realm).Where(kv => !_lastSeen.ContainsKey(kv.Key) && Counts(kv)));
+            return _lastSeen.Where(Counts).Concat(SightBook.Of(Realm).Where(kv => !_lastSeen.ContainsKey(kv.Key) && Hours - kv.Value.SeenHours > 0.5 && Counts(kv)));
+        }
+
+        /// <summary>The enemy lords and armies in sight now, as they would be remembered from this hour (SightBook), those shut in by a siege too.</summary>
+        internal IEnumerable<KeyValuePair<string, ViewParty>> InSightNow()
+        {
+            foreach (string id in _sees.Keys)
+                if (S.PartyById.TryGetValue(id, out PartyRow r) && !r.Attached && r.Kind == "lord" && HostileFaction(r.Faction))
+                    yield return new KeyValuePair<string, ViewParty>(id, new ViewParty
+                    {
+                        Id = id, Lord = r.Leader, Name = r.Name ?? id, Faction = r.Faction, Relation = "enemy", Kind = "lord", Doing = Views.Doing(S, r), Toward = Views.Toward(r), Entrance = r.InSettlement ?? r.Entrance,
+                        Men = r.Men, ArmyMen = r.ArmyMen, ArmyParties = r.ArmyParties, Strength = r.ArmyStrength > 0 ? r.ArmyStrength : r.Strength, X = r.X, Y = r.Y, SeenHours = Hours, March = Forecast.PaceOf(S, r),
+                        With = Views.With(S, r), Shut = Views.ShutIn(S, r)
+                    });
         }
 
         private List<KeyValuePair<string, ViewParty>> _seenLately;
@@ -1253,15 +1276,16 @@ namespace BannerlordAgents.Tools
                 ViewParty v = kv.Value;
                 if (v.With != null)
                 {
-                    int men = 0, lords = 0;
+                    int men = 0;
+                    var gone = new List<string>();
                     float strength = 0;
                     foreach (string id in v.With)
                     {
                         // one of its lords who is in sight now, by himself or in another army, or was seen by himself since
-                        if (Party(id) is PartyRow r && (ArmyInSight(id) != null || (InView(id) && !r.Attached))) { men += r.Men; strength += r.Strength; lords++; }
-                        else if (all.TryGetValue(id, out ViewParty own) && own.SeenHours > v.SeenHours) { men += own.Men; strength += own.With == null ? own.Strength : 0; lords++; }
+                        if (Party(id) is PartyRow r && (ArmyInSight(id) != null || (InView(id) && !r.Attached))) { men += r.Men; strength += r.Strength; gone.Add(id); }
+                        else if (all.TryGetValue(id, out ViewParty own) && own.SeenHours > v.SeenHours) { men += own.Men; strength += own.With == null ? own.Strength : 0; gone.Add(id); }
                     }
-                    if (lords > 0) v = v.Without(lords, men, strength);
+                    if (gone.Count > 0) v = v.Without(gone, men, strength);
                 }
                 list.Add(new KeyValuePair<string, ViewParty>(kv.Key, v));
             }
@@ -1336,8 +1360,9 @@ namespace BannerlordAgents.Tools
                 if (v.Doing != null && v.Doing.StartsWith("besieging ", StringComparison.Ordinal)) continue;
                 SettlementRow at = v.Doing != null && v.Doing.StartsWith("inside ", StringComparison.Ordinal) ? Holding(v.Entrance) : null;
                 var l = new HostLord { Faction = v.Faction, Doing = v.Doing, Entrance = v.Entrance, Inside = at?.Id, Shut = at?.BesiegedBy == Realm, X = v.X, Y = v.Y,
-                                       Men = v.ArmyMen > 0 ? v.ArmyMen : v.Men, Strength = v.Strength, Count = Math.Max(1, v.ArmyParties), SeenAgo = Math.Max(0, Hours - v.SeenHours), Clock = () => Standing(v) };
+                                       Men = v.ArmyMen > 0 ? v.ArmyMen : v.Men, Strength = v.Strength, Count = v.Lords, SeenAgo = Math.Max(0, Hours - v.SeenHours), Clock = () => Standing(v) };
                 l.Ids.Add(kv.Key);
+                if (v.With != null) l.Ids.AddRange(v.With);
                 list.Add(l);
             }
             return list;

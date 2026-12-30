@@ -54,6 +54,9 @@ namespace BannerlordAgents
             /// <summary>The holdings a tool that takes "places" works through (0.13): ids or names, in the order given.</summary>
             public readonly List<string> Places = new List<string>();
             public readonly Dictionary<string, double> Settings = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+            /// <summary>It came out of an answer of my lieutenant's own (Dec 30, lieutenant.starts-whose): its answers lie in files named chat-N.json, which no other agent's do; one that comes by another way says so itself.</summary>
+            public bool OfLieutenant { get => _ofLieutenant || System.Text.RegularExpressions.Regex.IsMatch(File ?? "", @"^chat-\d+\.json$"); set => _ofLieutenant = value; }
+            private bool _ofLieutenant;
             /// <summary>Those of its settings that my starting values put in (Dec 30, OrderStarts); none but in my lieutenant's orders.</summary>
             public readonly List<string> Starts = new List<string>();
             /// <summary>The order to start when this one finishes (same lord).</summary>

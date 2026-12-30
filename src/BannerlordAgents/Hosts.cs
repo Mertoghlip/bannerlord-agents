@@ -411,13 +411,14 @@ namespace BannerlordAgents
         // the hourly pictures don't lie exactly an hour apart
         private const double Slack = 0.5;
 
-        public static void Reset() { lock (Books) Books.Clear(); }
+        public static void Reset() { lock (Books) Books.Clear(); SightBook.Reset(); }
 
         /// <summary>This hour's hosts of a realm written down; once for each hourly picture.</summary>
         public static void Note(World w)
         {
             if (w?.Realm == null) return;
             List<Host> hosts = w.Hosts();
+            SightBook.Note(w);   // and where each of its enemies was seen last
             var look = new Look { Hours = w.Hours };
             foreach (Host h in hosts) look.Hosts.Add(new Kept { Id = h.Id, Place = h.Place, Lords = h.Count, Men = h.Men, Strength = h.Strength, Ids = h.Lords.ToList() });
             if (w.Realm == w.S.Watched && w.S.InspectedByWatched != null) look.Sight = new HashSet<string>(w.S.InspectedByWatched.Where(id => w.Holding(id)?.Faction != w.Realm), StringComparer.Ordinal);

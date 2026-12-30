@@ -46,14 +46,22 @@ namespace BannerlordAgents
                 string place = w.Name(g.Settlement);
                 string who = g.CampBattle == "sally" ? "the defenders of " + place + " have come out" + (theirs.Parties.Count > 0 ? " with " + Names(w, theirs) : "")
                              : (Storms.Contains(key) ? "a relief has turned the storm into a battle outside the walls: " : "") + Names(w, theirs) + (Storms.Contains(key) ? " fight there" : " struck");
-                string text = "Your siege camp at " + place + " is attacked: " + who + ". Theirs " + Side(theirs) + ", yours " + Side(ours) + ". Nobody leaves this battle until it is over.";
+                string text = "Your siege camp at " + place + " is attacked: " + who + ". Theirs " + Side(w, theirs, w.Holding(g.Settlement)) + ", yours " + Side(w, ours, null) + ". Nobody leaves this battle until it is over.";
                 Diag.Count("camp attacked");
                 Brain.ToolNotice(text, g.Besieger, s.Hours, g.Settlement, s.Watched, "camp_attacked");
             }
         }
 
-        /// <summary>Men still standing and their strength, as the battle's clock reckons them.</summary>
-        private static string Side(BattleSideRow x) => Text.N(x.Healthy) + " men, strength " + Text.N((int)Math.Round(x.Healthy * (double)x.Power));
+        /// <summary>Men still standing, and their strength by the measure of every other line: each lord's own, the garrison's and the militia's by their share who are out, and for anybody else the power of the battle's men.</summary>
+        private static string Side(World w, BattleSideRow x, SettlementRow place)
+        {
+            double strength = 0;
+            int known = 0;
+            foreach (PartyRow r in x.Parties.Select(w.Party).Where(r => r != null && r.Strength > 0)) { strength += r.Strength; known += r.Men; }
+            int rest = Math.Max(0, x.Healthy - known), inside = place == null ? 0 : Math.Max(0, place.Garrison) + Math.Max(0, place.Militia);
+            strength += inside > 0 && place.GarrisonStrength + place.MilitiaStrength > 0 ? (place.GarrisonStrength + place.MilitiaStrength) * Math.Min(1.0, rest / (double)inside) : rest * (double)x.Power;
+            return Text.N(x.Healthy) + " men, strength " + Text.N((int)Math.Round(strength));
+        }
 
         private static string Names(World w, BattleSideRow x)
         {
