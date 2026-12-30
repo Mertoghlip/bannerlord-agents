@@ -139,11 +139,17 @@
   says: "A retreat made in the open leaves the army on the map. With their lords stay the men who ran on an order, before or after it was a full retreat, those still running so when I leave, and those who never came in."
   uses: [battle-retreat.made, battle-retreat.where-allowed]
   because: [battle-retreat.own-retreat, battle-retreat.storm-saves, battle-retreat.broke-lost]
+- id: battle-retreat.what-i-get
+  kind: fact
+  says: After such a retreat I get renown, influence and loot from the fallen and the baggage, as after any battle I win. Only the catching of men and lords falls away, and the prisoners that army had go free.
+  known_from: read
+  where: MapEvent.CalculateAndCommitMapEventResults, MapEvent.CaptureDefeatedPartyMembers, MapEventSide (its renown and influence)
+  version: 1.4.8
 - id: battle-retreat.knocked-down
   kind: rule
   says: The ordinary men of such an army who were knocked down in this battle become prisoners, as after any battle in the open that I win. Men who were hurt before it stay with their lord.
   uses: [battle-retreat.saves]
-  because: [battle-retreat.army-gone]
+  because: [battle-retreat.army-gone, battle-retreat.what-i-get]
   note: "Settled on Dec 30, 2026, in my stead, by the command center and the battle agent's chat: I hold the field on which they lie. In its own retreats the game leaves them all with their army."
 - id: battle-retreat.lord-down
   kind: rule

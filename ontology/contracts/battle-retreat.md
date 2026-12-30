@@ -10,9 +10,10 @@ internal static class BattleRetreat
     internal const string InTheOpen = "this battle is fought to the end: there is no \"retreat\" here";
     internal const string WithAGarrison = "the men of a besieged place fight on your side, and it falls when your side loses: there is no \"retreat\" here";
     /// Null: the agent may retreat. Else why not, in words for the agent. kind, side and siege as BattleAbout has them.
-    internal static string Not(string kind, string side, bool siege);
-    /// What running and losing bring there: whole sentences for the agent.
-    internal static string Means(string kind, string side, bool siege);
+    /// open: BattleAbout.OpenRetreat.
+    internal static string Not(string kind, string side, bool siege, bool open = true);
+    /// What running and losing bring there: whole sentences for the agent. attack: false when battle_attack is off, then without the attacker's sentences.
+    internal static string Means(string kind, string side, bool siege, bool open = true, bool attack = true);
     // the same for one order: why is what Not(kind, side, siege) gave; with null they give null and false
     internal static string Not(BattleOrder o, string why);
     internal static string Not(BattleWritten w, string why);
@@ -30,7 +31,7 @@ internal static class BattleRetreat
 | no | defender, any other word, or none | any | `InTheOpen` |
 
 - The one place that says so is `Not(kind, side, siege)`; what is offered, refused and told follows from it. The older `Not(storm, attacker)` is gone. Words are compared without regard to capitals.
-- With `battle_retreat_open = off` (section 5) `BattleAbout.OpenRetreat` (JSON `open_retreat`) is false, and in the open the agent has no retreat, as before: `InTheOpen`. Missing means true.
+- With `battle_retreat_open = off` (section 5) `BattleAbout.OpenRetreat` (JSON `open_retreat`) is false, and in the open the agent has no retreat, as before: `InTheOpen`, and `Means` accordingly. Missing means true.
 - `BattleGarrison` keeps its names and words (contract battle-first-battle, section 13).
 - Where there is none in the open the refusals are the garrison's with other words: `<why>`; `<order>: the "retreat" that was to follow is left out, <why>`; `its step "x" gives "retreat", and <why>`. A written order with such a step is kept for other battles.
 
@@ -134,5 +135,6 @@ In the game (a reader checks it):
 - Between the end of the battle and the reckoning of its results the game's own `MapEvent.RetreatingSide` is set to the agent's side, and the result I get says that the enemy retreated. Everything that goes with it is the game's: nobody is caught, no party with men is dissolved, it is set down out of reach and walks away.
 - What `Prisoners` says is moved from the parties into the prisoners I and those on my side get, shared as the game shares them. A beaten party's lord goes the game's way for the beaten: caught when he is hurt.
 - Before anything is changed it is checked that the battle is one of mine, stands in the open, is won for me, and has no garrison on the agent's side. Any fault: nothing is set, the battle ends as before, and the log says `the retreat could not be carried out on the map: <why>; the battle ends as one that was lost`.
+- Renown, influence, and loot from the fallen and the baggage come to me as after any battle I win; the prisoners that army had go free.
 - With several armies on the agent's side every party of that side is treated the same, also one of a realm without an agent.
 - The log: `the battle agent: a retreat in the open was made: <Told>`.
