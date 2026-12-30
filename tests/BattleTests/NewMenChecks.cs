@@ -92,10 +92,10 @@ namespace BattleTests
         private static bool IsTell(string l) => l.StartsWith("- A condition in \"tell\"");
         private static bool MayChange(string l) => IsFunctions(l) || IsBeaten(l) || IsTell(l);
 
-        // Marks of all the other lines, taken on Dec 30, 2026, from what the two read on my main version before this unit was built. Whoever changes one of these texts on purpose puts the new mark here, which the failed check names.
+        // Marks of all the other lines, taken on Dec 30, 2026, from what the two read on my main version before this unit was built; the commander's anew in the same night, when the word of its realm's agent came in, and nothing else (compared sentence by sentence). Whoever changes one of these texts on purpose puts the new mark here, which the failed check names.
         private static readonly Dictionary<string, string> Marks = new Dictionary<string, string>
         {
-            ["where it may retreat, English"] = "6c5b282e717ae662b189ff25", ["where it may retreat, German"] = "8ca74dee09d9d28336a48f73", ["its own stormed walls, English"] = "89857fecb623b4f09c61c9ac", ["its own stormed walls, German"] = "a644cacd89c4fc7a147d8232", ["to the death in the open, English"] = "2858c8eb88869dd49bd2e6c3", ["to the death in the open, German"] = "4de4269cdf9582147b916ade",
+            ["where it may retreat, English"] = "76fa9970684567467a4f34b0", ["where it may retreat, German"] = "2931621697707c746bf0cc52", ["its own stormed walls, English"] = "aceef3781f02a58fbd2773b3", ["its own stormed walls, German"] = "a78cc4bc3215d782d367f387", ["to the death in the open, English"] = "126801155426dd30dfa2416a", ["to the death in the open, German"] = "897e0ad1b1b17a6ae3cc6060",
             ["my lieutenant, English"] = "78d557b982ebb32a723f391f", ["my lieutenant, German"] = "914b3311f68c1c7cd717406e", ["messages, enemy"] = "407b01766be18e88d5b9ba36", ["messages, lieutenant"] = "775bbfdef5b5be80fca59f2e"
         };
         private const string NewMark = ". If it was changed on purpose, this mark takes the old one's place in this file: ";
@@ -144,7 +144,7 @@ namespace BattleTests
         // ---------------------------------------------------------------- the new way
 
         private const string
-            Takes = "- A man who arrives during the battle takes the place of one who fell or ran off, in that man's formation and by his kind: foot, archer, rider or horse archer. So each formation is filled up again as long as men of its kind are still to come. When none of that kind are left, it shrinks, and the next man joins a formation of his own kind, which can grow by it. When you move men to another formation, their open places go with them. A formation that has lost its last man is gone; its open places go to the nearest one of its kind. Only when nobody of a side stands on the field any more do its next men come where the army, or the castle, had its place at the start.",
+            Takes = "- A man who arrives during the battle takes the place of one who fell or ran off, in that man's formation and by his kind: foot, archer, rider or horse archer. So each formation is filled up again as long as men of its kind are still to come. When none of that kind are left, it shrinks, and the next man joins a formation of his own kind, which can grow by it. When you move men to another formation, their open places go with them. A formation that has lost its last man is gone; its open places go to the nearest one of its kind. When none of that kind is left, fewer than ten of its new men join the nearest of their kin (foot and archers, riders and horse archers); ten or more form up anew behind the nearest formation of their side, as a new formation without an order, and you are woken. Only when nobody of a side stands on the field any more, or no defender inside the walls, do its next men come where the army, or the castle, had its place at the start.",
             Nobody = " One on a \"retreat\" gets nobody.",
             Stacks = "- A man who joins a formation follows its order at once. New men come in stacks of up to about 40, some seconds after the others fell, close behind the last rank of their formation, wherever it stands by then. In a storm that holds for the defenders alone, and never outside the ground they still hold. The stormers' new men always come at their siege camp and walk to their formation; they count as its men while they are still on their way.",
             Hardly = "- While new men come, a formation hardly sinks however many it loses: men(x) shows who stands there, losses(x) who is gone.",
@@ -161,7 +161,7 @@ namespace BattleTests
             {
                 if (!mine && (l.StartsWith("- A man who joins a formation follows its order at once. New men come") || l.StartsWith("- New men come in a trickle"))) continue;
                 if (!mine && l.StartsWith("- Men who arrive during the battle join")) { made.Add(Takes + (retreat ? Nobody : "")); made.Add(Stacks); continue; }
-                if (mine && l.StartsWith("- They join a formation that holds their kind")) { made.Add(Takes.Replace("When you move men", "When I or you move men") + Nobody); made.Add(Stacks); continue; }
+                if (mine && l.StartsWith("- They join a formation that holds their kind")) { made.Add(Takes.Replace("When you move men", "When I or you move men").Replace(", and you are woken", "") + Nobody); made.Add(Stacks); continue; }
                 string now = l.Replace(Fixed, InAStorm);
                 if (mine && l.StartsWith(OfThem)) now = now.Replace("kind and men, its place", "kind and men, how many it has lost, its place");
                 if (mine) now = Regex.Replace(now, @" New men come in a trickle,.*once the first have come\.", "");
@@ -183,7 +183,7 @@ namespace BattleTests
             Check(text != null, "contract battle-new-men 2: " + of + ": there is a text of the new way");
             if (text == null || old == null) return;
             string[] lines = Split(text).Select(l => l.TrimEnd()).ToArray();
-            string takes = mine ? Takes.Replace("When you move men", "When I or you move men") : Takes;
+            string takes = mine ? Takes.Replace("When you move men", "When I or you move men").Replace(", and you are woken", "") : Takes;
             string first = lines.FirstOrDefault(l => l.StartsWith("- A man who arrives during the battle")), second = lines.FirstOrDefault(l => l.StartsWith("- A man who joins a formation"));
             Check(first != null && first.StartsWith(takes), "battle-talk.new-men-told: " + of + ": a new man takes the place of one who fell, by his kind; what becomes of open places (" + (first ?? "no such point") + ")");
             Check(first != null && first.EndsWith(Nobody.Trim()) == retreat && Regex.IsMatch(first, "retreat") == retreat, "battle-talk.new-men-told: " + of + ": " + (retreat ? "one that retreats gets nobody" : "where there is no retreat, no word of one") + " (" + (first == null ? "no such point" : first.Substring(Math.Max(0, first.Length - 90))) + ")");
