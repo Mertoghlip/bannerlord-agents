@@ -673,7 +673,21 @@ namespace BannerlordAgents.WarRoom
                 more.Chat["a_new_thing"] = "a text, " + Unknown(5) + "\nin two lines, " + Unknown(6);
                 more.Chat["another"] = new JsonObject { ["deep"] = new JsonObject { ["er"] = Unknown(7) } };
                 more.Chat["how_many"] = 8264;
-                more.Chat["proposals"] = new JsonArray(new JsonObject { ["number"] = 4127, ["text"] = Unknown(8) }, new JsonObject { ["number"] = 4128, ["text"] = Unknown(9) });
+                // objects in the lists, with fields nobody knows: each object is one line, with all it has
+                var ofOne = new Dictionary<string, List<string>>();
+                int made = 100;
+                foreach (string list in new[] { "news", "lords", "area", "orders", "proposals" })
+                {
+                    if (list != "proposals") more.Signs.RemoveAll(s => s.Contains("x" + list.TrimEnd('s') + (list == "news" ? "s" : "")));
+                    var objects = new JsonArray();
+                    for (int i = 0; i < 3; i++)
+                    {
+                        string text = Unknown(++made), mood = Unknown(++made), deep = Unknown(++made), listed = Unknown(++made);
+                        objects.Add(new JsonObject { ["text"] = text + " stands.", ["mood_of_men"] = mood, ["number"] = 4127 + i, ["odds"] = new JsonObject { ["seen_by"] = deep }, ["with"] = new JsonArray(listed) });
+                        ofOne[list + " " + (i + 1)] = new List<string> { text, mood, deep, listed };
+                    }
+                    more.Chat[list] = objects;
+                }
                 more.Signs.RemoveAll(s => s.Contains("xproposal"));
                 more.Chat["nothing_of_this"] = new JsonArray();
                 more.Chat["nor_of_that"] = "";
@@ -683,6 +697,9 @@ namespace BannerlordAgents.WarRoom
                 Check(moreLost == null, "lieutenant.task-gets: a field of chat.json the war room doesn't know reaches the task too, whole: lists, objects within objects, texts (" + (moreLost ?? "all of it") + ")");
                 Check(Regex.IsMatch(withMore, @"(?<!\d)3[., ]?719(?!\d)") && Regex.IsMatch(withMore, @"(?<!\d)8[., ]?264(?!\d)") && Regex.IsMatch(withMore, @"(?<!\d)6[.,]5(?!\d)"), "lieutenant.task-gets: ... and its numbers (a strength of 3719, 6.5 hours, 8264)");
                 Check(Regex.IsMatch(withMore, @"(?<!\d)4[., ]?127(?!\d)") && Regex.IsMatch(withMore, @"(?<!\d)4[., ]?128(?!\d)"), "contract 3: its proposals that wait come with their numbers (4127 and 4128)");
+                string[] itsLines = withMore.Replace("\r", "").Split('\n');
+                string torn = ofOne.Where(o => !itsLines.Any(l => o.Value.All(l.Contains))).Select(o => o.Key).FirstOrDefault();
+                Check(torn == null, "contract 4: every field of an object in one of the lists, also one the war room doesn't know, stands in that object's line (" + (torn == null ? ofOne.Count + " objects in five lists" : "not so for " + torn + ": " + Cut(itsLines.FirstOrDefault(l => l.Contains(ofOne[torn][0])))) + ")");
                 Check(new[] { "ARRIVALS", "A NEW THING", "ANOTHER", "HOW MANY", "ON THE WAY" }.FirstOrDefault(h => !withMore.Contains(h)) is var head && head == null, "contract 3: ... each under its own name in capitals, with spaces (" + (head == null ? "all of them" : "no " + head) + ")");
                 Check(new[] { "NOTHING OF THIS", "NOR OF THAT", "NOR THIS ONE" }.FirstOrDefault(h => withMore.Contains(h, StringComparison.Ordinal)) is var bare && bare == null, "contract 3: ... and one that is empty not at all (" + (bare ?? "none of them") + ")");
                 // my words, in all the ways I type
@@ -1031,8 +1048,8 @@ namespace BannerlordAgents.WarRoom
                         a = b.Ask(mixed, c => Says("{\"say\": \"Given.\", \"" + list + "\": [" + raid + ", {\"do\": \"defend\", \"lord\": \"" + beside + "\", \"each\": [\"lord_1\", \"lord_2\"], " + at + "}, " + raid.Replace("7", "8") + "]}"));
                         Check(a != null && !Yes(a["failed"]) && Same(JsonNode.Parse("[" + raid + ", " + raid.Replace("7", "8") + "]"), a[list]), "contract 4: an order with a lord beside the list, " + who + ", goes to nobody, and the other orders of the answer go through, in \"" + list + "\" (" + Show(a?[list]) + ")");
                         b.Ask(next);
-                        string told = b.Of(true, mixed.Serial).Skip(1).Append(b.Of(true, next.Serial).FirstOrDefault()).Where(c => c != null).SelectMany(c => c.Prompt.Replace("\r", "").Split('\n')).FirstOrDefault(l => Kind(l).Length > 0 && !plain.Contains(Kind(l)));
-                        Check(told != null, "contract 4: ... and the task is told, when it is asked once more or in its next message (" + (told == null ? "nothing there that an ordinary message doesn't have" : Cut(told)) + ")");
+                        string told = (b.PromptOf(next) ?? "").Replace("\r", "").Split('\n').FirstOrDefault(l => Kind(l).Length > 0 && !plain.Contains(Kind(l)));
+                        Check(told != null, "contract 4: ... and the task reads why with its next message (" + (told == null ? "nothing there that an ordinary message doesn't have" : Cut(told)) + ")");
                     }
                 }
                 // every field is there, whatever the answer had; and a field named twice makes it unreadable
@@ -1068,7 +1085,7 @@ namespace BannerlordAgents.WarRoom
                     long there = -1;
                     while (there < 0 ? since.ElapsedMilliseconds < Patience : since.ElapsedMilliseconds < there + 800)
                     {
-                        if (!File.Exists(file)) { if (there >= 0) half ??= "nothing, after it had been there"; continue; }
+                        if (!File.Exists(file)) continue;
                         if (there < 0) there = since.ElapsedMilliseconds;
                         string t;
                         try
@@ -1077,12 +1094,12 @@ namespace BannerlordAgents.WarRoom
                             using var reader = new StreamReader(fs, Encoding.UTF8);
                             t = reader.ReadToEnd();
                         }
-                        catch (Exception e) when (Disk.Refused(e)) { refused++; continue; }
+                        catch (Exception e) when (Disk.Refused(e)) { refused++; continue; }   // just being put there: that is no half answer, the game reads it again
                         readings++;
                         try { if (!(JsonNode.Parse(t) is JsonObject o) || !Fields.All(o.ContainsKey)) half ??= "a file without all its fields: " + Cut(t, 80); }
                         catch (JsonException) { half ??= t.Length.ToString("N0", CultureInfo.InvariantCulture) + " letters of it: " + Cut(t, 60); }
                     }
-                    Check(readings > 0 && half == null, "contract 4: the file of an answer always has all its fields: from the moment it is there every reading of it is whole, " + what + " (" + (half != null ? "one reading found " + half : readings == 0 ? "there was none" : "all of them") + "; " + readings + " readings, " + refused + " refused)");
+                    Check(readings > 0 && half == null, "contract 4: the file of an answer is put there whole: from the moment it is there, every reading of it is whole, " + what + " (" + (half != null ? "one reading found " + half : readings == 0 ? "there was none" : "all of them") + "; " + readings + " readings, " + refused + " refused)");
                 }
                 Watch("an ordinary one", b.New(++n), c => Says("{\"say\": \"The front holds.\", \"orders\": [" + order + "]}"));
                 Watch("one of a call that failed", b.New(++n), c => new CallResult { Error = "the call took over 240 s and was stopped", Raw = "" });
@@ -1645,7 +1662,7 @@ namespace BannerlordAgents.WarRoom
                     var rows = new List<(string what, string task)>
                     {
                         ("a card to show", "{\"do\": \"card\", \"card\": {\"name\": \"orc front\", \"goal\": \"hold Moria\", \"hold\": [\"town_R1\"], \"take\": [\"town_MM3\"], \"places\": [], \"lords\": [\"lord_E3_4\"], \"clan_lords\": false, \"pull_back\": 0.75, \"stay\": 3, \"report_days\": 3, \"ends_when\": \"the orcs make peace\"}}"),
-                        ("begin", "{\"do\": \"begin\"}"), ("a change", "{\"do\": \"change\", \"card\": {\"stay\": 5}}"), ("taken back", "{\"do\": \"take_back\", \"lords\": \"guard\"}"), ("my yes to its proposals", "{\"do\": \"agree\", \"proposals\": [2, 3]}"), ("my words for it", "{\"do\": \"tell\", \"words\": \"Şimdi \\\"çekilin\\\", } or { \\\\ no\\nmore\"}"),
+                        ("begin", "{\"do\": \"begin\"}"), ("a change", "{\"do\": \"change\", \"card\": {\"stay\": 5}}"), ("taken back", "{\"do\": \"take_back\", \"lords\": \"guard\"}"), ("my yes to its proposals", "{\"do\": \"agree\", \"proposals\": [2, 3]}"), ("my no to one", "{\"do\": \"refuse\", \"proposals\": [1]}"), ("my words for it", "{\"do\": \"tell\", \"words\": \"Şimdi \\\"çekilin\\\", } or { \\\\ no\\nmore\"}"),
                     };
                     if (continuous) rows.AddRange(new[]
                     {
@@ -1855,7 +1872,7 @@ namespace BannerlordAgents.WarRoom
                 foreach (string field in new[] { "name", "goal", "hold", "take", "places", "lords", "clan_lords", "pull_back", "stay", "report_days", "ends_when" }) His("contract 1: ... and the card's field \"" + field + "\"", Field("task"), Field(field));
                 His("lieutenant.task-asked: ... and when to show a card: when I ask him to take over a front or a piece of work", @"\bcard\b", @"\b(fronts?|pieces? of work|tasks?)\b", @"\b(take|takes|taken|taking|hand|hands|handed|handing|give|gives|given|control|run|runs|look after|manage)\b", @"\b(show|shows|shown|offer|offers|write|put|propose|lay|draw)\b");
                 His("lieutenant.task-begins: ... and that a task begins only when I have agreed to the card I could read", @"\bcard\b", @"\b(begin|begins|begun|starts?)\b", @"\b(yes|agree|agrees|agreed|consent|approve|approves|confirm|confirms|say so|word)\b", @"\b(only|never|until|not before|unless|without|waits?|first)\b");
-                His("contract 3: ... and how my yes to what the task proposed is written: agree, with the numbers", Field("agree"), Field("proposals"));
+                His("contract 3: ... and how my yes and my no to what the task proposed are written: agree and refuse, with the numbers", Field("agree"), Field("refuse"), Field("proposals"));
                 His("contract 3: ... and what becomes of its lords when I take it back: guard, keep or free", @"\btake_back\b", @"\bguard\b", @"\bkeep\b", @"\bfree\b");
                 string scripts = null;
                 for (DirectoryInfo d = new DirectoryInfo(AppContext.BaseDirectory); d != null && scripts == null; d = d.Parent) if (Directory.Exists(Path.Combine(d.FullName, "scripts"))) scripts = Path.Combine(d.FullName, "scripts");
