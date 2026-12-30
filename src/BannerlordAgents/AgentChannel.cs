@@ -97,10 +97,13 @@ namespace BannerlordAgents
             public JArray ToolList, DiplomacyList, LetterList;
             /// <summary>Its watches (0.18, Watches): kept, changed or ended.</summary>
             public JArray WatchList;
+            /// <summary>Its words to the commander of its army in battles against me (battle-word): kept, changed or ended.</summary>
+            public JArray WordList;
             public int Tools => ToolList?.Count ?? 0;
             public int Diplomacy => DiplomacyList?.Count ?? 0;
             public int Letters => LetterList?.Count ?? 0;
             public int Watches => WatchList?.Count ?? 0;
+            public int Words => WordList?.Count ?? 0;
         }
 
         /// <summary>The keys of an order that are not settings; any other number in an order is taken as a setting.</summary>
@@ -383,6 +386,7 @@ namespace BannerlordAgents
                 answer.DiplomacyList = ListOf(obj["diplomacy"]);
                 answer.LetterList = ListOf(obj["letters"]);
                 answer.WatchList = obj["watch"] as JArray ?? obj["watches"] as JArray ?? ListOf(obj["watch"]);
+                answer.WordList = ListOf(obj["battle_word"]);
             }
             else if (root is JArray arr) list = arr;
             else { error = "expected an object with \"orders\""; return false; }
@@ -1439,8 +1443,10 @@ namespace BannerlordAgents
             if (ans?.Letters > 0) TakeLetters(name, poke, ans);
             // its watches (0.18): kept, changed or ended here, read every hour from the next
             if (ans?.Watches > 0) TakeWatches(name, poke, ans);
+            // its words to its army's commander: at once, also while the clock stands still; one that waited for it would come after the battle it was meant for (battle-word.at-once)
+            if (ans?.Words > 0) TakeWords(name, poke, ans);
             AgentChannel.Answering?.Invoke(f);
-            if (orders.Count == 0) { if (theirs == null && !(ans?.Diplomacy > 0) && !(ans?.Letters > 0) && !(ans?.Watches > 0)) Line("file " + name + " (poke #" + poke + "): no orders in it; nothing changes"); return; }
+            if (orders.Count == 0) { if (theirs == null && !(ans?.Diplomacy > 0) && !(ans?.Letters > 0) && !(ans?.Watches > 0) && !(ans?.Words > 0)) Line("file " + name + " (poke #" + poke + "): no orders in it; nothing changes"); return; }
             // ontology:begin read-answer
             foreach (AgentChannel.AgentOrder o in orders.Where(x => x.Unread == null)) { Attach(o, theirs); OwnNumbers(o); NotAhead(o, poke); }
             // what can't be read is refused by itself, and the rest goes on (Dec 26, orders.read-alone)
@@ -1583,6 +1589,28 @@ namespace BannerlordAgents
                 Line("poke #" + poke + ", " + file + " watch " + i + " (" + (r.Name ?? "?") + "): " + r.Status.ToUpperInvariant() + ". " + (r.Reason ?? "").TrimEnd('.') + ".");
                 Brain.WriteOrder(new { Type = "agent_watch", Realm, Poke = poke, File = file, Index = i, r.Name, r.Status, r.Reason, Hours = Diag.Hours, Mode, Run = RunTags.Id, Arm = RunTags.Arm, Watch = t });
                 Diag.Event("answer", "watch", new { realm = Realm, poke, file, index = i, name = r.Name, status = r.Status, reason = r.Reason });
+            }
+        }
+
+        /// <summary>
+        /// An answer's words to the commander of its army (battle-word): each kept, changed, ended or refused as a watch is, in shadow mode too, and answered in receipts.log. What stands counts from
+        /// this moment on. My lieutenant has nobody to give one to.
+        /// </summary>
+        private void TakeWords(string file, int poke, AgentChannel.Answer ans)
+        {
+            BattleWordWay.TakeUp();
+            int i = 0;
+            foreach (JToken t in ans.WordList)
+            {
+                i++;
+                foreach (Match idm in IdLike.Matches(t?.ToString(Newtonsoft.Json.Formatting.None) ?? "")) Named.Add(idm.Groups[1].Value);
+                BattleWordBook.Taken r = BattleWordWay.Gives(_agent)
+                    ? _agent.Words.Take(t, BattleWordWay.Now, Bridge.LoadId, Bridge.CampaignId, poke, BattleWordWay.Who(_agent.Latest, Realm))
+                    : new BattleWordBook.Taken { Who = AgentChannel.Word((t as JObject)?["for"]) ?? "?", Status = "refused", Reason = "only the agent of a realm has a commander to give a word to" };
+                Diag.Count("agent:battle word " + r.Status);
+                Line("poke #" + poke + ", " + file + " word " + i + " (" + r.Who + "): " + r.Status.ToUpperInvariant() + ". " + r.Reason.TrimEnd('.') + ".");
+                Brain.WriteOrder(new { Type = "agent_battle_word", Realm, Poke = poke, File = file, Index = i, r.Who, r.Status, r.Reason, Hours = Diag.Hours, Mode, Run = RunTags.Id, Arm = RunTags.Arm, Word = t });
+                Diag.Event("answer", "battle word", new { realm = Realm, poke, file, index = i, who = r.Who, status = r.Status, reason = r.Reason });
             }
         }
 

@@ -22,6 +22,7 @@
     <Reference Include="TaleWorlds.MountAndBlade" HintPath="$(GameBin)\TaleWorlds.MountAndBlade.dll" Private="false" />
     <Reference Include="TaleWorlds.DotNet" HintPath="$(GameBin)\TaleWorlds.DotNet.dll" Private="false" />
     <Reference Include="TaleWorlds.Engine" HintPath="$(GameBin)\TaleWorlds.Engine.dll" Private="false" />
+    <Reference Include="Newtonsoft.Json" HintPath="$(GameBin)\Newtonsoft.Json.dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(BannerlordDir)\Modules\TAOM.Dependencies\bin\Win64_Shipping_Client\0Harmony.dll" Private="false" />
   </ItemGroup>
 

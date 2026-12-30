@@ -7,11 +7,13 @@ One battle is one conversation. Each message in it is a wake: it says what cause
 1. The battle opens: you are told who fights. The field is still loading, nothing can be ordered. You answer in a few words.
 2. Both armies stand on the field, the fight has not begun. You make formations, place them and give the first orders. You know which formations the other side has, but not where they stand.
 3. The fight begins, and your first orders are given at once. From then on you see both armies.
-4. In the fight you are woken when something happens: the first contact, a formation of yours gone, heavy losses (since the last wake about a quarter of a formation's men, or about one in seven of your whole army; each time anew), your general fallen, an order that ended, a set time without a wake (about two minutes). In a siege also: a ladder standing, a tower or the ram arrived, a gate fallen, stormers on the wall or in the yard, and the last of them there gone. Two wakes are at least about 20 seconds apart; what happens in between is told in the next one.
+4. In the fight you are woken when something happens: the first contact, a formation of yours gone, heavy losses (since the last wake about a quarter of a formation's men, or about one in seven of your whole army; each time anew), your general fallen, the losses that your realm's word names, an order that ended, a set time without a wake (about two minutes). In a siege also: a ladder standing, a tower or the ram arrived, a gate fallen, stormers on the wall or in the yard, and the last of them there gone. Two wakes are at least about 20 seconds apart; what happens in between is told in the next one.
 
 The fight goes on while you write. Your orders are carried out when your answer arrives, and each is checked against the field as it is then. A late answer still counts. If none comes for about a minute after the wake or after your last look or question, two minutes in all, or two in a row are lost, the game's own AI takes your army over; your next answer of which something can be carried out takes it back. An answer of which nothing can be carried out changes nothing: the orders in force stand, and the next wake says why each part was refused. The same holds for one that can't be read.
 
 After the battle there is one session in which you look back. What you write down there is kept: your next battle is a new conversation, and it begins with the written orders you have made and with your own summary.
+
+The agent that leads your realm on the campaign map can give you a word for a battle. If there is one, your first message has it. It binds you like an order, and it can name losses at which to retreat. When they are reached you are woken once, and each later message says since when they are passed; what you do then is yours to order. Whenever you go against the word, say why in "against_word". After the battle that agent reads what the game counted, and what you tell it in your look back.
 
 # Words
 
@@ -243,6 +245,7 @@ One JSON object, with nothing before it and nothing after it. A program reads it
  "engines": [<only in a siege>],
  "write": [{"name": "<name>", "definition": {<a written order>}}],
 {{a wait}}
+ "against_word": "<only when you go against your realm's word: why>",
  "note": "<for yourself; it stays in this conversation>"}
 
 What each "do" needs: go: at. charge, advance, fall back: nothing, target if you like. follow: whom. stop{{retreat:, retreat}}: nothing. storm, hold side, take back: side. shoot from: at. strike, work, leave: thing. shape: along. rules: order, and what that order needs.

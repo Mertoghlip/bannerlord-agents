@@ -583,6 +583,7 @@ namespace BannerlordAgents.WarRoom
             LogCall("answer", "wake", r, number, when, meta, folder, answer, problem, retried, retriedStall, seconds, prompt.Length, opening, why: null, changed: changed);
             if (answer != null)
                 Say("Wake #" + number + (opening ? " (a new conversation)" : "") + ": " + orders + " order" + (orders == 1 ? "" : "s") + (Count(answer, "watch") > 0 ? ", " + Count(answer, "watch") + " watch" + (Count(answer, "watch") == 1 ? "" : "es") : "")
+                    + (Count(answer, BattleWordKey) > 0 ? ", " + Count(answer, BattleWordKey) + " word" + (Count(answer, BattleWordKey) == 1 ? "" : "s") + " to its commander" : "")
                     + " in " + seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s; the conversation holds " + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens" + (changed.Length > 0 ? ". Notes: " + changed : "") + ".");
             else Say("Wake #" + number + ": NO ANSWER (" + problem + ") after " + seconds.ToString("0.0", CultureInfo.InvariantCulture) + " s.");
             _lastCallEnded = DateTime.Now;

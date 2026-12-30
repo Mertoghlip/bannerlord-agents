@@ -47,6 +47,26 @@ Asked so, it may wait instead, twice between two attacks and three minutes each 
 
 The log says when it is asked, what it answered, and when the game's AI took over: `the battle agent: as the attacker ...`.
 
+## Its realm's agent: the plan, and a word for a battle
+
+The commander isn't the agent that leads the realm on the campaign map. It hears of that one in two ways, both with its first message. The rules are the ontology's entries `battle-word` and `battle-talk.plan-...`; names and wording stand in [battle-word.md](../ontology/contracts/battle-word.md).
+
+**The plan** is what the realm's agent has really written: all pages of its plan, the main one first, with their dates. The battle room reads them in that agent's memory folder; the game only says where it lies. Ids get their names beside them. More than 8,000 characters are cut at the end of a line, and pages that find no room are named. When there is no plan, or it can't be read, the commander reads that.
+
+**The word** is what the realm's agent tells it for battles against me: free text and, if it likes, losses at which to retreat, or "at all costs". It stands in any answer of the realm's agent, under `battle_word`, and is for the whole realm, for one lord whenever he leads the army, or for one place. A place can be a spot on the map, for a bridge has no name of its own.
+
+- It counts from the moment the answer is read, also while the clock stands still. Nothing ever waits for one.
+- Of several that fit only one counts: the leading lord's, else the place's (for a battle no more than 6 from it on the map), else the realm's. The commander reads that one alone, or that none was given.
+- It is looked for three times: as the battle opens, when the field is there, and when the fight begins. A change is told with the next message. What stands as the fight begins holds to the end.
+- It binds the commander like an order. When it goes against it, it says why in `against_word`.
+- **Losses** are the fallen, the wounded among them, and those who panic and run off the field with no heart left. Who leaves it on an order to retreat isn't lost. A share is one of all men of its side, those still to come included. When they are reached the commander is woken once, and from then on each message says since when they are passed. No order comes of it: what to do is the commander's to decide.
+- **At all costs** there is no "retreat": it is refused with that reason in all its forms, and an attacker who stands idle is asked for an attack alone.
+- Where the battle itself allows no retreat, losses in a word don't hold, and the commander is told so.
+
+The realm's agent reads what became of each word as it does for an order, and has a page of those in force (`plan/battle-words`). They are kept beside each save: a load brings back exactly those that stood then.
+
+None of it shows on my screen, and my lieutenant hears nothing of it. The log has one line as the fight begins (`the battle agent: the word that holds is ...`, or `no word holds`) and one when the losses are reached. Nothing of this part has run in the game yet.
+
 ## Switching it on
 
 `scripts\battle.ps1 trial`, `agent`, `sieges`, `siege-trial` or `off` sets what the next battle does; without a word it shows what is set. An ordinary PowerShell window refuses scripts; `powershell -ExecutionPolicy Bypass -File scripts\battle.ps1 trial`, typed in the repository's folder, works in every one. By hand: the first battle after the install writes `battle.txt` into `%LOCALAPPDATA%\BannerlordAgents\battle\`, with everything off. It is read as each battle opens, so nothing has to be restarted.

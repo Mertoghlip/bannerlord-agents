@@ -1843,6 +1843,20 @@ The save's files are to be repaired, with the game closed and copies made first,
 
 **Fix to make.** An empty page means no borders and nothing held. The enemies' strength then comes from the last page that still named them, and the day of that page is told beside it. The doc's own counting does it this way already.
 
+## 96. The enemy's commander read an empty form instead of its realm's plan (repaired Dec 30 for 0.45.0, tested outside the game only; my own game)
+
+**What happens.** As a battle opens, the agent that commands the army I fight gets the plan of its realm's agent. It got "(not set yet)" under every heading: the notes' empty form, 102 bytes.
+
+**Example.** The first battle at the bridge, Dec 30, 2026. It was so in all three realms that have an agent.
+
+**Cause.** `BattleAgent.About` handed over `notes.md`. An agent that works from files writes its plan on pages (`plan/the-plan` and others, in `pages.json`), and its notes stay as they were made.
+
+**How often.** In every battle since the first one with a commander, for every realm whose agent works from files.
+
+**Repair.** The battle room reads the pages of the plan out of that agent's folder (`BattlePlan`), each under its name and date, with the names beside the ids. The notes are read only when no page holds a plan. An empty form counts as no plan, and then the commander reads that its realm's agent has written none.
+
+**How to check it.** The first message of a battle (`talk\001-message.txt` in its folder) has the plan as the realm's agent wrote it, or the sentence that there is none.
+
 # Small wording faults
 
 | # | Fault | Example | How often (run 20261205-1200-C2) | Later runs (doctrine / facts) | Cause | Fix |

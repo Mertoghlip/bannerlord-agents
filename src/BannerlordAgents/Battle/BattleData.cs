@@ -216,7 +216,15 @@ namespace BannerlordAgents.Battle
     /// <summary>What is known when a battle opens.</summary>
     internal sealed class BattleAbout
     {
-        public string Kind, Side, Realm, Place, Date, Campaign, Load, PlanFile, Terrain, Walls;
+        public string Kind, Side, Realm, Place, Date, Campaign, Load, Terrain, Walls;
+        /// <summary>The memory folder of the realm's agent for this campaign, its full path: the battle room reads the plan there (BattlePlan). Null without such an agent.</summary>
+        public string PlanFolder;
+        /// <summary>The lord who leads its side, null when a garrison does; and the castle, town or village the battle is at, null in the open.</summary>
+        public string Leader, LeaderId, PlaceId;
+        /// <summary>True when the realm of the lord who leads has an agent that is switched on; else null, and then left out.</summary>
+        public bool? RealmAgent;
+        /// <summary>Id to name, for what the realm's agent has written: every castle, town, village and living lord, and the spots around the battle. Null on my own side.</summary>
+        public Dictionary<string, string> Names;
         public bool Siege;
         public double Hours;
         public List<BattleLord> Lords = new List<BattleLord>(), TheirLords = new List<BattleLord>();
@@ -239,6 +247,10 @@ namespace BannerlordAgents.Battle
         public string Battle, Kind, Asks;
         public double T;
         public List<string> Why = new List<string>(), Last = new List<string>(), Changes = new List<string>();
+        /// <summary>The word of the realm's agent, a line each: with the first wake, and again only when it changed. Null: nothing of it in this wake.</summary>
+        public List<string> Word;
+        /// <summary>Once the losses in the word are reached, for the wakes after the one that said so; else null.</summary>
+        public string WordPassed;
         public BattleAbout About;
         public BattleFrameOfReference Frame;
         public BattleGround Ground;

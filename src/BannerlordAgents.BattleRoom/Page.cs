@@ -48,14 +48,22 @@ namespace BannerlordAgents.BattleRoom
                 : double.IsNaN(t) ? "" : ", " + Js.N(t) + " s into the battle").Append('\n');
             List<string> why = Js.Lines(wake["why"]);
             if (why.Count > 0) sb.Append("Why: ").Append(string.Join("; ", why)).Append('\n');
+            if (Js.Str(wake["word_passed"]) is string passed && passed.Trim().Length > 0) sb.Append(passed.Trim()).Append('\n');
             if (x.First) Lines(sb, "YOUR OWN NOTES FROM THIS BATTLE SO FAR", x.Notes);
             if (x.First) Lines(sb, "WRITTEN ORDERS YOU MADE IN THIS BATTLE; THEY CAN BE USED", x.Written);
             foreach (KeyValuePair<int, JObject> m in x.Missed) Missed(sb, m.Key, m.Value);
             Lines(sb, "WHAT BECAME OF YOUR LAST ANSWER", Js.Lines(wake["last"]));
             Lines(sb, "WHAT HAS CHANGED SINCE THE LAST WAKE", Js.Lines(wake["changes"]));
 
-            if (kind == "opening" || (x.First && b.About.Count > 0)) About(sb, b, x.Plan, true);
-            else Sent(sb, b.Fresh(n, "their_orders") ? Js.Lines(b.About["their_orders"]) : new List<string>(), b.Fresh(n, "plan_file") ? x.Plan : null);
+            bool whole = kind == "opening" || (x.First && b.About.Count > 0);
+            // a conversation that begins here gets the newest word there is; in one under way it stands when no message told it yet: this wake has it, or one that was never answered
+            List<string> word = b.Word(whole || x.First ? -1 : Math.Min(x.LastTold >= 0 ? x.LastTold : n - 1, n - 1), n);
+            if (whole) About(sb, b, x.Plan, true, word);
+            else
+            {
+                Lines(sb, WordHead, word);
+                Sent(sb, b.Fresh(n, "their_orders") ? Js.Lines(b.About["their_orders"]) : new List<string>(), b.FreshPlan(n) ? x.Plan : null);
+            }
             if (kind == "opening")
             {
                 sb.Append("\nThe field is still loading. Nothing can be ordered yet. The next wake shows the field and asks for the plan.\n");
@@ -90,8 +98,10 @@ namespace BannerlordAgents.BattleRoom
 
         // ---------- who fights ----------
 
-        /// <summary>means: with what running and losing bring there (battle-retreat.told-at-start); my lieutenant isn't told that.</summary>
-        internal static void About(StringBuilder sb, Battle b, string plan, bool means = false)
+        private const string WordHead = "THE WORD OF YOUR REALM'S AGENT FOR THIS BATTLE";
+
+        /// <summary>means: with what running and losing bring there (battle-retreat.told-at-start); my lieutenant isn't told that. word: that of its realm's agent, a line each; he never has one.</summary>
+        internal static void About(StringBuilder sb, Battle b, string plan, bool means = false, List<string> word = null)
         {
             JObject a = b.About;
             sb.Append("\nTHE BATTLE\n");
@@ -105,6 +115,7 @@ namespace BannerlordAgents.BattleRoom
             if (S("terrain") is string ground) sb.Append("Kind of ground: ").Append(ground).Append(".\n");
             if (S("walls") is string walls) sb.Append("Walls: ").Append(walls).Append(".\n");
             if (S("engines") is string engines) sb.Append("Engines: ").Append(engines).Append(".\n");
+            if (word != null) Lines(sb, WordHead, word);
             Sent(sb, Js.Lines(a["their_orders"]), plan);
         }
 

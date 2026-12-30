@@ -38,6 +38,12 @@ namespace BannerlordAgents.Battle
         private int _fallen, _theirFallen, _theirFled, _toEngines, _theirToEngines;
         /// <summary>How many men of the other side have fallen, or fled off the field, so far.</summary>
         internal int TheirLost => _theirFallen + _theirFled;
+        /// <summary>
+        /// Of its side, for the losses in a word and the report (battle-word.lost-men): who was killed or knocked down, and who ran off the field with no heart left. Counted by itself
+        /// (Lost), so that it goes on when the agent is out of the battle.
+        /// </summary>
+        internal int SideFell { get; private set; }
+        internal int SideRanOff { get; private set; }
         /// <summary>Men hit last by an engine's shot: only as it hits does the game say so.</summary>
         private readonly HashSet<Agent> _byEngine = new HashSet<Agent>();
         /// <summary>Where new men were first seen, the latest ones; and everybody seen in the first look, who was there from the start.</summary>
@@ -245,6 +251,24 @@ namespace BannerlordAgents.Battle
             _fled[s]?.Remove(a);   // he was running and was struck down: he fell, and got away no more
             BattleFelled by = _felled[s] ?? (_felled[s] = new BattleFelled());
             if (engine) by.Engines++; else if (missile) by.Arrows++; else if (weapon) by.Hand++; else by.Other++;
+        }
+
+        /// <summary>
+        /// The same man, for the count of who is lost to its side. By the game's own test whoever leaves the field with no heart left is struck from his party for good, and whoever has some
+        /// left stays in it (battle-retreat.broke-lost; BattleAgentLogic.OnAgentRemoved).
+        /// </summary>
+        internal void Lost(Agent a, AgentState state)
+        {
+            if (a == null || !a.IsHuman || a.Team == null || a.Team != _own && !_seat.Allies.Contains(a.Team)) return;
+            if (state == AgentState.Killed || state == AgentState.Unconscious) SideFell++;
+            else if (a.GetMorale() < 0.01f) SideRanOff++;
+        }
+
+        /// <summary>All men of its side: those on the field, and those still to come; -1 when the latter aren't known.</summary>
+        internal int SideAll()
+        {
+            int come = ToCome();
+            return come < 0 || _own == null ? -1 : come + new[] { _own }.Concat(_seat.Allies).Sum(t => t.ActiveAgents.Count(a => a.IsHuman));
         }
 
         /// <summary>A man panics and leaves his formation; the game says so while he still has it. Men whom somebody moves to another formation neither fell nor fled.</summary>

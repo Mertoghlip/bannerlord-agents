@@ -575,12 +575,14 @@ namespace BannerlordAgents.BattleRoom
                 Say("the conversation has grown to " + talk.Tokens + " tokens; a new one begins");
                 lock (_gate) { if (job.Dead) return; talk.Renew(); talk.LastTold = b.Between(0, n).Select(w => w.Key).DefaultIfEmpty(0).Max(); talk.Save(); }
             }
+            string plan = null;   // read once for a message, and only for one that has it
             while (true)
             {
                 bool first = !talk.Started;
+                if (plan == null && (first || kind == "opening" || b.FreshPlan(n))) plan = Plan(b);
                 string message = _role.Compose(b, n, wake, new Page.Extra
                 {
-                    LastTold = talk.LastTold, First = first, Memory = first ? Opening(memory) : null, Plan = Plan(b), Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
+                    LastTold = talk.LastTold, First = first, Memory = first ? Opening(memory) : null, Plan = plan, Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
                     Map = ready.Map, Picture = ready.Pictures.Count > 0, Notes = first ? Notes(b, n) : new List<string>(),
                     Written = first ? WrittenIn(b, n).Where(w => OrderFault(new[] { w.Value }, _role == LieutenantRole.One)(w.Value["definition"]?.ToString(Formatting.None) ?? "") == null).Select(w => w.Key + ": " + w.Value["definition"].ToString(Formatting.None)).ToList() : new List<string>()
                 });
@@ -842,13 +844,20 @@ namespace BannerlordAgents.BattleRoom
             Disk.Keep("The calls' record", () => Disk.Append(Path.Combine(_root, "calls.jsonl"), line.ToString(Formatting.None) + "\n"));
         }
 
-        /// <summary>The plan of the realm's agent, from the file the module names; cut at 8,000 characters.</summary>
+        /// <summary>
+        /// The plan of the realm's agent, out of the folder the module names (contract battle-word, section 1): what it has really written, or that there is none. Null where the realm has no
+        /// agent. A wake from before 0.45.0 names a file in that folder instead.
+        /// </summary>
         private string Plan(Battle b)
         {
-            string path = Js.Str(b.About["plan_file"]);
-            if (!string.IsNullOrWhiteSpace(path) && !Path.IsPathFullyQualified(path)) { Say("the realm's plan isn't read: \"" + path + "\" is no full path"); return null; }
-            string text = string.IsNullOrWhiteSpace(path) ? null : Js.ReadText(path)?.Trim();
-            return string.IsNullOrEmpty(text) ? null : text.Length > 8000 ? text.Substring(0, 8000) + "\n(cut here)" : text;
+            string folder = Js.Str(b.About["plan_folder"]), file = Js.Str(b.About["plan_file"]);
+            if (string.IsNullOrWhiteSpace(folder)) folder = string.IsNullOrWhiteSpace(file) ? null : Path.GetDirectoryName(file.Trim());
+            if (string.IsNullOrWhiteSpace(folder)) return null;
+            if (!Path.IsPathFullyQualified(folder)) { Say("the realm's plan isn't read: \"" + folder + "\" is no full path"); return null; }
+            Dictionary<string, string> names = (b.About["names"] as JObject)?.Properties().Where(p => Js.Str(p.Value) != null).ToDictionary(p => p.Name, p => Js.Str(p.Value));
+            string plan = BattlePlan.Read(folder, b.Hours, Js.Str(b.About["load"]), new[] { "place", "place_id", "leader", "leader_id" }.Select(k => Js.Str(b.About[k])), names);
+            if (plan == BattlePlan.Unreadable) Say("the plan of the realm's agent can't be read: " + folder);
+            return plan;
         }
 
         // ---------- the memory, and the session after a battle ----------
