@@ -83,6 +83,7 @@
 - id: battle-game.new-men-go
   kind: fact
   says: "Left to the game, men who arrive during the battle join a formation that holds their kind (over half of it, or a quarter if no kind is over half), rather a small one near the army's start. If none does, they fill an empty one. None that retreats."
+  uses: [mods.new-men-switch]
   known_from: read
   where: MissionReinforcementsHelper.GetReinforcementAssignments
   version: 1.4.8
@@ -90,6 +91,7 @@
 - id: battle-game.split-archers
   kind: fact
   says: Left to the game, archers split off into a formation of their own may get no new men, because its search for a formation can stop at the first one that holds archers.
+  uses: [mods.new-men-switch]
   known_from: read
   where: MissionReinforcementsHelper.GetReinforcementAssignments
   version: 1.4.8
@@ -287,6 +289,7 @@
 - id: battle-game.new-men-trickle
   kind: fact
   says: In the old way new men arrive in a trickle, at most eight a second for each side. That is a setting of one of my mods.
+  uses: [mods.new-men-switch]
   known_from: read
   where: TFAOMFixes Reinforcements.cs
   version: 1.4.8

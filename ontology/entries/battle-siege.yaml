@@ -101,6 +101,7 @@
 - id: battle-siege.on-foot
   kind: fact
   says: In a storm everyone fights on foot. Left to the game, new men arrive at places the map fixes.
+  uses: [mods.new-men-switch]
   known_from: read
   where: SandBoxSiegeMissionSpawnHandler, DefaultMissionDeploymentPlan
   version: 1.4.8

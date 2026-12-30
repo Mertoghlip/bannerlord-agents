@@ -435,14 +435,14 @@
   "text": "48f535a90ea3723e"
  },
  "battle-game.new-men-go": {
-  "by": "command-center",
-  "on": "2026-12-25",
-  "text": "9111d2cfbc002cc4"
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "ead84234854b754f"
  },
  "battle-game.new-men-trickle": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "ba0a3501f40e6b10"
+  "on": "2026-12-30",
+  "text": "3a243962bcaf67ff"
  },
  "battle-game.no-deployment": {
   "by": "battle-agent",
@@ -540,9 +540,9 @@
   "text": "24e8a59987c0384d"
  },
  "battle-game.split-archers": {
-  "by": "command-center",
-  "on": "2026-12-25",
-  "text": "bf5350b4681b2223"
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "a62729ad2150c4a2"
  },
  "battle-game.split-fails-silently": {
   "by": "command-center",
@@ -3736,8 +3736,8 @@
  },
  "battle-siege.on-foot": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "59f80484159e78c9"
+  "on": "2026-12-30",
+  "text": "2d78bf93aa08569b"
  },
  "battle-siege.only-with-ai": {
   "by": "battle-agent",
@@ -4284,6 +4284,16 @@
   "on": "2026-12-26",
   "text": "d80af5d2cc7f5c77"
  },
+ "battle-talk.new-men-told": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "e35f386d772b12d6"
+ },
+ "battle-talk.new-men-way": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "67bb2e071a1d04d3"
+ },
  "battle-talk.new-when-long": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -4431,8 +4441,8 @@
  },
  "battle-talk.where-new-men": {
   "by": "battle-agent",
-  "on": "2026-12-26",
-  "text": "9b8b8a3cc8006671"
+  "on": "2026-12-30",
+  "text": "d6353fb8e452a723"
  },
  "battle-talk.whole-answer": {
   "by": "battle-agent",
@@ -4774,6 +4784,11 @@
   "on": "2026-12-25",
   "text": "ef25d6f8cdf08633"
  },
+ "battle-written.lost-of-theirs": {
+  "by": "battle-agent",
+  "on": "2026-12-30",
+  "text": "761bac89e0dee37d"
+ },
  "battle-written.name-beside": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -4861,8 +4876,8 @@
  },
  "battle-written.strike-beaten": {
   "by": "battle-agent",
-  "on": "2026-12-25",
-  "text": "3a423e9180915ec0"
+  "on": "2026-12-30",
+  "text": "e77ff5051bcd90cb"
  },
  "battle-written.strike-gathers": {
   "by": "battle-agent",
