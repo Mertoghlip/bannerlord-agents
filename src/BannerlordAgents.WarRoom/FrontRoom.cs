@@ -30,6 +30,8 @@ namespace BannerlordAgents.WarRoom
         private CancellationToken _stop;
         /// <summary>The message answered last, or passed by.</summary>
         private string _seen;
+        /// <summary>The message whose answer was handed to the game last.</summary>
+        private int _handed = -1;
         private string _head = Mark + "a front";
         private bool _missingSaid;
 
@@ -72,7 +74,7 @@ namespace BannerlordAgents.WarRoom
                             catch (Exception e)
                             {
                                 Say("Message #" + n + ": could not be answered (" + e.Message + ").");
-                                if (!stop.IsCancellationRequested) Hand(n, null);
+                                if (!stop.IsCancellationRequested && _handed != n) Hand(n, null);   // the answer is with the game already: no word that there was none
                             }
                         }
                         if (stop.IsCancellationRequested) break;
@@ -265,11 +267,13 @@ namespace BannerlordAgents.WarRoom
             {
                 bool sameHour = Math.Abs(Hours(last["since"]) - since) < 0.01;   // never when one of them isn't known
                 // a front keeps its name or its hour when its card changes; handed over anew, it has another hour
-                if (sameHour || Kind(chat) != "begin" && Str(last["begun"]) == name) return;
+                // two in the same hour: the game stood still while I took one back and handed over the next, so its first message tells them apart
+                bool another = Kind(chat) == "begin" && Num(last["number"]) != Num(chat["number"]);
+                if (sameHour && !another || Kind(chat) != "begin" && Str(last["begun"]) == name) return;
             }
             Disk.Append(Path.Combine(memDir, HandoverList), new JsonObject
             {
-                ["begun"] = name, ["since"] = double.IsNaN(since) ? null : since, ["hours"] = double.IsNaN(hours) ? null : hours, ["date"] = date, ["written"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
+                ["begun"] = name, ["number"] = (int)Num(chat["number"]), ["since"] = double.IsNaN(since) ? null : since, ["hours"] = double.IsNaN(hours) ? null : hours, ["date"] = date, ["written"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)
             }.ToJsonString() + "\n");
             _talk.Unsent = null;
             _talk.Reset("your ruler has handed you this front");
@@ -499,11 +503,33 @@ namespace BannerlordAgents.WarRoom
             {
                 if (found[list] == null) continue;
                 if (found[list] is not JsonArray a) return "\"" + list + "\" is not a list";
+                found[list] = a = ForEach(a);
                 for (int i = 0; i < a.Count && !asItIs; i++)
                     if (a[i] is not JsonObject o || Str(o["do"]) == null || list == "orders" && Str(o["lord"]) == null) return "order " + (i + 1) + " of \"" + list + "\" needs \"lord\" and \"do\"";
             }
             answer = found;
             return null;
+        }
+
+        /// <summary>
+        /// One order written once for several lords ("each": their ids) as one order for each of them: 35 lords called back one by one took half a minute to write, with the enemy a day away. The
+        /// game only ever sees orders for one lord. ("lords" is something else: those whom a lord waits for before a siege.)
+        /// </summary>
+        private static JsonArray ForEach(JsonArray orders)
+        {
+            var all = new JsonArray();
+            foreach (JsonNode n in orders)
+            {
+                if (n is not JsonObject o || o["each"] is not JsonArray each || each.Count == 0 || each.Any(x => string.IsNullOrWhiteSpace(Str(x)))) { all.Add(n?.DeepClone()); continue; }
+                foreach (string lord in each.Select(Str).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    var one = (JsonObject)o.DeepClone();
+                    one.Remove("each");
+                    one["lord"] = lord;
+                    all.Add(one);
+                }
+            }
+            return all;
         }
 
         /// <summary>A text of the answer, or null when there is none; "null" and "none" written as words are none.</summary>
@@ -522,7 +548,11 @@ namespace BannerlordAgents.WarRoom
                 ["ended"] = ended, ["failed"] = answer == null
             };
             string dir = Path.Combine(_c.ChannelDir, "orders");
-            if (Disk.Keep("The answer to message #" + n, () => { Directory.CreateDirectory(dir); Disk.Replace(Path.Combine(dir, "chat-" + n.ToString(CultureInfo.InvariantCulture) + ".json"), file.ToJsonString(Plain)); })) return true;
+            if (Disk.Keep("The answer to message #" + n, () => { Directory.CreateDirectory(dir); Disk.Replace(Path.Combine(dir, "chat-" + n.ToString(CultureInfo.InvariantCulture) + ".json"), file.ToJsonString(Plain)); }))
+            {
+                if (answer != null) _handed = n;
+                return true;
+            }
             if (answer != null && _talk != null)
                 _talk.Unsent = "YOUR ANSWER TO MESSAGE #" + n + " NEVER REACHED THE GAME: its file could not be written. Nothing in it was carried out, and your ruler has not read a word of it. Give again what still stands.";
             Say("Message #" + n + ": its answer could not be handed to the game. Nothing of it counts.");

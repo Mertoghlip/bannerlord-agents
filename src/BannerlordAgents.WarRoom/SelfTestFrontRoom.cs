@@ -182,6 +182,11 @@ namespace BannerlordAgents.WarRoom
             string shape = text.Substring(text.IndexOf("## Answer format", StringComparison.Ordinal));
             string example = shape.Substring(shape.LastIndexOf("{\"say\": \"Northgate", StringComparison.Ordinal));
             Check(FrontRoom.Extract(example.Substring(0, example.IndexOf('\n')), false, out JsonObject ex) == null && (ex["orders"] as JsonArray)?.Count == 2 && ((string)ex["say"]).Split(' ').Length <= 25, "the example in the instructions is an answer that can be read, its first line short enough");
+            // the same order for several lords, written once
+            string whole = FrontRoom.Extract("{\"say\": null, \"orders\": [{\"each\": [\"lord_a\", \"lord_b\"], \"do\": \"rest\", \"at\": \"town_x\"}, {\"lord\": \"lord_c\", \"do\": \"hold\"}], \"propose\": [{\"each\": [\"lord_a\"], \"do\": \"free\"}]}", false, out JsonObject many);
+            Check(whole == null && many["orders"].ToJsonString() == "[{\"do\":\"rest\",\"at\":\"town_x\",\"lord\":\"lord_a\"},{\"do\":\"rest\",\"at\":\"town_x\",\"lord\":\"lord_b\"},{\"lord\":\"lord_c\",\"do\":\"hold\"}]" && many["propose"].ToJsonString() == "[{\"do\":\"free\",\"lord\":\"lord_a\"}]",
+                  "one order written for several lords is one for each of them (" + many?["orders"]?.ToJsonString() + ")");
+            Check(FrontRoom.Extract("{\"say\": null, \"orders\": [{\"each\": [], \"do\": \"rest\"}]}", false, out _) != null && FrontRoom.Extract("{\"say\": null, \"orders\": [{\"each\": [1], \"do\": \"rest\"}]}", false, out _) != null, "one for nobody, or for no names, is asked for again");
             // an answer that writes a name twice is one that can't be read, and it is told so: nothing breaks
             foreach (string twice in new[] { "{\"say\": \"a\", \"say\": \"b\", \"orders\": []}", "{\"say\": \"a\", \"orders\": [{\"lord\": \"lord_harl\", \"do\": \"defend\", \"at\": \"town_x\", \"at\": \"town_y\"}]}" })
                 Check(FrontRoom.Extract(twice, false, out JsonObject no) is string said && said.Contains("twice") && no == null && LieutenantRoom.ExtractAnswer(twice, out JsonObject none) is string also && also.Contains("twice") && none == null, "a name written twice in an answer: said, and nothing of it is taken");
@@ -457,10 +462,13 @@ namespace BannerlordAgents.WarRoom
             b.Ask(b.Message(6, "news", 205, name: "south and west", since: 199));
             Until(() => b.Got(true, 6) != null);
             Check(!b.Fronts.Last().Prompt.Contains("A NEW CONVERSATION"), "one that only gets another name goes on");
-            JsonObject back = b.Message(7, "news", 151, "L2");
+            b.Ask(b.Message(7, "begin", 205, name: "south", since: 199));
+            Until(() => b.Got(true, 7) != null);
+            Check(b.Fronts.Last().Prompt.Contains("A NEW CONVERSATION") && b.Fronts.Last().Prompt.Contains("your ruler has handed you this front"), "one handed over in the same hour as the last, while the game stood still, begins its own");
+            JsonObject back = b.Message(8, "news", 151, "L2");
             back["loaded_at"] = 150;
             b.Ask(back);
-            Until(() => b.Got(true, 7) != null);
+            Until(() => b.Got(true, 8) != null);
             Check(b.Fronts.Last().Prompt.Contains("This one is the front's, second.") && b.Fronts.Last().Prompt.Contains("\"north\""), "and in a save from before it the first front has its own again");
             b.Stop();
         }
