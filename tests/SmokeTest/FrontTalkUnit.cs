@@ -239,6 +239,7 @@ namespace SmokeTest
         private readonly List<Settlement> _places = new List<Settlement>();
         private int _games;
         private double _now;
+        private float _inMorgul = 4000;   // how strong the garrison of Minas Morgul is
         private TimeSpan _ahead;
         private string _hourTrouble;
         private readonly List<string> _log = new List<string>(), _popups = new List<string>();
@@ -292,6 +293,7 @@ namespace SmokeTest
             foreach (string f in new[] { Path.Combine(_dir, "lieutenant") }) if (campaign == null && Directory.Exists(f)) { Background.Ask(() => { Files.CloseAll(); return true; }, 20000, out bool _); try { Directory.Delete(f, true); } catch (IOException) { } }
             Settings.AgentDir = Path.Combine(_dir, "channel");
             _campaign = Bare<Campaign>();
+            _inMorgul = 4000;
             Put(null, "TimeTicksPerHour", 1000L, typeof(CampaignTime));
             Put(_campaign, "CampaignEventDispatcher", Activator.CreateInstance(typeof(CampaignEventDispatcher), All, null, new object[] { new CampaignEventReceiver[] { new Armies() } }, null));
             var objects = Bare<CampaignObjectManager>();
@@ -660,7 +662,7 @@ namespace SmokeTest
             foreach (Settlement p in _places)
             {
                 var row = new SettlementRow { Id = p.StringId, Name = Names.Settlement(p), Kind = p.IsVillage ? "village" : p.IsTown ? "town" : "castle", Faction = p.MapFaction?.StringId, X = p.Position.X, Y = p.Position.Y, Gx = p.Position.X, Gy = p.Position.Y,
-                                              Garrison = p.IsVillage ? 0 : 2000, GarrisonStrength = p.IsVillage ? 0 : 4000, Militia = p.IsVillage ? 0 : 500, MilitiaStrength = p.IsVillage ? 0 : 500, WallLevel = 3, Bound = p.IsVillage ? "castle_hold" : null, Food = p.IsVillage ? -1 : 300, FoodCap = 300, FoodPerDay = 20 };
+                                              Garrison = p.IsVillage ? 0 : 2000, GarrisonStrength = p.IsVillage ? 0 : p == _morgul ? _inMorgul : 4000, Militia = p.IsVillage ? 0 : 500, MilitiaStrength = p.IsVillage ? 0 : 500, WallLevel = 3, Bound = p.IsVillage ? "castle_hold" : null, Food = p.IsVillage ? -1 : 300, FoodCap = 300, FoodPerDay = 20 };
                 MobileParty by = _parties.FirstOrDefault(x => x.BesiegedSettlement == p);
                 if (by != null || p.SiegeEvent != null) { row.BesiegedBy = by?.MapFaction?.StringId ?? "mordor"; row.Besieger = by?.StringId ?? "p_gothmog"; }
                 s.Settlements.Add(row);
@@ -1773,6 +1775,7 @@ namespace SmokeTest
 
             // enemies between the two limits stand near it: it lifts by the new one, at one of the next looks
             Anew();
+            _inMorgul = 100;   // so few that they don't come out beside Gothmog (game.defenders-come-out): else they would count with him, and he would lift by the old limit already (besiege.pull-back-relief)
             Leads(_gothmog, 215);
             Runs(Card(five));
             Gives_(Order("lord_beorn", "besiege", "castle_morgul", out string _));
