@@ -22,6 +22,8 @@ namespace BannerlordAgents
         /// <summary>The lord it is for, by his id, and the order as I read it.</summary>
         public string Lord, Words;
         public string State = Waits, Why;
+        /// <summary>What the card's rules had to say beside it, though they allowed it; null for nothing.</summary>
+        public string Note;
         public double Hours;
         /// <summary>A report has named it as given and not begun yet: what the game makes of it is told.</summary>
         public bool Reported;
@@ -32,12 +34,12 @@ namespace BannerlordAgents
         /// <summary>The order as it was written.</summary>
         public JObject Order;
 
-        public JObject ToJson() => new JObject { ["chat"] = Chat, ["index"] = Index, ["run"] = Run, ["lord"] = Lord, ["words"] = Words, ["state"] = State, ["why"] = Why, ["hours"] = Hours, ["number"] = Number, ["shown"] = Shown, ["agreed"] = Agreed, ["by_lieutenant"] = ByLieutenant, ["order"] = Order?.DeepClone() };
+        public JObject ToJson() => new JObject { ["chat"] = Chat, ["index"] = Index, ["run"] = Run, ["lord"] = Lord, ["words"] = Words, ["state"] = State, ["why"] = Why, ["note"] = Note, ["hours"] = Hours, ["number"] = Number, ["shown"] = Shown, ["agreed"] = Agreed, ["by_lieutenant"] = ByLieutenant, ["order"] = Order?.DeepClone() };
 
         public static FrontOrder Read(JObject o) => new FrontOrder
         {
             Chat = (int?)o["chat"] ?? -1, Index = (int?)o["index"] ?? 0, Run = (int?)o["run"] ?? 0, Lord = (string)o["lord"], Words = (string)o["words"] ?? "an order",
-            State = (string)o["state"] ?? Taken, Why = (string)o["why"], Hours = (double?)o["hours"] ?? 0, Number = (int?)o["number"] ?? 0, Shown = (int?)o["shown"] ?? -1, Agreed = (bool?)o["agreed"] ?? false,
+            State = (string)o["state"] ?? Taken, Why = (string)o["why"], Note = (string)o["note"], Hours = (double?)o["hours"] ?? 0, Number = (int?)o["number"] ?? 0, Shown = (int?)o["shown"] ?? -1, Agreed = (bool?)o["agreed"] ?? false,
             ByLieutenant = (bool?)o["by_lieutenant"] ?? false, Order = o["order"] as JObject
         };
     }
@@ -139,7 +141,9 @@ namespace BannerlordAgents
         internal static string News(FrontNews n) => (n.Danger ? "DANGER, " : "") + Text.When(n.Hours) + ": " + (n.Text ?? "").Trim();
 
         /// <summary>What became of an order it gave before, by what the game said (lieutenant.task-report-true). held: the run its lord is on now (0: none).</summary>
-        internal static string Became(FrontOrder o, int held)
+        internal static string Became(FrontOrder o, int held) => Came(o, held) + (string.IsNullOrWhiteSpace(o.Note) ? "" : " " + o.Note.Trim().TrimEnd('.') + ".");
+
+        private static string Came(FrontOrder o, int held)
         {
             string from = (o.Agreed ? "your ruler said yes to " : "") + o.Words + " (your answer to #" + o.Chat + ")", why = (o.Why ?? "").Trim().TrimEnd('.');
             switch (o.State)
@@ -205,7 +209,7 @@ namespace BannerlordAgents
             }
             if (places.Count > MostPlaces) lines.Add("And " + (places.Count - MostPlaces) + " more places of the card; the report has them.");
             List<SettlementRow> walled = w.S.Settlements.Where(h => h.Faction == w.Realm && World.IsFort(h)).ToList();
-            if (walled.Count > 0 && walled.All(w.Besieged)) lines.Add("NONE OF YOUR CASTLES AND TOWNS IS FREE OF A SIEGE: whoever pulls back goes to the nearest, besieged or not.");
+            if (walled.Count > 0 && walled.All(w.Besieged)) lines.Add("NONE OF YOUR CASTLES AND TOWNS IS FREE OF A SIEGE: whoever pulls back may go to any of them.");
             lines.AddRange(OnTheWay(w, card.Lords));
             bool Near(PartyRow r) => places.Select(w.Holding).Any(h => h != null && (h.X - r.X) * (h.X - r.X) + (h.Y - r.Y) * (h.Y - r.Y) <= around * around);
             List<PartyRow> foes = w.Enemies.Where(r => r.Kind == "lord" && !r.Attached && w.Visible(r) && Near(r)).OrderByDescending(World.StrengthOf).ToList();

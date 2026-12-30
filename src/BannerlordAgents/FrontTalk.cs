@@ -346,11 +346,6 @@ namespace BannerlordAgents
             return (Is(next, at) ? Guard(verb) || verb == "goto" || verb == "rest" || verb == "sell" : next.Length == 0 && Guard(verb)) && Stays(o["then"], at);
         }
 
-        private static IEnumerable<Settlement> Walled(Kingdom realm) => Settlement.All.Where(s => s.IsFortification && s.MapFaction == realm);
-
-        /// <summary>All our castles and towns are besieged: whoever pulls back can only go to one of them.</summary>
-        private static bool NoneFree() => Try(() => Realm() is Kingdom realm && Walled(realm).Any() && Walled(realm).All(s => s.IsUnderSiege), false);
-
         /// <summary>What the card, the book and the rules must know of the game now (contract handed-over, 1).</summary>
         /// <param name="but">An order that waits and is looked at itself: it doesn't count as carried out.</param>
         internal static FrontWorld GameNow(FrontOrder but = null)
@@ -377,8 +372,8 @@ namespace BannerlordAgents
                 HostNear = id => FrontReading.Latest?.Places.Any(p => p.HostNear && Is(p.Id, id)) == true,
                 Guarding = id => card == null ? 0 : card.Lords.Count(l => Is(Try(() => GuardOf(l, but), null), id)),
                 GuardOf = id => Try(() => GuardOf(id, but), null),
-                // one that isn't besieged; when none is free the nearest all the same, so that a lord can always pull back (NoneFree tells it)
-                NearestOurs = at => Try(() => Walled(realm).OrderBy(s => s.IsUnderSiege).ThenBy(s => s.GetPosition2D.DistanceSquared(new Vec2((float)at[0], (float)at[1]))).FirstOrDefault()?.StringId, null),
+                // one that isn't besieged; when none is free the rules let him go to any of ours, and say so beside the order (Note)
+                NearestOurs = at => Try(() => Settlement.All.Where(s => s.IsFortification && s.MapFaction == realm && !s.IsUnderSiege).OrderBy(s => s.GetPosition2D.DistanceSquared(new Vec2((float)at[0], (float)at[1]))).FirstOrDefault()?.StringId, null),
                 OwnOrder = name => Try(() => LieutenantWords.Own(realm?.StringId, null)(name), null)
             };
             // whoever is of my clan and leads a party, a companion of mine too, who stands in no list of its heroes
@@ -963,6 +958,7 @@ namespace BannerlordAgents
                 f.Order = v.Order ?? o;   // with the card's limit and with ids; so it would be given on my yes too
                 f.Words = LineOf(f.Order);
                 if (!v.Allowed) { NotAllowed(f, v.Why, fresh); continue; }
+                Note(f, v);
                 Add(f);
                 AgentChannel.AgentOrder order;
                 try { order = ForDoor(f, realmId); }
@@ -978,6 +974,14 @@ namespace BannerlordAgents
                 Background.ToMain.Enqueue(() => Give(x.Key, x.Value, look, term), x.Value);
             }
             Diag.Count("front:orders", go.Count);
+        }
+
+        /// <summary>What the rules say beside an order they allow: the task reads it with what became of the order, and I with this report or the next, once.</summary>
+        private static void Note(FrontOrder f, FrontVerdict v)
+        {
+            if (string.IsNullOrWhiteSpace(v.Note) || v.Note == f.Note) return;
+            f.Note = v.Note;
+            if (!ForReport.Contains(v.Note)) ForReport.Add(v.Note);
         }
 
         /// <summary>The order as the game's door takes it, made of the verdict's own text (FrontVerdict.Order), its next ones too: with the card's limit and with ids. Never of what the answer wrote.</summary>
@@ -1052,6 +1056,7 @@ namespace BannerlordAgents
                 return;
             }
             f.Order = v.Order ?? f.Order;
+            Note(f, v);
             ToTheDoor(f, order, null);
         }
 
@@ -1143,7 +1148,6 @@ namespace BannerlordAgents
             foreach (FrontOrder o in fresh.Where(o => o.State == FrontOrder.Waits).Take(FrontReports.MostNamed)) o.Reported = true;
             facts.AddRange(ForReport.Select(l => Upper(l.TrimEnd('.')) + "."));
             ForReport.Clear();
-            if (stands && NoneFree()) facts.Add("None of our castles and towns is free of a siege: a lord who pulls back goes to the nearest, besieged or not.");
             if (ask != null && !say.Contains(ask)) facts.Add("It asks you: " + ask);
             LieutenantWindow.Add(first, Voice, false);
             if (!string.IsNullOrEmpty(detail)) LieutenantWindow.Add(detail, Voice, false);
@@ -1321,7 +1325,9 @@ namespace BannerlordAgents
             if (_on && term == _term) MyOwnOrders();
             if (!_on || term != _term) { Drop(f, "the task was over before its turn came"); return; }
             if (on && !FrontCard.In(Book.Running.Lords, f.Lord)) { Drop(f, NameOf(f.Lord) + " is off the card since"); return; }
-            f.Order = FrontRules.Judge(f.Order, Book.Running, GameNow(f)).Order ?? f.Order;
+            FrontVerdict v = FrontRules.Judge(f.Order, Book.Running, GameNow(f));
+            f.Order = v.Order ?? f.Order;
+            Note(f, v);
             ToTheDoor(f, order, n);
         }
 

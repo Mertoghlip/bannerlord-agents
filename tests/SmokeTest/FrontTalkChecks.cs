@@ -1696,6 +1696,7 @@ namespace SmokeTest
             {
                 Settlement castle = Settlement.Find("castle_mine"), town = Settlement.Find("town_far");
                 Clan theirs = town.OwnerClan;
+                double around = FrontRules.Around;
                 string Nearest() => FrontTalk.GameNow().NearestOurs(new double[] { 0, 0 });
                 JObject chat = HandOver();
                 Put(town.Town, "_ownerClan", _beorn.Clan);
@@ -1707,15 +1708,26 @@ namespace SmokeTest
                     Its(Number(chat), "\"say\": \"The castle is besieged.\"");
                     bool quiet = !Kept("front").Last().Contains("free of a siege");
                     _check(free == "castle_mine" && castle.IsUnderSiege && other == "town_far" && quiet, "lieutenant.task-where: a besieged place isn't the nearest a lord may pull back to while another is free (" + free + ", " + other + ")");
-                    Put(town.Town, "_ownerClan", theirs);
+                    Put(town, "SiegeEvent", Bare<TaleWorlds.CampaignSystem.Siege.SiegeEvent>());
+                    // nothing but the card's own place is in the area now, so only a retreat leads to the town
+                    FrontRules.Around = -1;
+                    Take();
+                    chat = Report1();
+                    string back = Goto("lord_girion").Replace("castle_mine", "town_far"), too = Goto("lord_beorn").Replace("castle_mine", "town_far");
+                    Its(Number(chat), Orders1(back, too) + ", \"say\": \"They pull back.\"");
+                    Clock();
+                    string first = Kept("front").Last();
                     chat = Report1();
                     Its(Number(chat), "\"say\": \"The castle is still besieged.\"");
+                    string second = Kept("front").Last();
                     var card = new FrontCard { Hold = { "castle_mine" }, Lords = { "lord_girion" } };
                     string area = string.Join(" / ", FrontReports.Area(Runner.WorldFor(Hour(112001, true)), card, null, 45)), calm = string.Join(" / ", FrontReports.Area(Runner.WorldFor(Hour(112001, false)), card, null, 45));
-                    _check(Nearest() == "castle_mine" && Kept("front").Last().Contains("None of our castles and towns is free of a siege") && area.Contains("NONE OF YOUR CASTLES AND TOWNS IS FREE") && !calm.Contains("NONE OF YOUR"),
-                           "when none is free it is the nearest all the same, and the report says so, as does what the front reads (" + Nearest() + " | " + Kept("front").Last() + ")");
+                    _check(Nearest() == null && _given.Count == 2 && first.Split(new[] { "No castle or town of ours is free of a siege, town_far neither." }, StringSplitOptions.None).Length == 2 && !second.Contains("free of a siege"),
+                           "contract: when none is free a lord may go to any of ours, and the report says so, once (" + Given() + " | " + first + " | " + second + ")");
+                    _check(Lines(chat, "orders").Count(l => l.Contains("o castle or town of ours is free of a siege")) == 2 && area.Contains("NONE OF YOUR CASTLES AND TOWNS IS FREE") && !calm.Contains("NONE OF YOUR"),
+                           "the front reads so beside each such order, and among its places before it gives one (" + All1(chat, "orders") + ")");
                 }
-                finally { Put(castle, "SiegeEvent", null); Put(town.Town, "_ownerClan", theirs); }
+                finally { FrontRules.Around = around; Put(town, "SiegeEvent", null); Put(castle, "SiegeEvent", null); Put(town.Town, "_ownerClan", theirs); }
             }
 
             private void WhatItReplaces()
