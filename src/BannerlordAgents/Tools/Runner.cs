@@ -1721,7 +1721,7 @@ namespace BannerlordAgents.Tools
         /// <summary>The game's side has made him hold instead of the move at the player that is in force here (Orders.Rests): it waits here too, and is tried again each hour (Issue).</summary>
         public static void Waits(int id)
         {
-            if (!ById.TryGetValue(id, out ToolInstance t) || !t.HasCurrent || !(t.Current.Verb == "defend" || Strikes(t, t.Current))) return;
+            if (!ById.TryGetValue(id, out ToolInstance t) || !t.HasCurrent || !(t.Current.Verb == "defend" || t.Current.Verb == "raid" || Strikes(t, t.Current))) return;
             if (!t.HasPending) { t.Pending = t.Current; t.HasPending = true; }
             t.Current = new Move { Verb = "hold" };
             t.Rested = true;
