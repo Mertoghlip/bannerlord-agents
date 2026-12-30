@@ -62,6 +62,7 @@ namespace SmokeTest
                 Part("one answer together", Together);
                 Part("a task begins", Begins);
                 Part("a card that differs", Differs);
+                Part("a card I hadn't seen", Unseen);
                 Part("one more task", OneMore);
                 Part("a change", Changes);
                 Part("lords who leave", Leavers);
@@ -993,6 +994,8 @@ namespace SmokeTest
                 // a word the order has no field for, with somebody or some place in it that isn't the task's
                 Without("contract 1: a lord who isn't the task's, named under a word of its own, isn't given with the order", "lord_b2", l, c, J("{'lord':'lord_a1','do':'defend','at':'castle_R2','escort':'lord_b2'}"), J("{'lord':'lord_a1','do':'defend','at':'castle_R2','with':['lord_a2','lord_b2']}"),
                         J("{'lord':'lord_a1','do':'defend','at':'castle_R2','settings':{'escort':'lord_b2'}}"), J("{'lord':'lord_a1','do':'defend','at':'castle_R2','then':{'do':'goto','at':'town_R1','escort':'lord_b2'}}"));
+                Without("contract 1: nor in \"each\", which the war room takes apart before", "lord_b2", l, c, J("{'lord':'lord_a1','each':['lord_a2','lord_b2'],'do':'defend','at':'castle_R2'}"));
+                Barred("lieutenant.task-whom: \"each\" is no lord: an order that still has it in the place of one isn't given", l, c, J("{'each':['lord_a1','lord_b2'],'do':'defend','at':'castle_R2'}"), J("{'each':['lord_a1'],'do':'defend','at':'castle_R2'}"));
                 Without("contract 1: nor a place outside the area", "castle_F1", l, c, J("{'lord':'lord_a1','do':'defend','at':'castle_R2','to':'castle_F1'}"), J("{'lord':'lord_a1','do':'defend','at':'castle_R2','settings':{'at':'castle_F1'}}"), J("{'lord':'lord_a1','do':'defend','at':'castle_R2','next':{'do':'goto','at':'castle_F1'}}"),
                         J("{'lord':'lord_a1','do':'harass','at':'town_M3','guard_at':['castle_F1']}"));
             }
@@ -1578,6 +1581,72 @@ namespace SmokeTest
                     bool waits = Facts(b.Shown) == Facts(other), early = b.Begin(null, 7, true, 5, 1010) != null && b.Running == null, then = b.Begin(null, 8, true, 6, 1020) == null && Facts(b.Running) == Facts(other);
                     Check(held && waits && early && then, "lieutenant.task-begins: a yes with a card that differs in " + what + " begins nothing; it is shown, waits, and begins only with words I type after I could read it (held " + held + ", waits " + waits + ", not by older words " + early + ", then begun " + then + ")");
                 }
+            }
+
+            /// <summary>
+            /// A late answer to an older message can show a card after I wrote my yes. The number of the last answer I had doesn't tell; whether the card stood in the window does. Either of the two is enough
+            /// to refuse.
+            /// </summary>
+            private void Unseen()
+            {
+                Land l = Front();
+                string card = Facts(Card(null, l));
+                foreach (bool written in new[] { false, true })
+                {
+                    string how = written ? ", with the card written out" : "";
+                    FrontBook b = Waiting(l);
+                    string why = b.Begin(written ? Card(null, l) : null, 9, true, 8, 1000, false);
+                    Check(!string.IsNullOrWhiteSpace(why) && b.Running == null, "lieutenant.unread-proposal: a card that came into the window only after I wrote my yes doesn't begin, however new the last answer I had" + how + " (" + why + ")");
+                    Check(Facts(b.Shown) == card, "lieutenant.unread-proposal: it goes on waiting" + how + " (" + Facts(b.Shown) + ")");
+                    why = b.Begin(null, 10, true, 9, 1010, true);
+                    Check(why == null && Facts(b.Running) == card && b.Running.Given == 10, "lieutenant.task-begins: and my next yes begins it" + how + " (" + (why ?? Whole(b.Running)) + ")");
+                    b = Waiting(l);
+                    Check(b.Begin(written ? Card(null, l) : null, 9, true, 4, 1000, true) != null && b.Running == null, "lieutenant.unread-proposal: seen, but the last answer I had is older than the one that showed it: it doesn't begin either" + how);
+                    b = Waiting(l);
+                    Check(b.Begin(written ? Card(null, l) : null, 9, false, 8, 1000, true) != null && b.Running == null, "lieutenant.my-word: nor by words I didn't type, though I saw it" + how);
+                    b = Waiting(l);
+                    why = b.Begin(written ? Card(null, l) : null, 9, true, 8, 1000, true);
+                    Check(why == null && b.Running?.Given == 9, "lieutenant.task-begins: seen and read, it begins" + how + " (" + (why ?? Whole(b.Running)) + ")");
+                }
+                // a change that waits
+                FrontBook run = Running(l);
+                run.Change(J("{'stay':1}"), 9, false, l.World);
+                string whole = Whole(run.Running), no = run.Begin(null, 12, true, 11, 1100, false);
+                Check(!string.IsNullOrWhiteSpace(no) && Whole(run.Running) == whole && run.Shown?.Stay == 1, "lieutenant.unread-proposal: a changed card I hadn't seen when I wrote my yes doesn't hold, and goes on waiting (" + no + "; " + Facts(run.Shown) + ")");
+                no = run.Begin(null, 13, true, 12, 1110, true);
+                Check(no == null && run.Running.Stay == 1, "lieutenant.task-changed: with my next yes it does (" + (no ?? Facts(run.Running)) + ")");
+                // the number by which the talk knows whether it is still the same card
+                var book = new FrontBook();
+                int none = book.Showing;
+                book.Show(Card(null, l), 5);
+                int first = book.Showing;
+                book.Show(Card(null, l), 7);
+                int again = book.Showing;
+                book.Show(Card(o => o["lords"] = new JArray(((JArray)o["lords"]).Reverse().ToArray()), l), 8);
+                int turned = book.Showing;
+                book.Show(Card(o => o["stay"] = 1, l), 9);
+                int second = book.Showing;
+                book.Show(Card(null, l), 10);
+                int back = book.Showing;
+                Check(first != none && second != first && back != second && back != first, "contract 1: Showing is a new number for each card shown that differs from the one that waits, also for one that waited before (" + none + ", " + first + ", " + second + ", " + back + ")");
+                Check(again == first && turned == first, "contract 1: and the same number when the same card is shown again, its lords in another order too (" + first + ", " + again + ", " + turned + ")");
+                book.Begin(null, 12, true, 11, 1000);
+                book.End("done");
+                book.Show(Card(null, l), 13);
+                Check(book.Showing != back, "contract 1: once it has begun it waits no more: shown again, it is a new one (" + back + ", " + book.Showing + ")");
+                foreach (var (what, change) in OneThing())
+                {
+                    FrontBook b = Waiting(l);
+                    int old = b.Showing;
+                    b.Show(Card(change, l), 7);
+                    Check(b.Showing != old, "contract 1: a card that differs in " + what + " has a new number (" + old + ", " + b.Showing + ")");
+                }
+                run = Running(l);
+                int before = run.Showing;
+                run.Change(J("{'stay':1}"), 9, false, l.World);
+                int changed = run.Showing;
+                run.Change(J("{'stay':0}"), 10, false, l.World);
+                Check(changed != before && run.Showing != changed, "contract 1: a changed card that waits has one too, and the next change another (" + before + ", " + changed + ", " + run.Showing + ")");
             }
 
             private void OneMore()
@@ -2426,8 +2495,19 @@ namespace SmokeTest
                     // ordered away since the card that waits was shown; told: whom the news may name though he was on no task yet
                     HashSet<string> away = new HashSet<string>(), told = new HashSet<string>();
                     var did = new List<string>();
+                    var numbers = new HashSet<int>();
                     void Wrong(string how) => wrong.Add(how + " after: " + string.Join("; ", did.Skip(Math.Max(0, did.Count - 8))));
-                    void Show(FrontCard c) { b.Show(c, chat); wait = Facts(c); waits = chat; ofRunning = false; away.Clear(); did.Add("card shown in the answer to " + chat); }
+                    void Show(FrontCard c)
+                    {
+                        int before = b.Showing;
+                        // one lord ordered away: whether the card that waits is then still the one that was shown is open
+                        bool open = away.Count > 0, same = b.Shown != null && Facts(b.Shown) == Facts(c);
+                        numbers.Add(before);
+                        b.Show(c, chat);
+                        if (!open && (same ? b.Showing != before : !numbers.Add(b.Showing))) Wrong("Showing is " + b.Showing + " after " + before + " for " + (same ? "the same card" : "another card"));
+                        numbers.Add(b.Showing);
+                        wait = Facts(c); waits = chat; ofRunning = false; away.Clear(); did.Add("card shown in the answer to " + chat);
+                    }
                     for (int step = 0; step < 30; step++)
                     {
                         chat += r.Next(1, 3);
@@ -2436,13 +2516,13 @@ namespace SmokeTest
                         if (what <= 1 || (what <= 3 && wait == null)) Show(Card(Some, l));
                         else if (what <= 5)
                         {
-                            bool typed = r.Next(4) > 0;
+                            bool typed = r.Next(4) > 0, seen = r.Next(6) > 0;
                             int read = r.Next(3) > 0 ? chat - 1 : Math.Max(0, waits - r.Next(1, 3));
                             FrontCard asked = r.Next(2) == 0 || wait == null ? null : r.Next(4) > 0 ? FrontCard.Read(JObject.Parse(b.Shown.ToJson().ToString()), l.World, out _) : Card(Some, l);
                             string without = wait == null ? null : Turn(wait, new JObject { ["lords"] = new JArray(On(wait).Where(x => !away.Contains(x)).ToArray()) });
-                            bool differs = asked != null && Facts(asked) != wait && Facts(asked) != without, nobody = wait != null && On(without).Count == 0, may = (run == null || ofRunning) && wait != null && typed && read >= waits && !differs && !nobody;
-                            string no = b.Begin(asked, chat, typed, read, hours);
-                            did.Add("yes " + chat + (typed ? "" : " not typed") + ", read " + read + (differs ? ", another card" : ""));
+                            bool differs = asked != null && Facts(asked) != wait && Facts(asked) != without, nobody = wait != null && On(without).Count == 0, may = (run == null || ofRunning) && wait != null && typed && seen && read >= waits && !differs && !nobody;
+                            string no = b.Begin(asked, chat, typed, read, hours, seen);
+                            did.Add("yes " + chat + (typed ? "" : " not typed") + (seen ? "" : " before it was shown") + ", read " + read + (differs ? ", another card" : ""));
                             if ((no == null) != may) { Wrong("it " + (may ? "didn't begin: " + no : "began")); break; }
                             if (may) { if (run == null) { since = hours; gone.Clear(); b.News(); begun++; } else changed++; run = without; given = chat; wait = null; ofRunning = false; away.Clear(); }
                             else
@@ -2508,6 +2588,7 @@ namespace SmokeTest
                         else
                         {
                             b = Reloaded(b, r.Next(2) == 0 ? null : Running(l));
+                            numbers.Clear();
                             loads++;
                             did.Add("saved and loaded");
                             if (b.Shown == null && wait != null) Show(Card(Some, l));   // whether a card goes on waiting over a load is open
