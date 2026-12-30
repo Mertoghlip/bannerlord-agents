@@ -641,7 +641,7 @@ namespace SmokeTest
                     string how = " (before the call: " + was + "; after it: " + called + "; after LieutenantWindow.Frame(): " + framed + ")";
                     _check(asked && !LieutenantWindow.IsOpen, "contract, the button: with the window open, it closes in the next frame" + how);
                     _check(box != null && (none ? box.Tells : box.Whom != null) && Boxes.Count == before + 1 && Stand == stand, "contract, the button: and " + wanted + " comes in that same frame, once: " + Shown(box) + ", " + (Boxes.Count - before) + how);
-                    // the map isn't up yet: it waits until it is, and comes once
+                    // the map isn't up: the window closes, and what I asked for is dropped; it doesn't come later by itself
                     WindowOpens(false);
                     before = Boxes.Count;
                     vm.ExecuteGrain();
@@ -649,13 +649,15 @@ namespace SmokeTest
                     int early = Boxes.Count - before;
                     was = TheWindow();
                     LieutenantWindow.MapUp = () => true;
-                    LieutenantWindow.Frame();
-                    int then = Boxes.Count - before;
+                    for (int i = 0; i < 4; i++) { LieutenantWindow.Frame(); Next(); }
+                    _check(early == 0 && Boxes.Count == before, "contract, the button: the map isn't up: no box comes, however many frames pass, nor later when it is up (" + early + ", then " + (Boxes.Count - before) + "; " + was + "; then " + TheWindow() + ")");
+                    // pressed again, with the map up
+                    WindowOpens(true);
+                    before = Boxes.Count;
+                    vm.ExecuteGrain();
+                    for (int i = 0; i < 4; i++) { LieutenantWindow.Frame(); Next(); }
                     box = Boxes.Count > before ? Boxes[Boxes.Count - 1] : null;
-                    for (int i = 0; i < 4; i++) { Next(); LieutenantWindow.Frame(); }
-                    Next();
-                    _check(early == 0, "contract, the button: the map isn't up: no box comes, however many frames pass (" + early + "; " + was + ")");
-                    _check(then == 1 && box != null && (none ? box.Tells : box.Whom != null) && Boxes.Count == before + 1, "contract, the button: once it is up, " + wanted + " comes with the next frame, one and not two (" + then + ", then " + (Boxes.Count - before) + ": " + Shown(box) + "; " + TheWindow() + ")");
+                    _check(box != null && (none ? box.Tells : box.Whom != null) && Boxes.Count == before + 1, "contract, the button: pressed again with the map up, " + wanted + " comes, one and not two (" + (Boxes.Count - before) + ": " + Shown(box) + "; " + TheWindow() + ")");
                 }
                 finally { view.SetValue(null, null); layer.SetValue(null, null); LieutenantWindow.MapUp = null; }
             }
