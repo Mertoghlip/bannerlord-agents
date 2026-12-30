@@ -331,6 +331,9 @@ namespace BannerlordAgents.WarRoom
             string more = OfTheReport(_talk, report, hours, Ids(chat["card"], chat["news"], chat["lords"], chat["area"]), lords.Count > 0, area.Count > 0);
             if (more.Length > 0) sb.Append("FROM THE REALM'S REPORT OF THIS HOUR (only what names your lords, your places and the enemies near them)\n\n").Append(more).Append('\n');
             Block(sb, "WHAT YOU PROPOSED TO YOUR RULER", Lines(chat["proposals"]));
+            Block(sb, "YOUR QUESTION TO YOUR RULER, STILL OPEN (write it in \"ask\" again as long as it stands)", Lines(chat["question"]));
+            // what the game's side sends beyond that, it sends for the front to know: under the field's own name, whole
+            foreach (KeyValuePair<string, JsonNode> other in chat.Where(p => p.Value != null && !Known.Contains(p.Key))) Block(sb, other.Key.Replace('_', ' ').ToUpperInvariant(), Lines(other.Value));
 
             List<string> words = Lines(chat["words"], "");
             if (words.Count > 0) Block(sb, "WHAT YOUR RULER SAID ABOUT THIS FRONT SINCE YOUR LAST LOOK", words.Select(w => "\"" + w.Trim().Trim('"') + "\"").ToList());
@@ -340,6 +343,13 @@ namespace BannerlordAgents.WarRoom
             sb.Append('\n');
             return sb.ToString().Replace("\r\n", "\n");
         }
+
+        /// <summary>The fields of a message that have a place of their own in what the front reads, or that say which game and which hour it is of.</summary>
+        private static readonly HashSet<string> Known = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "number", "kind", "date", "hours", "campaign", "realm", "realm_name", "ruler", "load_id", "loaded_at", "save_history", "run", "arm", "card", "card_words", "news", "words", "lords", "area", "orders",
+            "proposals", "question", "report_due", "answers_left"
+        };
 
         private static string Asked(string kind) => kind switch
         {
