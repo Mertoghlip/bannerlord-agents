@@ -1,0 +1,177 @@
+# The word of the realm's agent: What a realm's agent can tell the commander of its army for a battle against me, and what that word does there.
+- id: battle-word.talk
+  kind: decision
+  says: The enemy's commander and its realm's agent talk with each other. For a battle the realm's agent can give the commander a word, and afterwards it learns from the commander why the battle went as it did.
+  note: "My words, Dec 30, 2026, in the middle of the first battle at the bridge: \"Further, the battle agent and campaign agents should be able to talk to each other as well (for example, it fails to take the bridge. Then, the campaign agent should know why so it can change its strategy accordingly. The campaign agent should also be able to give the battle agent a prompt, for example to take the bridge at all costs, or to retreat after x amounts of losses etc.)\""
+- id: battle-word.word
+  kind: term
+  says: "A word is what a realm's agent tells the commander for battles against me: free text and, if it likes, losses at which to retreat, or 'at all costs'. Any one of these is enough."
+  uses: [battle-words.agent]
+- id: battle-word.whom-for
+  kind: rule
+  says: A word is given for the whole realm, for one lord whenever he leads the army, or for one place, which is a castle, a town, a village or a spot on the map.
+  uses: [battle-word.word]
+  because: [battle-word.talk]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center. Spots count as places because a bridge has no castle, town or village of its own: my example was a bridge, and the realms' agents know the crossings as spots."
+- id: battle-word.stands
+  kind: rule
+  says: A word stands until its realm's agent changes or ends it, or until the time it was given for is up. One given anew for the same realm, lord or place takes the place of the old one, all of it.
+  uses: [battle-word.whom-for]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: it is given like an order, and an order stands too. Nobody is woken when its time is up; the page shows that it is gone."
+- id: battle-word.one-counts
+  kind: rule
+  says: "Of several words that fit a battle only one counts: the one for the lord who leads the army, else the one for the place, else the one for the realm. The commander reads that one alone."
+  uses: [battle-word.whom-for, battle-word.place-fits]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center. That the others aren't even mentioned: two words that disagree would only cost it time, and the realm's agent learns from the report which one counted."
+- id: battle-word.leading-realm
+  kind: rule
+  says: When lords of several realms fight on one side, only the words of the realm whose lord leads it are looked at.
+  uses: [battle-word.one-counts]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: the plan the commander gets is that realm's too (battle-talk.for-whom)."
+- id: battle-word.place-fits
+  kind: rule
+  says: A word for a place counts for a battle at that place, and for one in the open that is no farther from it on the map than a set distance. Of several such places the nearest one's word counts.
+  uses: [battle-word.place-near]
+  note: "Settled by the battle agent's chat on Dec 30, 2026: the game names no place for a battle in the open, so without a distance no word for a place could ever count at a bridge."
+- id: battle-word.place-near
+  kind: setting
+  says: How far from a place on the map a battle in the open may be fought and still count as one at it.
+  value: 6
+  min: 1
+  max: 30
+  unit: map units
+  note: The distance from which on our orders count an enemy as being at a place.
+- id: battle-word.clock-stands
+  kind: fact
+  says: While a battle of mine loads and runs, the campaign's clock stands still. No wake of a realm's agent goes out then, but an answer it was already writing can still arrive.
+  known_from: read
+  where: "BridgeBehavior.OnHourlyTick, Brain.PublishSeat; AgentChannel reads the orders folder on its own thread, whether the clock runs or not"
+  version: 1.4.8
+- id: battle-word.at-once
+  kind: rule
+  says: A word counts from the moment the answer that brings it is read, also while the campaign's clock stands still, and also when that answer holds nothing else.
+  uses: [battle-word.stands]
+  because: [battle-word.clock-stands]
+  note: "Settled by the battle agent's chat on Dec 30, 2026: an order waits for the clock, and a word that did would come after the battle it was meant for."
+- id: battle-word.holds
+  kind: rule
+  says: The word that stands when the fight begins holds for the whole battle. What the realm's agent changes after that counts for later battles only.
+  uses: [battle-word.one-counts, battle-words.fight-begins]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: in the fight the commander has no time for a second word, and the report can say plainly what became of one."
+- id: battle-word.told
+  kind: rule
+  says: The commander reads the word with its first wake, marked as its realm's. If there is none, it is told so and goes by its own judgement.
+  uses: [battle-word.one-counts, battle-talk.wake]
+  because: [battle-word.talk]
+- id: battle-word.told-changed
+  kind: rule
+  says: If the word changes while the field loads, the commander is told so with its next wake, that for its plan or at the latest that at the fight's beginning, and gets the whole word as it is then.
+  uses: [battle-word.told, battle-word.holds]
+  because: [battle-word.clock-stands]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center. Already with the wake for the plan: the field loads for minutes, and the plan is then made on the right word."
+- id: battle-word.binds
+  kind: rule
+  says: The word binds the commander like an order. When it goes against the word all the same, it says why in its answer, and its realm's agent reads that in the report.
+  uses: [battle-word.told]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center."
+- id: battle-word.losses
+  kind: rule
+  says: The losses in a word are a number of men, or a share of all men of its side in this battle, those still to come included. When both are given, the one reached first counts.
+  uses: [battle-word.word, battle-word.lost-men]
+  because: [battle-word.talk]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: against the men on the field alone the same share would be reached much too early, since a large army comes in little by little."
+- id: battle-word.lost-men
+  kind: term
+  says: Lost for the word are the men who fell, the wounded among them, and those who panicked and ran off the field. Men who left it on an order to retreat are not lost.
+  because: [battle-retreat.broke-lost]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: these are the men a retreat doesn't bring back either."
+- id: battle-word.reached
+  kind: rule
+  says: When the losses in its word are reached, the commander is woken for that, once. From then on each wake says since when they are passed, and how many men are lost by now.
+  uses: [battle-word.losses, battle-talk.causes]
+  because: [battle-word.talk]
+- id: battle-word.only-a-wake
+  kind: rule
+  says: "Code orders no retreat because of a word. Losses that are reached are a wake and nothing else: what comes of it is the commander's to order."
+  uses: [battle-word.reached]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: nothing of mine orders for an agent."
+- id: battle-word.at-all-costs
+  kind: rule
+  says: "At all costs, there is no retreat: the commander's 'retreat' is refused with that reason, as an order, as a next one and as a step of a written order, also where the battle itself would allow one."
+  uses: [battle-word.word, battle-retreat.none-there]
+  because: [battle-word.talk]
+- id: battle-word.costs-attack
+  kind: rule
+  says: "At all costs, a commander who stands idle as the attacker is asked for an attack alone, not for a retreat."
+  uses: [battle-word.at-all-costs, battle-attack.asked]
+  note: Settled by the battle agent's chat on Dec 30, 2026.
+- id: battle-word.not-both
+  kind: rule
+  says: A word that says 'at all costs' and names losses as well is refused when it is given.
+  uses: [battle-word.at-all-costs, battle-word.losses]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: the two contradict each other, and nobody could say in the fight which of them was meant."
+- id: battle-word.no-retreat-there
+  kind: rule
+  says: Where a battle allows no retreat, losses in a word don't hold. The commander is told so with the word and isn't woken for them, and the report tells its realm's agent.
+  uses: [battle-word.losses, battle-retreat.where-allowed, battle-report.word-kept]
+  note: Settled by the battle agent's chat on Dec 30, 2026, with the command center.
+- id: battle-word.refused
+  kind: rule
+  says: A word with a fault is refused as a whole, and every fault is named. What stood until then for the same realm, lord or place stays in force.
+  uses: [battle-word.stands]
+  note: "Settled by the battle agent's chat on Dec 30, 2026: half a word could mean the opposite of the whole one. The agent's other words and orders in that answer count all the same."
+- id: battle-word.answered
+  kind: rule
+  says: "Each word is answered as an order is: whether it was kept, changed, ended or refused, and what stands now. A part of it that nobody knows is named there and left out."
+  uses: [battle-word.refused]
+  note: "Settled by the battle agent's chat on Dec 30, 2026: a number written under a wrong name would otherwise be gone without a word to anybody."
+- id: battle-word.page
+  kind: rule
+  says: All words in force stand on a page that the game keeps for the realm's agent, each with whom it is for, when it was given and how long it holds.
+  uses: [battle-word.stands]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, on the campaign agents' advice: without it the agent forgets them when a new conversation takes over."
+- id: battle-word.most
+  kind: setting
+  says: How many words one realm's agent can have in force at the same time.
+  value: 12
+  min: 1
+  max: 50
+  unit: words
+  note: As many as watches.
+- id: battle-word.longest
+  kind: setting
+  says: How long the free text of one word may be.
+  value: 1000
+  min: 100
+  max: 4000
+  unit: characters
+- id: battle-word.limits
+  kind: rule
+  says: One word more than the most there can be in force is refused, and so is a text that is too long. Nothing of a word is ever cut.
+  uses: [battle-word.most, battle-word.longest, battle-word.refused]
+  note: Settled by the battle agent's chat on Dec 30, 2026.
+- id: battle-word.with-the-save
+  kind: rule
+  says: The words in force are kept beside each save. A load brings back exactly those, at once. None given later is among them, and one that was ended later stands again.
+  uses: [battle-word.stands]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, on the campaign agents' advice. At once, because after a load a battle can open before the realm's first hour, for which its watches wait."
+- id: battle-word.no-file
+  kind: rule
+  says: When a save has no such file of its own, no word is in force after its load. The realm's agent is told so together with what else is not in force.
+  uses: [battle-word.with-the-save]
+  note: Settled by the battle agent's chat on Dec 30, 2026.
+- id: battle-word.nobody-waits
+  kind: rule
+  says: "Nothing ever waits for a word: not the loading, not the commander's first wake and not the fight. A missing or broken one never keeps a battle from going on."
+  uses: [battle-word.told]
+- id: battle-word.only-realms
+  kind: rule
+  says: "Only the agent of a realm I fight can give a word. My lieutenant can neither give one nor gets one: my own side is mine to command."
+  uses: [battle-word.word]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: my lieutenant hears me in the battle itself."
+- id: battle-word.instructions
+  kind: rule
+  says: The instructions of the realms' agents say that there is a commander, how a word is given, what it does and where its reports are, and never when to use one. When nobody plays in person they say none of it.
+  uses: [battle-talk.knows-facts-only]
+  because: [battle-word.talk]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center. Both sets of instructions have the same words."
