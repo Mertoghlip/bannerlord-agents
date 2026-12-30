@@ -273,6 +273,7 @@ namespace SmokeTest
             SupplyEndsTests();   // Dec 24: how a supply order ends on the game's side (the entries supply.ends and supply.next)
             OrderAgainTests();   // Dec 24: back to the place an order left him standing at, and the same order given again
             RecruitDaysTests();   // Dec 24: the recruit order's longest time, its own rule in recruit.json
+            CampAttackedChecks();   // Dec 30: a battle at a siege camp of ours, which has no place of its own when it is outside the walls
             SaveExitTests(root);
             BattleRecord0340Tests(root);
             BattleRecord0341Tests(root);

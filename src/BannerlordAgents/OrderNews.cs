@@ -112,11 +112,14 @@ namespace BannerlordAgents
         {
             // a relief for a place we besiege, and a siege that ends undone
             Sort(Topic.Relief,
+                "Your siege camp at {at} is attacked:",
                 "A relief is coming to {at}:",
                 "A relief of strength ~ is already coming to {at}, against ~, while {lord} is still on his way there",
                 "{lord} holds off besieging {at}: the relief",
                 "{lord} storms {at} as soon as the camp may, by your bar: the relief",
                 "{lord} lifts the siege of {at} by your bar: the relief",
+                "{lord} pulls back from the siege of {at} by your limit:",
+                "The limit at which {lord} would pull back from the siege of {at} is reached:",
                 "{lord} lifted the siege of {at}, but no castle or town of yours is free",
                 "The siege of {at} is given up: ~ is needed to help ~, fighting {foe}^",
                 "The siege of {at} is given up for the fight against {foe}, which {lord} cannot reach in time",
@@ -132,6 +135,7 @@ namespace BannerlordAgents
                 "{lord} rides with all haste to relieve ~, fighting {foe}{spot}",
                 "{lord} rides with all haste to relieve {friend}, fighting {foe}^",
                 "{lord} turns back from helping {friend} against {foe}:",
+                "{lord} leaves the siege of {at} for want of food.",
                 "{friend}, whom {lord} followed, is gone (",
                 "{friend}, whom {lord} backed as a reserve, is gone (",
                 "{friend}'s party is gone, so {lord} could not join its army",
@@ -212,6 +216,7 @@ namespace BannerlordAgents
                 "{foe} leads your siege camp at {at} and has no siege order");
             Sort(Topic.Guard,
                 "{lord} has stayed inside {at} for ",
+                "{lord} is inside {at}, home from the siege of ",
                 "{lord} has sheltered inside {at} for ",
                 "{lord} stays at {at}, although it would not hold against {foe} marching on it",
                 "{foe} (strength ~) marches on {at}, which would not hold against that, even with {lord} inside. {lord2} still rides in",
@@ -283,7 +288,9 @@ namespace BannerlordAgents
                                                         + @"shadows|defends|besieges|raids|besiege|defend|garrison|harass|raid|relieve|rest|sell|screen|supply|hunt|reserve|disband)\b.*?)(?: \([a-z_]+ .*|, with .*|, then .*)?$");
         // its reasons that are no "done" (lieutenant.news-grave): he is beaten or taken, the place is lost or shut in, or it ended undone
         private static readonly Regex WhyBeaten = Rule(@"taken prisoner|\bdied\b|\bbeaten\b|party is gone"), WhyLost = Rule(@" fell to | is no longer yours or an ally's| is under siege"),
-                                      WhyFailed = Rule(@"\bcould not\b|\bcannot\b|the lord is no longer in |joined another lord's army|can no longer give recruits|no food to spare|is no castle or town|\brefused\b|\bfailed\b");
+                                      WhyFailed = Rule(@"\bcould not\b|\bcannot\b|the lord is no longer in |joined another lord's army|can no longer give recruits|no food to spare|is no castle or town|\brefused\b|\bfailed\b"),
+                                      // the only reasons that say it was done, or that I or my lieutenant wanted something else: any other left it undone (too little gold for the recruits, say)
+                                      WhyDone = Rule(@"^(?:called to|joined|handed over|released by|replaced by|the ranks are full|three days at|nothing left to recruit|the target is) |\bneeds no food\b| was taken\b| has been looted\b| is no longer an enemy|\bled by the game\b|\bis done\b");
 
         // what an order says of a watch: the parties it names, without their numbers and what they do
         private static readonly Regex Sees = Rule(@"^(?<lord>.+?)(?:, keeping watch at (?<at>.+?)(?:, sees |: )|'s screen near (?<at>.+?) sees )(?<seen>.+)$");
@@ -421,7 +428,7 @@ namespace BannerlordAgents
 
         private static string Without(string text, string name) => string.IsNullOrEmpty(name) ? text : text.Replace(name, "");
 
-        private static Topic Why(Line l, string why) => WhyLost.IsMatch(why) ? Topic.Lost : WhyBeaten.IsMatch(why) ? Topic.Lords : WhyFailed.IsMatch(why) ? Topic.Failed : ByItsWords(l, why) ?? Topic.Over;
+        private static Topic Why(Line l, string why) => WhyLost.IsMatch(why) ? Topic.Lost : WhyBeaten.IsMatch(why) ? Topic.Lords : WhyFailed.IsMatch(why) ? Topic.Failed : WhyDone.IsMatch(why) ? Topic.Over : ByItsWords(l, why) ?? Topic.Failed;
 
         /// <summary>Is a sentence among those sorted here (the smoke test asks for every one of the library's)?</summary>
         internal static bool Knows(string text) => !ReadOut(new Line { Text = text }, text).Key.StartsWith("said|", StringComparison.Ordinal);

@@ -72,6 +72,8 @@ namespace BannerlordAgents
         public List<HistoryStep> Before = new List<HistoryStep>();
         /// <summary>The save loaded (null: a new game, or not known) and how its history was found: marked, unmarked, new.</summary>
         public string Save, Found = "unmarked";
+        /// <summary>The gifts of grain under way when the loaded save was made (GrainGifts.InSave); null when its note says nothing of them, as one from before Dec 30.</summary>
+        public JObject Grain;
 
         /// <summary>Did this record, written by session load at in-game hour hours, happen in this game's history?</summary>
         public bool Holds(string load, double hours)
@@ -147,6 +149,7 @@ namespace BannerlordAgents
                     if (double.IsNaN(h) || double.IsNaN(loadedAt) || Math.Abs(h - loadedAt) > 0.05) continue;
                     History marked = FromNote(o);
                     marked.Load = load ?? "";
+                    marked.Grain = o["grain"] as JObject;
                     return marked;
                 }
             History u = Unmarked(load, loadedAt);
@@ -176,9 +179,10 @@ namespace BannerlordAgents
         }
 
         /// <summary>The note to write when this session saves: the save, its hour, this session, and this session's history.</summary>
-        public object NoteFor(string save, double hours) => new
+        public object NoteFor(string save, double hours, JObject grain = null) => new
         {
             Type = "save", Save = save, Load = Label, Hours = hours, Date = Text.When(hours),
+            Grain = grain,   // the gifts of grain under way then (Dec 30, GrainGifts.InSave)
             // each step's wall as its note wrote it; this save's with its offset from UTC (0.21.5)
             Before = Before.Select(s => new { s.Load, Until = double.IsNaN(s.Until) ? (double?)null : s.Until, Wall = s.Wall?.Written }).ToList(),
             Wall = WallTime.Now()

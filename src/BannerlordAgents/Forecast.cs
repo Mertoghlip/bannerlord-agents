@@ -240,6 +240,8 @@ namespace BannerlordAgents
             /// <summary>The agent's storm rule the clock followed (null: the game's own commander), and the hour it would storm by that rule (NaN: not within 10 days).</summary>
             public StormRule Rule;
             public double RuleStormAt = double.NaN;
+            /// <summary>The same rule while something holds the storm (Dec 30), the game's own commander's too; null while nothing does. RuleStormAt is then the hour the rule itself would be met.</summary>
+            public StormRule Held;
             /// <summary>
             /// The engines and walls run ahead (0.20.0, SiegeRun): how the camp chooses its engines ("drill", "rams", "game", "player", "off"); against the player
             /// in person; when its massed trebuchets roll out, when the defenders' engines are first all silenced, when both wall stretches are down (and the
@@ -300,8 +302,11 @@ namespace BannerlordAgents
                 return sb.ToString();
             }
             sb.Append(WallsText(g, c)).Append(' ');
-            if (c.Rule != null)
-                sb.Append("Your storm rule: " + c.Rule + "; by it the camp storms " + (double.IsNaN(c.RuleStormAt) ? "not within 10 days" : c.RuleStormAt <= c.Now + 0.2 ? "now" : "about " + Text.When(c.RuleStormAt)));
+            // ontology:begin storm-held
+            if (c.Held != null) sb.Append(HeldText(c));
+            // ontology:end storm-held
+            else if (c.Rule != null)
+                sb.Append("Your storm rule: " + c.Rule.Words() + "; by it the camp storms " + (double.IsNaN(c.RuleStormAt) ? "not within 10 days" : c.RuleStormAt <= c.Now + 0.2 ? "now" : "about " + Text.When(c.RuleStormAt)));
             else if (c.Within240 <= 0)
                 sb.Append(c.NeverByStrength ? "At this strength the besiegers would not storm within 10 days" : "No storm is likely within 10 days");
             else
@@ -322,6 +327,26 @@ namespace BannerlordAgents
             if (!double.IsNaN(c.CohesionOutAt)) sb.Append("; the besieging army holds together about " + HoursText(c.CohesionOutAt - c.Now) + " more");
             return sb.Append('.').ToString();
         }
+
+        // ontology:begin storm-held
+        /// <summary>
+        /// A storm that is held (Dec 30, my own game at Nanduhirion: the guard held it for days while this line said "by it the camp storms now", and my lieutenant told me so): that it is
+        /// held, by what and why, what would end it, and when the order's own rule would be met if it has one, but no hour for the storm. One sentence, since the war room's answers on a battle there
+        /// repeat it as one, up to the bracket with the besiegers' strength (RouteTool.SiegeClockOf).
+        /// </summary>
+        private static string HeldText(SiegeClock c)
+        {
+            StormRule r = c.Held;
+            string At(double hour) => hour <= c.Now + 0.2 ? "already" : "about " + Text.When(hour);
+            // with storm 0 there is no rule of the order's own that could be met, and the game's commander is held like any other
+            string met = c.Rule == null ? "" : double.IsNaN(c.RuleStormAt) ? "; the rule itself isn't met within 10 days" : "; the rule itself is met " + At(c.RuleStormAt);
+            return "Your storm rule: " + r.Words() + "; but " + HoldText(r) + met;
+        }
+
+        /// <summary>By what a storm is held, why, and what would end it.</summary>
+        internal static string HoldText(StormRule r)
+            => "the storm is held now by " + (r.HoldBy ?? "the storm guard") + ", and none begins while it is: " + (r.HoldWhy ?? "a relief could turn it") + (r.HoldEnds != null ? "; " + r.HoldEnds : "");
+        // ontology:end storm-held
 
         /// <summary>
         /// A storm begun now, run ahead by the game's battle rules (GameBattle: one round an hour, the attackers' blows growing only

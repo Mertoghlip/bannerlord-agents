@@ -331,6 +331,14 @@ namespace BannerlordAgents.WarRoom
                 foreach (JsonNode n in notes) sb.AppendLine("- " + Str(n));
                 sb.AppendLine();
             }
+            // Dec 30 (lieutenant.old-sieges): what the loaded save holds from before orders had a limit
+            if (chat["sieges_without_limit"] is JsonArray old && old.Count > 0)
+            {
+                sb.AppendLine("SIEGES UNDER WAY WITHOUT A LIMIT FOR PULLING BACK (ordered before there was one; the save your ruler loaded holds them)");
+                foreach (JsonNode l in old) sb.AppendLine("- " + Str(l));
+                sb.AppendLine("(Each goes on as it was given, and nothing calls its camp back when more enemies could come than it can face. Tell your ruler which they are, and offer to order them anew with a limit. Nothing changes without their word.)");
+                sb.AppendLine();
+            }
             // letters from your ruler's allies since your last answer (0.13): tell your ruler what they say and ask
             if (chat["letters"] is JsonArray mail && mail.Count > 0)
             {

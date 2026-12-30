@@ -51,6 +51,8 @@ namespace BannerlordAgents
         public List<string> Allied = new List<string>();
         /// <summary>The watched realm only (0.19.4, Views.Borders): the enemy realms that border it and their strength, what of it was seen near its lands, its friendly and neutral neighbours, and its castles and towns that face no enemy.</summary>
         public List<string> Borders = new List<string>();
+        /// <summary>The enemy hosts near enough to anything of the realm's, a line each, the strongest first, and one that counts the rest (Dec 30, Hosts.Told).</summary>
+        public List<HostLine> Hosts = new List<HostLine>();
     }
 
     /// <summary>
@@ -379,6 +381,8 @@ namespace BannerlordAgents
                 // the enemies that border it and their strength (0.19.4)
                 v.Borders = Borders(s, fid, v, hostile);
             }
+            // the enemy hosts (Dec 30), from the realm's own sight and its whole memory of the lords seen lately, which the view's own list cuts at 25
+            v.Hosts = Hosts.Told(new Tools.World(s, fid, sees, mem?.LastSeen));
             // who the human player is and how his battles are fought (0.17.3): for every realm, told in plain words
             v.HumanPlayer = InPerson.Lines(s, fid);
             v.Clocks = Clocks(s, fid, sees, allies, v.ClockItems);
@@ -449,14 +453,14 @@ namespace BannerlordAgents
                 bool ours = Friend(h.Faction), theirs = Friend(g.BesiegerFaction);
                 bool inspected = s.InspectedByWatched != null && fid == s.Watched && s.InspectedByWatched.Contains(h.Id);
                 if (!ours && !theirs && !Sees(g.Besieger) && !inspected) continue;
-                // the agent's own storm rule, for a siege its besiege order leads (StormGate)
-                StormRule rule = fid == s.Watched && g.BesiegerFaction == fid ? Tools.Runner.StormRuleFor(Tools.Runner.Decider(s, fid, g.Settlement) ?? g.Besieger) : null;
+                // the agent's own storm rule, for a siege its besiege order leads: the very one the game goes by, with what holds the storm (StormGate; Dec 30, besiege.held-said)
+                StormRule rule = fid == s.Watched && g.BesiegerFaction == fid ? Tools.Runner.StormRuleGiven(Tools.Runner.Decider(s, fid, g.Settlement) ?? g.Besieger, s) : null;
                 Forecast.SiegeClock c = Forecast.Siege(g, s.Hours, rule);
                 List<Tuple<bool, int, double>> joiners = Joiners(s, fid, sees, g.Settlement, g.BesiegerFaction, h.Faction);
                 // a siege seen only by its camp: what is inside the walls (the defenders, the food, so when a storm comes) is not seen (0.11.3)
                 bool known = ours || theirs || inspected;
                 bool fight = g.Storming || g.CampBattle != null;   // 0.31.3: a storm a relief joined is fought on as a battle outside the walls
-                string stormNow = fight || !known ? null : Forecast.StormNow(s, g, theirs, joiners, double.NaN, "A storm begun now", fid);
+                string stormNow = fight || !known ? null : Forecast.StormNow(s, g, theirs, joiners, double.NaN, c.Held == null ? "A storm begun now" : "A storm begun now, were it not held and only those came who are seen marching there,", fid);
                 // 0.20.0: and one begun once both wall stretches are down, when the clock sees them fall (the walls then count a quarter)
                 if (stormNow != null && !g.WallsDown && !double.IsNaN(c.WallsDownAt) && !double.IsNaN(c.AdvDown) && c.WallsDownAt > s.Hours + 0.5)
                 {
@@ -466,9 +470,9 @@ namespace BannerlordAgents
                 lines.Add(h.Name + " [" + h.Id + "] (" + h.Kind + ", " + FactionName(s, h.Faction) + "), besieged by " + PartyName(g.Besieger) + LordTag(g.Besieger)
                           + " (" + FactionName(s, g.BesiegerFaction) + ") since " + Text.When(g.StartHours) + " (" + Math.Round(s.Hours - g.StartHours) + " hours)"
                           + (g.Storming || g.CampBattle == "storm" ? "; a storm is being fought now (below)" : g.CampBattle == "sally" ? "; its defenders' sally against the camp is being fought now (below)" : g.CampBattle != null ? "; a battle outside its walls is being fought at the camp now (below)" : "") + ": " + Forecast.SiegeText(s, g, c, ours, stormNow, known));
-                // decided: by the storm (the agent's own rule, when it leads the siege, else the likeliest hour) or by hunger, whichever comes first;
+                // decided: by the storm (the agent's own rule, when it leads the siege, else the likeliest hour; never while it is held) or by hunger, whichever comes first;
                 // a siege seen only from outside its walls has no clock the realm can read
-                double storm = c.Rule != null ? c.RuleStormAt : c.MedianAt;
+                double storm = c.Held != null ? double.NaN : c.Rule != null ? c.RuleStormAt : c.MedianAt;
                 double decided = fight || !known ? double.NaN : Soonest(storm, c.FoodOutAt);
                 string why = double.IsNaN(decided) ? null : !double.IsNaN(c.FoodOutAt) && Math.Abs(decided - c.FoodOutAt) < 1e-6 ? "its food runs out" : "a storm is likeliest by then";
                 Item("siege", h.Id, h.X, h.Y, ours || theirs, decided, why, new[] { g.Besieger });
@@ -748,6 +752,8 @@ namespace BannerlordAgents
                 foreach (string c in v.Clocks) sb.AppendLine("- " + c);
             }
 
+            HostsSection(sb, v);
+
             List<ViewParty> listed = v.Listed();
             sb.AppendLine().AppendLine("IN VIEW (" + listed.Count + (v.SeenNotListed > 0 ? ", and " + v.SeenNotListed + " more further off" : "") + ")");
             if (listed.Count == 0) sb.AppendLine("- No lords or enemies in view.");
@@ -787,6 +793,14 @@ namespace BannerlordAgents
         }
 
         // ---------- the report's lines and notes, shared with a news wake's report (0.14, Views.News) ----------
+
+        /// <summary>ENEMY HOSTS (Dec 30, reports.host-named): the same in every kind of report, wherever the news is.</summary>
+        private static void HostsSection(StringBuilder sb, View v)
+        {
+            if (v.Hosts.Count == 0) return;
+            sb.AppendLine().AppendLine("ENEMY HOSTS").AppendLine(Hosts.Note);
+            foreach (HostLine l in v.Hosts) sb.AppendLine("- " + l.Text);
+        }
 
         internal const string MarchNote = "\"There in about N hours\", here and below, is the game's own reckoning of the march: along the way the game planned for that party, at its "
                                           + "own speed (set by its men, horses, wounded, prisoners and loads), slowed by forest, fords and bridges and by night, as it comes. "

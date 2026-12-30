@@ -379,6 +379,8 @@ namespace BannerlordAgents
                 r.FoodDays = p.GetNumDaysForFoodToLast();
                 r.FoodItems = p.TotalFoodAtInventory;
                 r.FoodEats = Math.Max(0f, -p.FoodChange);
+                r.Grain = GrainGifts.Has(p);
+                r.GrainComing = GrainGifts.ComingTo(p.LeaderHero);
                 r.Clan = leader?.Clan?.StringId;
                 if (leader != null) Purse.Fill(r, p);
             }

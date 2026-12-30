@@ -108,7 +108,7 @@ namespace SmokeTest
             string system = root != null ? File.ReadAllText(Path.Combine(root, "agent", "warroom-system.template.md")) : "";
             string files = root != null ? File.ReadAllText(Path.Combine(root, "agent", "warroom-files.template.md")) : "";
             string cont = root != null ? File.ReadAllText(Path.Combine(root, "agent", "warroom-continuous.template.md")) : "";
-            const string line = "A new order for a lord replaces the old one; wages and gift are not orders of that kind and leave his order as it is.";
+            const string line = "A new order for a lord replaces the old one; wages, gift and grain are not orders of that kind and leave his order as it is.";
             Check(library.Contains("A gift is no order for the giver: he keeps the order he holds. A then on a gift is the giver's next order, started as soon as the gift is made.")
                   && root != null && system.Contains(line) && files.Contains(line) && cont.Contains(line),
                   "entry 42: the gift's text says the giver keeps his order and what its then does, and the instructions' one-order rule leaves gifts and wages out");

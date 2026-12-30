@@ -1033,6 +1033,7 @@ namespace BannerlordAgents.WarRoom
             var inView = new StringBuilder();
             var earlier = new StringBuilder();
             var trails = new StringBuilder();
+            var hosts = new StringBuilder();
             var star = new StringBuilder();
             int quiet = 0;
             // Dec 7 (KNOWN-FAULTS 15): the book holds every party in view from Dec 7 on (the tools read them all); the page lists the first 40 (and any the agent tracks), in
@@ -1042,6 +1043,8 @@ namespace BannerlordAgents.WarRoom
             foreach (JsonObject it in Items(x, "enemies"))
             {
                 string t = T(it);
+                // Dec 30: the enemy hosts, many lords in one line, so there is no name to track
+                if (t.StartsWith("- HOST ", StringComparison.Ordinal)) { hosts.AppendLine("- " + t.Substring(7).Trim()); continue; }
                 Match h = Head.Match(t);
                 string name = h.Success ? h.Groups[1].Value : "", id = h.Success ? h.Groups[2].Value : "";
                 bool tr = name.Length > 0 && Tracked(name);
@@ -1068,10 +1071,11 @@ namespace BannerlordAgents.WarRoom
                 else if (t.StartsWith("- TRAIL", StringComparison.Ordinal)) trails.AppendLine("- " + line.Replace("TRAIL ", ""));
             }
             if (inViewMore > 0) inView.AppendLine("- And " + inViewMore + " more further off, not listed here (bandits, caravans, villagers and the like before any enemy lord; the battle questions count every party in view).");
+            string hostsNote = (string)x.Book?["notes"]?["enemies"];
             pages["intelligence/sightings"] = new Page
             {
-                Title = "What your realm sees of the enemy", Desc = "kept by the game: in view now, seen earlier, and enemy armies' trails; ★ the enemies you track (your own pages here)",
-                Body = (star.Length > 0 ? "The enemies you track (★):\n" + star + "\n" : "") + "In view now:\n" + (inView.Length > 0 ? inView.ToString() : "- none\n") + "\nSeen earlier, now out of sight:\n" + (earlier.Length > 0 ? earlier.ToString() : "- none\n") + "\nEnemy armies' trails:\n" + (trails.Length > 0 ? trails.ToString() : "- none\n")
+                Title = "What your realm sees of the enemy", Desc = "kept by the game: the enemy hosts, in view now, seen earlier, and enemy armies' trails; ★ the enemies you track (your own pages here)",
+                Body = (star.Length > 0 ? "The enemies you track (★):\n" + star + "\n" : "") + (hosts.Length > 0 ? "Enemy hosts:\n" + (hostsNote != null ? hostsNote + "\n" : "") + hosts + "\n" : "") + "In view now:\n" + (inView.Length > 0 ? inView.ToString() : "- none\n") + "\nSeen earlier, now out of sight:\n" + (earlier.Length > 0 ? earlier.ToString() : "- none\n") + "\nEnemy armies' trails:\n" + (trails.Length > 0 ? trails.ToString() : "- none\n")
             };
             var holdings = new StringBuilder();
             foreach (JsonObject it in Items(x, "holdings"))
@@ -1564,7 +1568,7 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>The plain orders, which have no definition file of their own (the game writes tools\(name).json only for the tools, ours and the realm's own).</summary>
-        private static readonly HashSet<string> NoDefinition = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "free", "release", "adjust", "add", "disband", "boost", "wages", "gift", "party_ai", "then" };
+        private static readonly HashSet<string> NoDefinition = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "free", "release", "adjust", "add", "disband", "boost", "wages", "gift", "grain", "party_ai", "then" };
 
         /// <summary>
         /// The whole path of an order's definition in the channel (tools\(name).json beside the files folder, Dec 7, KNOWN-FAULTS 33), or null when it has none: a plain order, or

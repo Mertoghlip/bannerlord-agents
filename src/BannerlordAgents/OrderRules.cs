@@ -8,6 +8,12 @@ namespace BannerlordAgents
     /// </summary>
     internal static class OrderRules
     {
+        /// <summary>
+        /// Does a recruiting tour stay where it is because of a siege (Dec 30, recruit.in-a-siege)? here: the castle or town the lord is inside (null: none); named: the first place his order
+        /// names; onward: his tour has gone on from that place, so the stops are its own choice. An order that names another place, where he hasn't been yet, still takes him out.
+        /// </summary>
+        public static bool TourStays(string here, bool besieged, string named, bool onward) => here != null && besieged && (onward || named == here);
+
         /// <summary>In-game hours without getting closer, and standing still, before "order stuck" (Orders.StuckHours).</summary>
         public const double StuckHours = 6;
 

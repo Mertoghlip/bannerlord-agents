@@ -26,7 +26,7 @@ Each file is a folder of the channel's `files\` (`<agent>\warroom\files\`), and 
 | `orders` | the game | index, a page per order (ours and the realm's own), common-settings, writing-your-own (the manual that was in the instructions) |
 | `plan` | the agent | its own pages; the game keeps `watches` and `plan-check` (names in the plan that no longer fit, orders and watches it does not name) |
 | `notes` | the agent | its own pages (lessons, worth copying); `handover` is its last handover |
-| `intelligence` | the agent | a page per enemy it tracks (its read, how sure, what would prove it wrong); the game keeps `sightings` (★ the tracked ones), `enemy-holdings`, `human-player-record`, `chances-to-strike` |
+| `intelligence` | the agent | a page per enemy it tracks (its read, how sure, what would prove it wrong); the game keeps `sightings` (the enemy hosts first, since Dec 30; ★ the tracked ones), `enemy-holdings`, `human-player-record`, `chances-to-strike` |
 | `chronicle` | the chronicler | the-war-so-far, turning-points, a page per in-game day, our-orders-worked-and-failed; the game keeps `record` (the last day) and `record-earlier` (the two before) as things happen |
 
 The places around a holding are worked out once per map: the ways between places never change. They are kept in `files\.rings.json`, and the first build of a load takes about 0.6 s. The enemy around each place is counted from what the realm sees in view now and saw within the last day, by the length of the way over land at speed 2. Both use the way-finder copy the war room already serves for "ask the way".

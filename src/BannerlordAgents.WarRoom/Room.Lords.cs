@@ -77,8 +77,8 @@ namespace BannerlordAgents.WarRoom
 
         /// <summary>The orders whose named lords are called into the order's army, so each of them follows it (Dec 7, KNOWN-FAULTS 54).</summary>
         private static readonly HashSet<string> CallsIntoArmy = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "gather", "my_army" };
-        /// <summary>The money orders: they give their lord no order (Dec 7, KNOWN-FAULTS 54).</summary>
-        private static readonly HashSet<string> MoneyOrders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "gift", "wages" };
+        /// <summary>The money orders and gifts of grain (Dec 30): they give their lord no order (Dec 7, KNOWN-FAULTS 54).</summary>
+        private static readonly HashSet<string> MoneyOrders = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "gift", "wages", "grain" };
 
         /// <summary>
         /// Every lord an answer's orders give an order to: each order's own lord, the lords a gather (or my_army) calls into its army, and those of what follows it. Dec 7

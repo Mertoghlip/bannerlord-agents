@@ -308,7 +308,7 @@ namespace BannerlordAgents
         {
             List<string> load = LoadNotes(), all = load.Concat(Notes).Concat(BattlesFor(n)).ToList();
             Notes.Clear();
-            if (_loadToldIn < 0 && (load.Count > 0 || _lostAtLoad > 0)) _loadToldIn = n;
+            if (_loadToldIn < 0 && (load.Count > 0 || _lostAtLoad > 0 || CarryOn.SiegesWithoutLimit().Count > 0)) _loadToldIn = n;
             return all;
         }
 
@@ -636,7 +636,9 @@ namespace BannerlordAgents
                 // 0.31.0: who wrote it (words: the ruler; watch: its watches alone, the ruler said nothing) and its watches' news not yet answered
                 InBattle = BattleWords.Keys.Any(k => k > _lastAnswered) ? true : (bool?)null, Kind = fromWatch ? "watch" : "words", WatchNews = news, Refused = refusals.Count > 0 ? refusals : null,
                 // Dec 30: what the game said of orders since the last message it answered, drawn together, the gravest first (OrderNews.ForLieutenant)
-                OrderNews = orderNews
+                OrderNews = orderNews,
+                // Dec 30 (lieutenant.old-sieges): sieges the loaded save holds from before orders had a limit for pulling back, until an answer to a message that said so is taken (LoadTold)
+                SiegesWithoutLimit = CarryOn.SiegesWithoutLimit() is List<string> old && old.Count > 0 ? old : null
             };
             Thinking = true;
             Sent(n, fromFile || inBattle);
@@ -1489,8 +1491,8 @@ namespace BannerlordAgents
             });
         }
 
-        /// <summary>What kind of message an order sent, where it says so itself (contract safer-orders). ONE LINE TO CHANGE once campaign/safer-orders is in: it becomes "=> t.News;"</summary>
-        private static string KindOf(Trigger t) => null;
+        /// <summary>What kind of message an order sent, where it says so itself (contract safer-orders); null: it goes by its text.</summary>
+        private static string KindOf(Trigger t) => t.News;
 
         /// <summary>For the sentences nobody has sorted, of orders my lieutenant wrote itself: which of the lords and holdings they name are ours, so that a beaten enemy isn't taken for one of us.</summary>
         private static void NameOurs(List<OrderNews.Line> news, Snapshot hour, string realm)

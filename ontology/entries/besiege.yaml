@@ -224,6 +224,15 @@
   kind: rule
   says: When the storm guard no longer holds the storm, the camp storms by its order's usual rule, and the agent is told. Each decision stands for a set time, but new enemies within reach bring the guard back at once.
   uses: [besiege.guard-stands, besiege.guard-new]
+- id: besiege.held-said
+  kind: rule
+  says: While something holds the storm of a camp of ours, whatever tells an agent of that siege says that the storm is held, by what and why, and what would end it. It gives no hour for the storm, only when the order's own rule for it would be met.
+  uses: [besiege.guard-holds, besiege.asks-first, besiege.after-a-load, besiege.leader-decides]
+  note: "Dec 30, 2026, from my own game: at Nanduhirion the guard held the storm, but the report said that by its rule the camp storms now, and my lieutenant told me so. It holds for the siege's line in the report, its page and the answers that repeat it, for the hour by which a siege counts as decided, and for the answer when an order's guard is switched off while another holds. An order that leaves the storm to the game's commander has no rule of its own that could be met, so nothing is said of when he might choose to storm."
+- id: besiege.held-why
+  kind: rule
+  says: For a storm the guard holds, the reason names how many enemies could arrive in time, the strongest of them with their hours, their strength against the camp's, and whether they would turn the storm or how much of the camp they would leave.
+  uses: [besiege.held-said, besiege.guard-share]
 - id: besiege.after-a-load
   kind: rule
   says: After a save is loaded, no camp of ours storms until its siege orders have looked at the siege once. The engines go on by the order from the first moment.
@@ -266,3 +275,71 @@
   says: The order ends when the place is taken, is no longer an enemy's, or a camp of ours stood there and is gone. The lord is free and the agent is told which.
   uses: [orders.free]
   note: A camp of ours that is gone without the place's fall has failed, so his next order doesn't start (orders.next-order). Dec 24, 2026.
+- id: besiege.pull-back
+  kind: setting
+  says: "The strength of the enemies within reach, as a share of our side's at the siege, at which a lord lifts it (0: never)."
+  value: 0
+  min: 0
+  max: 10
+  unit: of our side
+  uses: [orders.limit-met]
+  because: [decision.same-for-all]
+  note: The order's option pull_back.
+- id: besiege.pull-back-relief
+  kind: rule
+  says: At a siege the older count is held against this limit too. A relief whose odds have reached it for as many hours meets it just as the enemies within reach do.
+  uses: [besiege.pull-back, orders.limit-met, besiege.relief-odds]
+  note: "Whichever count gets there first. The older option for withdrawing before a relief stays beside it, with its own number, and acts at once as before."
+- id: besiege.pulls-back
+  kind: rule
+  says: Once his camp stands and his limit for pulling back is met, a lord lifts the siege and does what he does when a relief reaches the bar for withdrawing.
+  uses: [besiege.pull-back, besiege.pull-back-relief, besiege.withdraws, besiege.not-too-early, besiege.no-leaving]
+  note: "Whether the camp stands is judged as for the older one (besiege.not-too-early). Nobody leaves a battle that has begun; the limit waits until it is over. The siege starts again only when it is ordered again. The limit never keeps a lord from laying the siege, for in enemy land somebody is nearly always within a day; the answer to the order says how strong those within reach are."
+- id: besiege.storms-instead
+  kind: rule
+  says: If the storm guard finds a storm safe at that hour and the order's own rule for it is met, the camp storms instead, and nobody pulls back. If no storm is being fought a set time later, he pulls back after all.
+  uses: [besiege.pulls-back, besiege.guard-holds, besiege.who-storms, besiege.asks-first, orders.begin-hours]
+  note: "The rule of the order of the camp's leader, for all lords in the camp. With the guard switched off nothing finds the storm safe, so he pulls back. The second sentence is my own addition: else a storm that never begins would hold the camp there for good."
+- id: besiege.my-camp
+  kind: rule
+  says: In a siege camp that I lead no lord leaves by himself, neither for a limit for pulling back nor for hunger.
+  uses: [besiege.pulls-back, besiege.hungry-goes]
+  because: [decision.i-decide]
+  note: Whatever number his order names. Once I am gone from the camp they count again from the next hour on.
+- id: besiege.pulls-back-told
+  kind: rule
+  says: Of a siege lifted by that limit the agent is told how many lords and men were counted, their strength beside our side's, the nearest of them with their hours and where they stand, the defenders apart, and where our lord goes.
+  uses: [besiege.pulls-back, orders.reach-defenders]
+- id: besiege.storm-allowed
+  kind: term
+  says: A storm is allowed when its order's own rule for it is met and nothing holds it, or when the agent has changed one of the order's numbers about the storm and leaves the camp free to storm.
+  uses: [besiege.who-storms, besiege.guard-holds, besiege.asks-first, besiege.no-storm]
+- id: besiege.storm-not-begun
+  kind: rule
+  says: A storm hasn't begun if it was allowed and isn't being fought a set time later. What holds it is named, or what its order still waits for.
+  uses: [besiege.storm-allowed, orders.begin-hours, besiege.held-why, besiege.leader-decides]
+  note: "From my own game: on Spring 18, 1091, 15:00 I let the camp at Nanduhirion storm. It never did, and I was told that it stormed. The guard, the walls or the preparations can hold it. Told also when the agent had heard of the guard before its change. Told by the order of the camp's leader."
+- id: besiege.food-home
+  kind: setting
+  says: "How many days longer than his way to our nearest castle or town a lord's food must last for him to stay in a siege camp (0: he stays even without any)."
+  value: 0
+  min: 0
+  max: 5
+  unit: days
+  because: [decision.same-for-all]
+  note: The order's option food_home. The castle or town he would withdraw to, and his own march there.
+- id: besiege.hungry-goes
+  kind: rule
+  says: A lord whose food lasts less than that lifts his siege as when he withdraws and goes home. The agent is told. The other lords stay, each by his own food.
+  uses: [besiege.food-home, besiege.withdraws, besiege.no-leaving, orders.camp-food]
+  because: [game.camp-food-apart]
+  note: "So a camp without food goes home lord by lord, for they starve one by one; if all are hungry, all go. orders.camp-food stands: he still never leaves to buy food and come back. If the leader goes, another leads the camp (besiege.leader-decides). Those who stay are fewer, and their limit for pulling back is weighed with that. A lord in another's army goes when his leader goes."
+- id: besiege.hungry-grain
+  kind: rule
+  says: Grain on its way to a lord in a siege camp counts as his food if it reaches him before what he carries is gone.
+  uses: [besiege.food-home, grain.arrives]
+- id: besiege.camp-attacked
+  kind: rule
+  says: When a battle that isn't our own storm begins at a siege camp of ours, the agent is told once and at once, with who attacks and how many men and how much strength both sides have.
+  uses: [game.relief-battle, game.relief-joins-storm]
+  note: "At Nanduhirion the battle went on for three days, and no message said that it had begun. A relief that turns our storm into a battle outside the walls counts as such a battle too. Told also in a camp I lead."
