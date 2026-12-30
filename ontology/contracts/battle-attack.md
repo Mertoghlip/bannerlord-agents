@@ -31,14 +31,14 @@ internal enum BattleActs { Neither, Marches, Attacks, Retreats }
 ## 2. Standing idle
 
 ```csharp
-internal enum BattleStand { Fights, Moves, Stands, Idle }
+internal enum BattleStanding { Fights, Moves, Stands, Idle }
 internal sealed class BattleIdle
 {
     internal BattleIdle(double after = 180, double losses = 0.02, double share = 0.25, double retreat = 0.75);
     /// At each look. men: the agent's on the field; attacking, marching, retreating: those of them in formations that do so (one that attacks counts as attacking only);
     /// mine: all my men in this battle, those still to come included; lost: how many of mine have fallen or fled so far. -1: not known.
-    internal BattleStand Look(double t, int men, int attacking, int marching, int retreating, int mine, int lost);
-    internal BattleStand Stand { get; }
+    internal BattleStanding Look(double t, int men, int attacking, int marching, int retreating, int mine, int lost);
+    internal BattleStanding Stand { get; }
     /// The clock: for so long no attack with enough men was under way, the time in which it moved left out (s).
     internal double For { get; }
 }
@@ -59,7 +59,7 @@ internal sealed class BattleAsking
 {
     internal BattleAsking(bool mayRetreat, double waitMost = 180, int waitsMost = 2, double again = 60);
     /// At each look, after BattleIdle. quiet: nothing may be asked now (the game's AI leads, a full retreat stands, the battle is decided). idleFor: BattleIdle.For. Gives the cause of a wake, each once; null: none.
-    internal string Look(double t, BattleStand stand, bool quiet, double idleFor);
+    internal string Look(double t, BattleStanding stand, bool quiet, double idleFor);
     /// The answer to a wake that asked never came: the next look gives the same cause once more.
     internal void Unheard();
     /// An answer to a wake has been carried out; asked: that wake carried one of the causes that Look gave.
