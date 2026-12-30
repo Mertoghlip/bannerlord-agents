@@ -333,6 +333,7 @@
   kind: rule
   says: The card of a task says what I want, which castles and towns it holds and which it may take, the lords who work on it by name, when an army pulls back, how many lords stay in a place, how often it reports and what ends it.
   uses: [lieutenant.task]
+  note: "Without a name, a goal, lords or any place a card has a fault and can't begin. Without an end it has the usual one: when its goal is reached or I take it back."
 - id: lieutenant.task-asked
   kind: rule
   says: When I ask my lieutenant in words to take over a front or a piece of work, it shows me a card. It may also offer one by itself, as a proposal like any other.
@@ -345,6 +346,7 @@
   kind: rule
   says: What I change in a running task by words I typed holds at once, and I am shown the changed card. A change that my lieutenant thinks of itself waits for my yes.
   uses: [lieutenant.task-card]
+  note: "A plain yes that I typed makes a change that waits hold as well. A place on the card that has fallen since doesn't stand in the way of my change."
 - id: lieutenant.task-most
   kind: setting
   says: How many tasks run at the same time.
@@ -365,6 +367,7 @@
   kind: rule
   says: In a task it orders only the lords on its card. My own party is never among them. A lord of my own clan is only when I named him or said that my clan's lords may be used.
   uses: [lieutenant.task-card, lieutenant.who-obeys]
+  note: "A lord of my own clan who stands in the card's list was named: the card marks him as of my own clan, so my yes covers him. He is allowed also where the card doesn't open my clan's other lords. A lord who leads no party just now gets no order. Lords who march in the army of a lord on the card come along, but an army is broken up only when all in it are on the card, and nobody follows, joins or backs a lord of ours who isn't."
 - id: lieutenant.task-area
   kind: term
   says: The area of a task is every castle, town and village on its card and all land within a set distance of one of them.
@@ -381,11 +384,12 @@
   kind: rule
   says: In a task it sends lords only to places, enemies and spots inside its area. The way there and back may lead outside, and a lord who pulls back may go to the nearest castle or town of ours wherever it is.
   uses: [lieutenant.task-area]
+  note: "What an order names has to lie in the area. A lord whose place nobody knows doesn't. A radius larger than the area's own distance, or none at all, isn't allowed. A reach in hours isn't judged, so a chase or a round of recruiting can lead out of the area."
 - id: lieutenant.task-never
   kind: rule
   says: No order out of a task moves my gold or my grain, touches garrisons, buildings, wages or plans, calls lords into my army, or deals with another realm. What it thinks right there, it proposes to me.
   uses: [lieutenant.task-alone]
-  note: Amounts of gold and grain that a card allows are a later step of the plan.
+  note: "Amounts of gold and grain that a card allows are a later step of the plan. An order my lieutenant wrote itself isn't given out of a task either: what it does isn't known."
 - id: lieutenant.task-sieges
   kind: rule
   says: In a task it lays siege only to places its card says it may take.
@@ -401,6 +405,7 @@
   kind: rule
   says: An order out of a task that would leave fewer of its lords guarding a place it holds than its card says isn't given while an enemy host stands within a day's march of that place.
   uses: [lieutenant.task-stays-behind, lieutenant.task-host]
+  note: "A lord who garrisons a place guards it. One whose next order leads away doesn't. The orders given just before in the same answer count."
 - id: lieutenant.task-pulls-back
   kind: setting
   says: The share of an army's strength that the enemies within a day's march may reach before it pulls back, unless the card of its task says another.
@@ -413,6 +418,7 @@
   kind: rule
   says: Every order to besiege, relieve or attack that a task gives carries the card's limit for pulling back. My lieutenant may set a stricter one for an order, never a looser one.
   uses: [lieutenant.task-pulls-back, lieutenant.task-card]
+  note: "A limit of nothing would mean never and counts as the card's own. The numbers a limit is counted by, how far ahead it looks for one, go back to their usual value when an order would make them smaller."
 - id: lieutenant.task-over-the-card
   kind: rule
   says: An order out of a task that its card or these rules don't allow isn't given. It becomes a proposal to me with the reason, and the other orders of the same answer are given.
