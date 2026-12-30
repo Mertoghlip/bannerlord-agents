@@ -356,11 +356,12 @@ namespace SmokeTest
             private void Off(PartyRow p, double hours, double x = DaleX, double y = DaleY, double dx = 1, double dy = 0)
             {
                 double near = 0, far = 14 * hours;
-                for (int i = 0; i < 22; i++)
+                Snapshot s = Picture();   // he stands in it himself, so each world made of it knows where he has been put
+                for (int i = 0; i < 18; i++)
                 {
                     double d = (near + far) / 2;
                     At(p, x + dx * d, y + dy * d);
-                    if (Now().HoursTo(p, (float)x, (float)y) < hours) near = d; else far = d;
+                    if (Runner.WorldFor(s).HoursTo(p, (float)x, (float)y) < hours) near = d; else far = d;
                 }
             }
 
@@ -2606,6 +2607,42 @@ namespace SmokeTest
                     Hours(1);
                     South(foe, 10);
                     Hours(5);
+                });
+                // numbers the agent changed on the way: a load brings back the changed ones, not those the order was given with
+                yield return ("a limit is set only later", "tells pulled_back near", () =>
+                {
+                    Fresh();
+                    int id = Camped(null, ("pull_back", 5));
+                    Hours(1);
+                    Adjust(id, ("pull_back", 1));
+                    Stands(Enemy("one", "Halbarad", 1500), 10);
+                    Hours(5);
+                });
+                yield return ("the food for the way home is set only later", "tells hungry_home", () =>
+                {
+                    Fresh();
+                    int id = Camped();
+                    Hours(1);
+                    Adjust(id, ("food_home", 1));
+                    Hours(2);
+                    Food(_me, 1);
+                    Hours(3);
+                });
+                yield return ("the hours for asking are set only later", "tells relief_asks waited", () =>
+                {
+                    int[] ids = Waiting(("ask_hours", 200));
+                    Hours(1);
+                    foreach (int id in ids) Adjust(id, ("ask_hours", 6));
+                    Hours(8);
+                });
+                yield return ("the hours of standing ready are set only later", "tells went_home stood", () =>
+                {
+                    int id = Gathering(3, null, ("stand_hours", 40));
+                    Hours(2);
+                    Attach(_b);
+                    Hours(2);
+                    Adjust(id, ("stand_hours", 6));
+                    Hours(7);
                 });
                 yield return ("an army stands ready and goes home", "tells went_home stood", () =>
                 {
