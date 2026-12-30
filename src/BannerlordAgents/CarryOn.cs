@@ -74,11 +74,12 @@ namespace BannerlordAgents
             JObject agents = WaitingNow();
             JArray grain = at.Grain;
             JObject front = at.Front;
+            JArray rests = at.Rests ?? new JArray();   // empty: none held then, whatever stands there by the time it is written
             // the urgent lane, as each hour's tool steps are: the tools are written as they stood at the hour the save was made in
             // whether garrison plans stood then: their own file is beside this one, and a load without it can tell a loss from none set (Dec 23)
             bool plans = !Garrisons.GarrisonKeeper.Book.Empty;
             bool sieges = OldSieges.Count == 0;   // the lieutenant has been told of its sieges from before the limit for pulling back, or there was none
-            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats, grain, sieges, front));
+            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats, grain, sieges, front, rests));
         }
 
         // module 0.27.8: the save's own writes (its orders file here, its history note in BridgeBehavior) not done yet
@@ -148,7 +149,7 @@ namespace BannerlordAgents
             }
         }
 
-        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null, JArray grain = null, bool siegesTold = false, JObject front = null)
+        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null, JArray grain = null, bool siegesTold = false, JObject front = null, JArray rests = null)
         {
             var orders = new JArray();
             foreach (JObject h in held)
@@ -185,6 +186,8 @@ namespace BannerlordAgents
             // what each realm's agent knows of the enemy hosts from before (Dec 30, reports.host-kept)
             JObject hosts = HostBook.KeepForSave();
             if (hosts.Count > 0) o["hosts"] = hosts;
+            rests = rests ?? RetreatRest.Write(hours);   // and which armies keep away from me after a retreat (Dec 30, battle-retreat.rest-load)
+            if (rests != null && rests.Count > 0) o["rests"] = rests;
             JObject sightings = SightBook.KeepForSave();   // and where it last saw the enemies out of its sight (orders.sightings-kept)
             if (sightings.Count > 0) o["sightings"] = sightings;
             if (!Files.Overwrite(file, o.ToString(Formatting.None), patient: true))
@@ -208,6 +211,9 @@ namespace BannerlordAgents
             JObject o = Read(save, loadedAt, out string why);
             GrainGifts.AtLoad(o?["grain"] as JArray);
             FrontTalk.AtLoad(o?["front"] as JObject);
+            // before any order is carried on: its first move, given again, may be an attack that rests (Orders.Reset has cleared the table)
+            RetreatRest.Read(o?["rests"], loadedAt);
+            if (RetreatRest.Unnumbered(loadedAt).Count > 0) Background.Post("message numbers after a retreat", () => Orders.NumberRests(loadedAt));   // saved before the helper had put them in
             _ownFile = o != null;
             _plansAtSave = (bool?)o?["garrison_plans"];
             SetSaveMark(o);
@@ -638,6 +644,8 @@ namespace BannerlordAgents
         public JObject GrainSum;
         /// <summary>The front in my lieutenant's hands (Dec 30, FrontTalk); null for none.</summary>
         public JObject Front;
+        /// <summary>The armies that keep away from me after a retreat (Dec 30, RetreatRest); null for none.</summary>
+        public JArray Rests;
 
         /// <summary>Game's thread, before the lords are handed back; null when the bridge serves no campaign.</summary>
         public static SaveMoment Take()
@@ -653,6 +661,7 @@ namespace BannerlordAgents
             catch (Exception e) { Diag.Error("listing the gifts of grain for a save", e); }
             try { m.Front = FrontTalk.KeepForSave(); }
             catch (Exception e) { Diag.Error("the front in the lieutenant's hands, for a save", e); }
+            m.Rests = RetreatRest.Write(m.Hours);
             return m;
         }
     }
