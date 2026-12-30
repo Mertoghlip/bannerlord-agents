@@ -13,6 +13,8 @@ namespace BannerlordAgents
         public string Why;
         /// <summary>The order with the card's limit in it and with ids for the names it used. It stands here for one that isn't allowed too, as it would be given on my yes.</summary>
         public JObject Order;
+        /// <summary>What the answer to an allowed order has to say beside it, such as that no castle or town of ours is free for a retreat; null for nothing.</summary>
+        public string Note;
     }
 
     /// <summary>
@@ -59,8 +61,8 @@ namespace BannerlordAgents
         private static readonly HashSet<string> Calls = Set("gather", "add", "release");
         // a guard who gets one of these for the place he guards stays there
         private static readonly HashSet<string> Stays = Set("defend", "garrison", "goto", "rest", "sell", "gather", "relieve");
-        // how a lord pulls back: he goes inside, and guards what he has reached
-        private static readonly HashSet<string> Back = Set("goto", "garrison", "rest", "defend");
+        // how a lord pulls back: he goes inside
+        private static readonly HashSet<string> Back = Set("goto", "garrison", "rest");
         // the fields of an order that are looked at by themselves, or hold my lieutenant's own words
         private static readonly HashSet<string> Fields = Set("do", "order", "verb", "lord", "lords", "at", "place", "target", "places", "then", "why", "poke", "tool_hash");
 
@@ -99,6 +101,7 @@ namespace BannerlordAgents
             look.Numbers(v.Order);
             v.Why = look.Whole(v.Order);
             v.Allowed = v.Why == null;
+            v.Note = v.Allowed ? look.Note : null;
             return v;
         }
 
@@ -179,6 +182,9 @@ namespace BannerlordAgents
                 _sent = sent;
                 _limit = card.PullBack > 0 && !double.IsInfinity(card.PullBack) ? card.PullBack : FrontCard.UsualPullBack;
             }
+
+            /// <summary>What has to be said beside the order when it is given; null for nothing.</summary>
+            public string Note;
 
             private string Task => string.IsNullOrEmpty(_card.Name) ? "the task" : "\"" + _card.Name + "\"";
 
@@ -425,7 +431,7 @@ namespace BannerlordAgents
 
             private static double[] Spot(string word) => Spots.TryParse(word, out float x, out float y) ? new double[] { x, y } : null;
 
-            /// <summary>A place or spot inside the area. from: where a lord stands who may pull back by this order; the castle or town of ours nearest to there that isn't besieged is allowed wherever it is.</summary>
+            /// <summary>A place or spot inside the area. from: where a lord stands who may pull back by this order; the castle or town of ours nearest to there that isn't besieged is allowed wherever it is, and any of ours when none is free.</summary>
             private string Place(ref string word, double[] from)
             {
                 if (Spot(word) is double[] spot)
@@ -438,7 +444,16 @@ namespace BannerlordAgents
                 double[] at = known == null ? null : _w.PlaceAt(known);
                 if (at == null && (known == null || !_w.IsPlace(known))) return "nobody knows a place called " + word;
                 word = known;
-                return InArea(_card, _w, at) || (from != null && _w.Ours(known) && Same(_w.NearestOurs?.Invoke(from), known)) ? null : _w.Called(known) + Outside;
+                return InArea(_card, _w, at) || Refuge(known, from) ? null : _w.Called(known) + Outside;
+            }
+
+            private bool Refuge(string place, double[] from)
+            {
+                if (from == null || _w.NearestOurs == null || !_w.Ours(place)) return false;
+                string free = _w.NearestOurs(from);
+                if (free != null || place.IndexOf("village", StringComparison.OrdinalIgnoreCase) >= 0) return Same(free, place);   // a village has no walls
+                Note = "no castle or town of ours is free of a siege, " + _w.Called(place) + " neither";
+                return true;
             }
 
             private string Outside => " lies outside the area of " + Task;

@@ -27,7 +27,10 @@ namespace BannerlordAgents
         public Func<string, bool> HostNear = _ => false;
         public Func<string, int> Guarding = _ => 0;
         public Func<string, string> GuardOf = _ => null;
-        /// <summary>The castle or town of ours nearest to that spot that isn't besieged: a lord who pulls back may go there wherever it is. While nobody fills it, nobody knows which that is.</summary>
+        /// <summary>
+        /// The castle or town of ours nearest to that spot that isn't besieged: a lord who pulls back may go there wherever it is. Null when none is free: then any of ours will do. While nobody fills it,
+        /// nobody knows which that is, and no order leads out of the area.
+        /// </summary>
         public Func<double[], string> NearestOurs;
         /// <summary>An order my lieutenant wrote itself, by its name (LieutenantWords.Own); null when there is none. A task gives none of them; this only says so in the reason.</summary>
         public Func<string, ToolDef> OwnOrder = _ => null;

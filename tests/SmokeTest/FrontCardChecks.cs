@@ -13,7 +13,7 @@ namespace SmokeTest
         private static readonly Dictionary<string, double[]> FrontPlaces = new Dictionary<string, double[]>
         {
             ["town_R1"] = new double[] { 100, 100 }, ["castle_R2"] = new double[] { 130, 100 }, ["town_MM3"] = new double[] { 160, 100 }, ["castle_CA"] = new double[] { 201, 100 },
-            ["village_R1_1"] = new double[] { 105, 104 }, ["town_FAR"] = new double[] { 600, 600 }, ["castle_HOME"] = new double[] { 300, 100 }, ["castle_ORC"] = new double[] { 150, 90 }
+            ["village_R1_1"] = new double[] { 105, 104 }, ["town_FAR"] = new double[] { 600, 600 }, ["castle_HOME"] = new double[] { 300, 100 }, ["castle_FOE"] = new double[] { 310, 100 }, ["village_OUT"] = new double[] { 305, 100 }, ["castle_ORC"] = new double[] { 150, 90 }
         };
         private static readonly Dictionary<string, string> FrontNames = new Dictionary<string, string>
         {
@@ -24,7 +24,7 @@ namespace SmokeTest
 
         private static FrontWorld FrontMade()
         {
-            var ours = new HashSet<string> { "town_R1", "castle_R2", "village_R1_1", "castle_HOME", "town_FAR" };
+            var ours = new HashSet<string> { "town_R1", "castle_R2", "village_R1_1", "castle_HOME", "town_FAR", "village_OUT" };
             var parties = new Dictionary<string, double[]> { ["orc_near"] = new double[] { 170, 110 }, ["orc_far"] = new double[] { 500, 100 } };
             var lords = new Dictionary<string, double[]> { ["lord_1"] = new double[] { 100, 100 }, ["lord_2"] = new double[] { 100, 101 }, ["lord_3"] = new double[] { 290, 100 }, ["lord_9"] = new double[] { 101, 100 } };
             double[] At(Dictionary<string, double[]> d, string id) => id != null && d.TryGetValue(id, out double[] p) ? p : null;
@@ -294,11 +294,15 @@ namespace SmokeTest
             FrontWorld near = FrontMade();
             near.NearestOurs = at => at[0] > 250 ? "castle_HOME" : "town_R1";
             string Home(string verb, string lord = "lord_3", string at = "castle_HOME", string more = "") => "{\"do\": \"" + verb + "\", \"lord\": \"" + lord + "\", \"at\": \"" + at + "\"" + more + "}";
-            string[] back = { "goto", "garrison", "rest", "defend" };
-            Check(back.All(v => FrontGives(Home(v), near) && !FrontGives(Home(v, at: "town_FAR"), near) && !FrontGives(Home(v, "lord_1"), near) && !FrontGives(Home(v))) && !FrontGives(Home("patrol"), near) && !FrontGives(Home("sell"), near) && !FrontGives(Home("recruit"), near)
-                  && FrontGives(Home("defend", more: ", \"places\": [\"castle_HOME\"]"), near) && FrontGives(Home("goto", more: ", \"then\": {\"do\": \"defend\", \"at\": \"castle_HOME\"}"), near), "front rules: a lord out there may go inside the nearest castle of ours and guard it, and nowhere else outside; nowhere while nobody says which it is");
+            string[] back = { "goto", "garrison", "rest" };
+            Check(back.All(v => FrontGives(Home(v), near) && !FrontGives(Home(v, at: "town_FAR"), near) && !FrontGives(Home(v, "lord_1"), near) && !FrontGives(Home(v))) && new[] { "defend", "patrol", "sell", "recruit", "supply", "gather" }.All(v => !FrontGives(Home(v), near) && !FrontGives(Home("goto", more: ", \"then\": {\"do\": \"" + v + "\", \"at\": \"castle_HOME\"}"), near))
+                  && FrontGives(Home("goto", more: ", \"then\": {\"do\": \"garrison\", \"at\": \"castle_HOME\"}"), near) && FrontJudged(Home("goto"), null, near).Note == null, "front rules: a lord out there may go inside the nearest castle of ours, also as his next order, and nowhere else outside; nowhere while nobody says which it is");
             near.NearestOurs = at => at[0] > 250 ? "town_FAR" : "town_R1";   // Imnagath is besieged
             Check(back.All(v => FrontGives(Home(v, at: "town_FAR"), near) && !FrontGives(Home(v), near)), "front rules: when that one is besieged, the nearest that isn't");
+            near.NearestOurs = at => null;   // all are
+            FrontVerdict none = FrontJudged("{\"do\": \"hold\", \"lord\": \"lord_3\", \"then\": " + Home("garrison") + "}", null, near);
+            Check(back.All(v => FrontGives(Home(v), near) && FrontGives(Home(v, at: "town_FAR"), near) && !FrontGives(Home(v, at: "castle_FOE"), near) && !FrontGives(Home(v, at: "village_OUT"), near)) && !FrontGives(Home("defend"), near) && none.Allowed && none.Note.Contains("Imnagath")
+                  && FrontJudged("{\"do\": \"goto\", \"lord\": \"lord_3\", \"at\": \"town_R1\"}", null, near).Note == null && FrontJudged(Home("goto", more: ", \"then\": {\"do\": \"gift\"}"), null, near).Note == null, "front rules: when none is free, he may pull back to any castle or town of ours, and it is said (" + none.Note + ")");
             // a next order under another word, one more behind it (by chance, Dec 30)
             Check(!FrontGives("{\"lord\": \"lord_1\", \"order\": \"raid\", \"at\": \"castle_ORC\", \"then\": {\"verb\": \"garrison\", \"at\": \"castle_HOME\", \"then\": {\"do\": \"goto\", \"at\": \"town_R1\"}}}") && !FrontGives("{\"lord\": \"lord_1\", \"verb\": \"hold\", \"then\": {\"order\": \"defend\", \"place\": \"town_FAR\", \"then\": {\"verb\": \"hold\"}}}")
                   && !FrontGives("{\"lord\": \"lord_1\", \"verb\": \"hold\", \"then\": {\"verb\": \"hold\", \"then\": {\"order\": \"goto\", \"target\": \"town_FAR\"}}}"), "front rules: a next order is looked at whatever word it stands under, and wherever the place");

@@ -16,7 +16,7 @@ Four parts that can be built and checked apart: the card and its limits, what wa
 
 - `Func<string, string>` `Id`: the id of a place or lord however it was written; null when there is none or two have that name; not set, a word stands for itself;
 - `Func<string, string[]>` `ArmyOf`: the ids of the lords in the army that lord leads or marches in, its leader first; null when he is in none; not set, `disband` is refused, because nobody can say who marches there;
-- `Func<double[], string>` `NearestOurs`: the castle or town of ours nearest to that x and y that isn't besieged; not set, no order leads out of the area, not to pull back either.
+- `Func<double[], string>` `NearestOurs`: the castle or town of ours nearest to that x and y that isn't besieged; null when none is free, and then a retreat may go to any of ours; not set, no order leads out of the area, not to pull back either.
 
 `Guarding` and `GuardOf` include the orders given just before in the same answer: `garrison` at a place counts as guarding it, a guard order whose `then` leads away doesn't.
 
@@ -29,7 +29,7 @@ Four parts that can be built and checked apart: the card and its limits, what wa
 - `End(string why)`; `Leaves(string lord, string why)`; `Struck(string lord, string why)`; `News()`, the lines on lords who left or were struck off since it was last asked;
 - `KeepForSave()`, a `JObject`; `AtLoad(JObject kept)`; `Clear()`.
 
-`FrontRules.Judge(JObject order, FrontCard card, FrontWorld w)`, a `FrontVerdict`: `Allowed` (`bool`), `Why` (a `string`, when not), `Order` (the order as it is given, with the card's limit in it). It looks at the whole order, `then` and every lord, place, target and list in it.
+`FrontRules.Judge(JObject order, FrontCard card, FrontWorld w)`, a `FrontVerdict`: `Allowed` (`bool`), `Why` (a `string`, when not), `Order` (the order as it is given, with the card's limit in it), `Note` (a `string`, null for none: what the answer to an allowed order has to say beside it, such as that no castle or town of ours is free for a retreat). It looks at the whole order, `then` and every lord, place, target and list in it.
 
 The limit goes into `pull_back` of besiege, relieve and gather (contract `safer-orders.md`), into `give_up_odds` of engage, `withdraw_at` of harass, `bigger_ratio` of hunt and `avoid_ratio` of raid; a smaller number is the stricter one.
 
