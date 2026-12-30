@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using BannerlordAgents;
+using BannerlordAgents.Tools;
 using Newtonsoft.Json.Linq;
 
 namespace SmokeTest
@@ -88,7 +89,7 @@ namespace SmokeTest
             private readonly List<BattleRow> _battles = new List<BattleRow>();
             private readonly HashSet<string> _mine = new HashSet<string>();   // my own party, and those of an army I ride in
             private SiegeRow _siege;
-            private bool _human = true;
+            private bool _human = true, _unseen;
             private double _hour = 820008;
             private int _id = 71000, _read;
             private PartyRow _he, _i;
@@ -120,6 +121,7 @@ namespace SmokeTest
                 Named("a storm", Storms);
                 Named("shelter", Shelters);
                 Named("over a load", Loaded);
+                Named("not one move without a hold", NotOneMove);
             }
 
             private void Named(string name, Action part)
@@ -305,6 +307,7 @@ namespace SmokeTest
                 Snapshot s = ToolWorld(_hour, _parties.ToArray());
                 s.Campaign = "smoketest-rest";
                 s.HumanPlays = _human;
+                if (_unseen) s.WatchedSees.Remove(Me);
                 Add(s, Place(Home, "Home Keep", "castle", "orcs", 500, 600, 2000));
                 Add(s, Place(East, "East Keep", "castle", "orcs", 700, 600, 600));
                 Add(s, Place(Dale, "Dale", "town", Mine, 600, 500, 10));
@@ -331,7 +334,7 @@ namespace SmokeTest
                 _hour = Math.Floor(_hour / 24) * 24 + 24 * 9 + 6;
                 _parties.Clear(); _besieged.Clear(); _battles.Clear(); _storm.Clear(); _moves.Clear(); _next.Clear(); _mine.Clear();
                 _siege = null;
-                _human = true;
+                _human = true; _unseen = false;
                 _he = Ours("he", "Grishnakh", hisX, hisY, 1000);
                 _i = Put(Lord(Me, "main_hero", "Aragorn", Mine, x, y, mine));
                 _mine.Add(Me);
@@ -364,8 +367,8 @@ namespace SmokeTest
             private List<Move> Moves(int id) => _moves.Where(m => m.Key == id).Select(m => m.Value).ToList();
             private Move Last(int id) => Moves(id).LastOrDefault();
             private string Did(int id) => Moves(id).Count == 0 ? "no move" : string.Join(", ", Moves(id).Select(Say).Skip(Math.Max(0, Moves(id).Count - 5)));
-            private static bool Goes(Move m) => m.Verb != null && m.Verb != "shadow" && m.Verb != "hold";
-            /// <summary>A move at me: at my own party or at one of an army I ride in.</summary>
+            private static bool Goes(Move m) => m.Verb != null && m.Verb != "hold";
+            /// <summary>A move at me: at my own party or at one of an army I ride in. Closing in on me and staying near counts, for lords who strike at me together begin with it.</summary>
             private bool AtMe(Move m) => m.Party != null && _mine.Contains(m.Party) && Goes(m);
             private static bool At(Move m, PartyRow p) => m.Party == p.Id && Goes(m);
 
@@ -424,6 +427,22 @@ namespace SmokeTest
                     had = _moves.Count;
                     Hours(1);
                     Check(held && _moves.Skip(had).Any(m => AtMe(m.Value)), "battle-retreat.rest: it is set to " + hours + " hours and a half: he keeps away through hour " + hours + " and goes in the next (" + (held ? "" : "he went earlier; ") + Did(id) + ")");
+                }
+                // hours without a sight of me don't count either
+                foreach (bool rests in new[] { false, true })
+                {
+                    Fresh();
+                    int hunts = Give(Order(_he, "engage", target: Me));
+                    Hours(1);
+                    if (rests) Retreats();
+                    _unseen = true;
+                    Hours(9);
+                    _unseen = false;
+                    bool stands = Run(hunts) != null && !_next.Any(n => n.StartsWith(hunts + " "));
+                    int then = _moves.Count;
+                    Hours(4);
+                    if (!rests) Check(!stands, "this bench: nobody sees me for nine hours: without a retreat his attack ends by itself (" + string.Join(" / ", _next.Take(2)) + ")");
+                    else Check(stands && _moves.Skip(then).Any(m => m.Key == hunts && AtMe(m.Value)), "battle-retreat.rest-after: nobody sees me for nine of the twelve hours: they don't count as lost from sight, and when the time is up he goes at me (" + (stands ? "it stands" : string.Join(" / ", _next.Take(2))) + "; " + Did(hunts) + ")");
                 }
                 // a day and a quarter without a step: nobody is told that he hasn't set out for it
                 Fresh();
@@ -590,9 +609,9 @@ namespace SmokeTest
                 foreach (bool me in new[] { true, false })
                     foreach (bool rests in new[] { false, true })
                     {
-                        Fresh(900, me ? 604 : 660, 600);
+                        Fresh(900, me ? 602 : 660, 600);
                         _human = false;   // a computer plays for me: else such a fight is over on the spot, and nobody rides to it at all
-                        PartyRow friend = Ours("friend", "Radbug", 604, 600, 500), foe = me ? _i : Enemy("foe", "Halbarad", 604, 600, 900);
+                        PartyRow friend = Ours("friend", "Radbug", 602, 600, 500), foe = me ? _i : Enemy("foe", "Halbarad", 602, 600, 900);
                         int id = Give(Order(_he, "hold"));
                         Hours(1);
                         if (rests) Retreats();
@@ -692,6 +711,94 @@ namespace SmokeTest
                     string he = string.Join(", ", Moves(id).Select(Say));
                     Check(me == he, "battle-retreat.goes-away: he is told to stand, and " + mine.ToString("#,0", CultureInfo.InvariantCulture) + " men are near: he does the same whether they are mine or Halbarad's (" + me + "; " + he + ")");
                 }
+            }
+
+            // ---------- where nothing holds, nothing changes ----------
+
+            /// <summary>A world by chance: up to five lords of ours, each under some order, up to four of mine and I among them. Everybody rides as his moves say.</summary>
+            private string Played(int seed, string how)
+            {
+                var rnd = new Random(seed);
+                float At(int from, int by) => from + rnd.Next(-by, by + 1);
+                Fresh(rnd.Next(100, 2500), At(610, 60), At(580, 60), At(600, 50), At(580, 50));
+                bool far = how.StartsWith("far");   // farplain: the same without a retreat
+                if (far) { _i.X = 1400; _i.Y = 1400; }
+                var ours = new List<PartyRow> { _he }; var theirs = new List<PartyRow> { _i };
+                foreach (string n in new[] { "Radbug", "Shagrat", "Gorbag", "Snaga" }.Take(rnd.Next(5))) ours.Add(Ours(n.ToLowerInvariant(), n, At(620, 90), At(570, 80), rnd.Next(200, 1600)));
+                foreach (string n in new[] { "Halbarad", "Faramir", "Boromir" }.Take(1 + rnd.Next(3))) theirs.Add(Enemy(n.ToLowerInvariant(), n, At(620, 90), At(570, 80), rnd.Next(100, 1600)));
+                if (rnd.Next(3) == 0) { PartyRow b = theirs[1]; b.X = 700; b.Y = 602; b.Besieging = b.TargetSettlement = East; b.Doing = "BesiegeSettlement"; _besieged[East] = b.Id; }
+                Look(); Heard(); _moves.Clear(); _next.Clear();
+                int first = _id + 1;
+                foreach (PartyRow p in ours)
+                {
+                    PartyRow foe = theirs[far ? 1 + rnd.Next(theirs.Count - 1) : rnd.Next(theirs.Count)];
+                    ToolOrder o;
+                    switch (rnd.Next(8))
+                    {
+                        case 0: case 1: o = Order(p, "engage", target: foe.Id); break;
+                        case 2: o = Order(p, "hunt", target: foe.Id); break;
+                        case 3: o = Order(p, "shadow", target: foe.Id); break;
+                        case 4: o = Order(p, "defend", rnd.Next(2) == 0 ? East : Home); break;
+                        case 5: o = Order(p, "harass", Dale, settings: ("raids", 0)); break;
+                        case 6: o = _besieged.Count > 0 ? Order(p, "relieve", East) : Order(p, "goto", East); break;
+                        default: o = Order(p, "hold"); break;
+                    }
+                    Runner.Start(++_id, o);
+                }
+                string[] all = ours.Select(p => p.Id).ToArray();
+                if (how == "others") Made(new[] { "p_somebody", "p_else" }, _hour, 30);
+                if (how == "over") Made(all, _hour - 13, 12);
+                if (how == "newer") Made(all, _hour, 30, Old - 1);
+                if (how == "far" || how == "held") Made(all, _hour, 30);
+                for (int h = 0; h < 14; h++)
+                {
+                    int had = _moves.Count;
+                    Hours(1);
+                    foreach (PartyRow p in ours)
+                    {
+                        Move m = _moves.Where(x => Runner.All().Any(t => t.Id == x.Key && t.Order.Party == p.Id)).Select(x => x.Value).LastOrDefault();
+                        PartyRow to = m.Party == null ? null : _parties.FirstOrDefault(q => q.Id == m.Party);
+                        if (m.Verb == null || m.Verb == "hold" || to == null && m.Verb != "toward") continue;
+                        double dx = (to?.X ?? m.X) - p.X, dy = (to?.Y ?? m.Y) - p.Y, d = Math.Sqrt(dx * dx + dy * dy);
+                        if (d < 1.5) continue;
+                        p.X += (float)(dx / d * Math.Min(3.3, d - 1)); p.Y += (float)(dy / d * Math.Min(3.3, d - 1));
+                    }
+                    foreach (PartyRow p in theirs.Where(p => p.Besieging == null && (!far || p != _i))) { p.X += rnd.Next(-3, 4); p.Y += rnd.Next(-3, 4); }
+                }
+                return string.Join("\n", _moves.Select(m => (m.Key - first) + " " + Say(m.Value) + (m.Value.Party == null && m.Value.Place == null ? " " + m.Value.X.ToString("0.0", CultureInfo.InvariantCulture) + " " + m.Value.Y.ToString("0.0", CultureInfo.InvariantCulture) : "")))
+                       + "\n" + string.Join("\n", _next.Select(n => System.Text.RegularExpressions.Regex.Replace(n, "^\\d+", "")).Concat(Heard()));
+            }
+
+            /// <summary>The same worlds over and over: where no order is held from me, not a move and not a word differs.</summary>
+            private void NotOneMove()
+            {
+                const int worlds = 120;
+                string[] plain = Enumerable.Range(0, worlds).Select(s => Played(s, "")).ToArray();
+                int moves = plain.Sum(p => p.Split('\n').Length), mine = plain.Count(p => p.Contains(" " + Me));
+                foreach (var (how, what) in new[] { ("", "played a second time, with an empty table"), ("others", "with two parties in the table that aren't there"), ("over", "with everybody in the table, and their time was over an hour ago"), ("newer", "with everybody in the table, and every order answers a later message") })
+                {
+                    int other = 0; string first = null;
+                    for (int s = 0; s < worlds; s++)
+                    {
+                        string now = Played(s, how);
+                        if (now == plain[s]) continue;
+                        other++;
+                        string[] a = plain[s].Split('\n'), b = now.Split('\n'); int at = Enumerable.Range(0, Math.Min(a.Length, b.Length)).FirstOrDefault(k => a[k] != b[k]);
+                        first = first ?? "world " + s + ", line " + at + ": " + b[Math.Min(at, b.Length - 1)] + " and not " + a[Math.Min(at, a.Length - 1)];
+                    }
+                    Check(other == 0, "battle-retreat.rest-whom: " + worlds + " worlds by chance, " + moves + " moves and messages, " + what + ": not one move and not one word differs (" + other + " worlds differ" + (first == null ? "" : "; " + first) + ")");
+                }
+                int held = Enumerable.Range(0, worlds).Count(s => Played(s, "held") != plain[s]);
+                Check(mine > 20 && held > 20, "this bench: in " + mine + " of these worlds somebody goes at me, and with a hold on every order " + held + " run otherwise: so a change would show");
+                // held, but I am nowhere near: only orders about others
+                int away = 0; string one = null;
+                for (int s = 0; s < worlds; s++)
+                {
+                    string without = Played(s, "farplain"), with = Played(s, "far");
+                    if (without == with) continue;
+                    away++; one = one ?? "world " + s;
+                }
+                Check(away == 0, "battle-retreat.rest-whom: the same worlds with me far away, and every lord held from me: they do all they would have done (" + away + " worlds differ" + (one == null ? "" : ", first " + one) + ")");
             }
 
             // ---------- a save and a load ----------

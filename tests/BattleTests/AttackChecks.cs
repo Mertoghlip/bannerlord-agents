@@ -109,8 +109,8 @@ namespace BattleTests
                     if (retreat) numbers.Add(("how many of its men must be on a retreat", 83));
                     foreach (var (of1, n) in numbers) Check(Has(part, n), "contract battle-attack 5: " + of + ": it reads " + of1 + ", with the number of this battle, " + n);
                     Check(Has(part, 4) || Says(part, @"\bfour\b"), "contract battle-attack 5: " + of + ": and how many waits there are, 4");
-                    Check(Says(part, "\"waits\"", "\"for\"", "\"seconds\""), "contract battle-attack 5: " + of + ": and the field for a wait, with what belongs in it");
-                    Check(Says(part, @"\bmarch\w*\b|\bnearer\b", @"\b(counts?|uses?)\b[^.]*\bwaits?\b"), "battle-attack.march-is-wait: " + of + ": and that an answer which only marches nearer counts as a wait");
+                    Check(Says(part, "\"waits\"", "\"for\"", "\"seconds\""), "contract battle-attack 5: " + of + ": and the field for a wait, with what belongs in it (" + Words(Sentences(part).Where(s => Regex.IsMatch(s, @"\bwait", RegexOptions.IgnoreCase))) + ")");
+                    Check(Says(part, @"\bmarch\w*\b|\bnearer\b", @"\b(counts?|uses?)\b[^.]*\bwaits?\b"), "battle-attack.march-is-wait: " + of + ": and that an answer which only marches nearer counts as a wait (" + Words(Sentences(part).Where(s => Regex.IsMatch(s, @"\bmarch|\bnearer", RegexOptions.IgnoreCase))) + ")");
                     Check(Says(part, @"\b(the game's own AI|the game's AI)\b"), "battle-attack.handed-over: " + of + ": and that the game's own AI takes the army over, from the start");
                     Check(Says(part, "\\bcontact\\b", "\"charge\"|\\bcharge", "\"advance\"|\\badvance", "\"storm\"|\\bstorm"), "battle-attack.under-way: " + of + ": and what counts as an attack");
                     Match advice = Regex.Match(part, @"\b(should|ought to|better to|best to|avoid|beware|make sure|wise|advisable|it pays|recommend\w*)\b", RegexOptions.IgnoreCase);

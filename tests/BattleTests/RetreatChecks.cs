@@ -58,7 +58,7 @@ namespace BattleTests
             Open = "This battle is fought to the end: there is no \"retreat\" here. When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more.",
             MayOpen = "Here you may retreat. When your whole army has retreated, the field is lost, and your army goes away on the map with the men who are left: those who ran on a \"retreat\" and those who never came in. Lost are the fallen, those who were knocked down, for they become prisoners, and those who panic and run. A lord who was knocked down stays with his party while it has a healthy man left. About half of your food and goods stay behind. When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in.",
             PlaceFalls = " Men of a besieged castle or town fight on your side, and it falls with this battle.",
-            SiegeOver = " Your siege is over then.",
+            SiegeOver = " Your siege is over then.", EitherWay = " If the siege there is yours, it is over either way.",
             Line_ = "- This battle is fought to the end: there is no \"retreat\" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.";
 
         private static readonly string[] AnyOfThem = { "Here you may retreat", "This battle is fought to the end", "is gone from the map", "Your siege is over then", "falls with it", "falls with this battle", "goes away on the map", "the storm is called off" };
@@ -84,7 +84,7 @@ namespace BattleTests
                 C("it comes out of a besieged place", sally, "attacker", Open + PlaceFalls, "open", true),
                 C("I come out of the place it besieges", sally, "defender", Open + SiegeOver, "open", true),
                 C("its siege camp is attacked", camp, "defender", Open + SiegeOver, "open", true),
-                C("it attacks a siege camp", camp, "attacker", MayOpen, "may"),
+                C("it attacks a siege camp", camp, "attacker", MayOpen + EitherWay, "may"),
                 C("at a village, it defends", "battle at a village", "defender", Open, "open"),
                 C("a kind nobody has named, it attacks", "something else", "attacker", Open, "open"),
                 C("no word for the kind", null, "defender", Open, "open")

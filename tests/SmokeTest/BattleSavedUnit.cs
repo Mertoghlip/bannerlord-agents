@@ -162,6 +162,7 @@ namespace SmokeTest
                 Says("battle-retreat.lord-dead", "the army's leader is dead, and his party breaks up: so does the army", "Your army is left on the map: 300 men in 1 party. The party of Temun breaks up, for its lord is dead. The army breaks up, for its leader is dead.", P(300), P(200, dead: true, led: true, name: "Temun"));
                 Says("battle-retreat.lord-dead", "the same where somebody takes his party over", "Your army is left on the map: 500 men in 2 parties. Grasha is dead, and somebody else leads that party now. The army breaks up, for its leader is dead.", P(300), P(200, dead: true, takes: true, led: true, name: "Grasha"));
                 Says("battle-retreat.lord-dead", "and where nothing is left of his party", "Your army is left on the map: 300 men in 1 party. 20 of its men are prisoners. Nothing is left of the party of Temun. The army breaks up, for its leader is dead.", P(300), P(0, 20, dead: true, led: true, name: "Temun"));
+                Says("battle-retreat.lord-dead", "its leader lives, but nothing is left of his party: the army breaks up for that", "Your army is left on the map: 300 men in 1 party. 20 of its men are prisoners. Nothing is left of the party of Temun. The army breaks up, for nothing is left of its leader's party.", P(300), P(0, 20, lordDown: true, led: true, name: "Temun"));
                 Says("battle-retreat.lord-dead", "the only party breaks up: nothing is left", "Nothing is left of your army on the map. The party of Temun breaks up, for its lord is dead.", P(200, dead: true, name: "Temun"));
                 Says("battle-retreat.lord-dead", "its leader was knocked down, not killed: the army stays together", "Your army is left on the map: 301 men in 1 party.", P(300, lordDown: true, led: true));
             }
@@ -188,7 +189,8 @@ namespace SmokeTest
                     string told = BattleSaved.Told(army) ?? "";
                     string begin = left == 0 ? "Nothing is left of your army on the map." : "Your army is left on the map: " + stay.ToString(CultureInfo.InvariantCulture) + " men in " + left + (left == 1 ? " party." : " parties.");
                     bool right = told.StartsWith(begin, StringComparison.Ordinal) && told.Contains(prisoners + " of its men are prisoners.") == prisoners > 1
-                                 && army.All(p => told.Contains(p.Name) == (p.Fit == 0 || p.LordDead)) && told.EndsWith("The army breaks up, for its leader is dead.", StringComparison.Ordinal) == army[0].LordDead;
+                                 && army.All(p => told.Contains(p.Name) == (p.Fit == 0 || p.LordDead)) && told.EndsWith("The army breaks up, for its leader is dead.", StringComparison.Ordinal) == army[0].LordDead
+                                 && told.EndsWith("The army breaks up, for nothing is left of its leader's party.", StringComparison.Ordinal) == (army[0].Fit == 0 && !army[0].LordDead);
                     if (!right) { wrong++; first = first ?? Q(told) + " for " + stay + " in " + left + ", " + prisoners + " prisoners"; }
                 }
                 Check(wrong == 0, "battle-retreat.told-after: a thousand armies by chance: men, parties and prisoners are the sums, without marks between the thousands, and only parties that weren't simply left are named (" + wrong + " otherwise" + (first == null ? "" : ", first " + first) + ")");

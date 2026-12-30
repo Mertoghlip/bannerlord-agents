@@ -265,7 +265,7 @@ namespace SmokeTest
                     var fell = new List<(double T, int Lost)>(); double clock = 0, was = 0, t = rnd.Next(40); int lost = 0, a = 0, m = 0, r = 0, men = Men; bool begun = false;
                     for (int n = 0; n < 500; n++, was = t, t += rnd.Next(1, 8) * 0.25)
                     {
-                        if (rnd.Next(25) == 0) { a = rnd.Next(3) == 0 ? rnd.Next(500) : 0; m = rnd.Next(3) == 0 ? rnd.Next(500) : 0; r = rnd.Next(6) == 0 ? rnd.Next(400, 1000 - a - m) : 0; }
+                        if (rnd.Next(25) == 0) { a = rnd.Next(3) == 0 ? rnd.Next(500) : 0; m = rnd.Next(3) == 0 ? rnd.Next(500) : 0; r = rnd.Next(6) == 0 ? rnd.Next(1000 - a - m) : 0; }
                         if (rnd.Next(120) == 0) men = men == 0 ? Men : 0;
                         if (rnd.Next(12) == 0) lost += rnd.Next(12);
                         fell.Add((t, lost));

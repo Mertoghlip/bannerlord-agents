@@ -108,7 +108,7 @@ namespace SmokeTest
                 _files = Path.Combine(_room, "20261225-150000");
                 Directory.CreateDirectory(_files);
                 Alive();
-                BattleOptions o = BattleOptions.Read(new[] { "battle_agent = on", "battle_sieges = on", "battle_any_enemy = on", "battle_wait = 0", "battle_least_gap = 1" });
+                BattleOptions o = BattleOptions.Read(new[] { "battle_agent = on", "battle_sieges = on", "battle_any_enemy = on", "battle_wait = 0", "battle_least_gap = 1" }.Concat(_moreOptions).ToArray());
                 Type early = typeof(BattleAgent).GetNestedType("Early", All);
                 object e = Activator.CreateInstance(early, true);
                 Set(e, "Options", o);
@@ -127,6 +127,7 @@ namespace SmokeTest
             }
 
             private string _kindSaid;                     // what kind of battle the agent is told it is; null: a storm where there is a castle, else a field battle
+            private string[] _moreOptions = new string[0]; // more lines of battle.txt
             private JObject _asksAttack;                  // the numbers by which it is asked for an attack or a retreat when it stands idle as the attacker; null: it isn't asked
             private string _noProgram;                    // where the battle room's program would lie
             private Action _afterAgent;                   // the game's own parts that run after the agent in the same frame

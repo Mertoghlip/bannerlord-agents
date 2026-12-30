@@ -62,15 +62,16 @@ namespace SmokeTest
                     finally { _kindSaid = null; _asksAttack = null; _breaksIn = false; RetreatKeys.Down.Clear(); }
             }
 
-            /// <summary>It attacks me in the open field; its two formations are told to stand, and stand. The numbers are small, so that a battle takes seconds.</summary>
+            /// <summary>It attacks me in the open field; its two formations are told to stand, and stand. The numbers are the smallest that battle.txt takes.</summary>
             private bool Idles(string kind = "field battle", bool attacks = true, bool asked = true, string plan = Stand)
             {
                 LogBegins();
                 Screen.Clear();
                 _waves = null;
                 _kindSaid = kind;
-                _asksAttack = asked ? new JObject { ["idle_after"] = 12, ["idle_losses"] = 2, ["enough_men"] = 25, ["retreat_men"] = 75, ["nearer"] = 20, ["wait_most"] = 30, ["waits_most"] = 1, ["asks_again"] = 8 } : null;
-                try { Theirs(null, attacks); } finally { _kindSaid = null; _asksAttack = null; }
+                _asksAttack = asked ? new JObject { ["idle_after"] = 60, ["idle_losses"] = 2, ["enough_men"] = 25, ["retreat_men"] = 75, ["nearer"] = 20, ["wait_most"] = 30, ["waits_most"] = 1, ["asks_again"] = 60 } : null;
+                _moreOptions = new[] { "battle_attack = " + (asked || !attacks ? "on" : "off"), "battle_attack_idle = 60", "battle_attack_wait = 30", "battle_attack_waits = 1" };
+                try { Theirs(null, attacks); } finally { _kindSaid = null; _asksAttack = null; _moreOptions = new string[0]; }
                 bool there = Until(() => Last != null, Long);
                 if (there) Starts("{'wake': 1, " + plan + "}");
                 return there;
@@ -164,14 +165,14 @@ namespace SmokeTest
             private void IdleDefender()
             {
                 if (!Idles(attacks: false, asked: false)) return;
-                Runs(400);
+                Runs(1000);
                 _check(!Whys().Contains(CauseA) && !_theirs.GetFormation(I).IsAIControlled, "battle-attack.asked: where it defends it may stand as long as it likes (" + Whys() + ")");
             }
 
             private void IdleSwitchedOff()
             {
                 if (!Idles(asked: false)) return;
-                Runs(400);
+                Runs(1000);
                 _check(!Whys().Contains(CauseA) && !_theirs.GetFormation(I).IsAIControlled, "contract 6: battle_attack is off: it attacks me, stands, and isn't asked (" + Whys() + ")");
             }
         }

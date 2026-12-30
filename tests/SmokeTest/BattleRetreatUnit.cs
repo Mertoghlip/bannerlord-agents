@@ -51,7 +51,7 @@ namespace SmokeTest
             private const string Walls = "This battle is fought to the end: a garrison has no \"retreat\". When you lose it the place falls, and nobody of its garrison is left to your side, also not those who ran.";
             private const string InTheOpen = "This battle is fought to the end: there is no \"retreat\" here. When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. "
                                              + "Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more.";
-            private const string FallsWithIt = " Men of a besieged castle or town fight on your side, and it falls with this battle.", SiegeOver = " Your siege is over then.";
+            private const string FallsWithIt = " Men of a besieged castle or town fight on your side, and it falls with this battle.", SiegeOver = " Your siege is over then.", EitherWay = " If the siege there is yours, it is over either way.";
 
             private static string Q(string s) => s == null ? "nothing" : "\"" + s + "\"";
 
@@ -121,7 +121,7 @@ namespace SmokeTest
                     ("a field battle, it attacks", Field, "attacker", false, MayInTheOpen), ("a field battle, it defends", Field, "defender", false, InTheOpen),
                     ("at a village, it attacks", Village, "attacker", false, MayInTheOpen), ("at a village, it defends", Village, "defender", false, InTheOpen),
                     ("a garrison is on its side and comes out", Sally, "attacker", false, InTheOpen + FallsWithIt), ("I come out of a place it besieges", Sally, "defender", false, InTheOpen + SiegeOver),
-                    ("I go at its siege camp", Camp, "defender", false, InTheOpen + SiegeOver), ("it goes at my siege camp", Camp, "attacker", false, MayInTheOpen)
+                    ("I go at its siege camp", Camp, "defender", false, InTheOpen + SiegeOver), ("it goes at my siege camp, or I come at its own from outside while it storms", Camp, "attacker", false, MayInTheOpen + EitherWay)
                 })
                 {
                     string whole = BattleRetreat.Means(kind, side, siege), got = AfterTheBeginning(whole, side == "attacker");
