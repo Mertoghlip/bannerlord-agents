@@ -36,9 +36,9 @@
   note: This is the order within his guard. Help in a fight we would win comes before all of it, as under any order (orders.which-first). Dec 24, 2026.
 - id: guard.looks-first
   kind: rule
-  says: A guard looks at all this from the moment he gets his order, before he rides anywhere. That holds for a first order, for one that follows another, and for one given anew or with other numbers.
+  says: A guard inside a castle or town doesn't ride out before he has looked at all this, when the holding is besieged or an enemy is within his reach. He looks in the hour after the order, once the others have theirs, also when it is given anew.
   uses: [guard.first-things]
-  note: "Dec 30, 2026, from my own game: until then he first rode toward the first stop of his loop for an hour. A guard order given with other numbers begins anew, so a lord who sheltered rode out for that hour. One carried over a load goes on in the step it was in."
+  note: "Dec 30, 2026, from my own game: until then he first rode toward the first stop of his loop for an hour. A guard order given with other numbers begins anew, so a lord who sheltered rode out for that hour. Whether he strikes or shelters is weighed an hour later because the orders of one answer are given one after the other, and he would else not count those who go with him. One who is outside rides toward his loop meanwhile, as before. An order carried over a load goes on in the step it was in."
 - id: guard.stay-hours
   kind: setting
   says: How long a guard stays at each stop of his loop.
