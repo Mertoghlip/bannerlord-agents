@@ -283,11 +283,12 @@
   kind: rule
   says: "A lord inside a besieged castle or town of ours leaves it only on an order that is carried out elsewhere: at another place, or outside it, as attacking, watching or patrolling are. The answer to such an order says that he goes out past the besiegers."
   uses: [orders.helps]
-  note: "Dec 30, 2026. My reading: an order to guard another place is carried out too, for whoever gives it can see that he is in a siege. Help in a fight our side would win may take him out as ever (orders.helps)."
+  note: "Dec 30, 2026. My reading: an order to guard another place is carried out too, for whoever gives it can see that he is in a siege. Help in a fight our side would win may take him out as ever (orders.helps). An order to relieve another besieged place is carried out elsewhere too, so the answer says that he goes out. While our side is too weak for it he waits inside (relieve.waits-in-place), and the answer says that, and that he goes out once our side is strong enough."
 - id: orders.stays-with-him
   kind: rule
   says: A lord inside a besieged place whose order is to gather an army at that very place, or to follow or stand by a lord who is inside it too, waits inside. He goes out when the siege is over, or when that lord does. The answer says nothing of going out.
   uses: [orders.out-of-a-siege]
+  note: "Dec 30, 2026: an order to join the army of a lord who is inside the same place is one to stand by him: he waits inside, and joins once the siege is over."
 - id: orders.over-in-siege
   kind: rule
   says: A lord whose order is over inside a castle or town under siege stays there until the siege is over. Only then does he go on guard. The agent is told once.
