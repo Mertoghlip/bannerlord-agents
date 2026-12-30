@@ -10,9 +10,10 @@ internal static class BattleRetreat
     internal const string InTheOpen = "this battle is fought to the end: there is no \"retreat\" here";
     internal const string WithAGarrison = "the men of a besieged place fight on your side, and it falls when your side loses: there is no \"retreat\" here";
     /// Null: the agent may retreat. Else why not, in words for the agent. kind, side and siege as BattleAbout has them.
-    internal static string Not(string kind, string side, bool siege);
-    /// What running and losing bring there: whole sentences for the agent.
-    internal static string Means(string kind, string side, bool siege);
+    /// open: BattleAbout.OpenRetreat.
+    internal static string Not(string kind, string side, bool siege, bool open = true);
+    /// What running and losing bring there: whole sentences for the agent. attack: false when battle_attack is off, then without the attacker's sentences.
+    internal static string Means(string kind, string side, bool siege, bool open = true, bool attack = true);
     // the same for one order: why is what Not(kind, side, siege) gave; with null they give null and false
     internal static string Not(BattleOrder o, string why);
     internal static string Not(BattleWritten w, string why);
@@ -23,14 +24,14 @@ internal static class BattleRetreat
 | siege | side | kind | `Not` |
 |---|---|---|---|
 | yes | attacker | any | null: it may retreat |
-| yes | defender | any | `BattleGarrison.NoRetreat`, as before |
+| yes | defender, any other word, or none | any | `BattleGarrison.NoRetreat`, as before for a defender |
 | no | attacker | `field battle`, `battle at a village`, `battle at a siege camp` | null: it may retreat |
 | no | attacker | `sally from a besieged place` | `WithAGarrison` |
 | no | attacker | any other word, or none | `InTheOpen` |
 | no | defender, any other word, or none | any | `InTheOpen` |
 
 - The one place that says so is `Not(kind, side, siege)`; what is offered, refused and told follows from it. The older `Not(storm, attacker)` is gone. Words are compared without regard to capitals.
-- With `battle_retreat_open = off` (section 5) `BattleAbout.OpenRetreat` (JSON `open_retreat`) is false, and in the open the agent has no retreat, as before: `InTheOpen`. Missing means true.
+- With `battle_retreat_open = off` (section 5) `BattleAbout.OpenRetreat` (JSON `open_retreat`) is false, and in the open the agent has no retreat, as before: `InTheOpen`, and `Means` accordingly. Missing means true.
 - `BattleGarrison` keeps its names and words (contract battle-first-battle, section 13).
 - Where there is none in the open the refusals are the garrison's with other words: `<why>`; `<order>: the "retreat" that was to follow is left out, <why>`; `its step "x" gives "retreat", and <why>`. A written order with such a step is kept for other battles.
 
@@ -49,7 +50,7 @@ internal static class BattleRetreat
 
 - The first message of a battle, and the first of a conversation that begins later in it, have the sentences of `Means` in the part THE BATTLE, on a line of their own. So has the look back, where it tells of the battle anew.
 - `Room.Instructions(language, garrison = false, retreat = true, attack = null)`: `(l, true)` is the garrison's text as it was; `(l)` offers `retreat` as it did; `(l, false, false)` is the text for a fight to the death in the open; `attack` is the attacker's part (contract battle-attack). That one offers no `retreat` anywhere, says nothing of a garrison, and has in the part on the end the line `- This battle is fought to the end: there is no "retreat" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.`
-- `Role.Enemy.Instructions(language, battle)` chooses by the battle's side and whether it is a storm. My lieutenant's is the same for every battle, word for word as before.
+- `Role.Enemy.Instructions(language, battle)` chooses by what `Not(kind, side, siege, open)` gives, by whether it is a stormed garrison, and by `about.attack`. My lieutenant's is the same for every battle, word for word as before.
 - Where a retreat is allowed, the text says of the full one: no new men arrive while every formation that has men is on a `retreat`; who has just come runs too; they come again as soon as one of these formations gets another order; once the battle is declared lost, nothing calls it off any more, the men run on, and nobody comes in.
 
 ## 3. The full retreat
@@ -103,6 +104,7 @@ internal sealed class SavedParty
     public int Down;                // ordinary men knocked down in this battle
     public int HurtBefore;          // ordinary men who were hurt before it
     public bool HasLord, LordDown;  // LordDown: he was knocked down in this battle, or hurt before it
+    public bool LordDead, TakesOver, LedArmy;  // he died in it; another hero in the party leads it from now on; his party led the army
 }
 internal static class BattleSaved
 {
@@ -115,7 +117,9 @@ internal static class BattleSaved
     internal static int Prisoners(SavedParty p);
     /// Its lord stays with it.
     internal static bool LordStays(SavedParty p);
-    /// How many stay with it on the map, hurt men and its lord included; 0 for a beaten one.
+    /// It breaks up, for its lord is dead and nobody there takes over.
+    internal static bool BreaksUp(SavedParty p);
+    /// How many stay with it on the map, hurt men and its lord included; 0 for a beaten one and for one that breaks up.
     internal static int Stay(SavedParty p);
     /// For the look back and the log.
     internal static string Told(IEnumerable<SavedParty> parties);
@@ -123,8 +127,16 @@ internal static class BattleSaved
 ```
 
 - `NotMade`: storm: `a storm called off is the game's own`; a `why`: that; not declared: `I left before it was decided`; not mine: `the battle wasn't won for me`; no full retreat: `no full retreat stood`. The first that holds, in this order.
-- `Stay` is `Fit + HurtBefore`, and one more for a lord who is down and stays.
-- `Told`: `Your army is left on the map: 5432 men in 20 parties. 611 who were knocked down are prisoners. Nothing is left of the parties of Rhia and Sevin.` The second sentence only above 0, the third only when there are such; one party: `in 1 party`, `the party of Rhia`. No party left: `Nothing is left of your army on the map: nobody healthy was left in any party.`
+- `Stay` is `Fit + HurtBefore`, and one more for a lord who is down and stays. A dead lord is in none of the numbers; `LordStays` is false for him.
+- `BreaksUp`: `LordDead`, not `TakesOver`, and not `Beaten`.
+- `Prisoners` of a party that breaks up: those knocked down, nobody else.
+- `Told`, each sentence only when there is something to say in it, in this order:
+  1. `Your army is left on the map: 5432 men in 20 parties.` (`in 1 party`), over the parties with a `Stay` above 0. None: `Nothing is left of your army on the map.`
+  2. `611 of its men are prisoners.`: what `Prisoners` gives over all parties. (`1 of its men is a prisoner.`)
+  3. `Nothing is left of the parties of Rhia and Sevin.` (`of the party of Rhia`): the beaten ones.
+  4. `The party of Temun breaks up, for its lord is dead.` (`The parties of Temun and Grisha break up, for their lords are dead.`)
+  5. `Grasha is dead, and somebody else leads that party now.`, one sentence for each such party.
+  6. `The army breaks up, for its leader is dead.`: a party that led the army and whose lord is dead, whoever takes over.
 
 `over.json` has `saved`: what `Told` gave, null when no retreat was made in the open. The look back has it under HOW IT ENDED, after the retreat.
 
@@ -134,5 +146,6 @@ In the game (a reader checks it):
 - Between the end of the battle and the reckoning of its results the game's own `MapEvent.RetreatingSide` is set to the agent's side, and the result I get says that the enemy retreated. Everything that goes with it is the game's: nobody is caught, no party with men is dissolved, it is set down out of reach and walks away.
 - What `Prisoners` says is moved from the parties into the prisoners I and those on my side get, shared as the game shares them. A beaten party's lord goes the game's way for the beaten: caught when he is hurt.
 - Before anything is changed it is checked that the battle is one of mine, stands in the open, is won for me, and has no garrison on the agent's side. Any fault: nothing is set, the battle ends as before, and the log says `the retreat could not be carried out on the map: <why>; the battle ends as one that was lost`.
+- Renown, influence, and loot from the fallen and the baggage come to me as after any battle I win; the prisoners that army had go free.
 - With several armies on the agent's side every party of that side is treated the same, also one of a realm without an agent.
 - The log: `the battle agent: a retreat in the open was made: <Told>`.

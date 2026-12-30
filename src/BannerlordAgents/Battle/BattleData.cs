@@ -216,13 +216,15 @@ namespace BannerlordAgents.Battle
     {
         public string Kind, Side, Realm, Place, Date, Campaign, Load, PlanFile, Terrain, Walls;
         public bool Siege;
-        /// <summary>The setting battle_retreat_open: an army that attacks me in the open may retreat. Off, there is no retreat outside a storm.</summary>
-        public bool OpenRetreat = true;
         public double Hours;
         public List<BattleLord> Lords = new List<BattleLord>(), TheirLords = new List<BattleLord>();
         public int OwnMen, TheirMen;
         /// <summary>What the realm's agent had these lords doing, a line each.</summary>
         public List<string> TheirOrders;
+        /// <summary>An army that attacks me in the open may retreat, and what is left of it stays on the map (battle_retreat_open).</summary>
+        public bool OpenRetreat = true;
+        /// <summary>What is asked of it as the attacker, in numbers; null when nothing is.</summary>
+        public BattleAttackNumbers Attack;
         /// <summary>Battles the agent's memory holds that don't stand in the save now played.</summary>
         public List<string> Undone = new List<string>();
     }

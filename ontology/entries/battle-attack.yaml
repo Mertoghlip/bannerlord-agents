@@ -21,12 +21,17 @@
   uses: [battle-attack.told, battle-retreat.where-allowed]
 - id: battle-attack.under-way
   kind: term
-  says: "An attack is under way in a formation that is in contact, or whose order, or the step of its written order it is in, is a charge, an advance or a storm, strikes a gate, takes a ram or tower along, or is a march to a place clearly nearer to the enemy."
+  says: "An attack is under way in a formation that is in contact, or whose order, or the step of its written order it is in, is a charge, an advance or a storm, strikes a gate, or takes a ram or tower along."
   uses: [battle-words.contact]
   note: Settled by the command center and the battle agent's chat on Dec 30, 2026. Shooting counts only through what it fells.
+- id: battle-attack.march-nearer
+  kind: term
+  says: A formation marches nearer when its order leads it to a place that lies clearly nearer to the closest enemy formation than it stands itself.
+  uses: [battle-attack.nearer]
+  note: "Settled by the command center on Dec 30, 2026: a march alone is no attack. Else an army could go to and fro for ever and count as attacking."
 - id: battle-attack.nearer
   kind: setting
-  says: How much nearer to the closest enemy formation a place must lie than the formation itself, for a march there to count as an attack.
+  says: How much nearer to the closest enemy formation than the formation itself a place must lie, for the way there to count as a march nearer.
   value: 20
   min: 5
   max: 100
@@ -40,8 +45,8 @@
   unit: percent
 - id: battle-attack.idle
   kind: term
-  says: An attacker stands idle when for a set time no attack was under way with enough of its men, and I have lost fewer men than a set share in that time.
-  uses: [battle-attack.under-way, battle-attack.enough-men, battle-attack.idle-after, battle-attack.idle-losses]
+  says: An attacker stands idle when for a set time no attack was under way with enough of its men, and I have lost fewer men than a set share in that time. An attack begins the time anew. While enough men attack or march nearer, it stands still.
+  uses: [battle-attack.under-way, battle-attack.march-nearer, battle-attack.enough-men, battle-attack.idle-after, battle-attack.idle-losses]
   note: Settled by the command center on Dec 30, 2026.
 - id: battle-attack.idle-after
   kind: setting
@@ -55,7 +60,7 @@
   kind: setting
   says: The share of all my men in the battle that must fall or flee within that time for an attacker not to count as idle.
   value: 2
-  min: 0
+  min: 1
   max: 20
   unit: percent
 - id: battle-attack.asked
@@ -64,12 +69,29 @@
   uses: [battle-attack.idle, battle-attack.or-retreat, battle-talk.causes, battle-retreat.where-allowed]
 - id: battle-attack.acts
   kind: rule
-  says: An answer attacks when after it an attack is under way with enough of the agent's men. It retreats when after it the retreat is a full one.
-  uses: [battle-attack.under-way, battle-attack.enough-men, battle-retreat.full]
+  says: An answer attacks when after it an attack is under way with enough of the agent's men. It retreats when after it a set share of its men on the field is on a retreat, so that a rearguard can cover the others.
+  uses: [battle-attack.under-way, battle-attack.enough-men, battle-attack.retreat-men]
+  note: A retreat is made only as a full one all the same.
+- id: battle-attack.retreat-men
+  kind: setting
+  says: The share of the agent's men on the field that must be on a retreat for an answer to count as one that retreats.
+  value: 75
+  min: 50
+  max: 100
+  unit: percent
 - id: battle-attack.may-wait
   kind: rule
   says: "Asked so, the agent may wait instead, if it says what for and how long: for a set time at most, and only a set number of times. It is woken when that time is up. Until then it isn't asked again, and its other answers aren't weighed."
   uses: [battle-attack.asked, battle-attack.wait-most, battle-attack.waits-most]
+- id: battle-attack.march-is-wait
+  kind: rule
+  says: An answer to such a question that only marches nearer with enough men uses up one of these waits. When none is left, it counts as one that neither attacks nor retreats. Marches it orders unasked use up nothing.
+  uses: [battle-attack.asked, battle-attack.may-wait, battle-attack.march-nearer]
+  note: "Settled by the command center on Dec 30, 2026, on the tester's finding: else twenty metres forward and back again would do for ever."
+- id: battle-attack.put-off
+  kind: rule
+  says: While the army marches nearer no question comes, but what was asked stays open, and what is due comes as soon as the army stands idle again. Only a fight closes a question. An answer that comes after that has no consequence.
+  uses: [battle-attack.asked, battle-attack.told-again]
 - id: battle-attack.wait-most
   kind: setting
   says: How long one such wait may last.
@@ -86,7 +108,7 @@
   unit: waits
 - id: battle-attack.count-anew
   kind: rule
-  says: The count of waits begins anew only with an attack that also ends the idling. The charge of one small formation isn't enough.
+  says: The count of waits begins anew only with an attack of enough men, or when I have lost the set share. The charge of one small formation isn't enough, and neither is a march nearer.
   uses: [battle-attack.idle, battle-attack.may-wait]
 - id: battle-attack.told-again
   kind: rule
@@ -114,7 +136,7 @@
   uses: [battle-attack.asked, battle-retreat.where-allowed]
 - id: battle-attack.no-asking
   kind: rule
-  says: Nothing is asked for standing still while the game's AI leads, while a full retreat stands, when nobody of the agent's is on the field, and once the battle is decided.
+  says: Nothing is asked for standing still while the game's AI leads, while the army marches nearer or retreats, when nobody of the agent's is on the field, and once the battle is decided.
   uses: [battle-attack.asked, battle-retreat.full]
 - id: battle-attack.log
   kind: rule

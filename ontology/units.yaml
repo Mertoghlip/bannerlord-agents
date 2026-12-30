@@ -320,21 +320,21 @@
 - id: battle-retreat-map
   what: What a retreat made in the open leaves of the army on the map.
   owner: battle agent
-  entries: [battle-retreat.made, battle-retreat.saves, battle-retreat.knocked-down, battle-retreat.lord-down, battle-retreat.left-before, battle-retreat.fails-as-before, battle-retreat.own-retreat, battle-retreat.no-lord-no-party, battle-retreat.sally-counts, battle-retreat.with-garrison, battle-retreat.notes-mended, battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.broke-lost]
+  entries: [battle-retreat.made, battle-retreat.saves, battle-retreat.what-i-get, battle-retreat.knocked-down, battle-retreat.lord-down, battle-retreat.lord-dies, battle-retreat.lord-dead, battle-retreat.left-before, battle-retreat.fails-as-before, battle-retreat.own-retreat, battle-retreat.no-lord-no-party, battle-retreat.sally-counts, battle-retreat.with-garrison, battle-retreat.notes-mended, battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.broke-lost]
   outputs: [src/BannerlordAgents/Battle/BattleSaved.cs, src/BannerlordAgents/Battle/BattleRetreatMap.cs]
   tests: [tests/SmokeTest/BattleSavedUnit.cs]
   references: [ontology/contracts/battle-retreat.md (section 5)]
 - id: retreat-rest
   what: An army that has retreated from me keeps away from me for a while.
   owner: battle agent
-  entries: [battle-retreat.goes-away, battle-retreat.rest, battle-retreat.rest-new-order, battle-retreat.rest-whom, battle-retreat.rest-after, battle-retreat.rest-load, battle-retreat.attacks-if-told, orders.shelters]
+  entries: [battle-retreat.goes-away, battle-retreat.rest, battle-retreat.rest-new-order, battle-retreat.rest-whom, battle-retreat.rest-no-storm, battle-retreat.rest-after, battle-retreat.rest-load, battle-retreat.attacks-if-told, orders.shelters]
   outputs: [src/BannerlordAgents/RetreatRest.cs]
   tests: [tests/SmokeTest/RetreatRestUnit.cs]
   references: [ontology/contracts/retreat-rest.md]
 - id: battle-attack
   what: As the attacker the enemy's agent attacks or retreats, and is asked for it when it stands idle.
   owner: battle agent
-  entries: [battle-attack.or-retreat, battle-attack.ai-attacks, battle-attack.told, battle-attack.not-known, battle-attack.under-way, battle-attack.nearer, battle-attack.enough-men, battle-attack.idle, battle-attack.idle-after, battle-attack.idle-losses, battle-attack.asked, battle-attack.acts, battle-attack.may-wait, battle-attack.wait-most, battle-attack.waits-most, battle-attack.count-anew, battle-attack.told-again, battle-attack.asks-again, battle-attack.handed-over, battle-attack.leads-again, battle-attack.sally, battle-attack.no-asking, battle-attack.log, battle-talk.causes, battle-orders.given-back]
+  entries: [battle-attack.or-retreat, battle-attack.ai-attacks, battle-attack.told, battle-attack.not-known, battle-attack.under-way, battle-attack.march-nearer, battle-attack.nearer, battle-attack.enough-men, battle-attack.idle, battle-attack.idle-after, battle-attack.idle-losses, battle-attack.asked, battle-attack.acts, battle-attack.retreat-men, battle-attack.may-wait, battle-attack.march-is-wait, battle-attack.put-off, battle-attack.wait-most, battle-attack.waits-most, battle-attack.count-anew, battle-attack.told-again, battle-attack.asks-again, battle-attack.handed-over, battle-attack.leads-again, battle-attack.sally, battle-attack.no-asking, battle-attack.log, battle-talk.causes, battle-orders.given-back]
   outputs: [src/BannerlordAgents/Battle/BattleAttack.cs]
   tests: [tests/SmokeTest/BattleAttackUnit.cs, tests/BattleTests/AttackChecks.cs]
   references: [ontology/contracts/battle-attack.md]

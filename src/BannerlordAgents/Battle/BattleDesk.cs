@@ -31,6 +31,8 @@ namespace BannerlordAgents.Battle
         }
 
         internal bool Waiting { get; private set; }
+        /// <summary>A wake could go out now.</summary>
+        internal bool Free(double t) => !Waiting && t - _sent >= _gap;
 
         /// <summary>Formations the agent emptied itself (all their men moved out): their end is no news.</summary>
         internal void Emptied(string name) { name = name?.Trim() ?? ""; _known.Remove(name); _emptied.Add(name); }
