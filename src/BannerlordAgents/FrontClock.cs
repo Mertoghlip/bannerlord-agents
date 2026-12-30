@@ -127,6 +127,18 @@ namespace BannerlordAgents
         }
 
         /// <summary>
+        /// This news has been answered, whichever look it stood in: by a late answer to an older message, or to one that was asked twice and given up. It is told no more, and the look that is out goes on
+        /// waiting for its own answer.
+        /// </summary>
+        public void Settled(IEnumerable<FrontNews> had)
+        {
+            var told = new HashSet<FrontNews>(had);
+            _all.RemoveAll(told.Contains);
+            _look.RemoveAll(told.Contains);
+            _left.RemoveAll(told.Contains);
+        }
+
+        /// <summary>
         /// No answer came in time, or none that can be read. The first time it asks once more, with the same news and what came since. The second time it gives up: that news waits for the next
         /// that comes. Who asked calls it, when the answer says that there is none and when it is Overdue.
         /// </summary>

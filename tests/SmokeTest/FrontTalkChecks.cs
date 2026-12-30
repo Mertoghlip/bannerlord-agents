@@ -116,7 +116,7 @@ namespace SmokeTest
                 Bridge.CampaignId = Campaign1;
                 World();
                 Ready();
-                foreach (Action part in new Action[] { ShownAndBegun, NotOnAnOldYes, ByItsWatches, AnOrder, OnTheDoor, WithTheLimit, OverTheCard, NotAllAtOnce, WhatIOrder, CalledToMyArmy, InThePanel, TheLastLord, OneDies, TakenBackByTheButton, TakenBackInWords, AfterAFight, NoOrderAfterwards, ChangedMeanwhile, ChangedWhileItWaits, NotTwice, OneMessageForAnother, NoAnswer, Unreadable, Reports, AQuestion, ItEnds, Told, TheCardChanges, AChangeOfItsOwn, WithTheSave, ToldOverALoad, SavedWhileItWaits, DangerOverALoad, AnHour, OnTheWay, FromAnotherLoad, WithoutTheFile, InTheOrdersFile, TheWindow, NextOrders, OldSieges, WhatTheGameKnows, MineBesideAChange, MineBeforeTheAnswer, MineAfterwards, TakenBackWhileOneWaits, WaitingAtASave, AnsweredLater, FileWordsAreNoYes, RefusedAfterAReport, AnsweredMeanwhile, FileLost, MyYes, ADifferentOrder, AYesOutsideItsArea, AYesOverALoad, AYesTheGameRefuses, YesByNumber, NoYes, YesBothWays, YesToGold, YesToAnotherRealm, WithoutWhomIOrdered, AChangeWithoutWhomIOrdered, NobodyLeft, WaitingCardOverALoad, DoubledOverALoad, NotTheSameOrder, WrittenBeforeIt, NotABesiegedOne, WhatItReplaces, ANo, AfterTheFight, KeptForDanger, NotTakenAtTheSave, WithoutNumbers, ALateCard, OfAnotherGame, GoldIsNoOrder, OlderAndNewer, NoWordsOfMine, DueByItself, OnceMore, WhileItStandsStill, FirstLine, WithHim })
+                foreach (Action part in new Action[] { ShownAndBegun, NotOnAnOldYes, ByItsWatches, AnOrder, OnTheDoor, WithTheLimit, OverTheCard, NotAllAtOnce, WhatIOrder, CalledToMyArmy, InThePanel, TheLastLord, OneDies, TakenBackByTheButton, TakenBackInWords, AfterAFight, NoOrderAfterwards, ChangedMeanwhile, ChangedWhileItWaits, NotTwice, OneMessageForAnother, NoAnswer, Unreadable, Reports, AQuestion, ItEnds, Told, TheCardChanges, AChangeOfItsOwn, WithTheSave, ToldOverALoad, SavedWhileItWaits, DangerOverALoad, AnHour, OnTheWay, FromAnotherLoad, WithoutTheFile, InTheOrdersFile, TheWindow, NextOrders, OldSieges, WhatTheGameKnows, MineBesideAChange, MineBeforeTheAnswer, MineAfterwards, TakenBackWhileOneWaits, WaitingAtASave, AnsweredLater, FileWordsAreNoYes, RefusedAfterAReport, AnsweredMeanwhile, FileLost, MyYes, ADifferentOrder, AYesOutsideItsArea, AYesOverALoad, AYesTheGameRefuses, YesByNumber, NoYes, YesBothWays, YesToGold, YesToAnotherRealm, WithoutWhomIOrdered, AChangeWithoutWhomIOrdered, NobodyLeft, WaitingCardOverALoad, DoubledOverALoad, NotTheSameOrder, WrittenBeforeIt, NotABesiegedOne, WhatItReplaces, ANo, AfterTheFight, KeptForDanger, NotTakenAtTheSave, WithoutNumbers, ALateCard, OfAnotherGame, GoldIsNoOrder, OlderAndNewer, ToldNoMore, NoWordsOfMine, DueByItself, OnceMore, WhileItStandsStill, FirstLine, WithHim })
                 {
                     FrontTalk.GivenForTest = null;
                     _given.Clear();
@@ -159,6 +159,8 @@ namespace SmokeTest
                 MBObjectManager.Instance.RegisterObject(far);
                 Put(Campaign.Current.CampaignObjectManager, "Settlements", new MBList<Settlement> { Settlement.Find("castle_mine"), far });
                 FrontTalk.Real = () => _real;
+                Directory.CreateDirectory(Path.Combine(_dir, "lieutenant"));
+                File.WriteAllText(Path.Combine(_dir, "lieutenant", "warroom-front.md"), "How a front is led.");
                 InformationManager.DisplayMessageInternal += m => _log.Add(m.Information);
             }
 
@@ -1833,6 +1835,22 @@ namespace SmokeTest
             /// <summary>The numbers of the messages say that I had read it, and I hadn't: the card came by a late answer to an older message, after my yes.</summary>
             private void ALateCard()
             {
+                string file = Path.Combine(_dir, "lieutenant", "warroom-front.md"), text = File.ReadAllText(file);
+                File.Delete(file);
+                try
+                {
+                    Told("Take over the orc front.", Shows(Card()));
+                    Told("Yes, do that.", Task("begin"));
+                    Lieutenant.OnPlayerSays("And?");
+                    _check(OnCard() == "no task" && _log.Any(l => l.Contains("warroom-front.md")) && Words(Letter()).Contains("warroom-front.md"), "contract 4: without its instructions no task begins, and my lieutenant is told why (" + OnCard() + " | " + Log() + ")");
+                }
+                finally { File.WriteAllText(file, text); }
+                Load();
+                LateCards();
+            }
+
+            private void LateCards()
+            {
                 int older = Say("Take over the orc front.");
                 Answer(Say("How is the harvest?"));
                 int yes = Say("Yes, do that.");
@@ -1850,6 +1868,19 @@ namespace SmokeTest
                 Answer(file, With(All3.Split(',')));
                 Answer(yes, Task("begin"));
                 _check(OnCard() == "lord_girion,lord_beorn" && FrontTalk.Book.Shown?.Lords.Count == 3, "nor does such a yes change the running card (" + OnCard() + ")");
+                // the same card once more, after I ordered one of its lords away: that is a new showing
+                Load();
+                _log.Clear();
+                Told("Take over the orc front.", Shows(Card()));
+                FrontTalk.Mine("lord_beorn", "you called him to your army");
+                older = Say("Is Beorn on it?");
+                Answer(Say("How is the harvest?"));
+                yes = Say("Yes, do that.");
+                Answer(older, Shows(Card()));
+                Answer(yes, Task("begin"));
+                bool waits = FrontTalk.Book.Running == null && FrontTalk.Book.Shown?.Lords.Count == 2 && _log.Any(l => l.Contains("written before its card could be read"));
+                Told("Yes, do that.", Task("begin"));
+                _check(waits && OnCard() == "lord_girion,lord_beorn", "the same card shown again with a lord I had ordered away is a new one: a yes from before it is refused, and I read why; one from after it takes him along (" + waits + ", " + OnCard() + ")");
             }
 
             private void OfAnotherGame()
@@ -1898,12 +1929,37 @@ namespace SmokeTest
                 _check(_given.Count == 1 && _given[0].Do == "defend" && Receipts().Contains("NOT TAKEN") && !_log.Any(l => l.Contains("Late.")), "once the newer one is answered, an answer to the older one is left (" + Given() + ")");
             }
 
+            /// <summary>Asked twice and given up, and then an answer comes all the same; and one to the older of two messages.</summary>
+            private void ToldNoMore()
+            {
+                JObject first = HandOver();
+                Its(Number(first), "\"say\": \"All quiet.\"");
+                FrontTalk.Clock.Add(News("siege", "castle_mine is besieged.", "castle_mine", null, true));
+                Frame();
+                Asked();
+                _real = _real.AddSeconds(190);
+                Frame();
+                JObject again = Asked();
+                _real = _real.AddSeconds(190);
+                Frame();   // given up
+                Its(Number(again), "\"say\": \"I see to it.\"");
+                JObject next = Report1();
+                bool late = !All1(next, "news").Contains("besieged");
+                FrontTalk.Clock.Add(News("host", "An army gathers at the ford.", "castle_mine"));
+                JObject newer = Report1();
+                FrontTalk.Clock.Add(News("host", "Another gathers at the bridge.", "castle_mine"));
+                Its(Number(newer), "\"say\": null");
+                JObject last = Report1();
+                _check((string)again?["kind"] == "again" && late && All1(newer, "news").Contains("the ford") && !All1(last, "news").Contains("the ford") && All1(last, "news").Contains("the bridge"),
+                       "lieutenant.news-none-lost: what a late answer has answered is told no more, and what came later is (" + All1(next, "news") + " | " + All1(last, "news") + ")");
+            }
+
             private void NoWordsOfMine()
             {
                 Take();
                 JObject chat = HandOver();
                 Its(Number(chat), Asks(Goto("lord_beorn")));
-                foreach (string what in new[] { With(All3.Split(',')), Agree(1), Task("refuse"), Task("take_back"), Task("begin", new JObject { ["card"] = Card("lord_dain") }) })
+                foreach (string what in new[] { Agree(1), Task("refuse"), Task("take_back"), Task("begin", new JObject { ["card"] = Card("lord_dain") }) })
                 {
                     Answer(Say("Send gold."), Gives(Gift("ruler", "lord_nobody", 1000)));
                     Clock();
@@ -1912,6 +1968,12 @@ namespace SmokeTest
                     Clock();
                     _check((string)woken?["kind"] == "watch" && OnCard() == "lord_girion,lord_beorn" && FrontTalk.Book.Shown == null && Waiting().Count == 1 && _given.Count == 0, "contract: in an answer that no words of mine asked for this does nothing: " + what + " (" + OnCard() + ", " + Waiting().Count + ")");
                 }
+                Answer(Say("Send gold."), Gives(Gift("ruler", "lord_nobody", 1000)));
+                Clock();
+                Answer(Number(Letter()), With(All3.Split(',')));
+                bool waits = OnCard() == "lord_girion,lord_beorn" && FrontTalk.Book.Shown?.Lords.Count == 3;
+                Told("Yes.", Task("begin"));
+                _check(waits && OnCard() == All3, "lieutenant.task-changed: a change of its own idea is shown there, and holds only with my yes (" + waits + ", " + OnCard() + ")");
             }
 
             private void DueByItself()

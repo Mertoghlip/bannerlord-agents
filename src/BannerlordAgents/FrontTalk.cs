@@ -434,8 +434,8 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// What its answer to message n says of a front (contract handed-over, 3). mine: I wrote that message; one that only its watches or the game's refusals called for can show a card, and nothing
-        /// else.
+        /// What its answer to message n says of a front (contract handed-over, 3). mine: I wrote that message; one that only its watches or the game's refusals called for can show a card, also one with
+        /// a change of its own idea, which then waits for my yes (lieutenant.task-changed), and nothing else.
         /// </summary>
         internal static void FromAnswer(JToken task, int n, bool mine)
         {
@@ -449,7 +449,7 @@ namespace BannerlordAgents
                 switch (what)
                 {
                     case "card": Card(t["card"] as JObject, n, mine); break;
-                    case "begin" when !mine: case "change" when !mine: case "agree" when !mine: case "refuse" when !mine:
+                    case "begin" when !mine: case "agree" when !mine: case "refuse" when !mine:
                         Fault("nothing of \"" + what + "\" was done, for no words of mine asked for that answer", n, false);
                         break;
                     case "begin": Begin(t["card"] as JObject, n, mine, mine && Typed(n, wrote.Value), wrote.Key); break;
@@ -558,11 +558,11 @@ namespace BannerlordAgents
         /// <summary>The same as my lieutenant reads it.</summary>
         private static string OfMyRuler(string text) => text.Replace("you ordered him", "your ruler ordered him").Replace("you have ordered", "your ruler has ordered").Replace("a word of yours", "a word of your ruler's");
 
-        /// <summary>Why no task can begin: its conversation has no instructions. Null when it has, or when this is no agent's own folder (a check).</summary>
+        /// <summary>Why no task can begin: its conversation has no instructions. Null when it has.</summary>
         private static string NoInstructions()
         {
             AgentConfig c = Lieutenant.Agent?.Config;
-            if (c?.Workspace == null || !File.Exists(c.AgentFile) || File.Exists(Path.Combine(c.Workspace, Instructions))) return null;
+            if (c == null || new[] { c.Workspace, c.ChannelDir }.Any(d => !string.IsNullOrEmpty(d) && File.Exists(Path.Combine(d, Instructions)))) return null;
             return "the instructions for a front's conversation are missing (" + Instructions + " in the lieutenant's folder; scripts\\setup-agent.ps1 puts it there)";
         }
 
@@ -899,6 +899,7 @@ namespace BannerlordAgents
             if (failed == "true" || failed == "yes" || failed == "1") { NoUse(n, "it failed"); return; }
             look.Answered = true;
             _beginning = false;
+            Clock.Settled(look.News);
             if (!NewerOut(n)) { Clock.Answered(); _reportDue = false; }   // else that one is still waited for
             Words.RemoveAll(w => w.In >= 0 && w.In <= n);
             MyOwnOrders();
