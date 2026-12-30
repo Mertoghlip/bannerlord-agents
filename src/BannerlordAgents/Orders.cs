@@ -1157,8 +1157,8 @@ namespace BannerlordAgents
                 if (RetreatRest.Unnumbered(now).Count > 0) Background.PostFirst("message numbers after a retreat", () => NumberRests(now));
                 lords.RemoveAll(p => RetreatRest.Of(p.StringId, now) == null);
                 StopAtMe(lords, hours);
-                // still in the battle: the game sends them off as it ends, over the hold just given, so they are held once more after it
-                if (lords.Any(p => p.MapEvent != null)) Background.ToMain.Enqueue(() => StopAtMe(lords, 0));
+                // the game sends the retreating parties off as it ends the battle, perhaps only after this and over the hold just given: once the clock runs they are held once more
+                if (lords.Count > 0) Background.ToMain.Enqueue(() => StopAtMe(lords, 0));
             }
             catch (Exception e) { Diag.Error("keeping an army that has retreated away from me", e); }
         }
