@@ -59,17 +59,18 @@ namespace SmokeTest
             Says(Limit(2, 700), Limit(1, 600), "nothing", "enemies below the limit");
             Says(Limit(2, 750), Limit(1, 700), "limit!", "enemies at the limit of a camp are one danger for all its lords");
             Says(Limit(3, 900), Limit(2, 750), "nothing", "a danger that lasts isn't told each hour");
-            Says(Limit(3, 1125), Limit(2, 750), "limit!", "it is told again when it has grown by half");
+            Says(Limit(3, 1499), Limit(2, 750), "nothing", "nor when it has grown, but not to twice");
+            Says(Limit(3, 1500), Limit(2, 750), "limit!", "it is told again when it is twice what it was");
             Says(Limit(3, 800), null, "limit!", "a danger that stands at the first look is told");
             FrontView at = null;
             var when = new List<int>();
             for (int i = 0; i < 10; i++)
             {
-                FrontView v = Limit(10 + i, 800 + 80 * i);   // grows by a tenth an hour: half more after five
+                FrontView v = Limit(10 + i, 800 + 160 * i);   // grows by a fifth an hour: twice after five
                 if (Of(v, at).Any(n => n.Danger)) when.Add(i);
                 at = v;
             }
-            Check(string.Join(",", when) == "0,5", "a front's news: a danger that grows slowly rings again once it is half more than when it was told, not than an hour ago: at hours " + string.Join(", ", when));
+            Check(string.Join(",", when) == "0,5", "a front's news: a danger that grows slowly rings again once it is twice what it was when it was told, not than an hour ago: at hours " + string.Join(", ", when));
             Says(Limit(3, 2000, 2), Limit(2, 2000, 1), "nothing", "counted hours running: two aren't enough");
             Says(Limit(4, 2000, 3), Limit(3, 2000, 2), "limit!", "the third hour running rings");
             Says(Limit(5, 2000, 4), Limit(4, 2000, 3), "nothing", "and the fourth is quiet");
@@ -137,8 +138,10 @@ namespace SmokeTest
             FrontView Host(double h, int men, params string[] lords) => new FrontView { Hours = h, Hosts = { new FrontView.Host { Place = "keep", Lords = lords.ToList(), Men = men } } };
             Says(Host(2, 2000, "x", "y"), new FrontView { Hours = 1 }, "host", "a host that gathers is news");
             Says(Host(3, 2500, "y", "z"), Host(2, 2000, "x", "y"), "nothing", "the same host an hour later isn't, though lords came and went");
-            Says(Host(3, 3000, "y", "z"), Host(2, 2000, "x", "y"), "host", "one that grew by half is");
-            Says(Host(3, 2000, "v", "w"), Host(2, 2000, "x", "y"), "host", "another host at the same place is another host");
+            Says(Host(3, 3900, "y", "z"), Host(2, 2000, "x", "y"), "nothing", "nor when it has grown, but not to twice");
+            Says(Host(3, 4000, "y", "z"), Host(2, 2000, "x", "y"), "host", "one that is twice what it was is");
+            Says(new FrontView { Hours = 3 }, Host(2, 2000, "x", "y"), "host", "one that isn't there any more is news");
+            Says(Host(3, 2000, "v", "w"), Host(2, 2000, "x", "y"), "host, host", "another host at the same place is another host, and the first is gone");
 
             // lords and food
             FrontView free = FrontHour(1, FrontLord("a")), taken = FrontHour(2, FrontLord("a"));
@@ -149,8 +152,8 @@ namespace SmokeTest
             gone.Lords[0].Leads = false;
             Says(gone, free, "lord", "so is one whose party is gone");
             FrontView Food(double h, double days) { FrontView v = FrontHour(h, FrontLord("a")); v.Lords[0].FoodDays = days; return v; }
-            Says(Food(2, 2), Food(1, 5), "nothing", "food for two days is no news");
-            Says(Food(2, 1), Food(1, 2), "food", "food for a day is");
+            Says(Food(2, 3), Food(1, 5), "nothing", "food for three days is no news");
+            Says(Food(2, 2), Food(1, 3), "food", "food for two days is");
             Says(Food(3, 0), Food(2, 1), "food", "and none left once more");
             Says(Food(3, 0), Food(2, 4), "food", "in one piece when both come at once");
 
@@ -212,7 +215,9 @@ namespace SmokeTest
             c = After(100, t0);
             c.Add(News("siege", true));
             c.Due(100, t0); c.Take(); c.Looked(100, t0);
-            Is(c.Due(101, t0.AddSeconds(89)) == null && c.Due(101, t0.AddSeconds(90)) == "again", "no answer in 90 seconds: it asks once more");
+            Is(!c.Overdue(t0.AddSeconds(179)) && c.Overdue(t0.AddSeconds(180)) && c.Due(101, t0.AddSeconds(500)) == null, "no answer in 180 seconds is overdue, and nothing is asked before that is said");
+            c.Failed(t0.AddSeconds(90));
+            Is(!c.Overdue(t0.AddSeconds(500)) && c.Due(101, t0.AddSeconds(90)) == "again", "then it asks once more");
             c.Add(News("host"));
             got = c.Take();
             Is(got.Count == 2 && got[0].Kind == "siege", "with the same news and what came since");
@@ -420,11 +425,12 @@ namespace SmokeTest
             Is(Go(s, Mode.StoppablePlay, true, 2) == null && Go(s, Mode.StoppableFastForward, true, 2) == null, "sped up during a second danger that followed at once: that is my key too");
             s = new FrontPace.State();
             Go(s, Mode.StoppableFastForward, true, 1);
-            Is(Go(s, Mode.Stop, true, 1) == null && Go(s, Mode.Stop, false, 1) == null && Go(s, Mode.StoppablePlay, false, 1) == Mode.StoppableFastForward, "paused when the answer comes: fast again once it runs");
+            Is(Go(s, Mode.Stop, true, 1) == null && Go(s, Mode.StoppablePlay, true, 1) == null && Go(s, Mode.StoppablePlay, false, 1) == null, "paused by me and played again: that is the speed I want, also when the answer is there");
             s = new FrontPace.State();
-            Is(Go(s, Mode.Stop, true, 1) == null && Go(s, Mode.StoppableFastForward, true, 1) == Mode.StoppablePlay, "a danger begins while my lieutenant's window is open: the speed the window gives back is slowed");
-            Go(s, Mode.Stop, true, 1);
-            Is(Go(s, Mode.StoppablePlay, true, 1) == null && Go(s, Mode.StoppablePlay, false, 1) == Mode.StoppableFastForward, "opened and closed once more meanwhile, it stays slow until the answer is there");
+            Is(Go(s, Mode.Stop, true, 1) == null && Go(s, Mode.StoppableFastForward, true, 1) == null && Go(s, Mode.StoppableFastForward, true, 1) == null, "the game stands as the danger begins and I press fast: that is my key");
+            s = new FrontPace.State();
+            Is(Go(s, Mode.StoppablePlay, true, 1) == null && Go(s, Mode.StoppableFastForward, true, 1) == null, "at normal speed as it begins, and I press fast: mine as well");
+            Is(Go(s, Mode.StoppableFastForward, true, 2) == Mode.StoppablePlay, "for that danger alone: the next one slows it");
             s = new FrontPace.State();
             Is(Go(s, Mode.UnstoppableFastForwardForPartyWaitTime, true, 1) == null && Go(s, Mode.FastForwardStop, true, 1) == null && Go(s, Mode.StoppablePlay, true, 1) == null, "waiting in a place, standing and normal speed stay as they are");
             Is(Go(s, Mode.StoppablePlay, false, 1) == null, "and what wasn't slowed isn't sped up");
@@ -442,6 +448,15 @@ namespace SmokeTest
             FieldInfo Field(Type t, string name) => t.GetField(name, any) ?? t.GetField("<" + name + ">k__BackingField", any);
             FrontPace.Frame(true, 1);   // no game at all
             Field(typeof(Campaign), "Current").SetValue(null, campaign);
+            // a danger that begins while the window is open: nothing is read until it is closed, and what it gives back is slowed then
+            campaign.TimeControlMode = Mode.Stop;
+            campaign.SetTimeControlModeLock(true);
+            FrontPace.Frame(true, 1);
+            campaign.SetTimeControlModeLock(false);
+            campaign.TimeControlMode = Mode.StoppableFastForward;
+            FrontPace.Frame(true, 1);
+            Is(campaign.TimeControlMode == Mode.StoppablePlay, "a danger begins while my lieutenant's window is open: the speed the window gives back is slowed");
+            FrontPace.Frame(false, 1);
             campaign.TimeControlMode = Mode.StoppableFastForward;
             FrontPace.Frame(false, 0);
             bool left = campaign.TimeControlMode == Mode.StoppableFastForward;

@@ -75,16 +75,16 @@ namespace BannerlordAgents
 
     /// <summary>
     /// What wakes a task I handed over (lieutenant.task-news, task-danger, unit front-wakes): what is new for it between two hours. Whatever lasts is told once, when it begins; a danger and a
-    /// host again when it ended in between or has grown by half. Lords of one camp, one army or one battle are one piece of news. It needs no game.
+    /// host again when it ended in between or is twice what it was. Lords of one camp, one army or one battle are one piece of news. It needs no game.
     /// </summary>
     internal static class FrontWakes
     {
         /// <summary>The setting lieutenant.task-pulls-back (0.3 to 3), for a card that names none.</summary>
         internal const double PullsBack = 0.75;
         /// <summary>The setting lieutenant.task-grown (1.1 to 5): a danger or a host is told again once it has grown to this many times what it was.</summary>
-        internal const double Grown = 1.5;
+        internal const double Grown = 2;
         /// <summary>The settings lieutenant.task-food-lord (0 to 10) and lieutenant.task-food-place (0 to 20): food runs out with so many days left for a lord, and for a place of ours under siege (as in the realm's report).</summary>
-        internal const double LordFood = 1, PlaceFood = 3;
+        internal const double LordFood = 2, PlaceFood = 3;
 
         public static List<FrontNews> Of(FrontView now, FrontView before, IEnumerable<Trigger> triggers, FrontCard card)
         {
@@ -197,7 +197,7 @@ namespace BannerlordAgents
                 if (!rings) continue;
                 tell("limit", "Enemies of strength " + N(worst.Near) + (worst.NearLords > 0 ? " (" + worst.NearLords + " lords, " + N(worst.NearMen) + " men)" : "") + " could be at " + Words(now, g)
                               + " within a day, against strength " + N(Side(worst)) + " of ours: " + (double.IsInfinity(share) ? "nobody" : Two(share) + " of it") + ", and the limit for pulling back is " + Two(limit)
-                              + (double.IsNaN(told) ? "." : ". It has grown by half since it was told last."), worst.Id, worst.Besieging, true);
+                              + (double.IsNaN(told) ? "." : ". That is twice what it was when it was told last."), worst.Id, worst.Besieging, true);
             }
         }
 
@@ -230,6 +230,10 @@ namespace BannerlordAgents
 
         private static void HostsNear(FrontView now, FrontView before, Say tell)
         {
+            // out of sight or gone apart, nobody can say which
+            foreach (FrontView.Host b in before?.Hosts ?? new List<FrontView.Host>())
+                if (!now.Hosts.Any(h => Same(h, b)))
+                    tell("host", "The enemy host near " + (b.PlaceName ?? (b.Place == null ? "the front" : PlaceName(before, b.Place))) + " has broken up, or isn't seen together near the front any more.", null, b.Place);
             foreach (FrontView.Host h in now.Hosts)
             {
                 FrontView.Host b = before?.Hosts.FirstOrDefault(x => Same(x, h));
@@ -237,7 +241,7 @@ namespace BannerlordAgents
                 bool rings = double.IsNaN(told) || size >= told * Grown - 1e-9;
                 h.Told = rings ? size : told;
                 if (!rings || before == null) continue;
-                tell("host", "An enemy host " + (b == null ? "gathers" : "has grown by half") + " near " + (h.PlaceName ?? (h.Place == null ? "the front" : PlaceName(now, h.Place))) + ": " + (h.Lords.Count > 0 ? h.Lords.Count + " lords, " : "")
+                tell("host", "An enemy host " + (b == null ? "gathers" : "has grown to twice what it was,") + " near " + (h.PlaceName ?? (h.Place == null ? "the front" : PlaceName(now, h.Place))) + ": " + (h.Lords.Count > 0 ? h.Lords.Count + " lords, " : "")
                              + N(h.Men) + " men, strength " + N(h.Strength) + ".", null, h.Place);
             }
         }

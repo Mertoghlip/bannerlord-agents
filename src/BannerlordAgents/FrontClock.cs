@@ -47,11 +47,7 @@ namespace BannerlordAgents
             _now = hours;
             if (double.IsNaN(_began) || hours < _began) _began = hours;
             if (hours < _lastLook) _lastLook = hours;   // an earlier save was loaded
-            if (_out)
-            {
-                if ((real - _outSince).TotalSeconds < WaitsSeconds) return null;
-                Failed(real);
-            }
+            if (_out) return null;
             bool danger = _news.Any(n => n.Danger);
             int left = Left(real);
             if (left <= (danger ? 0 : KeptForDanger)) return null;
@@ -113,7 +109,7 @@ namespace BannerlordAgents
 
         /// <summary>
         /// No answer came in time, or none that can be read. The first time it asks once more, with the same news and what came since. The second time it gives up: that news waits for the next
-        /// that comes. (Due calls it by itself once an answer has taken longer than WaitsSeconds.)
+        /// that comes. Who asked calls it, when the answer says that there is none and when it is Overdue.
         /// </summary>
         public void Failed(DateTime real)
         {
@@ -125,6 +121,9 @@ namespace BannerlordAgents
             _out = _taken = false;
             _tries = 0;
         }
+
+        /// <summary>The answer to the look that is out has taken longer than a task waits for one (lieutenant.task-waits).</summary>
+        public bool Overdue(DateTime real) => _out && (real - _outSince).TotalSeconds >= WaitsSeconds;
 
         /// <summary>A look was asked twice and no answer came: true once for each, for the one line that tells me.</summary>
         public bool GaveUp()

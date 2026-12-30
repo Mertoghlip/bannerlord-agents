@@ -17,31 +17,32 @@ namespace BannerlordAgents
         {
             /// <summary>The game goes slower than I had it: it was fast until a danger slowed it.</summary>
             internal bool Slowed;
-            /// <summary>The danger during which the game was at normal speed already, and the one I sped it up for.</summary>
-            internal int? Normal, SpedUp;
+            /// <summary>The danger that waited in the frame before, and the one I sped the game up for.</summary>
+            internal int? Seen, SpedUp;
         }
 
         /// <summary>The mode the game is to have now; null: leave it as it is. danger: a number that is new for each danger.</summary>
         public static CampaignTimeControlMode? Next(State s, CampaignTimeControlMode mode, bool dangerWaits, int danger)
         {
+            // I paused it: what I press after that is the speed I want, and nothing is given back. (While my lieutenant's window or a scene holds the clock, Frame doesn't come here.)
+            if (mode == CampaignTimeControlMode.Stop || mode == CampaignTimeControlMode.FastForwardStop) s.Slowed = false;
             if (dangerWaits && On)
             {
-                if (IsNormal(mode)) s.Normal = danger;
+                bool begins = s.Seen != danger;
+                s.Seen = danger;
                 if (!IsFast(mode) || s.SpedUp == danger) return null;
-                if (s.Normal == danger)
+                if (!begins)
                 {
-                    // from normal speed to fast while this danger waits: that was my key. (My lieutenant's window gives back what it found, so it can't be that.)
+                    // slowed, or never fast since this danger waits, and fast now: that was my key
                     s.SpedUp = danger;
                     s.Slowed = false;
                     return null;
                 }
                 s.Slowed = true;
-                s.Normal = danger;
                 return Normal(mode);
             }
-            s.Normal = null;
-            // it stands (a pause, my lieutenant's window): it goes on as fast as I had it once it runs again
-            if (!s.Slowed || mode == CampaignTimeControlMode.Stop || mode == CampaignTimeControlMode.FastForwardStop) return null;
+            s.Seen = null;
+            if (!s.Slowed) return null;
             s.Slowed = false;
             return IsNormal(mode) ? Fast(mode) : (CampaignTimeControlMode?)null;
         }

@@ -6072,7 +6072,7 @@
  "lieutenant.task-food-lord": {
   "by": "lieutenant",
   "on": "2026-12-30",
-  "text": "5360d11e5dfc67a5"
+  "text": "0628563c4b0eefbc"
  },
  "lieutenant.task-food-place": {
   "by": "lieutenant",
@@ -6092,7 +6092,7 @@
  "lieutenant.task-grown": {
   "by": "lieutenant",
   "on": "2026-12-30",
-  "text": "cde251f0e302109a"
+  "text": "5229dd6bcb2d603a"
  },
  "lieutenant.task-host": {
   "by": "lieutenant",
@@ -6157,12 +6157,17 @@
  "lieutenant.task-news": {
   "by": "lieutenant",
   "on": "2026-12-30",
-  "text": "a1eb3fffe37c9d50"
+  "text": "575c6df1613a5602"
  },
  "lieutenant.task-no-answer": {
   "by": "lieutenant",
   "on": "2026-12-30",
   "text": "f365de5c09cd6720"
+ },
+ "lieutenant.task-on-the-way": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "09ca8a008b6aa524"
  },
  "lieutenant.task-one-more": {
   "by": "lieutenant",
