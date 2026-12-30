@@ -443,6 +443,32 @@
   kind: term
   says: Danger for a task is an army or a siege camp of it that is attacked or whose enemies within a day's march reach its limit for pulling back, and a place it holds that is besieged.
   uses: [lieutenant.task-pulls-back]
+- id: lieutenant.task-told-again
+  kind: rule
+  says: What lasts is told to a task once, when it begins. A danger or an enemy host is told again when it was over in between, or when it has grown by a set share since it was last told.
+  uses: [lieutenant.task-news, lieutenant.task-danger, lieutenant.task-host, lieutenant.task-grown]
+- id: lieutenant.task-grown
+  kind: setting
+  says: To how many times its strength when last told a danger or an enemy host must have grown before a task is told of it again.
+  value: 1.5
+  min: 1.1
+  max: 5
+  unit: times
+- id: lieutenant.task-food-lord
+  kind: setting
+  says: At how many days of food left or fewer the food of a lord of a task counts as running out.
+  value: 1
+  min: 0
+  max: 10
+  unit: days
+- id: lieutenant.task-food-place
+  kind: setting
+  says: At how many days of food left or fewer the food of a besieged place of ours in a task's area counts as running out.
+  value: 3
+  min: 0
+  max: 20
+  unit: days
+  note: The same number as in the realm's report.
 - id: lieutenant.task-gathers-news
   kind: setting
   says: How long after its last look news that is no danger waits, so that it comes together.

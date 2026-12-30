@@ -6029,6 +6029,16 @@
   "on": "2026-12-30",
   "text": "5b19d793de164370"
  },
+ "lieutenant.task-food-lord": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "5360d11e5dfc67a5"
+ },
+ "lieutenant.task-food-place": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "8f5cd661d6cada2c"
+ },
  "lieutenant.task-gathers-news": {
   "by": "lieutenant",
   "on": "2026-12-30",
@@ -6038,6 +6048,11 @@
   "by": "lieutenant",
   "on": "2026-12-30",
   "text": "34a7a0d6160d0d77"
+ },
+ "lieutenant.task-grown": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "cde251f0e302109a"
  },
  "lieutenant.task-host": {
   "by": "lieutenant",
@@ -6188,6 +6203,11 @@
   "by": "lieutenant",
   "on": "2026-12-30",
   "text": "5bf4746896ce5c6f"
+ },
+ "lieutenant.task-told-again": {
+  "by": "lieutenant",
+  "on": "2026-12-30",
+  "text": "49fb5cf61bb9a32d"
  },
  "lieutenant.task-told-to-other": {
   "by": "lieutenant",

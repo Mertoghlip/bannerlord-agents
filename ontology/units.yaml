@@ -391,8 +391,8 @@
 - id: front-wakes
   what: What wakes a task I handed over, what comes together, how many answers it may use, and the game slowing down for a danger.
   owner: lieutenant
-  entries: [lieutenant.task-news, lieutenant.task-host, lieutenant.task-danger, lieutenant.task-gathers-news, lieutenant.task-when, lieutenant.task-quiet, lieutenant.task-every-hour, lieutenant.task-slows, lieutenant.task-slows-on, lieutenant.task-answers-an-hour, lieutenant.task-kept-for-danger, lieutenant.task-used-up, lieutenant.task-waits]
-  outputs: [src/BannerlordAgents/FrontWakes.cs, src/BannerlordAgents/FrontClock.cs, src/BannerlordAgents/FrontPace.cs]
+  entries: [lieutenant.task-news, lieutenant.task-host, lieutenant.task-danger, lieutenant.task-told-again, lieutenant.task-grown, lieutenant.task-food-lord, lieutenant.task-food-place, lieutenant.task-gathers-news, lieutenant.task-when, lieutenant.task-quiet, lieutenant.task-every-hour, lieutenant.task-slows, lieutenant.task-slows-on, lieutenant.task-answers-an-hour, lieutenant.task-kept-for-danger, lieutenant.task-used-up, lieutenant.task-waits]
+  outputs: [src/BannerlordAgents/FrontWakes.cs, src/BannerlordAgents/FrontClock.cs, src/BannerlordAgents/FrontPace.cs, src/BannerlordAgents/FrontReading.cs]
   tests: [tests/SmokeTest/FrontWakesUnit.cs]
   references: [ontology/contracts/handed-over.md]
 - id: front-talk
