@@ -19,7 +19,10 @@ namespace SmokeTest
         /// What wakes a front I handed to my lieutenant (unit front-wakes, Dec 30): the news between two hours (FrontWakes.Of), when it looks and how many answers it may use (FrontClock), and the
         /// game slowing down for a danger (FrontPace). Written from the entries lieutenant.task-news, .task-danger, .task-host, .task-when, .task-gathers-news, .task-quiet, .task-every-hour,
         /// .task-answers-an-hour, .task-kept-for-danger, .task-used-up, .task-waits, .task-slows, .task-slows-on and section 2 of the contract handed-over. Where they leave something open, a check
-        /// takes every reading of it, and a line "note" says how the code reads it. Notes aren't counted.
+        /// takes every reading of it, and a line "note" says how the code reads it. Notes aren't counted. What I settled on Dec 30: only a fight the enemy began (Attacked), a limit that is reached and a held place that is
+        /// besieged are danger; what lasts is told once, a danger or a host again when it was over in between or has grown to twice what it was when last told (lieutenant.task-told-again, .task-grown); food runs
+        /// out at 2 days for a lord, at 3 for a besieged place of ours (.task-food-lord, .task-food-place); an hour is the last sixty minutes, and an answer that failed counts; nothing is due while an answer is
+        /// awaited, and the clock asks again only after Failed; what I press while a danger waits counts.
         /// </summary>
         private static void FrontWakesTests(string root) => new FrontWakesUnit().Run();
 
@@ -46,9 +49,9 @@ namespace SmokeTest
 
         private sealed class FrontWakesUnit
         {
-            // the entries' settings: gathers-news, quiet, answers-an-hour, kept-for-danger, waits, pulls-back
-            private const double Gathers = 6, Quiet = 24, PullBack = 0.75;
-            private const int Most = 30, Kept = 10, Waits = 90;
+            // the entries' settings: gathers-news, quiet, answers-an-hour, kept-for-danger, waits, pulls-back, grown
+            private const double Gathers = 6, Quiet = 24, PullBack = 0.75, Grown = 2;
+            private const int Most = 30, Kept = 10, Waits = 180;
             /// <summary>The hour of the game and of real time at which most checks begin. A whole hour, so that an hour counted by the clock on the wall and one counted from the first look are the same.</summary>
             private const double H = 5000;
             private static readonly DateTime R = new DateTime(2026, 12, 30, 14, 0, 0, DateTimeKind.Utc);
@@ -67,6 +70,8 @@ namespace SmokeTest
                 Part("answers used up", AnswersUsedUp);
                 Part("the clock on the wall jumps", WallClockJumps);
                 Part("the game's hours jump", GameHoursJump);
+                Part("an answer is overdue", AnswerOverdue);
+                Part("the clock's settings", ClockSettings);
                 Part("looks by chance", LooksByChance);
                 Part("nothing new between two hours", NothingNew);
                 Part("fights between two hours", Fights);
@@ -74,6 +79,8 @@ namespace SmokeTest
                 Part("hosts between two hours", Hosts);
                 Part("lords and food between two hours", LordsAndFood);
                 Part("the limit between two hours", TheLimit);
+                Part("told again between two hours", ToldAgain);
+                Part("the settings between two hours", NewsSettings);
                 Part("orders between two hours", OrdersOfIt);
                 Part("not its own", NotItsOwn);
                 Part("a first look between two hours", FirstLook);
@@ -325,11 +332,11 @@ namespace SmokeTest
                 c.Add(danger);
                 string meanwhile = c.Due(H + 2, R.AddMinutes(1).AddSeconds(20));
                 c.Add(third);
+                Check(meanwhile == null, "lieutenant.task-when: a danger that comes while an answer is awaited isn't due before that answer; found " + Say(meanwhile));
                 c.Answered();
-                Check(c.Due(H + 2, R.AddMinutes(1).AddSeconds(40)) != null, "lieutenant.task-when: a danger that came while an answer was awaited wakes the task as soon as the answer is there");
+                Check(c.Due(H + 2, R.AddMinutes(1).AddSeconds(40)) != null, "lieutenant.task-when: and wakes the task as soon as it is there");
                 string wrong = Wrong(Look(c, H + 2, R.AddMinutes(1).AddSeconds(40)), new[] { danger, other, third });
                 Check(wrong == null, "lieutenant.news-none-lost: what came while an answer was awaited stands in the next look, and what was answered doesn't" + And(wrong));
-                Note("lieutenant.task-when: a danger while an answer is awaited is due " + (meanwhile != null ? "at once, before the answer" : "only when the answer is there"));
 
                 c = Running();
                 other = Piece(H + 1);
@@ -364,6 +371,7 @@ namespace SmokeTest
                 Look(c, H + 1, R.AddMinutes(1), false);
                 c.Failed(R.AddMinutes(1).AddSeconds(90));
                 string after = c.Due(H + 1, R.AddMinutes(1).AddSeconds(91));
+                Check(after != null, "lieutenant.task-waits: after an answer that failed the task is asked once more, at once; found " + Say(after));
                 FrontNews new1 = Piece(H + 2, true), new2 = Piece(H + 2);
                 c.Add(new2);
                 c.Add(new1);
@@ -376,21 +384,41 @@ namespace SmokeTest
                 Check(wrong == null, "lieutenant.news-none-lost: a message brings all that came since the last one it answered: the news of a look whose answer failed comes again with the next" + And(wrong));
                 again = Look(c, H + 2 + Gathers, R.AddMinutes(4));
                 Check(again.Count == 0, "contract 2: once that one is answered, none of it comes a third time; found " + Texts(again));
-                Note("lieutenant.task-waits: right after Failed, with no other news, it is due " + (after != null ? "at once: " + Say(after) : "not yet"));
+
+                // once more, not again and again
+                var bad = new List<string>();
+                foreach (string what in new[] { "a danger", "other news", "a quiet day" })
+                {
+                    c = Running();
+                    double h = H + (what == "a danger" ? 1 : what == "other news" ? Gathers : Quiet);
+                    if (what != "a quiet day") c.Add(Piece(h, what == "a danger"));
+                    if (c.Due(h, R.AddMinutes(1)) == null) bad.Add(what + ": not due at first");
+                    List<FrontNews> one = Look(c, h, R.AddMinutes(1), false);
+                    c.Failed(R.AddMinutes(2.5));
+                    if (c.Due(h, R.AddMinutes(2.6)) == null) bad.Add(what + ": not asked once more");
+                    List<FrontNews> two = Look(c, h, R.AddMinutes(2.6), false);
+                    if (!Marks(one).SequenceEqual(Marks(two))) bad.Add(what + ": first " + Texts(one) + ", then " + Texts(two));
+                    c.Failed(R.AddMinutes(4.1));
+                    string thrice = c.Due(h, R.AddMinutes(4.2)) ?? c.Due(h + 0.5, R.AddMinutes(9));
+                    if (thrice != null) bad.Add(what + ": asked a third time, " + Say(thrice));
+                    c.Add(Piece(h + 0.5, true));
+                    if (c.Due(h + 0.5, R.AddMinutes(9)) == null) bad.Add(what + ": the next danger isn't due");
+                }
+                Check(bad.Count == 0, "lieutenant.task-no-answer: a look whose answer failed is asked once more with the same news, whatever it was for; if that fails too, not a third time, only with its next news" + Found(bad));
 
                 // no second asking before its time
                 c = Running();
                 c.Add(Piece(H + 1, true));
                 Look(c, H + 1, R.AddMinutes(1), false);
                 string early = c.Due(H + 1, R.AddMinutes(1)) ?? c.Due(H + 2, R.AddMinutes(1).AddSeconds(30)) ?? c.Due(H + 3, R.AddMinutes(1).AddSeconds(Waits - 1));
-                Check(early == null, "lieutenant.task-waits: a danger that was looked at and awaits its answer isn't due a second time before " + Waits + " seconds are over; found " + Say(early));
-                Note("lieutenant.task-waits: after " + Waits + " seconds without Answered or Failed the clock asks again by itself: " + (c.Due(H + 3, R.AddMinutes(1).AddSeconds(Waits + 1)) != null ? "yes" : "no"));
+                early = early ?? c.Due(H + 3, R.AddMinutes(1).AddSeconds(Waits + 1)) ?? c.Due(H + 4, R.AddMinutes(12));
+                Check(early == null, "lieutenant.task-waits: while an answer is awaited nothing is asked a second time, neither before the " + Waits + " seconds nor after them: the clock asks again only after Failed; found " + Say(early));
 
                 // several in a row
                 c = Running();
                 var sent = new List<FrontNews> { Piece(H + 1, true) };
                 c.Add(sent[0]);
-                var bad = new List<string>();
+                bad.Clear();
                 for (int i = 1; i <= 4; i++)
                 {
                     got = Look(c, H + i, R.AddMinutes(3 * i), false);
@@ -509,22 +537,40 @@ namespace SmokeTest
                 real = R;
                 bad.Clear();
                 Use(c, ref h, ref real, Most - 1, true, bad);
-                left = c.Left(R.AddMinutes(59));
-                Check(left == 0, "lieutenant.task-answers-an-hour: thirty looks from 14:00 on: at 14:59 none is left; found " + left);
+                left = c.Left(R.AddMinutes(60).AddSeconds(-1));
+                Check(left == 0, "lieutenant.task-answers-an-hour: thirty looks from 14:00:00 to 14:14:30: at 14:59:59 none is left; found " + left);
                 left = c.Left(R.AddMinutes(60).AddSeconds(1));
-                Check(left >= 1 && left <= Most, "lieutenant.task-answers-an-hour: at 15:00:01, an hour after the first look, there is at least one again; found " + left);
-                int seven = c.Left(R.AddMinutes(67)), end = c.Left(R.AddMinutes(150));
-                Note("lieutenant.task-answers-an-hour: thirty looks from 14:00:00 to 14:14:30: at 15:00:01 " + left + " are left, at 15:07 " + seven + " (all: whole hours; some: the last sixty minutes)");
-                Check(end == Most, "lieutenant.task-answers-an-hour: two hours after the last look all " + Most + " are there again; found " + end);
+                Check(left == 1, "lieutenant.task-answers-an-hour: an hour is the last sixty minutes: at 15:00:01 only the first look is over, so one is left; found " + left);
+                left = c.Left(R.AddMinutes(67).AddSeconds(10));
+                Check(left == 15, "lieutenant.task-answers-an-hour: at 15:07:10 fifteen are; found " + left);
+                left = c.Left(R.AddMinutes(75));
+                Check(left == Most, "lieutenant.task-answers-an-hour: and all at 15:15; found " + left);
 
-                // a failed answer: it counts or it doesn't, but nothing else
+                // a failed answer counts as well
                 c = new FrontClock();
                 c.Add(Piece(H, true));
                 Look(c, H, R, false);
                 c.Failed(R.AddSeconds(90));
                 left = c.Left(R.AddSeconds(91));
-                Check(left == Most || left == Most - 1, "lieutenant.task-answers-an-hour: after one look whose answer failed " + (Most - 1) + " or " + Most + " are left; found " + left);
-                Note("lieutenant.task-answers-an-hour: an answer that failed counts among the thirty: " + (left == Most - 1 ? "yes" : "no"));
+                Look(c, H, R.AddSeconds(92), false);
+                c.Failed(R.AddSeconds(182));
+                int then = c.Left(R.AddSeconds(183));
+                Check(left == Most - 1 && then == Most - 2, "lieutenant.task-answers-an-hour: an answer that failed counts among the thirty, and so does the second one; found " + left + ", then " + then);
+
+                // the last answer fails: nothing is left to ask once more with
+                c = new FrontClock();
+                h = H;
+                real = R;
+                bad.Clear();
+                Use(c, ref h, ref real, Most - 1, true, bad);
+                FrontNews end = Piece(h, true);
+                c.Add(end);
+                Look(c, h, real.AddSeconds(5), false);
+                c.Failed(real.AddSeconds(95));
+                due = c.Due(h, real.AddSeconds(96));
+                string later = c.Due(h, R.AddMinutes(80));
+                wrong = Wrong(Look(c, h, R.AddMinutes(80)), new[] { end });
+                Check(due == null && later != null && wrong == null, "lieutenant.task-used-up: the thirtieth answer fails: it isn't asked once more in that hour, but as soon as there is an answer again, with the same news; found " + Say(due) + ", then " + Say(later) + And(wrong));
             }
 
             private void AnswersUsedUp()
@@ -723,42 +769,136 @@ namespace SmokeTest
                 }
             }
 
+            private void AnswerOverdue()
+            {
+                var c = new FrontClock();
+                Check(!c.Overdue(R) && !Running().Overdue(R.AddHours(5)), "lieutenant.task-waits: where no answer is awaited none is overdue, neither before the first look nor hours after one that was answered");
+                c = Running();
+                c.Add(Piece(H + 1, true));
+                Look(c, H + 1, R.AddMinutes(10), false);
+                Check(!c.Overdue(R.AddMinutes(10)) && !c.Overdue(R.AddMinutes(10).AddSeconds(Waits - 1)), "lieutenant.task-waits: up to a second before " + Waits + " seconds are over an answer isn't overdue");
+                Check(c.Overdue(R.AddMinutes(10).AddSeconds(Waits + 1)) && c.Overdue(R.AddMinutes(20)), "lieutenant.task-waits: after " + Waits + " seconds of real time it is, and stays so until something is done about it");
+                c.Failed(R.AddMinutes(20));
+                Check(!c.Overdue(R.AddMinutes(20)) && !c.Overdue(R.AddMinutes(30)), "lieutenant.task-waits: once it is given up (Failed) nothing is awaited, so nothing is overdue");
+                Look(c, H + 1, R.AddMinutes(31), false);
+                Check(!c.Overdue(R.AddMinutes(31).AddSeconds(Waits - 1)) && c.Overdue(R.AddMinutes(31).AddSeconds(Waits + 1)), "lieutenant.task-waits: the second asking has its own " + Waits + " seconds");
+                c.Answered();
+                Check(!c.Overdue(R.AddMinutes(60)), "lieutenant.task-waits: an answer that came late is there: nothing is overdue any more");
+                c = Running();
+                Look(c, H + 1, R.AddMinutes(10), false);
+                Check(c.Overdue(R.AddHours(9)), "lieutenant.task-waits: the laptop slept while an answer was awaited: it is overdue when I am back");
+                DateTime back = R.AddDays(-1);
+                c.Overdue(back);
+                Check(c.Overdue(back.AddMinutes(2 * Waits / 60.0 + 1)), "lieutenant.task-waits: the real clock is set back a day while an answer is awaited: it is overdue some minutes later all the same, or the front would sleep for that day");
+                c = Running(H, R);
+                Look(c, H + 1, R.AddMinutes(1), false);
+                Check(!c.Overdue(R.AddMinutes(1).AddSeconds(5)), "lieutenant.task-waits: these are real seconds: many hours of the game in five of them make no answer overdue");
+            }
+
+            /// <summary>Sets settings for as long as what is given runs. A setting that can't be set (a constant) is noted, and what needs it isn't checked.</summary>
+            private static void With(Action a, params object[] settings)
+            {
+                var undo = new List<Action>();
+                try
+                {
+                    for (int i = 0; i < settings.Length; i += 3)
+                    {
+                        var type = (Type)settings[i];
+                        var name = (string)settings[i + 1];
+                        double was = FrontShapes.Setting(type, name);
+                        if (!FrontShapes.Set(type, name, Convert.ToDouble(settings[i + 2]))) { Note("not checked with another value: " + type.Name + "." + name + " is a constant"); return; }
+                        undo.Add(() => FrontShapes.Set(type, name, was));
+                    }
+                    a();
+                }
+                finally { foreach (Action u in undo) u(); }
+            }
+
+            private static void Value(Type type, string name, double want, string entry)
+            {
+                double found = FrontShapes.Setting(type, name);
+                Check(found == want, "lieutenant." + entry + ": " + type.Name + "." + name + " is " + N(want) + " unless I set it; found " + N(found));
+            }
+
+            private void ClockSettings()
+            {
+                Type t = typeof(FrontClock);
+                Value(t, "GathersHours", Gathers, "task-gathers-news");
+                Value(t, "QuietHours", Quiet, "task-quiet");
+                Value(t, "AnswersAnHour", Most, "task-answers-an-hour");
+                Value(t, "KeptForDanger", Kept, "task-kept-for-danger");
+                Value(t, "WaitsSeconds", Waits, "task-waits");
+                With(() =>
+                {
+                    FrontClock c = Running();
+                    c.Add(Piece(H + 1));
+                    Check(c.Due(H + 2.75, R.AddMinutes(1)) == null && c.Due(H + 3, R.AddMinutes(1)) != null, "lieutenant.task-gathers-news: set to 3, other news comes after 3 hours");
+                    c = Running();
+                    Check(c.Due(H + 9.75, R.AddMinutes(1)) == null && c.Due(H + 10, R.AddMinutes(1)) != null, "lieutenant.task-quiet: set to 10, a quiet front is looked at after 10 hours");
+                }, t, "GathersHours", 3, t, "QuietHours", 10);
+                With(() =>
+                {
+                    var c = new FrontClock();
+                    var bad = new List<string>();
+                    double h = H;
+                    DateTime real = R;
+                    int all = c.Left(R);
+                    Look(c, h, real);
+                    Use(c, ref h, ref real, 4, false, bad);
+                    c.Add(Piece(h + 1));
+                    h += Quiet + 1;
+                    bool other = c.Due(h, real) != null;
+                    Use2(c, ref h, ref real, 2, bad);
+                    c.Add(Piece(h, true));
+                    Check(all == 7 && !other && bad.Count == 0 && c.Left(real) == 0 && c.Due(h, real) == null, "lieutenant.task-answers-an-hour, .task-kept-for-danger: set to 7 with 2 kept, other news gets five answers and danger the last two; found " + all + " at first" + (other ? ", other news due with two left" : "") + Found(bad));
+                }, t, "AnswersAnHour", 7, t, "KeptForDanger", 2);
+                With(() =>
+                {
+                    FrontClock c = Running();
+                    for (int i = 0; i < Most - 2; i++) Look(c, H + 1, R.AddSeconds(i + 1));
+                    c.Add(Piece(H + 1));
+                    Check(c.Left(R.AddMinutes(1)) == 1 && c.Due(H + 1 + Gathers, R.AddMinutes(1)) != null, "lieutenant.task-kept-for-danger: set to 0, other news gets the last answer too");
+                }, t, "KeptForDanger", 0);
+                With(() =>
+                {
+                    FrontClock c = Running();
+                    Look(c, H + 1, R.AddMinutes(1), false);
+                    Check(!c.Overdue(R.AddMinutes(1).AddSeconds(29)) && c.Overdue(R.AddMinutes(1).AddSeconds(31)), "lieutenant.task-waits: set to 30, an answer is overdue after 30 seconds");
+                }, t, "WaitsSeconds", 30);
+            }
+
+            /// <summary>Looks for dangers that also bring the other news which had to wait.</summary>
+            private void Use2(FrontClock c, ref double hours, ref DateTime real, int looks, List<string> bad)
+            {
+                for (int i = 0; i < looks; i++)
+                {
+                    hours += 0.5;
+                    real = real.AddSeconds(30);
+                    c.Add(Piece(hours, true));
+                    if (c.Due(hours, real) == null) bad.Add("danger " + (i + 1) + " not due");
+                    Look(c, hours, real);
+                }
+            }
+
             // ---------- looks by chance ----------
 
-            /// <summary>One way to read what the entries leave open about the clock. The code has to follow one of them all through.</summary>
+            /// <summary>The clock as I read the entries. One thing they leave open: whether danger uses the ten answers that are kept for it first, so that other news can still have its twenty.</summary>
             private sealed class Reading
             {
-                /// <summary>What an hour of real time is: 0 the last sixty minutes, 1 the hour on the wall, 2 an hour that begins with a look.</summary>
-                public int Hour;
-                /// <summary>While an answer is awaited: 0 nothing is due, 1 only danger is, 2 all is as if it had come.</summary>
-                public int Waiting;
-                /// <summary>An answer that failed doesn't count.</summary>
-                public bool FailedFree;
-                /// <summary>Danger takes from the ten that are kept for it first.</summary>
                 public bool Apart;
-
                 private readonly List<KeyValuePair<DateTime, bool>> _looks = new List<KeyValuePair<DateTime, bool>>();
-                private DateTime _opened = DateTime.MinValue;
                 public long Steps;
                 public string Why;
 
-                public string Words => new[] { "an hour is the last sixty minutes", "an hour is one of the clock on the wall", "an hour begins with a look" }[Hour] + ", " + (FailedFree ? "a failed answer doesn't count" : "a failed answer counts") + ", "
-                                       + new[] { "nothing is due while an answer is awaited", "only danger is due while an answer is awaited", "an awaited answer holds nothing up" }[Waiting] + (Apart ? ", danger uses the ten kept for it first" : "");
+                public string Words => Apart ? "danger uses the ten kept for it first" : "with ten left only danger wakes, whatever used the others";
 
-                public void New()
-                {
-                    _looks.Clear();
-                    _opened = DateTime.MinValue;
-                }
-
-                private bool Counts(DateTime look, DateTime real)
-                    => Hour == 0 ? real - look < TimeSpan.FromHours(1) : Hour == 1 ? look.Ticks / TimeSpan.TicksPerHour == real.Ticks / TimeSpan.TicksPerHour : real - _opened < TimeSpan.FromHours(1);
+                public void New() => _looks.Clear();
 
                 private void Count(DateTime real, out int other, out int danger)
                 {
                     other = danger = 0;
                     foreach (KeyValuePair<DateTime, bool> l in _looks)
-                        if (!Counts(l.Key, real)) continue;
+                        if (real - l.Key >= TimeSpan.FromHours(1)) continue;
                         else if (l.Value) danger++;
                         else other++;
                 }
@@ -769,39 +909,26 @@ namespace SmokeTest
                     return Math.Max(0, Most - other - danger);
                 }
 
-                public bool Due(double since, bool danger, bool any, bool awaited, DateTime real)
+                /// <summary>since: hours since the last look; again: that look's answer failed, and it has not been asked once more yet.</summary>
+                public bool Due(double since, bool danger, bool any, bool again, DateTime real)
                 {
-                    if (awaited && Waiting == 0) return false;
                     Count(real, out int otherLooks, out int dangerLooks);
                     int left = Most - otherLooks - dangerLooks;
                     if (danger) return left > 0;
-                    if (awaited && Waiting == 1) return false;
                     bool free = Apart ? otherLooks < Most - Kept && left > Math.Max(0, Kept - dangerLooks) : left > Kept;
-                    return free && (since >= Quiet || any && since >= Gathers);
+                    return free && (again || since >= Quiet || any && since >= Gathers);
                 }
 
                 public void Looked(DateTime real, bool danger)
                 {
-                    if (Hour == 2 && real - _opened >= TimeSpan.FromHours(1))
-                    {
-                        _opened = real;
-                        _looks.Clear();
-                    }
-                    _looks.RemoveAll(l => real - l.Key > TimeSpan.FromHours(2));
+                    _looks.RemoveAll(l => real - l.Key >= TimeSpan.FromHours(1));
                     _looks.Add(new KeyValuePair<DateTime, bool>(real, danger));
-                }
-
-                public void Failed()
-                {
-                    if (FailedFree && _looks.Count > 0) _looks.RemoveAt(_looks.Count - 1);
                 }
             }
 
             private void LooksByChance()
             {
-                var readings = new List<Reading>();
-                for (int hour = 0; hour < 3; hour++) for (int waiting = 0; waiting < 3; waiting++) foreach (bool free in new[] { false, true }) foreach (bool apart in new[] { false, true })
-                    readings.Add(new Reading { Hour = hour, Waiting = waiting, FailedFree = free, Apart = apart });
+                var readings = new List<Reading> { new Reading(), new Reading { Apart = true } };
                 List<Reading> alive = readings.ToList();
                 var rnd = new Random(1230);
                 var lost = new List<string>();
@@ -809,7 +936,6 @@ namespace SmokeTest
                 int runs = 160, looks = 0, dry = 0, failed = 0;
                 long steps = 0;
                 double gameHours = 0, realHours = 0;
-                bool failedComeAgain = true;
 
                 for (int run = 0; run < runs; run++)
                 {
@@ -820,7 +946,7 @@ namespace SmokeTest
                     Look(c, hours, real);
                     foreach (Reading r in alive) r.Looked(real, false);
                     var pending = new List<FrontNews>();
-                    var maybe = new List<string>();   // of looks that failed: the next may bring them again
+                    int inARow = 0, failedPieces = 0;   // answers that failed since the last one that came, and how many pieces the last of them had
                     int pace = 0, leftBefore = Most;
                     bool mayTell = true;   // answers have been there since I was told last
 
@@ -867,45 +993,49 @@ namespace SmokeTest
                         bool danger = pending.Any(n => n.Danger);
                         double since = hours - last;
                         string due = c.Due(hours, real);
-                        Kill(r => r.Due(since, danger, pending.Count > 0, false, real) == (due != null) ? null : (due != null ? "due" : "not due") + " with " + left + " left, " + N(since) + " hours after the last look, " + (danger ? "a danger" : pending.Count > 0 ? "other news" : "no news") + " waiting");
+                        // a look that failed twice waits for its next news, and that is always a danger here
+                        bool again = inARow == 1;
+                        Kill(r => r.Due(since, danger, pending.Count > 0, again, real) == (due != null) ? null : (due != null ? "due" : "not due") + (again ? " once more" : "") + " with " + left + " left, " + N(since) + " hours after the last look, " + (danger ? "a danger" : pending.Count > 0 ? "other news" : "no news") + " waiting");
                         bool words = due == null && left > 0 && rnd.Next(40) == 0;   // words of mine for the task
                         if (due == null && !words) continue;
 
                         List<FrontNews> got = Taken(c);
                         looks++;
-                        List<string> marks = Marks(got), again = marks.Where(maybe.Contains).ToList(), fresh = marks.Where(m => !maybe.Contains(m)).OrderBy(m => m, StringComparer.Ordinal).ToList(), want = Marks(pending).OrderBy(m => m, StringComparer.Ordinal).ToList();
-                        if (again.Distinct().Count() < maybe.Count) failedComeAgain = false;
-                        string wrong = !fresh.SequenceEqual(want) ? "found " + string.Join(", ", fresh.Take(8)) + ", came " + string.Join(", ", want.Take(8)) : again.Count != again.Distinct().Count() ? "a piece of a failed look twice" : DangerFirst(got) ? null : "a danger behind other news: " + Texts(got);
+                        string wrong = Wrong(got, pending);
                         if (wrong != null) lost.Add("front " + run + ", look at hour +" + N(hours - from) + ": " + wrong);
                         c.Looked(hours, real);
                         foreach (Reading r in alive) r.Looked(real, danger);
+                        bool onceMore = again && !words && pending.Count == failedPieces;
                         last = hours;
+                        List<FrontNews> shown = pending.ToList();
                         pending.Clear();
                         if (rnd.Next(2) == 0)
                         {
-                            real = real.AddMilliseconds(rnd.Next(1000, 70000));
+                            real = real.AddMilliseconds(rnd.Next(1000, 200000));
                             hours += rnd.Next(0, 13) * 0.25;
                             Come(2);
-                            bool newDanger = pending.Any(n => n.Danger);
                             string meanwhile = c.Due(hours, real);
-                            Kill(r => r.Due(hours - last, newDanger, pending.Count > 0, true, real) == (meanwhile != null) ? null
-                                      : (meanwhile != null ? "due" : "not due") + " while an answer is awaited, " + N(hours - last) + " hours after the look, " + (newDanger ? "a danger" : pending.Count > 0 ? "other news" : "no news") + " waiting");
+                            Kill(r => meanwhile == null ? null : "due while an answer is awaited, " + N(hours - last) + " hours after the look, " + pending.Count + " pieces waiting");
                         }
-                        if (rnd.Next(6) == 0)
-                        {
-                            c.Failed(real);
-                            failed++;
-                            foreach (Reading r in alive) r.Failed();
-                            maybe = marks.Concat(maybe).Distinct().ToList();
-                            FrontNews next = Piece(hours, true);
-                            pending.Add(next);
-                            c.Add(next);
-                        }
-                        else
+                        if (rnd.Next(6) > 0)
                         {
                             c.Answered();
-                            maybe.Clear();
+                            inARow = 0;
+                            continue;
                         }
+                        c.Failed(real);
+                        failed++;
+                        inARow++;
+                        bool newDanger = pending.Any(n => n.Danger), nothingNew = onceMore && pending.Count == 0 && hours - last < Gathers;
+                        failedPieces = shown.Count;
+                        pending.InsertRange(0, shown);
+                        if (inARow < 2) continue;
+                        string third = c.Due(hours, real);
+                        if (nothingNew) Kill(r => third == null ? null : "asked a third time after two answers that failed, without anything new");
+                        if (newDanger) continue;
+                        FrontNews next = Piece(hours, true);
+                        pending.Add(next);
+                        c.Add(next);
                     }
                     gameHours += hours - from;
                     realHours += (real - start).TotalHours;
@@ -914,12 +1044,11 @@ namespace SmokeTest
 
                 Reading best = alive.FirstOrDefault() ?? readings.OrderByDescending(r => r.Steps).First();
                 Check(alive.Count > 0, "lieutenant.task-when, .task-gathers-news, .task-quiet, .task-answers-an-hour, .task-kept-for-danger: over " + runs + " fronts by chance (" + N(Math.Round(gameHours)) + " hours of the game, " + N(Math.Round(realHours)) + " real ones, " + looks
-                      + " looks, " + steps + " questions) the clock is due and counts its answers by one and the same reading of the entries" + (alive.Count > 0 ? "" : "; the nearest of " + readings.Count + " readings (" + best.Words + ") fits " + best.Steps + " times, then not: " + best.Why));
-                if (alive.Count > 0) Note("readings that fit the code: " + string.Join("; or ", alive.Take(4).Select(r => r.Words)));
-                Check(lost.Count == 0, "lieutenant.news-none-lost: in all " + looks + " looks (" + failed + " with an answer that failed) each piece of news since the last one is there once, the danger first" + Found(lost));
+                      + " looks, " + steps + " questions) the clock is due exactly when it should be and counts its answers right" + (alive.Count > 0 ? "" : "; it fits " + best.Steps + " times, then not: " + best.Why));
+                if (alive.Count > 0) Note("lieutenant.task-kept-for-danger: the code reads it so: " + string.Join("; or ", alive.Select(r => r.Words)));
+                Check(lost.Count == 0, "lieutenant.news-none-lost: in all " + looks + " looks (" + failed + " with an answer that failed) each piece of news since the last answer is there once, the danger first" + Found(lost));
                 Check(told.Count == 0, "lieutenant.task-used-up: I am told that the answers are used up only when none is left, and never twice without answers between (they ran out " + dry + " times)" + Found(told));
                 Check(alive.Count == 0 || dry > 10 && failed > 50, "the checks themselves: chance brought used-up hours (" + dry + ") and failed answers (" + failed + ")");
-                Note("the news of a look that failed always comes again: " + (failedComeAgain ? "yes" : "no"));
             }
 
             // ---------- what is new between two hours ----------
@@ -927,7 +1056,8 @@ namespace SmokeTest
             // My own picture of an hour, handed to the code as a FrontView. The contract names what a view holds, not the types behind it, so it is filled by name (FrontShapes).
             private sealed class Lord
             {
-                public string Id, Name, Besieging;
+                /// <summary>Party: his party's id, by which the game's news names him; null while he has none. Attacked: the enemy began the fight he is in.</summary>
+                public string Id, Name, Party, Besieging;
                 public bool InBattle, Attacked, Prisoner, Leads = true;
                 public int Men = 400;
                 public double Strength = 400, FoodDays = 20, Near;
@@ -937,6 +1067,7 @@ namespace SmokeTest
             {
                 public string Id, Name;
                 public bool Ours = true, Besieged, ByUs;
+                public double FoodDays = 40;
                 public Place Copy() => (Place)MemberwiseClone();
             }
             /// <summary>Enemy lords in sight who stand close to each other: it is their number and their strength together that make a host, not their men.</summary>
@@ -968,10 +1099,14 @@ namespace SmokeTest
             private const string Hal = "lord_halbarad", Ing = "lord_ingold", Him = "lord_himrion", Fal = "lord_falborn", Other = "lord_theorin";
             private const string Thar = "town_tharbad", Ash = "castle_ashurz", Nan = "town_nanduhirion", Vil = "village_lond", Near = "castle_bree";
 
+            /// <summary>A lord and his party. Its id is another than his own.</summary>
+            private static Lord Leads(string id, string name, double strength = 400, int men = 400) => new Lord { Id = id, Name = name, Party = PartyOf(id), Strength = strength, Men = men };
+            private static string PartyOf(string lord) => lord.Replace("lord_", "party_of_");
+
             /// <summary>A calm hour on a front: four lords, two places held, one to take, a village that belongs to it.</summary>
             private static Hour Calm() => new Hour
             {
-                Lords = { new Lord { Id = Hal, Name = "Halbarad" }, new Lord { Id = Ing, Name = "Ingold", Men = 380 }, new Lord { Id = Him, Name = "Himrion", Strength = 800, Men = 700 }, new Lord { Id = Fal, Name = "Falborn" } },
+                Lords = { Leads(Hal, "Halbarad"), Leads(Ing, "Ingold", 400, 380), Leads(Him, "Himrion", 800, 700), Leads(Fal, "Falborn") },
                 Places = { new Place { Id = Thar, Name = "Tharbad" }, new Place { Id = Ash, Name = "Ashurz" }, new Place { Id = Nan, Name = "Nanduhirion", Ours = false }, new Place { Id = Vil, Name = "Lond Daer" } }
             };
 
@@ -999,18 +1134,42 @@ namespace SmokeTest
                 FrontShapes.Rows(v, "Lords", h.Lords.Select(l => new KeyValuePair<string, object[]>(l.Id, new object[]
                 {
                     "Name", l.Name, "InBattle", l.InBattle, "Besieging", l.Besieging, "Leads", l.Leads, "Prisoner", l.Prisoner, "Men", l.Men, "Strength", l.Strength, "FoodDays", l.FoodDays, "Near", l.Near,
-                    // beyond the contract, for code whose view has more: who began a fight, and the lord's party, by which the game's news names him
-                    "?Attacked", l.Attacked, "?IsAttacked", l.Attacked, "?UnderAttack", l.Attacked, "?Defending", l.Attacked, "?Party", l.Id, "?PartyId", l.Id
+                    "Party", l.Party, "Attacked", l.Attacked
                 })));
-                FrontShapes.Rows(v, "Places", h.Places.Select(p => new KeyValuePair<string, object[]>(p.Id, new object[] { "Name", p.Name, "Ours", p.Ours, "Besieged", p.Besieged || p.ByUs, "BesiegedByUs", p.ByUs, "?InArea", true })));
+                FrontShapes.Rows(v, "Places", h.Places.Select(p => new KeyValuePair<string, object[]>(p.Id, new object[] { "Name", p.Name, "Ours", p.Ours, "Besieged", p.Besieged || p.ByUs, "BesiegedByUs", p.ByUs, "?InArea", true, "?FoodDays", p.FoodDays })));
                 FrontShapes.Rows(v, "Hosts", h.Hosts.Select(x => new KeyValuePair<string, object[]>(null, new object[] { "Place", x.Place, "Lords", x.Lords, "Men", x.Men, "Strength", x.Strength })));
                 return v;
             }
 
+            /// <summary>
+            /// What is new now. Before it comes the hour in which all that stands in "before" began, as in the game: so code that remembers what was told last, of a danger or a host, was told of it then.
+            /// </summary>
             private static List<FrontNews> New(Hour now, Hour before, FrontCard card = null, params Trigger[] triggers)
             {
+                card = card ?? Card();
+                FrontView last = View(before);
+                if (last != null)
+                    FrontWakes.Of(last, View(before.Then(h =>
+                    {
+                        foreach (Lord l in h.Lords)
+                        {
+                            l.InBattle = l.Attacked = l.Prisoner = false;
+                            l.Leads = true;
+                            l.Party = PartyOf(l.Id);
+                            l.Near = 0;
+                            l.FoodDays = 20;
+                            if (l.Strength <= 0) l.Strength = l.Men = 400;
+                        }
+                        foreach (Place p in h.Places) { p.Besieged = p.ByUs = false; p.FoodDays = 40; }
+                        h.Hosts.Clear();
+                    }, -1)), new List<Trigger>(), card);
+                return Step(View(now), last, card, triggers);
+            }
+
+            private static List<FrontNews> Step(FrontView now, FrontView last, FrontCard card, params Trigger[] triggers)
+            {
                 foreach (Trigger t in triggers) WakeRules.Sort(t);   // as the realm's hour hands them on: each with its finer kind (Sub)
-                IEnumerable<FrontNews> got = FrontWakes.Of(View(now), View(before), triggers.ToList(), card ?? Card());
+                IEnumerable<FrontNews> got = FrontWakes.Of(now, last, triggers.ToList(), card);
                 return got?.ToList() ?? new List<FrontNews>();
             }
 
@@ -1052,21 +1211,25 @@ namespace SmokeTest
                 Check(got.Any(n => n.Kind == "battle" && About(n, ing)), "lieutenant.task-news: a fight of one of its lords is news of the kind battle that names him; found " + Told(got));
                 Check(got.All(n => n.Kind == "battle" && About(n, ing) && n.Hours >= a.At && n.Hours <= b.At), "contract 2: there is nothing else beside it, and its hour is one of these two; found " + Told(got));
                 Check(got.Any(n => (n.Text ?? "").Contains("Ingold")), "contract 2: his name stands in its words; found " + Told(got));
-                Note("lieutenant.task-danger: a view says that a lord is in a fight, not who began it; the code calls such a fight a danger: " + (got.Any(n => n.Danger) ? "yes" : "no"));
+                Check(got.All(n => !n.Danger), "lieutenant.task-danger: a fight he began himself is no danger; found " + Told(got));
                 got = New(b.Then(n => n.L(Ing).InBattle = false), b);
-                Check(got.All(n => !n.Danger && n.Kind == "battle"), "lieutenant.task-danger: a fight that is over is no danger; found " + Told(got));
-                Note("lieutenant.task-news: a fight that ends is news: " + (got.Count > 0 ? "yes" : "no"));
+                Check(got.Any(n => n.Kind == "battle" && About(n, ing)) && got.All(n => !n.Danger), "lieutenant.task-news: the end of a fight is news, no danger; found " + Told(got));
 
-                // attacked, with everything a caller could say of it
+                // attacked
                 Hour camp = Calm();
                 camp.L(Him).Besieging = Nan;
                 camp.P(Nan).ByUs = true;
-                got = New(camp.Then(n => n.L(Him).InBattle = n.L(Him).Attacked = true), camp, null,
-                          new Trigger { Hours = H + 1, Kind = "battle", Party = Him, Place = Nan, Text = "Battle at Nanduhirion: Grakmaw (Misty Mountain Orcs) attacked the siege camp of Himrion (Kingdom of Arnor and Gondor)." });
-                Check(got.Any(n => n.Danger && About(n, a.L(Him))), "lieutenant.task-danger: a siege camp of it that is attacked is danger, and the news names its lord; found " + Told(got));
-                got = New(a.Then(n => n.L(Hal).InBattle = n.L(Hal).Attacked = true), a, null,
-                          new Trigger { Hours = H + 1, Kind = "battle", Party = Hal, Text = "Battle: Grakmaw (Misty Mountain Orcs) attacked Halbarad (Kingdom of Arnor and Gondor)." });
-                Check(got.Any(n => n.Danger && About(n, a.L(Hal))), "lieutenant.task-danger: so is an army of it that is attacked; found " + Told(got));
+                got = New(camp.Then(n => n.L(Him).InBattle = n.L(Him).Attacked = true), camp);
+                Check(got.Any(n => n.Danger && n.Kind == "battle" && About(n, a.L(Him))), "lieutenant.task-danger: a siege camp of it that is attacked is danger, and the news names its lord; found " + Told(got));
+                Hour hit = a.Then(n => n.L(Hal).InBattle = n.L(Hal).Attacked = true);
+                got = New(hit, a);
+                Check(got.Count == 1 && got[0].Danger && got[0].Kind == "battle" && About(got[0], a.L(Hal)), "lieutenant.task-danger: so is an army of it that is attacked, once; found " + Told(got));
+                got = New(hit.Then(n => n.L(Hal).InBattle = n.L(Hal).Attacked = false), hit);
+                Check(got.Any(n => n.Kind == "battle" && About(n, a.L(Hal))) && got.All(n => !n.Danger), "lieutenant.task-danger: when that fight is over it is news, no danger any more; found " + Told(got));
+                got = New(b.Then(n => n.L(Ing).Attacked = true, 6), b);
+                Check(got.Any(n => n.Danger && About(n, ing)), "lieutenant.task-danger: a lord in a fight he began who stands in one the enemy began at the next look is attacked now: danger; found " + Told(got));
+                got = New(a.Then(n => { n.L(Ing).InBattle = true; n.L(Ing).Near = 900; }), a);
+                Check(got.Any(n => n.Kind == "battle" && About(n, ing)) && got.Any(n => n.Danger && About(n, ing)), "lieutenant.task-danger: a fight he began himself, with enemies past his limit within a day's march: the fight is told, and the limit is the danger; found " + Told(got));
 
                 // a fight that began and ended between the two hours: only the game's own news knows of it
                 got = New(a.Then(null, 45), a, null, new Trigger { Hours = H + 20, Kind = "battle", Text = "Battle: Grakmaw (Misty Mountain Orcs) against Halbarad (Kingdom of Arnor and Gondor); Halbarad won. Halbarad lost 31 men." });
@@ -1168,11 +1331,13 @@ namespace SmokeTest
                 Check(bad.Count == 0, "lieutenant.task-news: a host that stands there for six hours, a little stronger or weaker each hour, has gathered once, not each hour" + Found(bad));
                 got = New(c.Then(n => n.Hosts.Reverse()), c);
                 Check(got.Count == 0, "lieutenant.task-news: the same two hosts named in another order are nothing new; found " + Told(got));
-                Note("lieutenant.task-host, a host twice as strong as an hour ago, with twice as many lords: " + Told(New(b.Then(n => { n.Hosts[0].Men = 5200; n.Hosts[0].Strength = 8000; n.Hosts[0].Lords = n.Hosts[0].Lords.Concat(n.Hosts[0].Lords.Select(x => x + " the Younger")).ToArray(); }), b)));
+                got = New(b.Then(n => { n.Hosts[0].Men = 9000; n.Hosts[0].Strength = 7999; n.Hosts[0].Lords = n.Hosts[0].Lords.Concat(n.Hosts[0].Lords.Select(x => x + " the Younger")).ToArray(); }), b);
+                Check(got.Count == 0, "lieutenant.task-told-again: a host that grows from 4,000 to 7,999 is still the same, whatever its men and lords are; found " + Told(got));
+                got = New(b.Then(n => n.Hosts[0].Strength = 8000), b);
+                Check(got.Count == 1 && got[0].Kind == "host" && !got[0].Danger && About(got[0], a.P(Ash)), "lieutenant.task-told-again: grown to twice its strength it is told again, once, no danger; found " + Told(got));
                 Note("lieutenant.task-host, a host that goes from Ashurz to Tharbad: " + Told(New(b.Then(n => n.Hosts[0].Place = Thar), b)));
                 got = New(b.Then(n => n.Hosts.Clear()), b);
-                Note("lieutenant.task-host, a host that is gone: " + Told(got));
-                Check(got.All(n => !n.Danger), "lieutenant.task-danger: a host that is gone is no danger; found " + Told(got));
+                Check(got.Count == 1 && got[0].Kind == "host" && !got[0].Danger && About(got[0], a.P(Ash)), "lieutenant.task-news: a host that breaks up is news of the kind host, once, no danger; found " + Told(got));
                 Hour gone = b.Then(n => n.Hosts.Clear());
                 got = New(gone.Then(n => n.Hosts.Add(new Host { Place = Ash })), gone);
                 Check(got.Any(n => n.Kind == "host" && About(n, a.P(Ash))), "lieutenant.task-news: one that was gone and gathers there again is news again; found " + Told(got));
@@ -1182,7 +1347,7 @@ namespace SmokeTest
             {
                 l.Prisoner = prisoner;
                 l.Leads = l.InBattle = l.Attacked = false;
-                l.Besieging = null;
+                l.Besieging = l.Party = null;
                 l.Men = 0;
                 l.Strength = l.Near = l.FoodDays = 0;
             }
@@ -1204,28 +1369,181 @@ namespace SmokeTest
                 Hour f = a.Then(n => n.L(Hal).InBattle = true);
                 got = New(f.Then(n => Gone(n.L(Hal), true)), f);
                 Check(got.Any(n => n.Kind == "lord" && About(n, a.L(Hal))), "lieutenant.task-news: a lord taken at the end of his fight: that he is taken is told; found " + Told(got));
-                got = New(b.Then(n => { Lord l = n.L(Hal); l.Prisoner = false; l.Leads = true; l.Men = 40; l.Strength = 40; l.FoodDays = 12; }), b);
+                got = New(b.Then(n => { Lord l = n.L(Hal); l.Prisoner = false; l.Leads = true; l.Party = PartyOf(Hal); l.Men = 40; l.Strength = 40; l.FoodDays = 12; }), b);
                 Check(got.All(n => !n.Danger), "lieutenant.task-danger: a lord who leads a party again, with no enemies near, is no danger; found " + Told(got));
                 Note("lieutenant.task-news: a lord who leads a party again: " + Told(got));
 
                 // food
-                Hour hungry = a.Then(n => n.L(Him).FoodDays = 0);
-                got = New(hungry, a);
-                Check(got.Count == 1 && got[0].Kind == "food" && About(got[0], a.L(Him)) && !got[0].Danger, "lieutenant.task-news: a lord's food that runs out (none left) is news of the kind food, once, no danger; found " + Told(got));
-                got = New(hungry.Then(), hungry);
-                Check(got.Count == 0, "lieutenant.task-news: and isn't told again each hour; found " + Told(got));
-                got = New(a.Then(n => n.L(Him).FoodDays = 19), a);
-                Check(got.Count == 0, "lieutenant.task-news: food for 19 days doesn't run out; found " + Told(got));
-                var tells = new List<string>();
-                Hour x = a;
-                for (double days = 19.5; days >= 0; days -= 0.5)
+                foreach (double days in new[] { 0, 1.4, 2 })
                 {
-                    Hour y = x.Then(n => n.L(Him).FoodDays = days, 12);
-                    if (New(y, x).Any(n => n.Kind == "food")) tells.Add(N(days));
-                    x = y;
+                    Hour hungry = a.Then(n => n.L(Him).FoodDays = days);
+                    got = New(hungry, a);
+                    Check(got.Count == 1 && got[0].Kind == "food" && About(got[0], a.L(Him)) && !got[0].Danger, "lieutenant.task-food-lord: a lord's food runs out: " + N(days) + " days left is news of the kind food, once, no danger; found " + Told(got));
+                    got = New(hungry.Then(n => n.L(Him).FoodDays = Math.Max(0, days - 1), 24), hungry);
+                    Check(got.Count == 0, "lieutenant.task-told-again: and isn't told again while it goes on; found " + Told(got));
                 }
-                Check(tells.Count >= 1 && tells.Count <= 3, "lieutenant.task-news: food that goes down by half a day at a time from 20 days to none is told, and not at every step; told at " + (tells.Count == 0 ? "no step" : string.Join(", ", tells.Take(6)) + " days"));
-                Note("lieutenant.task-news: food is told first when it is down to " + (tells.FirstOrDefault() ?? "-") + " days");
+                foreach (double days in new double[] { 3, 19 })
+                {
+                    got = New(a.Then(n => n.L(Him).FoodDays = days), a);
+                    Check(got.Count == 0, "lieutenant.task-food-lord: food for " + N(days) + " days doesn't run out; found " + Told(got));
+                }
+                var tells = new List<double>();
+                Hour x = a;
+                FrontCard card = Card();
+                FrontView last = View(a);
+                foreach (double days in Enumerable.Range(0, 40).Select(i => 19.5 - i * 0.5).Concat(new double[] { 9, 6, 3, 1, 0 }))
+                {
+                    x = x.Then(n => n.L(Him).FoodDays = Math.Max(0, days), 12);
+                    FrontView now = View(x);
+                    if (Step(now, last, card).Any(n => n.Kind == "food")) tells.Add(days);
+                    last = now;
+                }
+                Check(tells.Count == 2 && tells[0] >= 1.5 && tells[0] <= 2.5 && tells[1] == 1, "lieutenant.task-food-lord: food that goes down by half a day at a time from 20 days to none is told once, at two, and once more after he has bought some and it runs out again; told at "
+                      + (tells.Count == 0 ? "no step" : string.Join(", ", tells.Take(6).Select(N)) + " days"));
+
+                // a place besieged, and what it still has to eat
+                if (!FrontShapes.Seen.Contains("Places.FoodDays"))
+                {
+                    Note("lieutenant.task-food-place: not checked: the view's places have no FoodDays, and nothing names where their food stands");
+                    return;
+                }
+                Hour shut = a.Then(n => { n.P(Thar).Besieged = true; n.P(Thar).FoodDays = 9; });
+                Place thar = a.P(Thar);
+                foreach (double days in new double[] { 0, 3 })
+                {
+                    Hour less = shut.Then(n => n.P(Thar).FoodDays = days);
+                    got = New(less, shut);
+                    Check(got.Count == 1 && got[0].Kind == "food" && About(got[0], thar) && !got[0].Danger, "lieutenant.task-food-place: a besieged place of ours with food for " + N(days) + " days: news of the kind food, once, no danger; found " + Told(got));
+                    got = New(less.Then(n => n.P(Thar).FoodDays = Math.Max(0, days - 1), 24), less);
+                    Check(got.Count == 0, "lieutenant.task-told-again: not again while it goes on; found " + Told(got));
+                }
+                got = New(shut.Then(n => n.P(Thar).FoodDays = 4), shut);
+                Check(got.Count == 0, "lieutenant.task-food-place: food for four days doesn't run out; found " + Told(got));
+                got = New(a.Then(n => n.P(Thar).FoodDays = 1), a);
+                Check(got.Count == 0, "lieutenant.task-food-place: nor is it told of a place that nobody besieges; found " + Told(got));
+                got = New(a.Then(n => { n.P(Nan).ByUs = true; n.P(Nan).FoodDays = 1; }), a);
+                Check(got.All(n => n.Kind != "food"), "lieutenant.task-food-place: nor of a place of theirs that we besiege; found " + Told(got));
+                Hour poor = Calm();
+                poor.P(Ash).FoodDays = 2;
+                got = New(poor.Then(n => n.P(Ash).Besieged = true), poor);
+                Check(got.Any(n => n.Kind == "food" && About(n, a.P(Ash))) && got.Any(n => n.Danger && n.Kind == "siege"), "lieutenant.task-food-place: a place with food for two days is besieged: the siege is told, and the food; found " + Told(got));
+            }
+
+            private void ToldAgain()
+            {
+                // a danger: it counts from what was told last, not from the hour before
+                Hour a = Calm();
+                Lord hal = a.L(Hal);
+                Hour c = a.Then(n => n.L(Hal).Near = 320);
+                List<FrontNews> w = New(c.Then(n => n.L(Hal).Near = 639), c);
+                Check(w.Count == 0, "lieutenant.task-told-again: enemies of 320 were told; 639 is less than twice that, the same danger; found " + Told(w));
+                foreach (double near in new double[] { 640, 3200 })
+                {
+                    w = New(c.Then(n => n.L(Hal).Near = near), c);
+                    Check(w.Count == 1 && w[0].Danger && About(w[0], hal), "lieutenant.task-told-again: enemies who have grown from 320 to " + N(near) + ", twice what was told or more, are told again as a danger, once; found " + Told(w));
+                }
+                List<double> Dangers(IEnumerable<double> nears, FrontCard card, Action<Hour, double> set, Func<FrontNews, bool> which)
+                {
+                    Hour go = a;
+                    FrontView seen = View(a);
+                    var told = new List<double>();
+                    foreach (double near in nears)
+                    {
+                        go = go.Then(n => set(n, near));
+                        FrontView now = View(go);
+                        List<FrontNews> got = Step(now, seen, card);
+                        int times = got.Count(which);
+                        for (int i = 0; i < times; i++) told.Add(near);
+                        seen = now;
+                    }
+                    return told;
+                }
+                void OfDanger(string what, double[] nears, params double[] want)
+                {
+                    List<double> told = Dangers(nears, Card(), (h, v) => h.L(Hal).Near = v, n => n.Danger && About(n, hal));
+                    Check(told.SequenceEqual(want), "lieutenant.task-told-again: a danger, " + what + ": told at " + string.Join(", ", want.Select(N)) + "; found " + (told.Count == 0 ? "nothing" : string.Join(", ", told.Select(N))));
+                }
+                OfDanger("slow growth over many hours", new double[] { 200, 320, 400, 500, 600, 635, 640, 700, 900, 1100, 1270, 1280, 1300, 2000, 2559, 2560 }, 320, 640, 1280, 2560);
+                OfDanger("growth and shrinking, never below the limit", new double[] { 300, 500, 310, 590, 305, 599, 600, 301, 1100, 400, 1199, 1200 }, 300, 600, 1200);
+                OfDanger("over in between", new double[] { 400, 100, 400, 299, 300, 450, 0, 2000, 3999, 200, 350 }, 400, 400, 300, 2000, 350);
+                OfDanger("a big one that shrinks and stays", new double[] { 4000, 3000, 2000, 1000, 500, 900, 1900, 4100, 7999, 8000 }, 4000, 8000);
+                double[] slow = Enumerable.Range(0, 1200).Select(i => 300.0 + i).ToArray();
+                OfDanger("one more each hour for fifty days", slow, 300, 600, 1200);
+
+                void OfHost(string what, double[] strengths, params double[] want)
+                {
+                    List<double> told = Dangers(strengths, Card(), (h, v) => { h.Hosts.Clear(); if (v > 0) h.Hosts.Add(new Host { Place = Ash, Strength = v }); }, n => n.Kind == "host" && !n.Danger && About(n, a.P(Ash)));
+                    Check(told.SequenceEqual(want), "lieutenant.task-told-again: a host, " + what + " (0: it broke up): told at " + string.Join(", ", want.Select(N)) + "; found " + (told.Count == 0 ? "nothing" : string.Join(", ", told.Select(N))));
+                }
+                OfHost("slow growth over many hours", new double[] { 3000, 3500, 4200, 5000, 5999, 6000, 7000, 9000, 11000, 11999, 12000 }, 3000, 6000, 12000);
+                OfHost("growth and shrinking", new double[] { 4000, 7000, 3000, 7900, 2500, 8000, 5000, 15999 }, 4000, 8000);
+                OfHost("broken up in between", new double[] { 4000, 0, 0, 3000, 5999, 0, 4000 }, 4000, 0, 3000, 0, 4000);
+
+                // the other things that last: once, and again only after they were over
+                var saw = new List<string>();
+                Hour h2 = a;
+                FrontView before = View(a);
+                FrontCard one = Card();
+                foreach (bool on in new[] { true, true, true, false, false, true, true })
+                {
+                    h2 = h2.Then(n => { n.P(Thar).Besieged = on; n.L(Hal).InBattle = n.L(Hal).Attacked = on; });
+                    FrontView now = View(h2);
+                    saw.Add(Step(now, before, one).Count(n => n.Danger).ToString());
+                    before = now;
+                }
+                Check(string.Join("", saw) == "2000020", "lieutenant.task-told-again: a siege of a held place and an attack that last three hours, end and begin again: two dangers in the first hour and two in the sixth; found " + string.Join(" ", saw));
+
+                // two lords, each with his own measure
+                FrontCard both = Card();
+                Hour g = a;
+                before = View(a);
+                var names = new List<string>();
+                foreach (double[] v in new[] { new double[] { 400, 0 }, new double[] { 500, 700 }, new double[] { 700, 900 }, new double[] { 800, 1300 }, new double[] { 810, 1400 } })
+                {
+                    g = g.Then(n => { n.L(Hal).Near = v[0]; n.L(Him).Near = v[1]; });
+                    FrontView now = View(g);
+                    names.Add(string.Join("+", Step(now, before, both).Where(n => n.Danger).Select(n => About(n, hal) ? "Halbarad" : "Himrion")));
+                    before = now;
+                }
+                Check(string.Join("|", names) == "Halbarad|Himrion||Halbarad|Himrion", "lieutenant.task-told-again: each lord's danger is measured by what was told of him; found " + string.Join(" | ", names));
+
+                // a game I left: what was told there doesn't count in the one I load
+                FrontCard card2 = Card();
+                Hour big = a.Then(n => n.L(Hal).Near = 5000);
+                Step(View(big), View(a), card2);
+                Hour loaded = Calm();
+                loaded.L(Hal).Near = 200;
+                FrontView first = View(loaded);
+                Step(first, null, card2);
+                w = Step(View(loaded.Then(n => n.L(Hal).Near = 350)), first, card2);
+                Check(w.Count == 1 && w[0].Danger, "lieutenant.task-told-again: a danger of 5,000 was told, then I load a save from before it: one of 350 that begins there is told; found " + Told(w));
+            }
+
+            private void NewsSettings()
+            {
+                Type t = typeof(FrontWakes);
+                Value(t, "Grown", Grown, "task-grown");
+                Value(t, "LordFood", 2, "task-food-lord");
+                Value(t, "PlaceFood", 3, "task-food-place");
+                Hour a = Calm();
+                With(() =>
+                {
+                    Hour c = a.Then(n => { n.L(Hal).Near = 400; n.Hosts.Add(new Host { Place = Ash }); });
+                    List<FrontNews> under = New(c.Then(n => { n.L(Hal).Near = 1199; n.Hosts[0].Strength = 11999; }), c), at = New(c.Then(n => { n.L(Hal).Near = 1200; n.Hosts[0].Strength = 12000; }), c);
+                    Check(under.Count == 0 && at.Count(n => n.Danger) == 1 && at.Count(n => n.Kind == "host") == 1, "lieutenant.task-grown: set to 3, a danger and a host are told again at three times their strength; found under it " + Told(under) + ", at it " + Told(at));
+                }, t, "Grown", 3);
+                With(() =>
+                {
+                    List<FrontNews> five = New(a.Then(n => n.L(Him).FoodDays = 5), a), six = New(a.Then(n => n.L(Him).FoodDays = 6), a);
+                    Check(five.Count(n => n.Kind == "food") == 1 && six.Count == 0, "lieutenant.task-food-lord: set to 5, five days of food are told and six aren't; found " + Told(five) + " and " + Told(six));
+                }, t, "LordFood", 5);
+                if (!FrontShapes.Seen.Contains("Places.FoodDays")) return;
+                Hour shut = a.Then(n => n.P(Thar).Besieged = true);
+                With(() =>
+                {
+                    List<FrontNews> seven = New(shut.Then(n => n.P(Thar).FoodDays = 7), shut), eight = New(shut.Then(n => n.P(Thar).FoodDays = 8), shut);
+                    Check(seven.Count(n => n.Kind == "food") == 1 && eight.Count == 0, "lieutenant.task-food-place: set to 7, seven days of food are told and eight aren't; found " + Told(seven) + " and " + Told(eight));
+                }, t, "PlaceFood", 7);
             }
 
             private void TheLimit()
@@ -1251,7 +1569,6 @@ namespace SmokeTest
                 Hour low = c.Then(n => n.L(Hal).Near = 100);
                 w = New(low, c);
                 Check(w.All(n => !n.Danger), "lieutenant.task-danger: enemies who go away are no danger; found " + Told(w));
-                Note("lieutenant.task-danger: enemies who go away: " + Told(w) + "; from 0.8 to 8 times his strength: " + Told(New(c.Then(n => n.L(Hal).Near = 3200), c)));
                 w = New(low.Then(n => n.L(Hal).Near = 310), low);
                 Check(w.Any(n => n.Danger && About(n, hal)), "lieutenant.task-danger: reached again after they had gone: danger again; found " + Told(w));
                 w = New(b.Then(n => { n.L(Hal).Strength = 200; n.L(Hal).Men = 200; }), b);
@@ -1279,11 +1596,11 @@ namespace SmokeTest
                 // one who has just got a party again
                 Hour gone = Calm();
                 Gone(gone.L(Hal), true);
-                w = New(gone.Then(n => { Lord l = n.L(Hal); l.Prisoner = false; l.Leads = true; l.Strength = 100; l.Men = 100; l.FoodDays = 12; l.Near = 400; }), gone);
+                w = New(gone.Then(n => { Lord l = n.L(Hal); l.Prisoner = false; l.Leads = true; l.Party = PartyOf(Hal); l.Strength = 100; l.Men = 100; l.FoodDays = 12; l.Near = 400; }), gone);
                 Check(w.Any(n => n.Danger && About(n, hal)), "lieutenant.task-danger: a lord who leads a party again, with four times his strength within a day's march, is in danger from his first hour; found " + Told(w));
             }
 
-            private static Trigger Order(string lord, string text, string kind = "order_ended", string place = null) => new Trigger { Hours = H + 0.5, Kind = kind, Party = lord, Place = place, Text = text };
+            private static Trigger Order(string lord, string text, string kind = "order_ended", string place = null) => new Trigger { Hours = H + 0.5, Kind = kind, Party = PartyOf(lord), Place = place, Text = text };
 
             private void OrdersOfIt()
             {
@@ -1305,7 +1622,9 @@ namespace SmokeTest
                     said.AddRange(got.Select(n => n.Text));
                 }
                 Check(said.Distinct().Count() == 4, "lieutenant.task-news: one that ended because it was done reads otherwise than one that failed, one that didn't begin or one that was refused; found " + string.Join(" | ", said));
-                List<FrontNews> d = New(b, a, null, Order(Him, "Decide on the storm of Nanduhirion: a storm begun now would last about 30 hours if nobody came, long enough for every lord of Misty Mountain Orcs to reach it, even from its farthest castle or town, Gundabad, about 26 hours off. The camp holds its storm until you decide.", "tool", Nan));
+                List<FrontNews> d = New(b, a, null, Order(Him, "The order to defend Ashurz ended: he was out of food."));
+                Check(d.Count == 1 && d[0].Kind == "order" && About(d[0], a.L(Him)), "contract 2: whose order it was is known by his party's id (Party), also when the game's words don't name him; found " + Told(d));
+                d = New(b, a, null, Order(Him, "Decide on the storm of Nanduhirion: a storm begun now would last about 30 hours if nobody came, long enough for every lord of Misty Mountain Orcs to reach it, even from its farthest castle or town, Gundabad, about 26 hours off. The camp holds its storm until you decide.", "tool", Nan));
                 Check(d.Count == 1 && d[0].Kind == "decision" && !d[0].Danger && (d[0].Text ?? "").Contains("Nanduhirion"), "lieutenant.task-news: an order that asks for a decision is news of the kind decision, once, with the place; found " + Told(d));
                 foreach (string line in new[] { "Halbarad has rested at Tharbad: 400 men, ranks at 100%.", "Halbarad is keeping watch over Ashurz.", "Halbarad can march at full pace again at Tharbad." })
                 {
@@ -1320,7 +1639,7 @@ namespace SmokeTest
                 d = New(b, a, null, Order(Hal, texts["failed"]), Order(Ing, "The order \"Ingold follows Himrion\" ended: he was beaten."), Order(Hal, texts["didn't begin"]));
                 Check(d.Count == 3 && d.Count(n => About(n, hal)) == 2 && d.Any(n => About(n, a.L(Ing))), "lieutenant.news-none-lost: three orders of two lords that ended in one hour are three pieces of news; found " + Told(d));
                 d = New(a.Then(n => Gone(n.L(Hal), true)), a, null, Order(Hal, "The order \"Halbarad defends Tharbad\" ended: the lord was taken prisoner."));
-                Check(d.Any(n => n.Kind == "lord" && About(n, hal)) && d.Any(n => n.Kind == "order"), "lieutenant.task-news: a lord taken, whose order ended with it: both are told; found " + Told(d));
+                Check(d.Any(n => n.Kind == "lord" && About(n, hal)) && d.Any(n => n.Kind == "order"), "lieutenant.task-news: a lord taken, whose order ended with it: both are told, though his party, which that news names, is there no more; found " + Told(d));
                 Trigger[] many = Enumerable.Range(0, 3000).Select(i => i % 1000 == 500 ? Order(Fal, "The order \"Falborn guards Ashurz\" ended: reason " + i + ".") : Order("lord_far_" + i, "The order \"Lord " + i + " guards his castle\" ended: reason " + i + ".")).ToArray();
                 d = New(b, a, null, many);
                 Check(d.Count == 3 && d.All(n => About(n, a.L(Fal))), "lieutenant.news-none-lost: of 3,000 orders of the realm that ended in one hour the three of its lord are there, and no other; found " + d.Count);
@@ -1329,7 +1648,7 @@ namespace SmokeTest
             private void NotItsOwn()
             {
                 Hour a = Calm();
-                a.Lords.Add(new Lord { Id = Other, Name = "Theorin" });
+                a.Lords.Add(Leads(Other, "Theorin"));
                 var changes = new Dictionary<string, Action<Lord>>
                 {
                     ["is in a fight"] = l => l.InBattle = l.Attacked = true, ["is past the limit"] = l => l.Near = 900, ["is taken"] = l => Gone(l, true), ["is beaten"] = l => Gone(l, false), ["has no food left"] = l => l.FoodDays = 0
@@ -1418,6 +1737,7 @@ namespace SmokeTest
             // ---------- hours by chance ----------
 
             private static bool Past(Lord l) => l.Leads && l.Near >= PullBack * l.Strength;
+            private static bool Hungry(Place p) => p.Ours && p.Besieged && p.FoodDays <= 3;
 
             /// <summary>The next hour by chance. Strengths are multiples of four, so that three quarters of them are exact.</summary>
             private static Hour Chance(Hour h, Random rnd, int one, double gap)
@@ -1430,28 +1750,33 @@ namespace SmokeTest
                         if (!l.Leads)
                         {
                             if (!l.Prisoner && Now()) l.Prisoner = true;
-                            else if (Now()) { l.Prisoner = false; l.Leads = true; l.Men = 100; l.Strength = 4 * rnd.Next(20, 60); l.FoodDays = 12; l.Near = 0; }
+                            else if (Now()) { l.Prisoner = false; l.Leads = true; l.Party = PartyOf(l.Id) + "_" + rnd.Next(1000); l.Men = 100; l.Strength = 4 * rnd.Next(20, 60); l.FoodDays = 12; l.Near = 0; }
                         }
                         else if (Now()) Gone(l, rnd.Next(3) > 0);
                         if (!l.Leads) continue;
-                        if (Now()) l.InBattle = !l.InBattle;
+                        if (Now()) { l.InBattle = !l.InBattle; l.Attacked = l.InBattle && rnd.Next(2) == 0; }
+                        else if (l.InBattle && Now()) l.Attacked = !l.Attacked;   // out of one fight and into another within the hour
                         if (Now()) l.Strength = 4 * rnd.Next(20, 300);
-                        if (rnd.Next(3) == 0) l.Near = Math.Max(0, l.Strength * new[] { 0, 0.25, 0.5, 0.75, 0.75, 1, 2.5 }[rnd.Next(7)] + (rnd.Next(3) - 1));
-                        if (Now()) l.FoodDays = rnd.Next(2) == 0 ? 0 : rnd.Next(12, 40);
+                        if (rnd.Next(3) == 0) l.Near = Math.Max(0, l.Strength * new[] { 0, 0.25, 0.5, 0.75, 0.75, 1, 1.5, 2, 3 }[rnd.Next(9)] + (rnd.Next(3) - 1));
+                        if (Now()) l.FoodDays = rnd.Next(2) == 0 ? rnd.Next(0, 3) : rnd.Next(3, 40);
                     }
                     foreach (Place p in n.Places)
                     {
                         if (Now()) { p.Ours = !p.Ours; p.Besieged = p.ByUs = false; }
                         else if (Now()) { if (p.Besieged || p.ByUs) p.Besieged = p.ByUs = false; else if (p.Ours) p.Besieged = true; else p.ByUs = true; }
+                        if (Now()) p.FoodDays = rnd.Next(2) == 0 ? rnd.Next(0, 4) : rnd.Next(4, 60);
                     }
                     foreach (string id in new[] { Thar, Ash, Nan, Near })
-                        if (Now()) { if (n.Hosts.RemoveAll(x => x.Place == id) == 0) n.Hosts.Add(new Host { Place = id, Men = rnd.Next(1200, 6000), Strength = rnd.Next(3000, 9000) }); }
-                    foreach (Host x in n.Hosts) { x.Men += rnd.Next(-9, 10); x.Strength += rnd.Next(-9, 10); }
+                        if (Now()) { if (n.Hosts.RemoveAll(x => x.Place == id) == 0) n.Hosts.Add(new Host { Place = id, Lords = new Host().Lords.Select(x => x + " of " + id).ToArray(), Men = rnd.Next(1200, 6000), Strength = rnd.Next(3000, 9000) }); }
+                    foreach (Host x in n.Hosts) { x.Men += rnd.Next(-9, 10); x.Strength = rnd.Next(5) == 0 ? Math.Max(2000, Math.Round(x.Strength * (0.5 + rnd.NextDouble()))) : x.Strength + rnd.Next(-9, 10); }
                 }, gap);
             }
 
-            /// <summary>What an hour has to bring by the entries, and what it brings beyond or wrongly.</summary>
-            private static void Judge(Hour before, Hour now, List<Trigger> triggers, List<FrontNews> got, List<string> lacks, List<string> toomuch, List<string> danger)
+            /// <summary>
+            /// What an hour has to bring by the entries, and what it brings beyond or wrongly. told: with what strength each lord's limit and each host was told last. Less than nothing: another danger of that lord was
+            /// told since (he was attacked), so that "last told" can be read in two ways, and either is taken.
+            /// </summary>
+            private static void Judge(Hour before, Hour now, List<Trigger> triggers, List<FrontNews> got, Dictionary<string, double> told, List<string> lacks, List<string> toomuch, List<string> danger)
             {
                 string at = "hour " + N(now.At) + ": ";
                 var card = new HashSet<string> { Hal, Ing, Him, Fal };
@@ -1461,10 +1786,25 @@ namespace SmokeTest
                     Lord o = before.L(l.Id);
                     List<FrontNews> his = got.Where(n => About(n, l)).ToList();
                     if (l.InBattle && !o.InBattle && !his.Any(n => n.Kind == "battle")) lacks.Add(at + "the fight of " + l.Name + " isn't told");
+                    if (!l.InBattle && o.InBattle && l.Leads && !his.Any(n => n.Kind == "battle")) lacks.Add(at + "the end of the fight of " + l.Name + " isn't told");
+                    if (l.Attacked && !o.Attacked && !his.Any(n => n.Danger)) lacks.Add(at + l.Name + " is attacked: no danger");
                     if ((l.Prisoner && !o.Prisoner || !l.Leads && o.Leads) && !his.Any(n => n.Kind == "lord")) lacks.Add(at + l.Name + " taken or beaten, not told");
-                    if (l.Leads && o.Leads && l.FoodDays <= 0 && o.FoodDays >= 12 && !his.Any(n => n.Kind == "food")) lacks.Add(at + "the food of " + l.Name + " isn't told");
+                    if (l.Leads && o.Leads && l.FoodDays <= 2 && o.FoodDays > 2 && !his.Any(n => n.Kind == "food")) lacks.Add(at + "the food of " + l.Name + " isn't told");
                     foreach (string kind in new[] { "battle", "food", "limit" }) if (got.Count(n => n.Kind == kind && His(n, l)) > 1) toomuch.Add(at + kind + " of " + l.Name + " told " + got.Count(n => n.Kind == kind && His(n, l)) + " times");
-                    if (Past(l) && !Past(o) && !his.Any(n => n.Danger)) lacks.Add(at + "the limit of " + l.Name + " (" + N(l.Near) + " against " + N(l.Strength) + ", before " + N(o.Near) + " against " + N(o.Strength) + "): no danger");
+                    bool known = told.TryGetValue(l.Id, out double with), tells = got.Any(n => n.Kind == "limit" && n.Danger && His(n, l));
+                    string line = at + "the limit of " + l.Name + " (" + N(l.Near) + " against " + N(l.Strength) + (known ? ", told last with " + N(with) : ", new") + ")";
+                    if (!Past(l)) told.Remove(l.Id);
+                    else if (!known || with > 0 && l.Near >= Grown * with)
+                    {
+                        if (!his.Any(n => n.Danger)) lacks.Add(line + ": no danger");
+                        told[l.Id] = l.Near;
+                    }
+                    else
+                    {
+                        if (with > 0 && tells) toomuch.Add(line + ": told again");
+                        if (tells) told[l.Id] = l.Near;
+                        else if (his.Any(n => n.Danger)) told[l.Id] = -1;
+                    }
                 }
                 foreach (Place p in now.Places)
                 {
@@ -1473,14 +1813,25 @@ namespace SmokeTest
                     bool was = o.Besieged || o.ByUs, isNow = p.Besieged || p.ByUs;
                     if (isNow && !was && !its.Any(n => n.Kind == "siege" && (n.Danger || !hold.Contains(p.Id) || !p.Besieged))) lacks.Add(at + "the siege of " + p.Name + (hold.Contains(p.Id) ? ", held," : "") + ": " + Told(its));
                     if ((was != isNow || p.Ours != o.Ours) && its.Count == 0) lacks.Add(at + "nothing on " + p.Name);
+                    int food = got.Count(n => n.Kind == "food" && n.Lord == null && About(n, p));
+                    if (Hungry(p) && !Hungry(o) && food == 0 && FrontShapes.Seen.Contains("Places.FoodDays")) lacks.Add(at + "the food of " + p.Name + " (" + N(p.FoodDays) + " days, besieged) isn't told");
+                    if (food > 1) toomuch.Add(at + "the food of " + p.Name + " told " + food + " times");
                 }
-                foreach (Host x in now.Hosts.Where(x => !before.Hosts.Any(o => o.Place == x.Place)))
-                    if (!got.Any(n => n.Kind == "host" && About(n, now.P(x.Place)))) lacks.Add(at + "the host at " + x.Place + " isn't told");
-                foreach (Trigger t in triggers.Where(t => card.Contains(t.Party)))
+                foreach (string id in now.Places.Select(p => p.Id))
+                {
+                    Host x = now.Hosts.FirstOrDefault(h => h.Place == id);
+                    int times = got.Count(n => n.Kind == "host" && About(n, now.P(id)));
+                    bool known = told.TryGetValue(id, out double with), due = x == null ? known : !known || x.Strength >= Grown * with;
+                    if ((times > 0) != due || times > 1) (due && times == 0 ? lacks : toomuch).Add(at + "the host at " + id + " (" + (x == null ? "gone" : "strength " + N(x.Strength)) + (known ? ", told last with " + N(with) : ", new") + ") told " + times + " times");
+                    if (x == null) told.Remove(id);
+                    else if (due) told[id] = x.Strength;
+                }
+                Lord Whose(Trigger t) => now.Lords.FirstOrDefault(l => l.Party == t.Party) ?? now.L(before.Lords.First(l => l.Party == t.Party).Id);
+                foreach (Trigger t in triggers.Where(t => card.Contains(Whose(t).Id)))
                 {
                     bool decision = t.Text.StartsWith("Decide on");
                     if (t.Kind == "tool" && !decision) continue;
-                    if (!got.Any(n => n.Kind == (decision ? "decision" : "order") && About(n, now.L(t.Party)))) lacks.Add(at + "not told: " + t.Text);
+                    if (!got.Any(n => n.Kind == (decision ? "decision" : "order") && About(n, Whose(t)))) lacks.Add(at + "not told: " + t.Text);
                 }
 
                 foreach (FrontNews n in got)
@@ -1492,18 +1843,18 @@ namespace SmokeTest
                     bool theirs = l != null && !card.Contains(l.Id), changed;
                     switch (n.Kind)
                     {
-                        case "battle": changed = l != null && l.InBattle != lo.InBattle; break;
+                        case "battle": changed = l != null && (l.InBattle != lo.InBattle || l.Attacked != lo.Attacked); break;
                         case "lord": changed = l != null && (l.Prisoner != lo.Prisoner || l.Leads != lo.Leads); break;
-                        case "food": changed = l != null && l.FoodDays != lo.FoodDays; break;
-                        case "limit": changed = l != null && Past(l) != Past(lo); break;
+                        case "food": changed = l != null ? l.FoodDays <= 2 && (lo.FoodDays > 2 || !lo.Leads) : p != null && Hungry(p) && !Hungry(po); break;
+                        case "limit": changed = l != null && (Past(l) || Past(lo)); break;   // whether it was due is looked at above
                         case "siege": case "place": changed = p != null && (p.Besieged != po.Besieged || p.ByUs != po.ByUs || p.Ours != po.Ours); break;
-                        case "host": changed = p != null && now.Hosts.Any(x => x.Place == p.Id) != before.Hosts.Any(x => x.Place == p.Id); break;
-                        case "order": case "decision": changed = triggers.Any(t => l != null && t.Party == l.Id && (t.Kind == "order_ended" || t.Text.StartsWith("Decide on"))); break;
+                        case "host": changed = p != null; break;   // looked at above
+                        case "order": case "decision": changed = triggers.Any(t => l != null && Whose(t) == l && (t.Kind == "order_ended" || t.Text.StartsWith("Decide on"))); break;
                         default: changed = false; break;
                     }
                     if (theirs || !changed) toomuch.Add(at + n.Kind + " \"" + n.Text + "\" though " + (theirs ? "he isn't on the card" : "nothing changed there"));
                     if (n.Hours < before.At || n.Hours > now.At) toomuch.Add(at + "news of hour " + N(n.Hours));
-                    bool may = n.Kind == "battle" && l != null && l.InBattle || n.Kind == "limit" && l != null && Past(l) || n.Kind == "siege" && p != null && hold.Contains(p.Id) && p.Besieged;
+                    bool may = n.Kind == "battle" && l != null && (l.Attacked || l.InBattle && Past(l)) || n.Kind == "limit" && l != null && Past(l) || n.Kind == "siege" && p != null && hold.Contains(p.Id) && p.Besieged;
                     if (n.Danger && !may) danger.Add(at + n.Kind + " \"" + n.Text + "\"");
                 }
                 foreach (IGrouping<string, FrontNews> g in got.GroupBy(n => n.Kind + "|" + n.Lord + "|" + n.Place + "|" + n.Text))
@@ -1515,10 +1866,11 @@ namespace SmokeTest
                 var list = new List<Trigger>();
                 foreach (Lord l in now.Lords)
                 {
-                    if (rnd.Next(14) != 0) continue;
+                    string party = l.Party ?? before.L(l.Id).Party;   // an order that ended with his party still names it
+                    if (rnd.Next(14) != 0 || party == null) continue;
                     int k = rnd.Next(3);
                     string text = k == 0 ? "The order \"" + l.Name + " goes on guard\" ended: reason " + ++made + "." : k == 1 ? "Decide on the storm of the hill fort: " + l.Name + "'s camp holds its storm until you decide, case " + ++made + "." : l.Name + " has rested " + ++made + " times: ranks at 90%.";
-                    list.Add(new Trigger { Hours = before.At + (now.At - before.At) / 2, Kind = k == 0 ? "order_ended" : "tool", Party = l.Id, Text = text });
+                    list.Add(new Trigger { Hours = before.At + (now.At - before.At) / 2, Kind = k == 0 ? "order_ended" : "tool", Party = party, Text = text });
                 }
                 return list;
             }
@@ -1526,8 +1878,8 @@ namespace SmokeTest
             private static Hour Front()
             {
                 Hour h = Calm();
-                h.Lords.Add(new Lord { Id = Other, Name = "Theorin" });
-                h.Lords.Add(new Lord { Id = "lord_galenor", Name = "Galenor" });
+                h.Lords.Add(Leads(Other, "Theorin"));
+                h.Lords.Add(Leads("lord_galenor", "Galenor"));
                 h.Places.Add(new Place { Id = Near, Name = "Bree" });
                 return h;
             }
@@ -1537,17 +1889,21 @@ namespace SmokeTest
                 var rnd = new Random(45);
                 List<string> lacks = new List<string>(), toomuch = new List<string>(), danger = new List<string>();
                 int hours = 0, pieces = 0, made = 0, dangers = 0;
-                FrontCard card = Card();
                 for (int run = 0; run < 60; run++)
                 {
+                    FrontCard card = Card();
                     Hour h = Front();
+                    FrontView last = View(h);
+                    var told = new Dictionary<string, double>();
                     int one = new[] { 4, 9, 25 }[run % 3];
                     for (int i = 0; i < 60; i++)
                     {
                         Hour n = Chance(h, rnd, one, rnd.Next(12) == 0 ? rnd.Next(2, 46) : 1);
                         List<Trigger> triggers = Endings(n, h, rnd, ref made);
-                        List<FrontNews> got = New(n, h, card, triggers.ToArray());
-                        Judge(h, n, triggers, got, lacks, toomuch, danger);
+                        FrontView now = View(n);
+                        List<FrontNews> got = Step(now, last, card, triggers.ToArray());
+                        last = now;
+                        Judge(h, n, triggers, got, told, lacks, toomuch, danger);
                         hours++;
                         pieces += got.Count;
                         dangers += got.Count(x => x.Danger);
@@ -1555,9 +1911,9 @@ namespace SmokeTest
                     }
                 }
                 string of = "over " + hours + " hours by chance on 60 fronts (" + pieces + " pieces of news, " + dangers + " of them danger) ";
-                Check(lacks.Count == 0, "lieutenant.task-news, .task-danger: " + of + "every fight that begins, siege, loss, host, lord taken or beaten, limit, hunger, order and question of the card is told" + Found(lacks));
-                Check(toomuch.Count == 0, "lieutenant.task-news: " + of + "nothing is told of lords who aren't on the card, and nothing twice or without a change" + Found(toomuch));
-                Check(danger.Count == 0, "lieutenant.task-danger: " + of + "nothing is called danger but a fight, a limit that is reached and a siege of a place it holds" + Found(danger));
+                Check(lacks.Count == 0, "lieutenant.task-news, .task-danger: " + of + "every fight, siege, loss, host, lord taken or beaten, limit, hunger, order and question of the card is told, and what has doubled since it was told last" + Found(lacks));
+                Check(toomuch.Count == 0, "lieutenant.task-news: " + of + "nothing is told of lords who aren't on the card, nothing twice or without a change, no danger or host again that hasn't doubled" + Found(toomuch));
+                Check(danger.Count == 0, "lieutenant.task-danger: " + of + "nothing is called danger but a fight the enemy began, a limit that is reached and a siege of a place it holds" + Found(danger));
             }
 
             /// <summary>From the two hours to the look: what FrontWakes finds goes into the clock, and nothing of it is lost on the way.</summary>
@@ -1566,11 +1922,12 @@ namespace SmokeTest
                 var rnd = new Random(33);
                 List<string> bad = new List<string>(), late = new List<string>();
                 int looks = 0, hours = 0, made = 0, dangers = 0;
-                FrontCard card = Card();
                 for (int run = 0; run < 12; run++)
                 {
+                    FrontCard card = Card();
                     var c = new FrontClock();
                     Hour h = Front();
+                    FrontView before = View(h);
                     DateTime real = R.AddMinutes(rnd.Next(0, 600));
                     Look(c, h.At, real);
                     double last = h.At;
@@ -1579,7 +1936,9 @@ namespace SmokeTest
                     {
                         Hour n = Chance(h, rnd, 60, rnd.Next(60) == 0 ? 45 : 1);
                         real = real.AddSeconds(rnd.Next(60, 130));
-                        List<FrontNews> got = New(n, h, card, Endings(n, h, rnd, ref made).ToArray());
+                        FrontView now = View(n);
+                        List<FrontNews> got = Step(now, before, card, Endings(n, h, rnd, ref made).ToArray());
+                        before = now;
                         foreach (FrontNews x in got)
                         {
                             x.Text += " #" + ++made + "#";
@@ -1649,6 +2008,9 @@ namespace SmokeTest
             return null;
         }
 
+        /// <summary>The fields of a view's rows that were there to be filled, such as "Places.FoodDays".</summary>
+        public static readonly HashSet<string> Seen = new HashSet<string>();
+
         /// <summary>Sets one field by its name; false when there is none and none must be.</summary>
         public static bool Fill(object o, string name, object value, bool must = true)
         {
@@ -1695,7 +2057,7 @@ namespace SmokeTest
                 for (int i = 0; i < r.Value.Length; i += 2)
                 {
                     var field = (string)r.Value[i];
-                    Fill(o, field.TrimStart('?'), r.Value[i + 1], field[0] != '?');
+                    if (Fill(o, field.TrimStart('?'), r.Value[i + 1], field[0] != '?')) Seen.Add(name + "." + field.TrimStart('?'));
                 }
                 made.Add(new KeyValuePair<string, object>(r.Key ?? "row_" + made.Count, o));
             }
@@ -1719,35 +2081,29 @@ namespace SmokeTest
                 else ((IList)all).Add(r.Value);
         }
 
-        /// <summary>
-        /// The switch of lieutenant.task-slows-on. The contract gives it no name, so it is looked for: something static in FrontPace, or in another class of the task or the settings, with "slow" in its name.
-        /// Set to a yes or a no; null when none is found, else its name.
-        /// </summary>
-        public static string Slows(bool on)
+        private const BindingFlags Still = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+
+        /// <summary>A setting by the name the contract gives it, as a number (a switch: 1 or 0).</summary>
+        public static double Setting(Type type, string name)
         {
-            const BindingFlags still = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
-            Type[] types;
-            try { types = typeof(FrontPace).Assembly.GetTypes(); }
-            catch (ReflectionTypeLoadException e) { types = e.Types.Where(t => t != null).ToArray(); }
-            foreach (Type t in types.Where(t => t.Name.StartsWith("Front", StringComparison.Ordinal) || t.Name == "Settings").OrderBy(t => t == typeof(FrontPace) ? 0 : 1))
-                foreach (MemberInfo m in t.GetFields(still).Cast<MemberInfo>().Concat(t.GetProperties(still)).Where(m => m.Name[0] != '<' && m.Name.IndexOf("slow", StringComparison.OrdinalIgnoreCase) >= 0))
-                {
-                    if (t.Name == "Settings" && m.Name.IndexOf("front", StringComparison.OrdinalIgnoreCase) < 0 && m.Name.IndexOf("task", StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    var f = m as FieldInfo;
-                    var p = m as PropertyInfo;
-                    Type kind = f?.FieldType ?? p.PropertyType;
-                    if (kind.IsPrimitive)
-                    {
-                        if (f != null ? f.IsLiteral || f.IsInitOnly : p.GetSetMethod(true) == null) continue;
-                        object v = kind == typeof(bool) ? on : Convert.ChangeType(on ? 1 : 0, kind, CultureInfo.InvariantCulture);
-                        if (f != null) f.SetValue(null, v);
-                        else p.SetValue(null, v);
-                        return t.Name + "." + m.Name;
-                    }
-                    object box = f != null ? f.GetValue(null) : p.GetValue(null);
-                    foreach (string inner in new[] { "Value", "Default" }) if (box != null && Fill(box, inner, on ? 1.0 : 0.0, false)) return t.Name + "." + m.Name + "." + inner;
-                }
-            return null;
+            FieldInfo f = type.GetField(name, Still);
+            PropertyInfo p = type.GetProperty(name, Still);
+            if (f == null && p == null) throw new InvalidOperationException("contract handed-over: " + type.Name + " has no static " + name);
+            object v = f != null ? f.IsLiteral ? f.GetRawConstantValue() : f.GetValue(null) : p.GetValue(null);
+            return v is bool b ? b ? 1 : 0 : Convert.ToDouble(v, CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>Sets it; false when it is a constant.</summary>
+        public static bool Set(Type type, string name, double value)
+        {
+            FieldInfo f = type.GetField(name, Still);
+            PropertyInfo p = type.GetProperty(name, Still);
+            if (f != null ? f.IsLiteral || f.IsInitOnly : p == null || p.GetSetMethod(true) == null) return false;
+            Type kind = f?.FieldType ?? p.PropertyType;
+            object v = kind == typeof(bool) ? value != 0 : Convert.ChangeType(value, kind, CultureInfo.InvariantCulture);
+            if (f != null) f.SetValue(null, v);
+            else p.SetValue(null, v);
+            return true;
         }
     }
 
@@ -1947,34 +2303,32 @@ namespace SmokeTest
             Check(bad.Count == 0, "lieutenant.task-slows: when I pause while a danger waits, the game stands until I let it go on, also when the answer comes meanwhile" + Found(bad));
             Check(after.Count == 0, "lieutenant.task-slows: and then goes on as fast as I say" + Found(after));
 
-            // what the entry leaves open, for the reader
-            CampaignTimeControlMode fast = CampaignTimeControlMode.StoppableFastForward, play = CampaignTimeControlMode.StoppablePlay, stop = CampaignTimeControlMode.Stop;
-            var p = new Game(fast);
-            p.Frame(true, 1);
-            p.Mode = stop;
-            p.Frame(true, 1);
-            p.Frame(false, 1);
-            p.Mode = play;
-            p.Frame(false, 1);
-            Note("lieutenant.task-slows: fast, slowed, paused by me, answered, then I press play: the game goes on as " + p.Mode);
-            p = new Game(fast);
-            p.Frame(true, 1);
-            p.Mode = stop;
-            p.Frame(true, 1);
-            p.Mode = play;
-            p.Frame(true, 1);
-            p.Frame(false, 1);
-            Note("lieutenant.task-slows: fast, slowed, paused by me, play pressed, then answered: the game goes on as " + p.Mode);
-            p = new Game(stop);
-            p.Frame(true, 1);
-            p.Mode = fast;
-            p.Frame(true, 1);
-            Note("lieutenant.task-slows: paused when the danger came, then fast-forward pressed while it waits: the game goes on as " + p.Mode);
-            p = new Game(play);
-            p.Frame(true, 1);
-            p.Mode = fast;
-            p.Frame(true, 1);
-            Note("lieutenant.task-slows: normal speed when the danger came, then fast-forward pressed while it waits: the game goes on as " + p.Mode);
+            // what I press counts, also after a pause
+            bad.Clear();
+            foreach (CampaignTimeControlMode m in Fast) foreach (CampaignTimeControlMode s in Still) foreach (CampaignTimeControlMode n in Normal) foreach (bool answeredFirst in new[] { true, false })
+            {
+                var g = new Game(m);
+                g.Frame(true, 1);
+                g.Mode = s;
+                g.Frame(true, 1);
+                if (answeredFirst) g.Frame(false, 1);
+                g.Mode = n;
+                g.Frame(!answeredFirst, 1);
+                if (g.Frames(20, false, 1, x => x == n) >= 0) bad.Add(m + ", slowed, paused, " + (answeredFirst ? "answered, then " + n + " pressed" : n + " pressed, then answered") + ": " + g.Mode);
+            }
+            Check(bad.Count == 0, "lieutenant.task-slows: when I let a game I had paused go on at normal speed, that is my word: neither the answer nor its having come makes it faster" + Found(bad));
+            bad.Clear();
+            foreach (CampaignTimeControlMode m in Still.Concat(Normal)) foreach (CampaignTimeControlMode f in Fast)
+            {
+                var g = new Game(m);
+                g.Frame(false, 0);
+                g.Frame(true, 1);
+                g.Mode = f;
+                if (g.Frames(20, true, 1, x => x == f) >= 0 || g.Frames(5, false, 1, x => x == f) >= 0) bad.Add(m + " when the danger came, then " + f + " pressed: " + g.Mode);
+                g.Frame(true, 2);
+                if (!IsNormal(g.Mode)) bad.Add(m + ", " + f + " pressed, and the next danger: " + g.Mode);
+            }
+            Check(bad.Count == 0, "lieutenant.task-slows: fast-forward pressed while a danger waits counts for that danger also when the game stood or ran at normal speed as it came, and the next danger slows it down" + Found(bad));
         }
 
         private void MyOwnSpeed()
@@ -2091,10 +2445,10 @@ namespace SmokeTest
 
         private void SwitchedOff()
         {
-            string name = FrontShapes.Slows(false);
-            if (name == null)
+            Check(FrontShapes.Setting(typeof(FrontPace), "On") == 1, "lieutenant.task-slows-on: FrontPace.On is set unless I switch it off");
+            if (!FrontShapes.Set(typeof(FrontPace), "On", 0))
             {
-                Note("lieutenant.task-slows-on: not checked: nothing with \"slow\" in its name to switch off was found in the task's classes or the settings, and the contract names none");
+                Check(false, "lieutenant.task-slows-on: FrontPace.On can't be switched off");
                 return;
             }
             try
@@ -2105,29 +2459,25 @@ namespace SmokeTest
                     var g = new Game(m);
                     if (g.Frames(50, true, 1, x => x == m) >= 0 || g.Frames(5, false, 1, x => x == m) >= 0) bad.Add(m + " became " + g.Mode);
                 }
-                Check(bad.Count == 0, "lieutenant.task-slows-on: with the switch at 0 (" + name + ") no danger touches the game's speed, in any mode" + Found(bad));
+                Check(bad.Count == 0, "lieutenant.task-slows-on: with the switch at 0 no danger touches the game's speed, in any mode" + Found(bad));
             }
-            finally { FrontShapes.Slows(true); }
+            finally { FrontShapes.Set(typeof(FrontPace), "On", 1); }
             var on = new Game(CampaignTimeControlMode.StoppableFastForward);
             Check(IsNormal(on.Frame(true, 1)), "lieutenant.task-slows-on: with the switch at 1 it does; found " + on.Mode);
         }
 
-        /// <summary>
-        /// Clicks, dangers and answers by chance. What the entry settles is held exactly; where it leaves two ways open (I press fast-forward in a game that wasn't running fast when the danger came; I press play after a
-        /// pause of mine, for what I had before the danger) either is taken and followed.
-        /// </summary>
+        /// <summary>Clicks, dangers and answers by chance, held against the rule as I settled it: a danger slows a fast game once, the answer gives back what I had, and whatever I press in between is my word.</summary>
         private void ByChance()
         {
             var rnd = new Random(20261230);
             var bad = new List<string>();
-            int frames = 0, clicks = 0, dangers = 0, open = 0, slowed = 0, given = 0;
+            int frames = 0, clicks = 0, dangers = 0, pressed = 0, slowed = 0, given = 0;
             for (int run = 0; run < 400 && bad.Count < 20; run++)
             {
                 var g = new Game(Modes[rnd.Next(Modes.Length)]);
-                bool waits = false, sure = false;   // sure: what I had must come back; else it may
-                int danger = run * 1000, sped = -1, slow = -1;   // for which danger I sped it up, and which one it was slowed for
-                CampaignTimeControlMode? had = null;
-                bool fastAsItCame = false;
+                bool waits = false;
+                int danger = run * 1000;
+                CampaignTimeControlMode? had = null;   // what the answer gives back
                 var last = new Queue<string>();
                 for (int i = 0; i < 500; i++)
                 {
@@ -2161,73 +2511,44 @@ namespace SmokeTest
                     last.Enqueue(what + was + (now == was ? "" : " -> " + now));
                     if (last.Count > 6) last.Dequeue();
                     string wrong = null;
-                    if (isNew)
-                    {
-                        fastAsItCame = IsFast(was);
-                        if (had != null && sure && IsNormal(was)) slow = danger;   // still slowed for the one before: slowed for this one too
-                    }
                     if (IsStill(was))
                     {
                         if (waits ? !IsStill(now) : now != was) wrong = "a paused game became " + now;
-                        sure = false;
+                        had = null;   // my pause: how it goes on is mine to say
                     }
                     else if (!waits)
                     {
                         if (IsNormal(was) && had != null)
                         {
-                            if (now != had.Value && (sure || now != was)) wrong = "I had " + had + (sure ? "" : " or chose " + was) + ", it goes on as " + now;
-                            if (sure) given++;
-                            else open++;
+                            if (now != had.Value) wrong = "I had " + had + ", it goes on as " + now;
+                            given++;
                         }
-                        else if (now != was) wrong = "nothing waits, and " + was + " became " + now;
+                        else if (now != was) wrong = "nothing waits that slowed it, and " + was + " became " + now;
                         had = null;
-                        sure = false;
                     }
                     else if (IsNormal(was))
                     {
                         if (!IsNormal(now)) wrong = "a danger waits, and " + was + " became " + now;
                     }
-                    else if (sped == danger)
-                    {
-                        if (now != was) wrong = "I had sped it up for this danger, and " + was + " became " + now;
-                    }
-                    else if (slow == danger)
-                    {
-                        if (now != was) wrong = "I sped it up again (" + was + "), and it became " + now;
-                        sped = danger;
-                        had = null;
-                        sure = false;
-                    }
-                    else if (fastAsItCame)
+                    else if (isNew)
                     {
                         if (!IsNormal(now)) wrong = "a new danger, and " + was + " became " + now;
-                        slow = danger;
                         had = was;
-                        sure = true;
                         slowed++;
                     }
-                    else if (now == was)
+                    else
                     {
-                        open++;
-                        sped = danger;
+                        if (now != was) wrong = "I pressed " + was + " while this danger waits, and it became " + now;
                         had = null;
-                        sure = false;
+                        pressed++;
                     }
-                    else if (IsNormal(now))
-                    {
-                        open++;
-                        slow = danger;
-                        had = was;
-                        sure = true;
-                    }
-                    else wrong = was + " became " + now;
                     if (wrong == null) continue;
                     bad.Add("run " + run + ", frame " + i + ": " + wrong + " [" + string.Join("; ", last) + "]");
                     break;
                 }
             }
-            Check(bad.Count == 0, "lieutenant.task-slows: " + frames + " frames by chance with " + clicks + " clicks of mine and " + dangers + " dangers (slowed " + slowed + " times, given back " + given + " times, " + open
-                  + " times open): normal speed at most while one waits, as I had it afterwards, my own word last, never started, never faster than I had it" + Found(bad));
+            Check(bad.Count == 0, "lieutenant.task-slows: " + frames + " frames by chance with " + clicks + " clicks of mine and " + dangers + " dangers (slowed " + slowed + " times, given back " + given + " times, " + pressed
+                  + " frames as fast as I pressed): normal speed at most while one waits, as I had it afterwards, my own word last, never started, never faster than I had it" + Found(bad));
             Check(bad.Count > 0 || slowed > 500 && given > 300 && clicks > 3000, "the checks themselves: chance slowed the game often enough (" + slowed + " times) and gave it back often enough (" + given + " times)");
         }
     }
