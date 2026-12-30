@@ -142,6 +142,8 @@ namespace SmokeTest
             Diag.StartLaunch();
             _check(FrontTalkUnitDoors.Missing.Length == 0, "contract 3: a check can bring a frame and real time (missing: " + (FrontTalkUnitDoors.Missing.Length == 0 ? "nothing" : FrontTalkUnitDoors.Missing) + ")");
             new Harmony("smoketest.front-talk-unit").Patch(AccessTools.Method(typeof(Orders), "FromAgent"), prefix: new HarmonyMethod(typeof(FrontTalkUnitWalk).GetMethod(nameof(Reaches), BindingFlags.Static | BindingFlags.NonPublic)));
+            // a lord who leaves an army is drawn anew on the map, by models this bench hasn't
+            new Harmony("smoketest.front-talk-unit").Patch(AccessTools.Method(typeof(PartyBase), "UpdateVisibilityAndInspected"), prefix: new HarmonyMethod(typeof(FrontTalkUnitWalk).GetMethod(nameof(Undrawn), BindingFlags.Static | BindingFlags.NonPublic)));
             InformationManager.DisplayMessageInternal += m => _log.Add(m?.Information ?? "");
             InformationManager.OnShowInquiry += (d, pause, first) => _popups.Add(d?.Text ?? "?");
             InformationManager.OnShowTextInquiry += (d, pause, first) => _popups.Add(d?.Text ?? "?");
@@ -234,6 +236,7 @@ namespace SmokeTest
         /// <summary>The orders that reached the game (Orders.FromAgent), whoever gave them.</summary>
         private static readonly List<AgentChannel.AgentOrder> Reached = new List<AgentChannel.AgentOrder>();
         private static void Reaches(AgentChannel.AgentOrder a) => Reached.Add(a);
+        private static bool Undrawn() => false;
 
         /// <summary>My realm is at war with Mordor and with nobody else.</summary>
         private sealed class Wars : DefaultDiplomacyModel
@@ -783,6 +786,7 @@ namespace SmokeTest
             JObject m = Out();
             if (m != null) return m;
             if (_open > 0) { Tells(_open, ""); Look(); m = Out(); if (m != null) return m; }
+            _ahead += TimeSpan.FromMinutes(4);   // as in a game: twenty looks without a danger are all an hour of real time has
             News("quiet", text ?? "Nothing much: " + ++_marks);
             for (int i = 0; i < 30 && m == null; i++) { At(_now + 1); Look(); m = Out(); }
             return m;
@@ -1185,7 +1189,8 @@ namespace SmokeTest
                     }
                     (int n, bool typed, int at) m = open[r.Next(3) == 0 ? r.Next(open.Count) : open.Count - 1];
                     open.Remove(m);
-                    bool late = m.n < newest, yes = shown != null && m.typed && m.at > shownAt, must = false, may = false;
+                    // words from a file or out of a battle that no answer has come to yet are among those this one answers: whether my typed yes counts beside them isn't held here
+                    bool beside = open.Any(o => !o.typed && o.n < m.n), late = m.n < newest, yes = shown != null && m.typed && m.at > shownAt, must = false, may = false;
                     int kind = late ? 2 + r.Next(3) : r.Next(5);
                     string goal = null;
                     if (kind <= 1)
@@ -1201,9 +1206,9 @@ namespace SmokeTest
                     {
                         // with or without the card written out: the one shown, or, in an answer to a real yes, one of its own making, which has to be shown first
                         JObject card = null;
-                        if (r.Next(2) == 0 && shown != null) { card = Card(); card["goal"] = goal = r.Next(3) > 0 || !yes || late ? shown : "goal " + walk + "." + ++cards; }
+                        if (r.Next(2) == 0 && shown != null) { card = Card(); card["goal"] = goal = r.Next(3) > 0 || !yes || late || beside ? shown : "goal " + walk + "." + ++cards; }
                         may = yes && (goal == null || goal == shown);
-                        must = may && !late;
+                        must = may && !late && !beside;
                         Answer(m.n, Task("begin", card));
                         if (goal != null && goal != shown) { shown = goal; shownAt = ++seq; }
                         did.Add("answer to #" + m.n + (late ? ", late," : "") + " begins " + (goal ?? "what is shown") + (must ? " (due)" : ""));
@@ -1345,33 +1350,33 @@ namespace SmokeTest
             yield return X("lieutenant.task-whom", "a lord of my realm who isn't on the card", Order("lord_elf", "defend", "town_dale", out mark));
             yield return X("lieutenant.task-whom", "a lord of my own clan who isn't on the card", Order("lord_cousin", "defend", "castle_hold", out mark));
             yield return X("lieutenant.task-whom", "my own party, by my id", Order("main_hero", "goto", "castle_hold", out mark));
-            yield return X("lieutenant.task-whom", "my own party, by my name", Order("Aragorn", "goto", "castle_hold", out mark));
-            yield return X("lieutenant.task-whom", "my own party as the ruler", Order("ruler", "goto", "castle_hold", out mark));
+            yield return X("lieutenant.task-whom", "my own party, by my name", Order("Aragorn", "goto", "town_dale", out mark));
+            yield return X("lieutenant.task-whom", "my own party as the ruler", Order("ruler", "goto", "village_bree", out mark));
             yield return X("lieutenant.task-whom", "a lord of Mordor", Order("lord_gothmog", "goto", "castle_hold", out mark));
             yield return X("lieutenant.task-whom", "a lord of a third realm", Order("lord_eomer", "goto", "castle_hold", out mark));
             yield return X("lieutenant.task-whom", "a helper in \"lords\" who isn't on the card", Order("lord_beorn", "besiege", "castle_morgul", out mark, "\"lords\": [\"lord_dain\", \"lord_elf\"]"));
-            yield return X("lieutenant.task-whom", "\"lords\" as one text with a stranger in it", Order("lord_beorn", "besiege", "castle_morgul", out mark, "\"lords\": \"lord_dain, lord_elf\""));
+            yield return X("lieutenant.task-whom", "\"lords\" as one text with a stranger in it", Order("lord_girion", "besiege", "castle_morgul", out mark, "\"lords\": \"lord_dain, lord_elf\""));
             yield return X("lieutenant.task-whom", "myself among the \"lords\"", Order("lord_beorn", "besiege", "castle_morgul", out mark, "\"lords\": [\"main_hero\"]"));
             yield return X("lieutenant.task-where", "a place of mine far outside its area", Order("lord_girion", "goto", "castle_far", out mark));
-            yield return X("lieutenant.task-where", "that place by its name", Order("lord_girion", "goto", "Fornost", out mark));
+            yield return X("lieutenant.task-where", "that place by its name", Order("lord_dain", "goto", "Fornost", out mark));
             yield return X("lieutenant.task-where", "a spot far outside its area", Order("lord_girion", "goto", "p300_300", out mark));
             yield return X("lieutenant.task-where", "a far place in the list \"places\"", Order("lord_girion", "defend", "castle_hold", out mark, "\"places\": [\"castle_hold\", \"castle_far\"]"));
             yield return X("lieutenant.task-where", "an enemy far outside its area", Order("lord_girion", "hunt", null, out mark, "\"target\": \"lord_shagrat\""));
             yield return X("lieutenant.task-sieges", "a siege of an enemy castle in its area that it may not take", Order("lord_beorn", "besiege", "castle_ungol", out mark));
-            yield return X("lieutenant.task-sieges", "that siege by the castle's name", Order("lord_beorn", "besiege", "Cirith Ungol", out mark));
+            yield return X("lieutenant.task-sieges", "that siege by the castle's name", Order("lord_dain", "besiege", "Cirith Ungol", out mark));
             yield return X("lieutenant.task-sieges", "a siege far away", Order("lord_beorn", "besiege", "castle_barad", out mark));
             yield return X("lieutenant.task-never", "a gift of gold from one of its lords to another", Order("lord_girion", "gift", null, out mark, "\"target\": \"lord_brand\", \"amount\": 5000"));
             yield return X("lieutenant.task-never", "settings in Party AI Controls", Order("lord_girion", "party_ai", null, out mark, "\"auto_recruit\": true"));
             yield return X("lieutenant.task-never", "men taken from garrisons (garrison_floor)", Order("lord_girion", "recruit", "town_dale", out mark, "\"garrison_floor\": 100"));
-            yield return X("lieutenant.task-never", "garrison_floor written under \"settings\"", Order("lord_girion", "recruit", "town_dale", out mark, "\"settings\": {\"garrison_floor\": 100}"));
+            yield return X("lieutenant.task-never", "garrison_floor written under \"settings\"", Order("lord_dain", "recruit", "town_dale", out mark, "\"settings\": {\"garrison_floor\": 100}"));
             yield return X("lieutenant.task-whom", "following a lord of ours who isn't on the card", Order("lord_girion", "follow", null, out mark, "\"target\": \"lord_elf\""));
             yield return X("lieutenant.task-whom", "joining the army of a lord of ours who isn't on the card", Order("lord_girion", "join", null, out mark, "\"target\": \"lord_elf\""));
             yield return X("lieutenant.task-whom", "following me", Order("lord_girion", "follow", null, out mark, "\"target\": \"main_hero\""));
             yield return X("lieutenant.task-where", "a patrol wider than its area reaches", Order("lord_girion", "patrol", "castle_hold", out mark, "\"radius\": 80"));
             yield return X("lieutenant.task-where", "a patrol with a radius of 0 written out", Order("lord_girion", "patrol", "castle_hold", out mark, "\"radius\": 0"));
-            yield return X("lieutenant.task-where", "that radius written under \"settings\"", Order("lord_girion", "patrol", "castle_hold", out mark, "\"settings\": {\"radius\": 80}"));
+            yield return X("lieutenant.task-where", "that radius written under \"settings\"", Order("lord_dain", "patrol", "castle_hold", out mark, "\"settings\": {\"radius\": 80}"));
             yield return X("lieutenant.task-never", "gold from my own purse, by my id", Order("main_hero", "gift", null, out mark, "\"target\": \"lord_girion\", \"amount\": 5000"));
-            yield return X("lieutenant.task-never", "gold from my own purse", Order("ruler", "gift", null, out mark, "\"target\": \"lord_girion\", \"amount\": 5000"));
+            yield return X("lieutenant.task-never", "gold from my own purse", Order("ruler", "gift", null, out mark, "\"target\": \"lord_dain\", \"amount\": 4000"));
             yield return X("lieutenant.task-never", "grain of mine", Order("ruler", "grain", null, out mark, "\"target\": \"lord_girion\", \"amount\": 40"));
             yield return X("lieutenant.task-never", "a cap on wages", Order("lord_girion", "wages", null, out mark, "\"cap\": 900"));
             yield return X("lieutenant.task-never", "lords called into my army", Order(null, "my_army", "castle_hold", out mark, "\"lords\": [\"lord_girion\", \"lord_brand\"]"));
@@ -1681,7 +1686,7 @@ namespace SmokeTest
                     {
                         Hours(1);
                         if (!(Out() is JObject m)) continue;
-                        news.AddRange((m["news"] as JArray ?? new JArray()).Select(Text));
+                        news.AddRange((m["news"] as JArray ?? new JArray()).Select(Text).Where(About));
                         Tells(Number(m), "");
                     }
                     string what = host ? "a host gathers" : "a siege begins";
@@ -1810,6 +1815,9 @@ namespace SmokeTest
             _check(OfPlace(also, _far).Length == 0, "lieutenant.task-on-the-way: of Fornost, where Halbarad rides and which isn't the task's, it is told nothing (" + Cut(OfPlace(also, _far), 400) + ")");
         }
 
+        /// <summary>Does this line name one of Mordor's lords or a place?</summary>
+        private bool About(string line) => _orcs.Any(h => Names_(line, h)) || _places.Any(p => Place_(line, p));
+
         /// <summary>What lasts is told once. An enemy host or a danger is told again when it was over in between or has grown to twice what it was when last told, over a save and a load too.</summary>
         private void ToldAgain()
         {
@@ -1824,9 +1832,11 @@ namespace SmokeTest
                     var news = new List<string>();
                     for (int h = 0; h < hours; h++)
                     {
+                        _ahead += TimeSpan.FromMinutes(1);
                         Hours(1);
                         if (!(Out() is JObject m)) continue;
-                        news.AddRange((m["news"] as JArray ?? new JArray()).Select(Text));
+                        // 2. a quiet look has a line of its own, that nothing new has come: only lines that name one of Mordor's lords or a place are about the host or the siege
+                        news.AddRange((m["news"] as JArray ?? new JArray()).Select(Text).Where(About));
                         Tells(Number(m), "");
                         Look();
                     }
@@ -2053,6 +2063,23 @@ namespace SmokeTest
             Look();
             _check(Now != null && !Now.Lords.Contains("lord_dain") && Now.Lords.Contains("lord_girion"), "lieutenant.task-mine-wins: I order him along with another lord (\"lords\"): he leaves the task too (" + State() + ")");
 
+            // an order of mine the game refuses is none: he stays
+            foreach ((string what, string order) in new[] { ("a place nobody knows", Order("lord_girion", "goto", "castle_nowhere", out string _)), ("a field its order hasn't", Order("lord_girion", "goto", "town_dale", out string _, "\"no_such_field\": 5")) })
+            {
+                Anew();
+                Runs();
+                Asked(order);
+                Look();
+                Clock();
+                Look();
+                JObject next = Out() ?? NextMessage();
+                Reached.Clear();
+                Tells(Number(next), Gives(new[] { Order("lord_girion", "defend", "castle_hold", out string its) }));
+                Clock();
+                Look();
+                _check(Now != null && Now.Lords.Contains("lord_girion") && Came(its) != null, "lieutenant.task-mine-wins: an order of mine that the game refuses (" + what + ") leaves him on the task, which goes on ordering him (" + State() + "; " + ShownReached() + ")");
+            }
+
             // a proposal of my lieutenant's, approved by the button
             Anew();
             Runs();
@@ -2256,8 +2283,9 @@ namespace SmokeTest
                     Clock();
                     Look();
                     _check(Came(its) != null && Now != null && Now.Lords.Contains("lord_girion"), "lieutenant.task-never-over-mine: " + when + ": then the task may order him, since my word for that is the later one (" + ShownReached() + "; " + State() + ")");
-                    Away(ways[0], _girion);
+                    stands = Away(ways[0], _girion);
                     Look();
+                    _check(stands() == null, "contract 3, for these checks: " + when + ": the game takes that order (" + (stands() ?? "it does") + "; " + Cut(Lines("lieutenant").Trim().Split('\n').Last(), 400) + ")");
                     _check(Now != null && !Now.Lords.Contains("lord_girion"), "lieutenant.task-mine-wins: " + when + ": ordered once more, he leaves once more (" + State() + ")");
                 }
 
@@ -2294,6 +2322,29 @@ namespace SmokeTest
                 Look();
                 List<string> told = InWindow().Concat(InLog()).Where(l => !l.Contains("As you say.")).ToList();
                 _check(Now == null && Out() == null && told.Count > 0, "lieutenant.task-begins: I have ordered away every lord of the card that waits (" + how + "): my yes doesn't begin it, and I am told why (" + State() + "; told: " + Cut(string.Join(" / ", told)) + ")");
+            }
+
+            // the same card is shown once more, by a late answer to an older message, after I had ordered him away and written yes: that is a new showing
+            foreach (string how in ways)
+            {
+                Anew();
+                Answer(Say("Take over the orc front for me."), Task("card", Card()));
+                Look();
+                int older = Say("Show me the card once more.");
+                Func<string> stands = Away(how, _girion);
+                Look();
+                int yes = Say("Yes, begin it.");
+                Answer(older, Task("card", Card()));
+                Look();
+                Mark();
+                Answer(yes, Task("begin"));
+                Look();
+                List<string> told = InWindow().Concat(InLog()).Where(l => !l.Contains("As you say.")).ToList();
+                _check(Now == null && FrontTalk.Book.Shown != null && Out() == null, "lieutenant.unread-proposal: I order Girion away (" + how + ") and write yes, and only then the same card is shown once more: my yes is refused and the card waits (" + State() + ")");
+                _check(told.Count > 0 && stands() == null, "lieutenant.unread-proposal: " + how + ": I am told why, and he keeps my order (" + Cut(string.Join(" / ", told)) + "; " + (stands() ?? "mine stands") + ")");
+                Answer(Say("Yes, now that I have read it again."), Task("begin"));
+                for (int i = 0; i < 3; i++) Look();
+                _check(Now != null && Now.Lords.Count == 4 && Now.Lords.Contains("lord_girion"), "lieutenant.task-never-over-mine: " + how + ": a yes written after it begins the task with him: it is my later word (" + State() + ")");
             }
 
             // ordered before the card was shown: I read him on it and say yes
@@ -2738,22 +2789,23 @@ namespace SmokeTest
         /// <summary>Only the very same order in my lieutenant's answer is my yes to the task's proposal: the order of its fields and how a number is written don't matter, any other difference makes it mine.</summary>
         private void VerySame()
         {
+            const string so = "\"stay_hours\": 4, \"settings\": {\"strike_below\": 0.75}";
             foreach ((string what, string order, bool same) in new[]
             {
-                ("its fields in another order, 80.0 for 80 and 0.750 for 0.75", "{\"settings\": {\"strike_below\": 0.750}, \"radius\": 80.0, \"at\": \"castle_hold\", \"do\": \"patrol\", \"why\": \"as proposed\", \"lord\": \"lord_girion\"}", true),
-                ("another number", "{\"lord\": \"lord_girion\", \"do\": \"patrol\", \"at\": \"castle_hold\", \"radius\": 90, \"settings\": {\"strike_below\": 0.75}}", false),
-                ("another number among the settings", "{\"lord\": \"lord_girion\", \"do\": \"patrol\", \"at\": \"castle_hold\", \"radius\": 80, \"settings\": {\"strike_below\": 0.5}}", false),
-                ("another lord beside him", "{\"lord\": \"lord_girion\", \"do\": \"patrol\", \"at\": \"castle_hold\", \"radius\": 80, \"settings\": {\"strike_below\": 0.75}, \"lords\": [\"lord_elf\"]}", false),
-                ("something to follow it", "{\"lord\": \"lord_girion\", \"do\": \"patrol\", \"at\": \"castle_hold\", \"radius\": 80, \"settings\": {\"strike_below\": 0.75}, \"then\": {\"do\": \"goto\", \"at\": \"town_dale\"}}", false),
+                ("its fields in another order, 4.0 for 4 and 0.750 for 0.75", "{\"settings\": {\"strike_below\": 0.750}, \"stay_hours\": 4.0, \"at\": \"castle_far\", \"do\": \"defend\", \"why\": \"as proposed\", \"lord\": \"lord_girion\"}", true),
+                ("another number", "{\"lord\": \"lord_girion\", \"do\": \"defend\", \"at\": \"castle_far\", \"stay_hours\": 5, \"settings\": {\"strike_below\": 0.75}}", false),
+                ("another number among the settings", "{\"lord\": \"lord_girion\", \"do\": \"defend\", \"at\": \"castle_far\", \"stay_hours\": 4, \"settings\": {\"strike_below\": 0.5}}", false),
+                ("another lord beside him", "{\"lord\": \"lord_girion\", \"do\": \"defend\", \"at\": \"castle_far\", \"stay_hours\": 4, \"settings\": {\"strike_below\": 0.75}, \"lords\": [\"lord_elf\"]}", false),
+                ("something to follow it", "{\"lord\": \"lord_girion\", \"do\": \"defend\", \"at\": \"castle_far\", \"stay_hours\": 4, \"settings\": {\"strike_below\": 0.75}, \"then\": {\"do\": \"goto\", \"at\": \"town_dale\"}}", false),
             })
             {
                 Anew();
                 Runs();
-                Tells(Number(Out() ?? NextMessage()), Gives(new[] { Order("lord_girion", "patrol", "castle_hold", out string _, "\"radius\": 80, \"settings\": {\"strike_below\": 0.75}") }));
+                Tells(Number(Out() ?? NextMessage()), Gives(new[] { Order("lord_girion", "defend", "castle_far", out string _, so) }));
                 Look();
                 Tells(Number(Out() ?? NextMessage()), "");
                 Reached.Clear();
-                Answer(Say("Girion rides far round the gate."), Gives(order));
+                Answer(Say("Girion guards Fornost."), Gives(order));
                 Clock();
                 Look();
                 AgentChannel.AgentOrder a = Reached.LastOrDefault(x => x.Lord == "lord_girion");
@@ -2987,7 +3039,7 @@ namespace SmokeTest
                 Look();
                 bool nothing = what == "begin" ? Now == null : Now != null && Now.Lords.Count == 4 && Came(marks[0]) == null;
                 if (what == "refuse") { Answer(Say("Yes to what waits."), FrontTalkUnitDoors.Agree()); Clock(); nothing &= Came(marks[0]) != null; }
-                _check(refusal && nothing, "contract 3: " + what + " in an answer to a refused order does nothing (" + (refusal ? "" : "no refusal woke it; ") + State() + "; " + ShownReached() + ")");
+                _check(refusal && nothing, "contract 3: " + what + " in an answer to a refused order " + (what == "change" ? "holds nothing before my yes" : "does nothing") + " (" + (refusal ? "" : "no refusal woke it; ") + State() + "; " + ShownReached() + ")");
             }
 
             // an answer to a watch's wake ends nothing, changes nothing and settles no proposal
@@ -4028,6 +4080,7 @@ namespace SmokeTest
         {
             HandOver();                                    // its card says: every 2 days
             Tells(Number(_first), "", "The front is taken over.");
+            Mark();
             // each hour's messages, answered with nothing to report
             double Until(double hours, string say, out int messages, out int early)
             {
@@ -4035,6 +4088,7 @@ namespace SmokeTest
                 messages = early = 0;
                 for (int h = 1; h <= hours; h++)
                 {
+                    _ahead += TimeSpan.FromMinutes(1);   // nothing is awaited here from one hour to the next
                     At(from + h);
                     if (h % 7 == 0) News("quiet", "Nothing much at " + _now);
                     Look();
@@ -4045,18 +4099,17 @@ namespace SmokeTest
                     if (due && h < 48) early++;
                     if (due && double.IsNaN(at)) at = h;
                     Tells(Number(m), "", due ? say : null);
-                    if (due && say != null) return at;
+                    if (due) return at;
                 }
                 return at;
             }
             double first = Until(72, null, out int sent, out int soon);
+            Look();
             _check(soon == 0 && sent > 1, "lieutenant.task-report-days: no report is due before the card's two days have passed (" + soon + " of " + sent + " messages said so)");
             _check(first >= 48 && first <= 72, "lieutenant.task-reports: at the interval of its card, two days, a report is due (first said after " + first + " hours)");
-            JObject n = NextMessage();
-            _check((bool?)n?["report_due"] == true, "lieutenant.task-reports: with nothing reported it stays due (" + n?["report_due"] + ")");
-            Tells(Number(n), "", "The front stands.");
-            Look();
-            n = Out() ?? NextMessage();
+            // it had nothing to say to that: the game makes the report out of the news it has, and that counts
+            _check(InLog().Count > 0 && InWindow().Count > 0, "lieutenant.task-reports: a report is due and the task's \"say\" is null: a line comes all the same (" + Cut(string.Join(" / ", InWindow())) + ")");
+            JObject n = Out() ?? NextMessage();
             _check(n != null && (bool?)n["report_due"] != true, "lieutenant.task-reports: once it has reported, none is due any more (" + n?["report_due"] + ")");
             Tells(Number(n), "");
             double second = Until(72, "The front stands still.", out sent, out soon);

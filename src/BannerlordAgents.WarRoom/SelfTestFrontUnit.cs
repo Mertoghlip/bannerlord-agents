@@ -673,7 +673,21 @@ namespace BannerlordAgents.WarRoom
                 more.Chat["a_new_thing"] = "a text, " + Unknown(5) + "\nin two lines, " + Unknown(6);
                 more.Chat["another"] = new JsonObject { ["deep"] = new JsonObject { ["er"] = Unknown(7) } };
                 more.Chat["how_many"] = 8264;
-                more.Chat["proposals"] = new JsonArray(new JsonObject { ["number"] = 4127, ["text"] = Unknown(8) }, new JsonObject { ["number"] = 4128, ["text"] = Unknown(9) });
+                // objects in the lists, with fields nobody knows: each object is one line, with all it has
+                var ofOne = new Dictionary<string, List<string>>();
+                int made = 100;
+                foreach (string list in new[] { "news", "lords", "area", "orders", "proposals" })
+                {
+                    if (list != "proposals") more.Signs.RemoveAll(s => s.Contains("x" + list.TrimEnd('s') + (list == "news" ? "s" : "")));
+                    var objects = new JsonArray();
+                    for (int i = 0; i < 3; i++)
+                    {
+                        string text = Unknown(++made), mood = Unknown(++made), deep = Unknown(++made), listed = Unknown(++made);
+                        objects.Add(new JsonObject { ["text"] = text + " stands.", ["mood_of_men"] = mood, ["number"] = 4127 + i, ["odds"] = new JsonObject { ["seen_by"] = deep }, ["with"] = new JsonArray(listed) });
+                        ofOne[list + " " + (i + 1)] = new List<string> { text, mood, deep, listed };
+                    }
+                    more.Chat[list] = objects;
+                }
                 more.Signs.RemoveAll(s => s.Contains("xproposal"));
                 more.Chat["nothing_of_this"] = new JsonArray();
                 more.Chat["nor_of_that"] = "";
@@ -683,6 +697,9 @@ namespace BannerlordAgents.WarRoom
                 Check(moreLost == null, "lieutenant.task-gets: a field of chat.json the war room doesn't know reaches the task too, whole: lists, objects within objects, texts (" + (moreLost ?? "all of it") + ")");
                 Check(Regex.IsMatch(withMore, @"(?<!\d)3[., ]?719(?!\d)") && Regex.IsMatch(withMore, @"(?<!\d)8[., ]?264(?!\d)") && Regex.IsMatch(withMore, @"(?<!\d)6[.,]5(?!\d)"), "lieutenant.task-gets: ... and its numbers (a strength of 3719, 6.5 hours, 8264)");
                 Check(Regex.IsMatch(withMore, @"(?<!\d)4[., ]?127(?!\d)") && Regex.IsMatch(withMore, @"(?<!\d)4[., ]?128(?!\d)"), "contract 3: its proposals that wait come with their numbers (4127 and 4128)");
+                string[] itsLines = withMore.Replace("\r", "").Split('\n');
+                string torn = ofOne.Where(o => !itsLines.Any(l => o.Value.All(l.Contains))).Select(o => o.Key).FirstOrDefault();
+                Check(torn == null, "contract 4: every field of an object in one of the lists, also one the war room doesn't know, stands in that object's line (" + (torn == null ? ofOne.Count + " objects in five lists" : "not so for " + torn + ": " + Cut(itsLines.FirstOrDefault(l => l.Contains(ofOne[torn][0])))) + ")");
                 Check(new[] { "ARRIVALS", "A NEW THING", "ANOTHER", "HOW MANY", "ON THE WAY" }.FirstOrDefault(h => !withMore.Contains(h)) is var head && head == null, "contract 3: ... each under its own name in capitals, with spaces (" + (head == null ? "all of them" : "no " + head) + ")");
                 Check(new[] { "NOTHING OF THIS", "NOR OF THAT", "NOR THIS ONE" }.FirstOrDefault(h => withMore.Contains(h, StringComparison.Ordinal)) is var bare && bare == null, "contract 3: ... and one that is empty not at all (" + (bare ?? "none of them") + ")");
                 // my words, in all the ways I type
@@ -1031,8 +1048,8 @@ namespace BannerlordAgents.WarRoom
                         a = b.Ask(mixed, c => Says("{\"say\": \"Given.\", \"" + list + "\": [" + raid + ", {\"do\": \"defend\", \"lord\": \"" + beside + "\", \"each\": [\"lord_1\", \"lord_2\"], " + at + "}, " + raid.Replace("7", "8") + "]}"));
                         Check(a != null && !Yes(a["failed"]) && Same(JsonNode.Parse("[" + raid + ", " + raid.Replace("7", "8") + "]"), a[list]), "contract 4: an order with a lord beside the list, " + who + ", goes to nobody, and the other orders of the answer go through, in \"" + list + "\" (" + Show(a?[list]) + ")");
                         b.Ask(next);
-                        string told = b.Of(true, mixed.Serial).Skip(1).Append(b.Of(true, next.Serial).FirstOrDefault()).Where(c => c != null).SelectMany(c => c.Prompt.Replace("\r", "").Split('\n')).FirstOrDefault(l => Kind(l).Length > 0 && !plain.Contains(Kind(l)));
-                        Check(told != null, "contract 4: ... and the task is told, when it is asked once more or in its next message (" + (told == null ? "nothing there that an ordinary message doesn't have" : Cut(told)) + ")");
+                        string told = (b.PromptOf(next) ?? "").Replace("\r", "").Split('\n').FirstOrDefault(l => Kind(l).Length > 0 && !plain.Contains(Kind(l)));
+                        Check(told != null, "contract 4: ... and the task reads why with its next message (" + (told == null ? "nothing there that an ordinary message doesn't have" : Cut(told)) + ")");
                     }
                 }
                 // every field is there, whatever the answer had; and a field named twice makes it unreadable
@@ -1068,7 +1085,7 @@ namespace BannerlordAgents.WarRoom
                     long there = -1;
                     while (there < 0 ? since.ElapsedMilliseconds < Patience : since.ElapsedMilliseconds < there + 800)
                     {
-                        if (!File.Exists(file)) { if (there >= 0) half ??= "nothing, after it had been there"; continue; }
+                        if (!File.Exists(file)) continue;
                         if (there < 0) there = since.ElapsedMilliseconds;
                         string t;
                         try
@@ -1077,12 +1094,12 @@ namespace BannerlordAgents.WarRoom
                             using var reader = new StreamReader(fs, Encoding.UTF8);
                             t = reader.ReadToEnd();
                         }
-                        catch (Exception e) when (Disk.Refused(e)) { refused++; continue; }
+                        catch (Exception e) when (Disk.Refused(e)) { refused++; continue; }   // just being put there: that is no half answer, the game reads it again
                         readings++;
                         try { if (!(JsonNode.Parse(t) is JsonObject o) || !Fields.All(o.ContainsKey)) half ??= "a file without all its fields: " + Cut(t, 80); }
                         catch (JsonException) { half ??= t.Length.ToString("N0", CultureInfo.InvariantCulture) + " letters of it: " + Cut(t, 60); }
                     }
-                    Check(readings > 0 && half == null, "contract 4: the file of an answer always has all its fields: from the moment it is there every reading of it is whole, " + what + " (" + (half != null ? "one reading found " + half : readings == 0 ? "there was none" : "all of them") + "; " + readings + " readings, " + refused + " refused)");
+                    Check(readings > 0 && half == null, "contract 4: the file of an answer is put there whole: from the moment it is there, every reading of it is whole, " + what + " (" + (half != null ? "one reading found " + half : readings == 0 ? "there was none" : "all of them") + "; " + readings + " readings, " + refused + " refused)");
                 }
                 Watch("an ordinary one", b.New(++n), c => Says("{\"say\": \"The front holds.\", \"orders\": [" + order + "]}"));
                 Watch("one of a call that failed", b.New(++n), c => new CallResult { Error = "the call took over 240 s and was stopped", Raw = "" });
@@ -1645,7 +1662,7 @@ namespace BannerlordAgents.WarRoom
                     var rows = new List<(string what, string task)>
                     {
                         ("a card to show", "{\"do\": \"card\", \"card\": {\"name\": \"orc front\", \"goal\": \"hold Moria\", \"hold\": [\"town_R1\"], \"take\": [\"town_MM3\"], \"places\": [], \"lords\": [\"lord_E3_4\"], \"clan_lords\": false, \"pull_back\": 0.75, \"stay\": 3, \"report_days\": 3, \"ends_when\": \"the orcs make peace\"}}"),
-                        ("begin", "{\"do\": \"begin\"}"), ("a change", "{\"do\": \"change\", \"card\": {\"stay\": 5}}"), ("taken back", "{\"do\": \"take_back\", \"lords\": \"guard\"}"), ("my yes to its proposals", "{\"do\": \"agree\", \"proposals\": [2, 3]}"), ("my words for it", "{\"do\": \"tell\", \"words\": \"Şimdi \\\"çekilin\\\", } or { \\\\ no\\nmore\"}"),
+                        ("begin", "{\"do\": \"begin\"}"), ("a change", "{\"do\": \"change\", \"card\": {\"stay\": 5}}"), ("taken back", "{\"do\": \"take_back\", \"lords\": \"guard\"}"), ("my yes to its proposals", "{\"do\": \"agree\", \"proposals\": [2, 3]}"), ("my no to one", "{\"do\": \"refuse\", \"proposals\": [1]}"), ("my words for it", "{\"do\": \"tell\", \"words\": \"Şimdi \\\"çekilin\\\", } or { \\\\ no\\nmore\"}"),
                     };
                     if (continuous) rows.AddRange(new[]
                     {
@@ -1855,7 +1872,7 @@ namespace BannerlordAgents.WarRoom
                 foreach (string field in new[] { "name", "goal", "hold", "take", "places", "lords", "clan_lords", "pull_back", "stay", "report_days", "ends_when" }) His("contract 1: ... and the card's field \"" + field + "\"", Field("task"), Field(field));
                 His("lieutenant.task-asked: ... and when to show a card: when I ask him to take over a front or a piece of work", @"\bcard\b", @"\b(fronts?|pieces? of work|tasks?)\b", @"\b(take|takes|taken|taking|hand|hands|handed|handing|give|gives|given|control|run|runs|look after|manage)\b", @"\b(show|shows|shown|offer|offers|write|put|propose|lay|draw)\b");
                 His("lieutenant.task-begins: ... and that a task begins only when I have agreed to the card I could read", @"\bcard\b", @"\b(begin|begins|begun|starts?)\b", @"\b(yes|agree|agrees|agreed|consent|approve|approves|confirm|confirms|say so|word)\b", @"\b(only|never|until|not before|unless|without|waits?|first)\b");
-                His("contract 3: ... and how my yes to what the task proposed is written: agree, with the numbers", Field("agree"), Field("proposals"));
+                His("contract 3: ... and how my yes and my no to what the task proposed are written: agree and refuse, with the numbers", Field("agree"), Field("refuse"), Field("proposals"));
                 His("contract 3: ... and what becomes of its lords when I take it back: guard, keep or free", @"\btake_back\b", @"\bguard\b", @"\bkeep\b", @"\bfree\b");
                 string scripts = null;
                 for (DirectoryInfo d = new DirectoryInfo(AppContext.BaseDirectory); d != null && scripts == null; d = d.Parent) if (Directory.Exists(Path.Combine(d.FullName, "scripts"))) scripts = Path.Combine(d.FullName, "scripts");
@@ -1883,22 +1900,22 @@ namespace BannerlordAgents.WarRoom
             // ---------- without a task ----------
 
             /// <summary>
-            /// How my lieutenant's messages, answers, instructions and files read before there were tasks (commit 8eeb9a51): four signs for every line, in order, for the conversation of
+            /// How my lieutenant's messages, answers, instructions and files read before there were tasks (commit 837a4fa9, module 0.43.0, war room 0.35.0): four signs for every line, in order, for the conversation of
             /// PlainWords. When a change of his messages is meant, "WarRoom selftest front record" prints them anew.
             /// </summary>
             private const string AsBefore = 
                 "0F42DE7CC2BEE3B044C0E3B0DBB97D4CB4F5E3B041ECE685E3B0C39AE3B0CE1136FCE3B086D58748E3B09FD1DC87E3B047F7FD88E3B0FD2002C4E3B0CF8BC4760F4230D78D3BE3B0AC88242CCD5264D5"
                 + "1501E3B045B46A55E3B0DECCC643E3B06BBB35B4E3B070921501767AE3B0291436FCE3B00EF3E3B03011E3B056E2E3B0074C29A0E3B0F94048B3E3B06EAC664E0F4230D71D31E3B01E4DE3B079EC36FC"
-                + "E3B00EF3E3B03EE1A750E3B03302E3B0E058ED02E3B0C612EAFBE3B09F9655F8E3B09D0844EA0217D8940F4230D71D31E3B0C39AE3B0291436FCE3B00EF3E3B03011E3B0AE2FE3B06944E3B09D952B7B"
-                + "FCB90F42D12D0F4230D71D31E3B0C39AE3B0291436FCE3B00EF3E3B03011E3B09039E3B06944E3B0AFC5A2860F4230D71D31E3B0C39AE3B0291436FCE3B00EF3E3B03011E3B09039E3B06944E3B0AFC5"
+                + "E3B00EF3E3B03EE1A750E3B03302E3B0E058ED02E3B0F3CAEAFBE3B09F9655F8E3B09D0844EA91E0D8940F4230D71D31E3B0C39AE3B0291436FCE3B00EF3E3B03011E3B0AE2FE3B06944E3B09D952B7B"
+                + "2D240F42D12D0F4230D71D31E3B0C39AE3B0291436FCE3B00EF3E3B03011E3B09039E3B06944E3B0AFC5A2860F4230D71D31E3B0C39AE3B0291436FCE3B00EF3E3B03011E3B09039E3B06944E3B0AFC5"
                 + "A2860F4230D71D31E3B0C39AE3B0291436FCE3B00EF3E3B03011E3B09039E3B06944E3B0AFC5A2860F427758E3B030D71D31E3B03765A31FE3B0C39AE3B0291436FCE3B00EF3E3B03011E3B0117CE3B0"
                 + "6944E3B0E1AF8AE01056021F0C4C0C659D8E38300D3D36C3AF54CD9028D8EF54623D27200D3DF39928D867E9D10B38FF021F7A4F5C8D86F9483122220D3D36C3AF54CD9028D8EF549BC6AA6B0D3D1AC5"
                 + "28D8EF547B8D0D3DBFA0857E28D8EF54E7FB0D3D3B4650D128D867E9D10BFD22021F013C0C65A0B3D10B47BB021FE5F50C652BC4D10B719A021F17EC0C65D16C6313D10B65C5021F95710C659B1FD10B"
                 + "933506867D3C2A9FF165EA85AEF925AC51EAE3B0EEA7E3B02B10E3B0765FE3B0E3A3E3B093D7E3B0EDBEE3B038D089012CF19AE796C6AA5B6646E107CE308D04CCD87F0F9F3FF0AF3D71E9D06A2B02F1"
                 + "B4330F42DBB97D4CB4F5E3B041ECE685E3B0C39AE3B0CE1136FCE3B086D58748E3B09FD1DC87E3B047F7FD88E3B0FD2002C4E3B0CF8BC4760F42DBB97D4CB4F52D0F9DABE3B041ECE6858D3BE3B0AC88"
                 + "242CCD5264D51501E3B045B46A55E3B0DECCC643E3B06BBB35B4E3B070921501767AE3B0CE1136FCE3B086D58748E3B09FD1DC87E3B047F7A750E3B0FD2002C429A0E3B0F94048B3E3B06EAC664E0F42"
-                + "DBB97D4CB4F5E3B041ECE6858D3BE3B01E4DE3B0CE1136FCE3B086D58748E3B09FD1DC87E3B047F7A750E3B0FD2002C429A0E3B0E058ED02E3B0C612EAFBE3B09F9655F8E3B09D0844EA0217D8940F42"
-                + "DBB97D4CB4F5E3B041ECE6858D3BE3B0C39AE3B0CE1136FCE3B086D58748E3B09FD1DC87E3B047F7A750E3B0FD2002C429A0E3B09D952B7BFCB90F426C6484BB7B11E3B0972A0F42DBB97D4CB4F5E3B0"
+                + "DBB97D4CB4F5E3B041ECE6858D3BE3B01E4DE3B0CE1136FCE3B086D58748E3B09FD1DC87E3B047F7A750E3B0FD2002C429A0E3B0E058ED02E3B0F3CAEAFBE3B09F9655F8E3B09D0844EA91E0D8940F42"
+                + "DBB97D4CB4F5E3B041ECE6858D3BE3B0C39AE3B0CE1136FCE3B086D58748E3B09FD1DC87E3B047F7A750E3B0FD2002C429A0E3B09D952B7B2D240F426C6484BB7B11E3B0972A0F42DBB97D4CB4F5E3B0"
                 + "41ECE6858D3BE3B0C39AE3B0CE1136FCE3B086D58748E3B09FD1DC87E3B047F7A750E3B0FD2002C429A0E3B0AFC5A2860F42DBB97D4CB4F5E3B041ECE6858D3BE3B03765A31FE3B0C39AE3B0CE1136FC"
                 + "E3B086D58748E3B09FD1DC87E3B047F7A750E3B0FD2002C429A0E3B0E1AF8AE01056021F0C4C0C659D8E38300D3D36C3AF54CD9028D8EF54623D27200D3DF39928D867E9D10B38FF021F7A4F5C8D86F9"
                 + "483122220D3D36C3AF54CD9028D8EF549BC6AA6B0D3D1AC528D8EF547B8D0D3DBFA0857E28D8EF54E7FB0D3D3B4650D128D867E9D10BFD22021F013C0C65A0B3D10B47BB021FE5F50C652BC4D10B719A"

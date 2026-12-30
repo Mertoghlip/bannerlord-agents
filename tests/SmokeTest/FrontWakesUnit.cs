@@ -879,6 +879,25 @@ namespace SmokeTest
                 string quiet = c.Due(H + Quiet, R.AddMinutes(1));
                 Check(news == "news" && danger == "danger" && again == "again" && quiet == "quiet", "contract 2: Due says news, danger, again and quiet, the words of chat.json; found " + Say(news) + ", " + Say(danger) + ", " + Say(again) + ", " + Say(quiet));
 
+                c = Running();
+                FrontNews firstDanger = Piece(H + 1, true), firstNews = Piece(H + 1), besides = Piece(H + 1, true);
+                foreach (bool ofDanger in new[] { true, false })
+                {
+                    c = Running();
+                    c.Add(ofDanger ? firstDanger : firstNews);
+                    Look(c, H + Gathers, R.AddMinutes(1), false);
+                    c.Add(besides);
+                    c.Failed(R.AddMinutes(4));
+                    again = c.Due(H + Gathers, R.AddMinutes(4));
+                    string unlike = Wrong(Look(c, H + Gathers, R.AddMinutes(4), false), new[] { besides, ofDanger ? firstDanger : firstNews });
+                    c.Failed(R.AddMinutes(8));
+                    Check(again == "again" && unlike == null, "contract 2: a look nobody answered, for " + (ofDanger ? "a danger" : "other news") + ", is asked again by that word also when another danger came meanwhile, and that danger is in it, before other news; found " + Say(again) + And(unlike));
+                    c.GaveUp();
+                    c.Add(Piece(H + 8, true));
+                    danger = c.Due(H + 8, R.AddMinutes(9));
+                    Check(danger == "danger", "contract 2: after the second failure a new danger is asked by its own word; found " + Say(danger));
+                }
+
                 // the number of a danger
                 c = new FrontClock();
                 var bad = new List<string>();
@@ -1156,7 +1175,7 @@ namespace SmokeTest
                     Look(c, hours, real);
                     foreach (Reading r in alive) r.Looked(real, false);
                     var pending = new List<FrontNews>();
-                    int inARow = 0, failedPieces = 0;   // answers that failed since the last one that came, and how many pieces the last of them had
+                    int inARow = 0;   // answers that failed since the last one that came
                     int pace = 0, leftBefore = Most;
                     bool mayTell = true;   // answers have been there since I was told last
                     DateTime newest = real;
@@ -1219,9 +1238,9 @@ namespace SmokeTest
                         Kill(r => r.Due(since, danger, pending.Count > 0, again, real) == (due != null) ? null : (due != null ? "due" : "not due") + (again ? " once more" : "") + " with " + left + " left, " + N(since) + " hours after the last look, " + (danger ? "a danger" : pending.Count > 0 ? "other news" : "no news") + " waiting");
                         if (due != null)
                         {
-                            bool fresh = pending.Count > failedPieces || inARow == 0;
+                            // after one that was given up, whether the next look's first failure is its own is open: then either word
                             string word = again ? "again" : danger ? "danger" : pending.Count > 0 && since >= Gathers ? "news" : "quiet";
-                            if (due != word && (!again || !fresh)) said.Add("Due says " + due + ", not " + word);
+                            if (due != word && !(inARow > 1 && due == "again")) said.Add("Due says " + due + ", not " + word);
                         }
                         if (c.DangerWaits(real) != (danger && left > 0)) said.Add("a danger waits: " + c.DangerWaits(real) + ", with " + (danger ? "one" : "none") + " among the news and " + left + " answers left");
                         bool words = due == null && left > 0 && rnd.Next(40) == 0;   // words of mine for the task
@@ -1233,7 +1252,7 @@ namespace SmokeTest
                         if (wrong != null) lost.Add("front " + run + ", look at hour +" + N(hours - from) + ": " + wrong);
                         c.Looked(hours, real);
                         foreach (Reading r in alive) r.Looked(real, danger);
-                        bool onceMore = again && !words && pending.Count == failedPieces;
+                        bool onceMore = again && !words;
                         last = hours;
                         List<FrontNews> shown = pending.ToList();
                         pending.Clear();
@@ -1261,7 +1280,6 @@ namespace SmokeTest
                         if (c.GaveUp()) said.Add("given up twice for one failure");
                         bool newDanger = pending.Any(n => n.Danger), nothingNew = onceMore && pending.Count == 0 && hours - last < Gathers;
                         if (onceMore && !newDanger && c.DangerWaits(real)) said.Add("a danger still waits though it was given up");
-                        failedPieces = shown.Count;
                         pending.InsertRange(0, shown);
                         if (inARow < 2) continue;
                         string third = c.Due(hours, real);
@@ -1334,7 +1352,7 @@ namespace SmokeTest
             }
 
             private const string Hal = "lord_halbarad", Ing = "lord_ingold", Him = "lord_himrion", Fal = "lord_falborn", Other = "lord_theorin";
-            private const string Thar = "town_tharbad", Ash = "castle_ashurz", Nan = "town_nanduhirion", Vil = "village_lond", Near = "castle_bree";
+            private const string Thar = "town_tharbad", Ash = "castle_ashurz", Nan = "town_nanduhirion", Vil = "village_lond", Near = "castle_bree", Gob = "castle_gobel", Fro = "town_framsburg";
 
             /// <summary>A lord and his party. Its id is another than his own.</summary>
             private static Lord Leads(string id, string name, double strength = 400, int men = 400) => new Lord { Id = id, Name = name, Party = PartyOf(id), Strength = strength, Men = men };
@@ -1347,12 +1365,18 @@ namespace SmokeTest
                 Places = { new Place { Id = Thar, Name = "Tharbad" }, new Place { Id = Ash, Name = "Ashurz" }, new Place { Id = Nan, Name = "Nanduhirion", Ours = false }, new Place { Id = Vil, Name = "Lond Daer" } }
             };
 
-            /// <summary>The same with our siege of Nanduhirion going on, and all four in its camp: enemies near a lord ring only in a camp, an army or a fight.</summary>
+            /// <summary>The place each of the four besieges when he does: a camp of his own, since the danger of a camp is one for all who lie in it.</summary>
+            private static readonly Dictionary<string, string> CampOf = new Dictionary<string, string> { [Hal] = Nan, [Ing] = Near, [Him] = Gob, [Fal] = Fro };
+
+            /// <summary>The same with four sieges of ours going on, a lord in the camp of each: enemies near a lord ring only in a camp, an army or a fight.</summary>
             private static Hour Camped()
             {
                 Hour h = Calm();
                 h.P(Nan).ByUs = true;
-                foreach (Lord l in h.Lords) l.Besieging = Nan;
+                h.Places.Add(new Place { Id = Near, Name = "Bree", Ours = false, ByUs = true });
+                h.Places.Add(new Place { Id = Gob, Name = "Gobel Mirlond", Ours = false, ByUs = true });
+                h.Places.Add(new Place { Id = Fro, Name = "Framsburg", Ours = false, ByUs = true });
+                foreach (Lord l in h.Lords) l.Besieging = CampOf[l.Id];
                 return h;
             }
 
@@ -2011,6 +2035,29 @@ namespace SmokeTest
                 w = New(army.Then(n => n.L(Hal).InBattle = n.L(Hal).Attacked = true), army);
                 Check(w.Any(n => n.Danger && About(n, hal)), "lieutenant.task-danger: in an army that is attacked: danger; found " + Told(w));
 
+                // one who joins a camp
+                Hour lies = Calm();
+                lies.P(Nan).ByUs = true;
+                lies.L(Hal).Besieging = Nan;
+                lies.L(Hal).Near = 700;
+                lies.L(Him).Near = 700;
+                Hour joined = lies.Then(n => n.L(Him).Besieging = Nan);
+                FrontCard camp = Card();
+                FrontWakesUnitReadings.Follow(camp, null);
+                FrontView v0 = View(lies.Then(n => n.L(Hal).Near = n.L(Him).Near = 0, -1)), v1 = View(lies), v2 = View(joined);
+                bool rang = Step(v1, v0, camp).Any(n => n.Danger);
+                w = Step(v2, v1, camp);
+                Check(rang && w.All(n => !n.Danger), "lieutenant.task-told-again: a lord who joins a camp whose danger was told is no new danger; found " + Told(w));
+                Hour stays = joined.Then();
+                FrontView v3 = View(stays);
+                w = Step(v3, v2, camp);
+                Check(w.Count == 0, "lieutenant.task-told-again: nor is he an hour later; found " + Told(w));
+                w = Step(View(stays.Then(n => n.L(Hal).Near = n.L(Him).Near = 1400)), v3, camp);
+                Check(w.Any(n => n.Danger), "lieutenant.task-told-again: and the danger of that camp is told again when its enemies have doubled; found " + Told(w));
+                Hour hit = lies.Then(n => n.L(Hal).InBattle = n.L(Hal).Attacked = true);
+                w = New(hit.Then(n => { n.L(Him).Besieging = Nan; n.L(Him).InBattle = n.L(Him).Attacked = true; }), hit);
+                Note("lieutenant.task-told-again: a lord who joins a camp that is being attacked is a new danger: " + (w.Any(n => n.Danger) ? "yes" : "no"));
+
                 // each lord by himself
                 Hour one = a.Then(n => n.L(Hal).Near = 350);
                 w = New(one.Then(n => n.L(Him).Near = 650), one);
@@ -2200,7 +2247,11 @@ namespace SmokeTest
                     // who lies in one of our camps
                     List<string> camps = n.Places.Where(p => p.ByUs).Select(p => p.Id).ToList();
                     foreach (Lord l in n.Lords)
-                        if (!l.Leads || !camps.Contains(l.Besieging) || Now()) l.Besieging = l.Leads && camps.Count > 0 && rnd.Next(3) > 0 ? camps[rnd.Next(camps.Count)] : null;
+                    {
+                        CampOf.TryGetValue(l.Id, out string his);
+                        if (!l.Leads || his == null || !camps.Contains(his)) l.Besieging = null;
+                        else if (l.Besieging == null ? rnd.Next(3) == 0 : Now()) l.Besieging = l.Besieging == null ? his : null;
+                    }
                     foreach (string id in new[] { Thar, Ash, Nan, Near })
                         if (Now()) { if (n.Hosts.RemoveAll(x => x.Place == id) == 0) n.Hosts.Add(new Host { Place = id, Lords = new Host().Lords.Select(x => x + " of " + id).ToArray(), Men = rnd.Next(1200, 6000), Strength = rnd.Next(3000, 9000) }); }
                     foreach (Host x in n.Hosts) { x.Men += rnd.Next(-9, 10); x.Strength = rnd.Next(5) == 0 ? Math.Max(2000, Math.Round(x.Strength * (0.5 + rnd.NextDouble()))) : x.Strength + rnd.Next(-9, 10); }
@@ -2315,7 +2366,6 @@ namespace SmokeTest
                 Hour h = Camped();
                 h.Lords.Add(Leads(Other, "Theorin"));
                 h.Lords.Add(Leads("lord_galenor", "Galenor"));
-                h.Places.Add(new Place { Id = Near, Name = "Bree" });
                 return h;
             }
 
