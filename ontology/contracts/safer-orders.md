@@ -43,7 +43,7 @@ For our orders and for those an agent writes. `x` is a place or a party, `h` a b
 | `lords_can_come()` | how many of the order's lords are there or can still come |
 | `lost_text()` | those who can't, with why; `none` when all can |
 | `can_bring(h)`, `can_bring_odds(h)` | the strength of orders.can-bring; their side as a share of it |
-| `relief_line(h)` | the line of relieve.asks |
+| `relief_line(h)` | the line of relieve.asks, for the lord who speaks for all whose `relieve` orders wait there; where none does, for a lord whose order an agent wrote and who waits there; `none` for every other |
 | `food_past_home()` | the days of his food left after the way to `nearest_own_fort()`, grain on its way counted |
 | `my_camp(x)` | whether the human player leads the siege camp at x |
 

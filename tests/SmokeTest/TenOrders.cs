@@ -205,7 +205,7 @@ namespace SmokeTest
                 string all = ReadIf(Path.Combine(Brain.Dir, "notices.jsonl"));
                 string fresh = all.Length > _read ? all.Substring(_read) : "";
                 _read = all.Length;
-                return fresh.Split('\n').Where(l => l.Trim().Length > 0).Select(JObject.Parse).Where(j => (string)j["kind"] == "tool").Select(j => (string)j["text"]).ToList();
+                return fresh.Split('\n').Where(l => l.Trim().Length > 0).Select(JObject.Parse).Where(j => (string)j["kind"] == "tool" && !OfBeginning(j)).Select(j => (string)j["text"]).ToList();
             }
 
             private static ToolInstance Now(int id) => Runner.All().FirstOrDefault(t => t.Id == id);

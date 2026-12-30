@@ -120,6 +120,12 @@ namespace SmokeTest
             Check(own.Starts.Count == 0 && (double?)own.Then["settings"]?["pull_back"] == OrderStarts.PullBack && (double?)own.Then["settings"]?["food_home"] == OrderStarts.FoodHome, "a siege that follows on an order of my lieutenant's own making starts with my numbers too (" + own.Then.ToString(Newtonsoft.Json.Formatting.None) + ")");
         }
 
+        /// <summary>
+        /// Word of an order or a storm that hasn't begun, or has at last (Dec 30, orders.begin-told, besiege.storm-not-begun): what the checks written before it, whose lords stand still for days, don't
+        /// listen for. They have checks of their own.
+        /// </summary>
+        private static bool OfBeginning(JObject notice) => (string)notice["news"] is string news && (news == "not_begun" || news == "storm_not_begun" || news == "storm_begun");
+
         /// <summary>A siege from a save made before the limit, ordered anew: by my lieutenant with no number named it has its limit and goes home by it; by another agent, with no new option, it goes on by its old rules.</summary>
         private static void OldSiegeOrderedAnew()
         {
