@@ -204,6 +204,8 @@ namespace BannerlordAgents
                 lines.Add(h.Name + " [" + id + "] (" + h.Kind + ", " + what + "): " + string.Join("; ", parts) + ".");
             }
             if (places.Count > MostPlaces) lines.Add("And " + (places.Count - MostPlaces) + " more places of the card; the report has them.");
+            List<SettlementRow> walled = w.S.Settlements.Where(h => h.Faction == w.Realm && World.IsFort(h)).ToList();
+            if (walled.Count > 0 && walled.All(w.Besieged)) lines.Add("NONE OF YOUR CASTLES AND TOWNS IS FREE OF A SIEGE: whoever pulls back goes to the nearest, besieged or not.");
             lines.AddRange(OnTheWay(w, card.Lords));
             bool Near(PartyRow r) => places.Select(w.Holding).Any(h => h != null && (h.X - r.X) * (h.X - r.X) + (h.Y - r.Y) * (h.Y - r.Y) <= around * around);
             List<PartyRow> foes = w.Enemies.Where(r => r.Kind == "lord" && !r.Attached && w.Visible(r) && Near(r)).OrderByDescending(World.StrengthOf).ToList();

@@ -1661,11 +1661,12 @@ namespace SmokeTest
                 var cases = new[]
                 {
                     new { Asked = days, Mine = more, Yes = false, What = "another number" }, new { Asked = days, Mine = days.Replace("3}", "\"3\", \"why\": \"my own words\"}"), Yes = true, What = "the same one, written otherwise" },
-                    new { Asked = days, Mine = Defend("lord_beorn"), Yes = true, What = "one it doesn't name" }, new { Asked = Defend("lord_beorn"), Mine = days, Yes = false, What = "one that wasn't asked" },
+                    new { Asked = days, Mine = Defend("lord_beorn"), Yes = false, What = "one number left out" }, new { Asked = Defend("lord_beorn"), Mine = days, Yes = false, What = "one that wasn't asked" },
                     new { Asked = days, Mine = Defend("lord_beorn").TrimEnd('}') + ", \"settings\": {\"days\": 5}}", Yes = false, What = "another number under settings" },
-                    new { Asked = later, Mine = Then(Goto("lord_beorn"), Goto("lord_beorn")), Yes = false, What = "another next order" }, new { Asked = later, Mine = later, Yes = true, What = "the same next order" },
+                    new { Asked = later, Mine = Then(Goto("lord_beorn"), Goto("lord_beorn")), Yes = false, What = "another next order" }, new { Asked = later, Mine = later, Yes = true, What = "the same next order" }, new { Asked = later, Mine = Goto("lord_beorn"), Yes = false, What = "no next order" },
                     new { Asked = Defend("lord_beorn").TrimEnd('}') + ", \"lords\": [\"lord_girion\"]}", Mine = Defend("lord_beorn").TrimEnd('}') + ", \"lords\": [\"lord_dain\"]}", Yes = false, What = "other lords" },
-                    new { Asked = adjust, Mine = adjust.Replace("3}", "5}"), Yes = false, What = "adjust, which has no place, with another number" }, new { Asked = adjust, Mine = adjust, Yes = true, What = "adjust with the same" }
+                    new { Asked = adjust, Mine = adjust.Replace("3}", "5}"), Yes = false, What = "adjust, which has no place, with another number" }, new { Asked = adjust, Mine = adjust, Yes = true, What = "adjust with the same" },
+                    new { Asked = Defend("lord_beorn"), Mine = Defend("lord_beorn"), Yes = true, What = "what my starting values put in" }
                 };
                 foreach (var c in cases)
                 {
@@ -1673,6 +1674,7 @@ namespace SmokeTest
                     JObject chat = HandOver();
                     Its(Number(chat), Asks(c.Asked));
                     AgentChannel.AgentOrder a = AgentChannel.OrderFrom(JObject.Parse(c.Mine), null, -1, "chat-900.json");
+                    if (c.What == "what my starting values put in") { a.Raw["days"] = 3; a.Raw["(starts)"] = new JArray("days"); }
                     FrontTalk.Agree(new[] { a }, 900);
                     bool yes = Waiting().Count == 0;
                     FrontTalk.MyOrder(a, 900, "applied", null);
@@ -1692,11 +1694,28 @@ namespace SmokeTest
 
             private void NotABesiegedOne()
             {
-                Settlement castle = Settlement.Find("castle_mine");
-                string free = FrontTalk.GameNow().NearestOurs(new double[] { 0, 0 });
-                Put(castle, "SiegeEvent", Bare<TaleWorlds.CampaignSystem.Siege.SiegeEvent>());
-                try { _check(free == "castle_mine" && castle.IsUnderSiege && FrontTalk.GameNow().NearestOurs(new double[] { 0, 0 }) == null, "lieutenant.task-where: a besieged place isn't the nearest a lord may pull back to (" + free + ")"); }
-                finally { Put(castle, "SiegeEvent", null); }
+                Settlement castle = Settlement.Find("castle_mine"), town = Settlement.Find("town_far");
+                Clan theirs = town.OwnerClan;
+                string Nearest() => FrontTalk.GameNow().NearestOurs(new double[] { 0, 0 });
+                JObject chat = HandOver();
+                Put(town.Town, "_ownerClan", _beorn.Clan);
+                try
+                {
+                    string free = Nearest();
+                    Put(castle, "SiegeEvent", Bare<TaleWorlds.CampaignSystem.Siege.SiegeEvent>());
+                    string other = Nearest();
+                    Its(Number(chat), "\"say\": \"The castle is besieged.\"");
+                    bool quiet = !Kept("front").Last().Contains("free of a siege");
+                    _check(free == "castle_mine" && castle.IsUnderSiege && other == "town_far" && quiet, "lieutenant.task-where: a besieged place isn't the nearest a lord may pull back to while another is free (" + free + ", " + other + ")");
+                    Put(town.Town, "_ownerClan", theirs);
+                    chat = Report1();
+                    Its(Number(chat), "\"say\": \"The castle is still besieged.\"");
+                    var card = new FrontCard { Hold = { "castle_mine" }, Lords = { "lord_girion" } };
+                    string area = string.Join(" / ", FrontReports.Area(Runner.WorldFor(Hour(112001, true)), card, null, 45)), calm = string.Join(" / ", FrontReports.Area(Runner.WorldFor(Hour(112001, false)), card, null, 45));
+                    _check(Nearest() == "castle_mine" && Kept("front").Last().Contains("None of our castles and towns is free of a siege") && area.Contains("NONE OF YOUR CASTLES AND TOWNS IS FREE") && !calm.Contains("NONE OF YOUR"),
+                           "when none is free it is the nearest all the same, and the report says so, as does what the front reads (" + Nearest() + " | " + Kept("front").Last() + ")");
+                }
+                finally { Put(castle, "SiegeEvent", null); Put(town.Town, "_ownerClan", theirs); }
             }
 
             private void WhatItReplaces()

@@ -346,6 +346,11 @@ namespace BannerlordAgents
             return (Is(next, at) ? Guard(verb) || verb == "goto" || verb == "rest" || verb == "sell" : next.Length == 0 && Guard(verb)) && Stays(o["then"], at);
         }
 
+        private static IEnumerable<Settlement> Walled(Kingdom realm) => Settlement.All.Where(s => s.IsFortification && s.MapFaction == realm);
+
+        /// <summary>All our castles and towns are besieged: whoever pulls back can only go to one of them.</summary>
+        private static bool NoneFree() => Try(() => Realm() is Kingdom realm && Walled(realm).Any() && Walled(realm).All(s => s.IsUnderSiege), false);
+
         /// <summary>What the card, the book and the rules must know of the game now (contract handed-over, 1).</summary>
         /// <param name="but">An order that waits and is looked at itself: it doesn't count as carried out.</param>
         internal static FrontWorld GameNow(FrontOrder but = null)
@@ -372,7 +377,8 @@ namespace BannerlordAgents
                 HostNear = id => FrontReading.Latest?.Places.Any(p => p.HostNear && Is(p.Id, id)) == true,
                 Guarding = id => card == null ? 0 : card.Lords.Count(l => Is(Try(() => GuardOf(l, but), null), id)),
                 GuardOf = id => Try(() => GuardOf(id, but), null),
-                NearestOurs = at => Try(() => Settlement.All.Where(s => s.IsFortification && s.MapFaction == realm && !s.IsUnderSiege).OrderBy(s => s.GetPosition2D.DistanceSquared(new Vec2((float)at[0], (float)at[1]))).FirstOrDefault()?.StringId, null),
+                // one that isn't besieged; when none is free the nearest all the same, so that a lord can always pull back (NoneFree tells it)
+                NearestOurs = at => Try(() => Walled(realm).OrderBy(s => s.IsUnderSiege).ThenBy(s => s.GetPosition2D.DistanceSquared(new Vec2((float)at[0], (float)at[1]))).FirstOrDefault()?.StringId, null),
                 OwnOrder = name => Try(() => LieutenantWords.Own(realm?.StringId, null)(name), null)
             };
             // whoever is of my clan and leads a party, a companion of mine too, who stands in no list of its heroes
@@ -1137,6 +1143,7 @@ namespace BannerlordAgents
             foreach (FrontOrder o in fresh.Where(o => o.State == FrontOrder.Waits).Take(FrontReports.MostNamed)) o.Reported = true;
             facts.AddRange(ForReport.Select(l => Upper(l.TrimEnd('.')) + "."));
             ForReport.Clear();
+            if (stands && NoneFree()) facts.Add("None of our castles and towns is free of a siege: a lord who pulls back goes to the nearest, besieged or not.");
             if (ask != null && !say.Contains(ask)) facts.Add("It asks you: " + ask);
             LieutenantWindow.Add(first, Voice, false);
             if (!string.IsNullOrEmpty(detail)) LieutenantWindow.Add(detail, Voice, false);
@@ -1380,8 +1387,8 @@ namespace BannerlordAgents
         private static FrontOrder AskedAs(AgentChannel.AgentOrder a, int n) => a == null || !_on ? null : Given.FirstOrDefault(o => (o.State == FrontOrder.Asked || o.State == FrontOrder.Waits && o.Agreed && !o.ByLieutenant) && n > o.Shown && SameOrder(a.Raw, o.Order));
 
         /// <summary>
-        /// Is an order, as it is written, the one that was proposed? The same lord, verb and place, and every number, the lords and what comes after it, as far as it names them, as the proposal has them: to
-        /// "besiege it, but nobody storms" the proposal to storm is another order. next: one that comes after another, whose lord needn't stand there.
+        /// Is an order, as it is written, the one that was proposed? Lord, verb, place, numbers, the lords beside him and what comes after it are all the same: "besiege it, but nobody storms" isn't the
+        /// proposal to storm. next: one that comes after another, whose lord needn't stand there.
         /// </summary>
         private static bool SameOrder(JObject one, JObject asked, bool next = false)
         {
@@ -1393,17 +1400,19 @@ namespace BannerlordAgents
             if (!SamePlace(WhereTo(one), WhereTo(asked)) || Place(one).Length > 0 && Target(one).Length > 0 && !SamePlace(Target(one), Target(asked))) return false;
             double? Number(JToken t) => t?.Type == JTokenType.Boolean ? (bool)t ? 1 : 0 : FrontCard.Number(t);
             HashSet<string> Names(JToken t) => new HashSet<string>(FrontCard.Listed(t).Select(x => Try(() => IdOf(x), null) ?? x), StringComparer.OrdinalIgnoreCase);
-            JObject had = Whole(asked);
-            // what my own starting values put in, nobody named (OrderStarts)
+            JObject mine = Whole(one), had = Whole(asked);
+            JToken In(JObject o, string name) => o.GetValue(name, StringComparison.OrdinalIgnoreCase) is JToken t && t.Type != JTokenType.Null ? t : null;
+            // what my own starting values put in, nobody named: the proposal gets them too when it goes out (OrderStarts)
             List<string> put = (one[OrderStarts.Mark] as JArray)?.Select(x => (string)x).ToList() ?? new List<string>();
-            foreach (JProperty p in Whole(one).Properties())
+            foreach (string name in mine.Properties().Concat(had.Properties()).Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                if (LookedAt.Contains(p.Name) || p.Value.Type == JTokenType.Null || FrontCard.In(put, p.Name)) continue;
-                JToken other = had.GetValue(p.Name, StringComparison.OrdinalIgnoreCase);
-                bool same = Is(p.Name, "then") ? SameOrder(First(p.Value), First(other), true)
-                          : Is(p.Name, "lords") || Is(p.Name, "places") ? Names(p.Value).SetEquals(Names(other))
-                          : Number(p.Value) is double x ? Number(other) is double y && Math.Abs(x - y) < 1e-9
-                          : p.Value is JValue ? other is JValue && SamePlace(FrontCard.Clean(Str(p.Value)), FrontCard.Clean(Str(other))) : JToken.DeepEquals(p.Value, other);
+                JToken a = In(mine, name), b = In(had, name);
+                if (LookedAt.Contains(name) || a == null && b == null || b == null && FrontCard.In(put, name)) continue;
+                bool same = Is(name, "then") ? SameOrder(First(a), First(b), true)
+                          : Is(name, "lords") || Is(name, "places") ? Names(a).SetEquals(Names(b))
+                          : a == null || b == null ? false
+                          : Number(a) is double x ? Number(b) is double y && Math.Abs(x - y) < 1e-9
+                          : a is JValue ? b is JValue && SamePlace(FrontCard.Clean(Str(a)), FrontCard.Clean(Str(b))) : JToken.DeepEquals(a, b);
                 if (!same) return false;
             }
             return true;
