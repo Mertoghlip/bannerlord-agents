@@ -381,13 +381,6 @@
   outputs: [src/BannerlordAgents/OrderNews.cs]
   tests: [tests/SmokeTest/OrderNewsUnit.cs]
   references: [ontology/contracts/order-news.md]
-- id: storm-held
-  what: What tells an agent of a siege of its own says when the storm is held, why, and what would end that.
-  owner: campaign agents
-  entries: [besiege.held-said, besiege.held-why]
-  outputs: [src/BannerlordAgents/Forecast.cs#storm-held, src/BannerlordAgents/Tools/Runner.cs#storm-held]
-  tests: [tests/SmokeTest/StormHeldUnit.cs]
-  references: [ontology/contracts/storm-held.md]
 - id: front-card
   what: The card of a front or task I hand to my lieutenant, how it begins, changes and ends, and which orders it allows.
   owner: lieutenant
