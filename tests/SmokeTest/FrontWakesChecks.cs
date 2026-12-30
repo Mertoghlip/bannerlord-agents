@@ -165,6 +165,34 @@ namespace SmokeTest
             Of(beyond, Limit(1, 100));
             Says(beyond, Saved(beyond), "nothing", "nobody of ours beside that many enemies: told once, over a save too");
 
+            // a lord who isn't on the card, two hosts, and what no hour shows
+            FrontView stranger = FrontHour(2, FrontLord("a"), FrontLord("z", 300, 900));
+            stranger.Lords[1].InBattle = true;
+            Says(stranger, FrontHour(1, FrontLord("a"), FrontLord("z")), "nothing", "another lord of ours in the area is none of its news", new Trigger { Hours = 2, Kind = "order_ended", Text = "The order \"Z defend Keep\" ended: he was beaten.", Party = "z_party_1" });
+            FrontView two = Host(3, 2000, "x", "y");
+            two.Hosts.Add(new FrontView.Host { Place = "prize", Lords = { "x", "v" }, Men = 900 });
+            Says(two, Host(2, 2000, "x", "y"), "host", "a second host beside the first is news of the second alone");
+            Trigger Game(string kind, double h, string text, string place = null) => new Trigger { Hours = h, Kind = kind, Text = text, Place = place };
+            Says(FrontHour(40, FrontLord("a")), FrontHour(1, FrontLord("a")), "battle", "a fight that no hour shows is told from the game's own news", Game("battle", 20, "Battle: Bolga against A; A won."), Game("battle", 21, "Battle: Bolga against Zed; Zed won."));
+            FrontView over = FrontHour(12, FrontLord("a"));
+            FrontView fought = FrontHour(11, FrontLord("a"));
+            fought.Lords[0].InBattle = true;
+            Of(fought, FrontHour(10, FrontLord("a")));
+            Of(over, fought);
+            Says(FrontHour(13, FrontLord("a")), over, "nothing", "the game's word on a fight an hour did show isn't told on top, also when it comes later", Game("battle", 11.6, "Battle: Bolga against A; A won."));
+            Says(Place(40, false, true), Place(1, false, true), "siege", "a siege that no hour shows is one piece", Game("siege_started", 9, "Bolga laid siege to Keep.", "keep"), Game("siege_ended", 30, "The siege of Keep was lifted.", "keep"));
+            Says(Place(2, true, true), Place(1, false, true), "siege!", "one that an hour shows is told from there alone", Game("siege_started", 1.5, "Bolga laid siege to Keep.", "keep"));
+            FrontView hit = FrontHour(2, FrontLord("a"));
+            hit.Lords[0].InBattle = true;
+            hit.Lords[0].Attacked = true;
+            hit.Lords[0].Battle = "one";
+            Of(hit, FrontHour(1, FrontLord("a")));
+            FrontView hitStill = FrontHour(3, FrontLord("a"));
+            hitStill.Lords[0].InBattle = true;
+            hitStill.Lords[0].Attacked = true;
+            hitStill.Lords[0].Battle = "another number after the load";
+            Says(hitStill, Saved(hit), "nothing", "a fight told before the save isn't told again after a load");
+
             // lords and food
             FrontView free = FrontHour(1, FrontLord("a")), taken = FrontHour(2, FrontLord("a"));
             taken.Lords[0].Prisoner = true; taken.Lords[0].Leads = false; taken.Lords[0].Strength = 0;
@@ -176,7 +204,8 @@ namespace SmokeTest
             FrontView Food(double h, double days) { FrontView v = FrontHour(h, FrontLord("a")); v.Lords[0].FoodDays = days; return v; }
             Says(Food(2, 3), Food(1, 5), "nothing", "food for three days is no news");
             Says(Food(2, 2), Food(1, 3), "food", "food for two days is");
-            Says(Food(3, 0), Food(2, 1), "food", "and none left once more");
+            Says(Food(3, 0), Food(2, 1), "nothing", "and none left isn't told on top");
+            Says(Food(4, 1), Food(3, 9), "food", "but again when he had some in between");
             Says(Food(3, 0), Food(2, 4), "food", "in one piece when both come at once");
 
             // orders
@@ -467,7 +496,9 @@ namespace SmokeTest
             Is(Go(s, Mode.StoppablePlay, true, 1) == null && Go(s, Mode.StoppableFastForward, true, 1) == null, "at normal speed as it begins, and I press fast: mine as well");
             Is(Go(s, Mode.StoppableFastForward, true, 2) == Mode.StoppablePlay, "for that danger alone: the next one slows it");
             s = new FrontPace.State();
-            Is(Go(s, Mode.UnstoppableFastForwardForPartyWaitTime, true, 1) == null && Go(s, Mode.FastForwardStop, true, 1) == null && Go(s, Mode.StoppablePlay, true, 1) == null, "waiting in a place, standing and normal speed stay as they are");
+            Is(Go(s, Mode.FastForwardStop, true, 1) == null && Go(s, Mode.StoppablePlay, true, 1) == null, "standing and normal speed stay as they are");
+            var waits = new FrontPace.State();
+            Is(Go(waits, Mode.UnstoppableFastForwardForPartyWaitTime, true, 1) == Mode.UnstoppablePlay && Go(waits, Mode.UnstoppablePlay, false, 1) == Mode.UnstoppableFastForwardForPartyWaitTime, "the fast speed for a wait is slowed too, and given back as it was");
             Is(Go(s, Mode.StoppablePlay, false, 1) == null, "and what wasn't slowed isn't sped up");
             FrontPace.On = false;
             Is(Go(new FrontPace.State(), Mode.StoppableFastForward, true, 1) == null, "switched off, a danger slows nothing");

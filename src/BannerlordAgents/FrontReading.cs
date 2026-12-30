@@ -68,8 +68,8 @@ namespace BannerlordAgents
                 ["hours"] = v.Hours,
                 ["lords"] = new JArray(v.Lords.Select(l => With("id", l.Id, "name", l.Name, "besieging", l.Besieging, "in_battle", l.InBattle, "leads", l.Leads, "prisoner", l.Prisoner, "men", l.Men, "strength", l.Strength,
                     "near", l.Near, "food", l.FoodDays, "party", l.Party, "army", l.Army, "inside", l.Inside, "attacked", l.Attacked == null ? null : l.Attacked == true ? "yes" : "no", "small", l.Small, "side", l.Side,
-                    "near_men", l.NearMen, "near_lords", l.NearLords, "reached", l.Reached, "told", l.Told, "told_beyond", double.IsInfinity(l.Told)))),
-                ["places"] = new JArray(v.Places.Select(p => With("id", p.Id, "name", p.Name, "ours", p.Ours, "besieged", p.Besieged, "by_us", p.BesiegedByUs, "host_near", p.HostNear, "food", p.FoodDays))),
+                    "near_men", l.NearMen, "near_lords", l.NearLords, "reached", l.Reached, "told", l.Told, "fought", l.Fought))),
+                ["places"] = new JArray(v.Places.Select(p => With("id", p.Id, "name", p.Name, "ours", p.Ours, "besieged", p.Besieged, "by_us", p.BesiegedByUs, "host_near", p.HostNear, "food", p.FoodDays, "shut", p.Shut))),
                 ["hosts"] = new JArray(v.Hosts.Select(h => With("place", h.Place, "place_name", h.PlaceName, "lords", h.Lords, "men", h.Men, "strength", h.Strength, "x", h.X, "y", h.Y, "told", h.Told)))
             };
         }
@@ -90,12 +90,12 @@ namespace BannerlordAgents
                         Id = (string)l["id"], Name = (string)l["name"], Besieging = (string)l["besieging"], InBattle = (bool?)l["in_battle"] ?? false, Leads = (bool?)l["leads"] ?? false, Prisoner = (bool?)l["prisoner"] ?? false,
                         Men = (int?)l["men"] ?? 0, Strength = Num(l["strength"], 0), Near = Num(l["near"], 0), FoodDays = Num(l["food"], double.PositiveInfinity), Party = (string)l["party"], Army = (string)l["army"],
                         Inside = (string)l["inside"], Attacked = l["attacked"] == null ? (bool?)null : (string)l["attacked"] == "yes", Small = (bool?)l["small"] ?? false, Side = Num(l["side"], double.NaN),
-                        NearMen = (int?)l["near_men"] ?? 0, NearLords = (int?)l["near_lords"] ?? 0, Reached = (int?)l["reached"] ?? -1, Told = (bool?)l["told_beyond"] == true ? double.PositiveInfinity : Num(l["told"], double.NaN)
+                        NearMen = (int?)l["near_men"] ?? 0, NearLords = (int?)l["near_lords"] ?? 0, Reached = (int?)l["reached"] ?? -1, Told = Num(l["told"], double.NaN), Fought = Num(l["fought"], double.NaN)
                     }).ToList(),
                     Places = Rows("places").Select(p => new FrontView.Place
                     {
                         Id = (string)p["id"], Name = (string)p["name"], Ours = (bool?)p["ours"] ?? false, Besieged = (bool?)p["besieged"] ?? false, BesiegedByUs = (bool?)p["by_us"] ?? false, HostNear = (bool?)p["host_near"] ?? false,
-                        FoodDays = Num(p["food"], double.PositiveInfinity)
+                        FoodDays = Num(p["food"], double.PositiveInfinity), Shut = Num(p["shut"], double.NaN)
                     }).ToList(),
                     Hosts = Rows("hosts").Select(h => new FrontView.Host
                     {
@@ -141,7 +141,7 @@ namespace BannerlordAgents
         }
 
         /// <summary>
-        /// What orders have said since the last hour. It only looks: the report round takes these lines for itself. Some come after the hour's own look, and not in the order of their numbers, so
+        /// What orders have said since the last hour, and the game's own news of battles and sieges, for those that no hour shows (FrontWakes.Between). It only looks: the report round takes these lines for itself. Some come after the hour's own look, and not in the order of their numbers, so
         /// each is kept by its number until the realm's memory lets go of it.
         /// </summary>
         private static List<Trigger> OrderNews(Followed t, Snapshot v, FrontCard card)
@@ -149,7 +149,7 @@ namespace BannerlordAgents
             var fresh = new List<Trigger>();
             List<Notice> kept = Brain.Get(v.Watched).News;
             foreach (Notice n in kept)
-                if ((n.Kind == "tool" || n.Kind == "order_ended") && t.Heard.Add(n.Id) && n.Hours >= card.Since - 1e-6)
+                if ((n.Kind == "tool" || n.Kind == "order_ended" || n.Kind == "battle" || n.Kind == "siege_started" || n.Kind == "siege_ended") && t.Heard.Add(n.Id) && n.Hours >= card.Since - 1e-6)
                     fresh.Add(new Trigger { Hours = n.Hours, Kind = n.Kind, Text = n.Text, Party = n.Party, Place = n.Place, Notice = n.Id, News = n.News, Reason = n.Reason });
             if (t.Heard.Count > 4000) t.Heard.IntersectWith(kept.Select(n => n.Id));
             return fresh;
