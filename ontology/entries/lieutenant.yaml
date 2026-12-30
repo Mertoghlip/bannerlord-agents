@@ -419,7 +419,7 @@
   kind: rule
   says: Every order to besiege, relieve or attack that a task gives carries the card's limit for pulling back. My lieutenant may set a stricter one for an order, never a looser one.
   uses: [lieutenant.task-pulls-back, lieutenant.task-card]
-  note: "A limit of nothing would mean never and counts as the card's own. The numbers a limit is counted by, how far ahead it looks for one, go back to their usual value when an order would make them smaller."
+  note: "A limit of nothing would mean never and counts as the card's own. The numbers a limit is counted by, how far ahead it looks for one, go back to their usual value when an order would make them smaller; how long a harassing lord may stay below his limit goes back to it when an order would make it longer."
 - id: lieutenant.task-over-the-card
   kind: rule
   says: An order out of a task that its card or these rules don't allow isn't given. It becomes a proposal to me with the reason, and the other orders of the same answer are given.
