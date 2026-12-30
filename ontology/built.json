@@ -1719,10 +1719,10 @@
    "lieutenant.wake-proposes": "4e43e10d18ae7e63",
    "lieutenant.watch": "64ccfe6df630de25"
   },
-  "on": "2026-12-25",
+  "on": "2026-12-30",
   "outputs": {
    "src/BannerlordAgents/Garrisons/Projects.cs#ruler-gold": "9b4453f9d0cd8dc3",
-   "src/BannerlordAgents/LieutenantGold.cs": "441db706ec2b6b28"
+   "src/BannerlordAgents/LieutenantGold.cs": "a4e7e28fa624c245"
   }
  },
  "shaped-hand": {
