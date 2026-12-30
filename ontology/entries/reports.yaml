@@ -49,3 +49,82 @@
   where: after_poke_s in trace.jsonl, session 20261225-182653
   version: module 0.38.0, map_speed 0.5
   note: "Middle values of 70 answers, all speeds together: 65 seconds, 8.4 hours."
+- id: reports.host
+  kind: term
+  says: A host is a group of enemy lords in sight who stand within a set distance of one of them, when together they are at least a set number and strong enough. Lords inside a castle or town belong to it, lords who besiege a place don't.
+  uses: [orders.sight, orders.reach-seen, reports.host-near, reports.host-lords, reports.host-strength]
+  note: "Lords of all realms at war with us, an army with each of its lords. The one of them is he who has the most strength round him; that group is taken first, then the next out of those who are left. If too few stand with him, another is tried whose group is a host. Lords in a battle or shut in by a siege belong to one too. One out of sight counts where he was last seen, as long as for the enemies within reach."
+- id: reports.host-near
+  kind: setting
+  says: How near to that one lord the others of a host stand.
+  value: 10
+  min: 3
+  max: 30
+  unit: map units
+- id: reports.host-lords
+  kind: setting
+  says: From how many enemy lords on a group counts as a host.
+  value: 5
+  min: 2
+  max: 20
+  unit: lords
+- id: reports.host-strength
+  kind: setting
+  says: From what strength on a group of enemy lords counts as a host.
+  value: 1500
+  min: 300
+  max: 20000
+  unit: strength
+  note: "The eleven lords of Dol Guldur who held up the relief of Nanduhirion had 4,044. In my games of 1090 and 1091 my side saw three such groups at a time in the middle, seven at most."
+- id: reports.host-march
+  kind: setting
+  says: Within how many hours of its march from a castle, town or village or a lord of ours a host is named.
+  value: 48
+  min: 12
+  max: 120
+  unit: hours
+- id: reports.host-named
+  kind: rule
+  says: The report names each host that is near enough to anything of ours, the strongest first, with the place nearest to it, its realms, how many lords and men, its strength and what it does. If there are more than a set number, it counts the rest.
+  uses: [reports.host, reports.host-march, reports.hosts-most]
+- id: reports.hosts-most
+  kind: setting
+  says: How many hosts a report names at most.
+  value: 8
+  min: 1
+  max: 40
+  unit: hosts
+- id: reports.host-grew
+  kind: rule
+  says: Of each host the report says how strong it was a set number of days before, or at the earliest hour since then that is known, with that hour. If none of its lords stood in a host then, it is called new.
+  uses: [reports.host, reports.host-days, reports.host-sample]
+  note: The host of that hour is the one that had most of its present lords.
+- id: reports.host-days
+  kind: setting
+  says: How far back the report looks to say how a host has grown.
+  value: 2
+  min: 0.5
+  max: 7
+  unit: days
+- id: reports.host-sample
+  kind: setting
+  says: How often the hosts are written down so that their growth can be told.
+  value: 6
+  min: 1
+  max: 24
+  unit: hours
+- id: reports.host-kept
+  kind: rule
+  says: What was written down of the hosts belongs to the save. A load brings back what that save had.
+  uses: [reports.host-sample]
+- id: reports.host-far
+  kind: rule
+  says: Of each host the report says how far it stands from our nearest siege camp and from our nearest castle or town, both named, in map units and in hours of march.
+  uses: [reports.host]
+  note: "The hours at the pace of its strongest lord. A village of ours it would reach sooner than any castle or town is named as well, and an army of ours that is nearer than the siege camp."
+- id: reports.host-whose
+  kind: rule
+  says: Every agent reads of the hosts its own realm sees, and of nothing it doesn't see. A host wakes no agent of a realm.
+  uses: [reports.host, wakes.listed]
+  because: [decision.same-for-all]
+  note: Only a front I handed to my lieutenant is to be woken by one.
