@@ -70,8 +70,8 @@ namespace BannerlordAgents
         /// <summary>An order out of an answer of my lieutenant's, with every next one in it.</summary>
         internal static void Give(AgentChannel.AgentOrder a)
         {
-            if (a == null || a.Tool != null) return;   // one of its own making has only the numbers it wrote for it
-            a.Starts.AddRange(For(a.Do, a.Settings, a.Then != null));
+            if (a == null) return;
+            if (a.Tool == null) a.Starts.AddRange(For(a.Do, a.Settings, a.Then != null));   // one of its own making has only the numbers it wrote for it, its next orders have theirs all the same
             if (a.Then == null) return;
             var chain = (JObject)a.Then.DeepClone();   // the answer itself stays as it was written
             for (JObject at = chain; at != null; at = at["then"] as JObject)
