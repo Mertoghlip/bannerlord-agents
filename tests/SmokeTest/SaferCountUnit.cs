@@ -415,6 +415,8 @@ namespace SmokeTest
             private double _hour = 480000;   // the first hour of a day
             private int _id = 61000;
             private readonly List<KeyValuePair<int, Move>> _moves = new List<KeyValuePair<int, Move>>();
+            /// <summary>The orders lords were handed on to when theirs were over: their next one, or a guard.</summary>
+            private readonly List<KeyValuePair<int, JObject>> _thens = new List<KeyValuePair<int, JObject>>();
             /// <summary>Only the parts whose name holds one of these words; none: all.</summary>
             public string[] Only = new string[0];
 
@@ -433,7 +435,7 @@ namespace SmokeTest
                 Settings.Notify = false;
                 Runner.MoveSink = (id, m) => _moves.Add(new KeyValuePair<int, Move>(id, m));
                 Runner.ReleaseSink = (id, why) => { };
-                Runner.ThenSink = (id, next) => { };
+                Runner.ThenSink = (id, next) => _thens.Add(new KeyValuePair<int, JObject>(id, next));
                 Runner.StormSink = (party, r) => { };
                 Runner.DrillSink = (party, r) => { };
                 try
@@ -515,9 +517,12 @@ namespace SmokeTest
             /// <summary>A freshly loaded game with an agent for the orcs and one for Dol Guldur.</summary>
             private void Load(string wake = null)
             {
-                Brain.Reset("smoketest-safer-count", double.NaN, new List<AgentConfig> { Config("orcs", wake), Config("dg", wake) }, null);
+                LoadGame(wake);
                 SaferNames.Sights("Reset");
             }
+
+            /// <summary>What the game does at every load before it brings back what the save had, and no more than that.</summary>
+            private void LoadGame(string wake = null) => Brain.Reset("smoketest-safer-count", double.NaN, new List<AgentConfig> { Config("orcs", wake), Config("dg", wake) }, null);
 
             /// <summary>Midnight of a day long after everything that was.</summary>
             private double NextDay() => _hour += 24 * 20;
@@ -1190,7 +1195,8 @@ namespace SmokeTest
                 {
                     Load();
                     NoBook();
-                    SaferLand l = Dale_(out PartyRow steady, out PartyRow he);
+                    SaferLand l = Dale_(out PartyRow steady, out PartyRow he, at: 6.5);   // an hour with a fraction, as the game's are
+                    he.Strength = 700.5f;
                     he.Speed = 5.5f;   // by his own pace, which goes with the save
                     he.ArmyLeader = he.Id;
                     List<PartyRow> men = l.Army(he, 411, 389);
@@ -1209,15 +1215,14 @@ namespace SmokeTest
                     string All(World w) => string.Join(" | ", new double[] { 0, 9, 24, 72 }.Select(x => SaferReach.Of(w, Dale, x).ToString())) + " || " + string.Join(" | ", SaferHost.Of(w).Select(x => x + " " + x.Set + " " + x.Place + " " + x.Doing + " " + x.Men + " " + N(x.OurPlaceHours))) + " || " + string.Join(" / ", Lines(w));
                     World then = Now();
                     string before = All(then);
-                    bool sound = SaferReach.Of(then, Dale).Who.Any(c => c.Id == he.Id && c.SeenAgo == 21) && SaferReach.Of(then, Dale).Who.Any(c => c.Id == old.Id && c.SeenAgo == 24) && SaferHost.Of(then).Count == 1 && !SaferReach.Of(then, Dale).Who.Any(c => c.Id == siege.Id);
+                    bool sound = SaferReach.Of(then, Dale).Who.Any(c => c.Id == he.Id && Near(c.SeenAgo, 21, 0.001)) && SaferReach.Of(then, Dale).Who.Any(c => c.Id == old.Id && Near(c.SeenAgo, 24, 0.001)) && SaferHost.Of(then).Count == 1 && !SaferReach.Of(then, Dale).Who.Any(c => c.Id == siege.Id);
                     string sights, hosts;
                     try
                     {
                         if (language.Length > 0) System.Threading.Thread.CurrentThread.CurrentCulture = new CultureInfo(language);
                         sights = Kept("SightBook");
                         hosts = Kept("HostBook");
-                        Load();
-                        NoBook();
+                        LoadGame();
                         Bring("SightBook", sights);
                         Bring("HostBook", hosts);
                     }
@@ -1254,11 +1259,14 @@ namespace SmokeTest
                     // another game's save, and one without any
                     foreach (string other in new[] { "{\"orcs\": []}", null, "{}", "{\"orcs\": 5}", "{\"orcs\": [7, null, {}]}" })
                     {
+                        Bring("SightBook", sights);
+                        l.Hour--;
                         Hours(l, 1);
-                        Load();
+                        bool known = SaferReach.Of(Now(), Dale).Lords > 1;   // the game that is left knows of some out of sight
+                        LoadGame();
                         Bring("SightBook", other);
                         r = SaferReach.Of(new World(loaded.S, "orcs", loaded.S.WatchedSees, new Dictionary<string, ViewParty>()), Dale);
-                        Check(Just(r, steady), "orders.sightings-kept: a save " + (other == null ? "from before, without the book," : "with " + other + " for it") + " brings nothing, and nothing of the game that was left (" + r + ")");
+                        Check(known && Just(r, steady), "orders.sightings-kept: a save " + (other == null ? "from before, without the book," : "with " + other + " for it") + " brings nothing, and nothing of the game that was left (" + r + ")");
                     }
                 }
                 System.Threading.Thread.CurrentThread.CurrentCulture = culture;
@@ -1310,7 +1318,7 @@ namespace SmokeTest
                     Hours(l, 5);
                     SaferHost was = SaferHost.Of(Runner.WorldFor(Brain.Latest)).SingleOrDefault();
                     string sights = Kept("SightBook"), hosts = Kept("HostBook");
-                    Load();
+                    LoadGame();
                     Bring("SightBook", sights);
                     Bring("HostBook", hosts);
                     Hours(l, 1);
@@ -1823,7 +1831,7 @@ namespace SmokeTest
                 saved = JObject.Parse(saved.ToString());
                 changed?.Invoke(saved);
                 string sights = Kept("SightBook"), hosts = Kept("HostBook");
-                Load();
+                LoadGame();
                 Bring("SightBook", sights);
                 Bring("HostBook", hosts);
                 return Runner.Resume(saved, null) == null && Goes(id);
@@ -1937,6 +1945,7 @@ namespace SmokeTest
                 l = Gathering(out me, out PartyRow named, 20);
                 Decide(l);
                 id = Give(l, me, "gather", Home, new[] { named.Id }, ("pull_back", 0.75));
+                Runner.All().First(x => x.Id == id).Order.Then = JObject.Parse("{\"do\":\"goto\",\"at\":\"town_home\"}");
                 Hours(l, 3);
                 SaferPull before = SaferPull.Of(me.Id);
                 PartyRow foe = l.Off(l.Enemy("he", "Faramir", 2000), 10, 90, SaferLand.HomeX, SaferLand.HomeY);
@@ -1949,6 +1958,9 @@ namespace SmokeTest
                 List<Notice> off = Told("gather_broken_off");
                 Check(before != null && before.Hours == 0 && g1?.Hours == 1 && g2?.Hours == 2 && g1.Place == Home && Near(g1.Share, 2000 / 1611.0, 0.02) && goesOn && !Goes(id),
                       "orders.limit-met: a gathering's limit is held against its meeting place the same way: it is broken off at the third look (" + Show(before) + " / " + Show(g1) + " / " + Show(g2) + (goesOn ? "" : ", too early") + (Goes(id) ? ", goes on" : "") + ")");
+                Hours(l, 1);
+                List<string> went = _thens.Where(x => x.Key == id).Select(x => (string)x.Value["do"] + " " + (string)x.Value["at"]).ToList();
+                Check(went.Count == 1 && went[0].StartsWith("defend "), "orders.goes-home: broken off, its leader goes on guard at a holding of ours, and the next order he carried doesn't start (" + string.Join(", ", went) + ")");
                 Check(off.Count == 1 && off[0].Party == me.Id && off[0].Place == Home, "contract Messages: and it is told as gather_broken_off (" + off.Count + ")");
 
                 // while none of a gathering could be at its meeting place within the hours, its limit waits
@@ -2624,7 +2636,7 @@ namespace SmokeTest
                 for (int i = 0; i < 4; i++) { Note(l); l.Hour++; }
                 foreach (var (save, due) in new[] { ("SAFER", 4200.0), ("BARE", double.NaN) })
                 {
-                    me.Load();
+                    me.LoadGame();
                     CarryOn.AtLoad(save, at);
                     Background.Ask(() => true, 20000, out _);   // what the load left to the helper
                     l.Hour = at;
