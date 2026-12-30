@@ -30,7 +30,7 @@ The option for the limit is `pull_back`, as in the contract of the safer orders 
 
 - `FrontNews { double Hours, string Kind, string Text, string Lord, string Place, bool Danger }`. `Kind`: `battle`, `siege`, `place`, `host`, `lord`, `food`, `order`, `decision`, `limit`, `quiet`.
 - `FrontWakes.Of(FrontView now, FrontView before, IEnumerable<Trigger> triggers, FrontCard card)`, a list of `FrontNews`: what is new for that task between two hours. `FrontView`: `Hours`, `Lords` (id, `Name`, `InBattle`, `Besieging`, `Leads`, `Prisoner`, `Men`, `Strength`, `FoodDays`, `Near`, the strength of the enemies within a day's march), `Places` (id, `Name`, `Ours`, `Besieged`, `BesiegedByUs`), `Hosts` (`Place`, `Lords`, `Men`, `Strength`).
-- `FrontClock`: `Add(FrontNews n)`; `Due(double hours, DateTime real)`, a `string` (why it looks now) or null; `Take()`, the news of this look, the danger first; `Looked(double hours, DateTime real)`; `Answered()`; `Failed(DateTime real)`; `Left(DateTime real)`, how many answers are left in the hour; `UsedUp(DateTime real)`, `bool`, true once for each time they run out. It reads no clock of its own.
+- `FrontClock`: `Add(FrontNews n)`; `Due(double hours, DateTime real)`, a `string` (why it looks now) or null; `Take()`, the news of this look, the danger first; `Looked(double hours, DateTime real)`; `Answered()`; `Failed(DateTime real)`; `Left(DateTime real)`, how many answers are left in the hour; `UsedUp(DateTime real)`, `bool`, true once for each time they run out. It reads no clock of its own. `Due` gives `danger`, `news`, `quiet` or `again`, the words `kind` has in `front\chat.json`. Also `Danger` (an `int`, new for each danger), `DangerWaits(DateTime real)` and `GaveUp()` (`bool`, true once when the second answer didn't come either).
 - `FrontPace.Next(FrontPace.State s, CampaignTimeControlMode mode, bool dangerWaits, int danger)`: the mode the game is to have now (null: leave it), `s` remembering what I had and for which danger I sped it up again. `danger` is a number that is new for each danger.
 
 ## 3. The talk in the game: `FrontTalk` (static, internal; the game's thread unless said)
@@ -39,7 +39,10 @@ The option for the limit is `pull_back`, as in the contract of the safer orders 
 - **My lieutenant's answer** may have `task`: `{"do": "card", "card": {...}}` shows a card; `{"do": "begin"}`, with or without `card`; `{"do": "change", "card": {only what changes}}`; `{"do": "take_back", "lords": "guard" | "keep" | "free"}`; `{"do": "tell", "words": "..."}`, words of mine for the task.
 - **The task's answer** (`front\orders\chat-N.json`): `chat`, `say` (the first line for me, or null: nothing to report), `detail`, `orders`, `propose`, `ask` (a question for me, or null), `ended` (null, or why it ends), `failed`. `orders` are as in every answer. They go to the game through `Orders.FromAgent` with `Front` = true and `Of` = the message of mine that gave the task (`FrontCard.Given`).
 - `FrontTalk.Sent(int n)`, `FrontTalk.ReadAnswer(string path, string realm, out string trouble)`, `FrontTalk.Book` (the `FrontBook`), `FrontTalk.Clock`, `FrontTalk.Reset()` (a load begins), `FrontTalk.KeepForSave()`, `FrontTalk.AtLoad(JObject)`: as with the lieutenant's own. In a save's orders file: the field `front`.
-- `front\chat.json`: `number`, `kind` (`begin`, `news`, `danger`, `quiet`, `words`, `again`), `date`, `hours`, `campaign`, `load_id`, `loaded_at`, `save_history`, `card` (the card as JSON), `card_words`, `news`, `words` (mine since the last look), `lords`, `area`, `orders` (what became of those it gave before), `proposals`, `report_due` (`bool`), `answers_left`. `front\report.txt`: the realm's report of that hour.
+- `front\chat.json`: `number`, `kind` (`begin`, `news`, `danger`, `quiet`, `words`, `again`), `date`, `hours`, `campaign`, `realm`, `load_id`, `loaded_at`, `save_history`, `card` (the card as JSON, with `since`, the hour it was handed over, which stays when the card changes), `card_words`, `news`, `words` (mine since the last look), `lords`, `area`, `orders` (what became of those it gave before), `proposals`, `report_due` (`bool`), `answers_left`. `front\report.txt`: the realm's report of that hour.
+- **What my lieutenant is told of the task:** `front` in its own `chat.json`, a list of lines (absent when no task runs and no card waits).
+- `ask` in the task's answer is the question that stands now: written again it is the same question, null means it is settled.
+- A lord my own order took off the task comes back by `{"do": "change", "card": {"lords": [the whole list]}}`.
 - Kept in the save's conversation (`chat.jsonl`): `k` = `front` (what it told me; `say`, `t`), `front_card`, `front_ended`.
 - `FrontTalk.Line()`, the line in my lieutenant's window (null: no task runs); `FrontTalk.TakeBack(string lords)`; the window's data: `LieutenantVM.HasFront`, `FrontText`, `FrontCardShown`, `FrontCardText`, `ExecuteFront()` (a click on the line), `ExecuteTakeBack()`.
 - Told to me: `LieutenantWindow.Add` and `InformationManager.DisplayMessageInternal`.
@@ -50,7 +53,9 @@ The option for the limit is `pull_back`, as in the contract of the safer orders 
 - It runs in the lieutenant's war room beside the other conversation, on a thread of its own, with the same settings (`warroom.txt`), its own memory folder `memory-front\<campaign>` and its own `chat.json` and `orders` in `front`.
 - Its instructions: `agent/lieutenant-front.template.md`, in the lieutenant's folder `warroom-front.md`. Without that file no task can begin, and my lieutenant is told why.
 - The lieutenant's own instructions gain a part on tasks: when to show a card, what stands on it, and how `task` is written.
-- The answer the lieutenant's room writes for the game carries `task` as the agent wrote it.
+- The answer the lieutenant's room writes for the game carries `task` as the agent wrote it. Without `warroom-front.md`, `card` and `begin` are left out of it.
+- The file of an answer always has all its fields; `failed` is true when there was no answer or none that could be read.
+- An answer that names a field twice can't be read (`FrontRoom.Extract`).
 - For checks without Claude: `Claude.Fake`, as in the other rooms; the prompt says which conversation it is in its first line.
 
 ## For the checks
