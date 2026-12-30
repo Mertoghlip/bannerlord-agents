@@ -346,6 +346,7 @@ namespace SmokeTest
             OrdersBegunTests(root);   // Dec 30: an order, a gathering or a storm that hasn't begun, and a lord who can't come any more
             BattleWordUnitTests();   // Dec 30: a realm's agent gives its commander a word for battles against me
             BattleWordChannelTests(root);
+            BattleNewMenTests();
             BattleReportUnitTests(root);   // Dec 30: and learns from it why a battle went as it did
             RetreatRestTests(root);   // Dec 30: an army that has retreated from me keeps away from me for a while
             FrontWakesUnitTests(root);   // Dec 30: what wakes a front I handed to my lieutenant, how many answers it may use, and the game slowing down for a danger

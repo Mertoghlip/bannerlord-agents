@@ -77,7 +77,7 @@ namespace SmokeTest
 
         private sealed class RestBench
         {
-            private const string Home = "castle_home", East = "castle_east", Dale = "town_dale", Mine = "player_k", Me = "main_party";
+            private const string Home = "castle_home", East = "castle_east", Dale = "town_dale", Vil = "village_dale", Far = "village_far", Mine = "player_k", Me = "main_party";
             private const int Old = 50;   // the message the orders before the retreat answer: the last one their realm's agent was sent
 
             private readonly string[] _only;
@@ -89,7 +89,7 @@ namespace SmokeTest
             private readonly List<BattleRow> _battles = new List<BattleRow>();
             private readonly HashSet<string> _mine = new HashSet<string>();   // my own party, and those of an army I ride in
             private SiegeRow _siege;
-            private bool _human = true, _unseen, _peace;
+            private bool _human = true, _unseen, _peace, _villages;
             private double _hour = 820008;
             private int _id = 71000, _read;
             private PartyRow _he, _i;
@@ -120,6 +120,8 @@ namespace SmokeTest
                 Named("a relief", Relief);
                 Named("a fight against me", Joins);
                 Named("a storm", Storms);
+                Named("a raid", Raids);
+                Named("a new order, over a load", NewOrderLoaded);
                 Named("shelter", Shelters);
                 Named("over a load", Loaded);
                 Named("not one move without a hold", NotOneMove);
@@ -313,6 +315,7 @@ namespace SmokeTest
                 Add(s, Place(Home, "Home Keep", "castle", "orcs", 500, 600, 2000));
                 Add(s, Place(East, "East Keep", "castle", "orcs", 700, 600, 600));
                 Add(s, Place(Dale, "Dale", "town", Mine, 600, 500, 10));
+                if (_villages) foreach (SettlementRow v in new[] { Place(Vil, "Lake Village", "village", Mine, 640, 460, 0), Place(Far, "Far Village", "village", Mine, 560, 460, 0) }) { v.VillageState = "Normal"; Add(s, v); }
                 foreach (string id in new[] { Home, East }) s.InspectedByWatched.Add(id);
                 foreach (KeyValuePair<string, string> b in _besieged) { s.SettlementById[b.Key].BesiegedBy = s.PartyById[b.Value].Faction; s.SettlementById[b.Key].Besieger = b.Value; }
                 s.Battles.AddRange(_battles);
@@ -336,7 +339,7 @@ namespace SmokeTest
                 _hour = Math.Floor(_hour / 24) * 24 + 24 * 9 + 6;
                 _parties.Clear(); _besieged.Clear(); _battles.Clear(); _storm.Clear(); _moves.Clear(); _next.Clear(); _mine.Clear();
                 _siege = null;
-                _human = true; _unseen = _peace = false;
+                _human = true; _unseen = _peace = _villages = false;
                 _he = Ours("he", "Grishnakh", hisX, hisY, 1000);
                 _i = Put(Lord(Me, "main_hero", "Aragorn", Mine, x, y, mine));
                 _mine.Add(Me);
@@ -711,6 +714,77 @@ namespace SmokeTest
                 Retreats();
                 Hours(2);
                 Check(!Free(), "battle-retreat.rest-no-storm: I am inside as one of Faramir's army: it holds too (" + Rule() + "; " + far.Name + ")");
+            }
+
+            /// <summary>His army fought me at a village and retreated: he doesn't go back to burn it under my eyes.</summary>
+            private void Raids()
+            {
+                int At(float mine, float his, float x = 640)
+                {
+                    Fresh(300, x, mine, 640, his);
+                    _villages = true;
+                    return Give(Order(_he, "raid", Vil));
+                }
+                bool GoesThere(int id, int from = 0) => _moves.Skip(from).Any(m => m.Key == id && Goes(m.Value) && (m.Value.Place == Vil || m.Value.Party == Me));
+                int run = At(461, 470);
+                Hours(3);
+                Check(GoesThere(run), "this bench: he is told to raid Lake Village, and I stand beside it with 300 men to his 1,000: without a retreat he goes there (" + Did(run) + ")");
+                run = At(461, 470);
+                Hours(1);
+                Retreats();
+                Heard();
+                int had = _moves.Count;
+                Hours(11);
+                Check(!GoesThere(run, had) && !(Goes(Last(run)) && Last(run).Place == Vil), "battle-retreat.goes-away: he retreated from me there, and I am still beside the village: he doesn't go back to raid it, and the move that sent him there no longer stands (" + Did(run) + ")");
+                List<string> told = Heard();
+                Check(Run(run) != null && !_next.Any(n => n.StartsWith(run + " ")) && told.Count == 0, "battle-retreat.rest-after: and his order stands, without a word of being stuck or given up (" + string.Join(" / ", _next.Concat(told).Take(3)) + ")");
+                had = _moves.Count;
+                Hours(3);
+                Check(GoesThere(run, had), "battle-retreat.rest-after: the twelve hours are over: he goes there again by himself (" + Did(run) + ")");
+                // I ride away before that
+                run = At(461, 470);
+                Hours(1);
+                Retreats();
+                Hours(3);
+                had = _moves.Count;
+                _i.X = 760; _i.Y = 560;
+                Hours(3);
+                Check(GoesThere(run, had) || Last(run).Place == Vil, "contract 2: I ride away from the village while the time still runs: the raid is no move at me any more, and goes on (" + Did(run) + ")");
+                // a raid elsewhere
+                foreach (bool rests in new[] { false, true })
+                {
+                    Fresh(300, 640, 461, 570, 470);
+                    _villages = true;
+                    run = Give(Order(_he, "raid", Far));
+                    if (rests) Retreats();
+                    Hours(4);
+                    Check(Moves(run).Any(m => Goes(m) && m.Place == Far), (rests ? "contract 2: he has retreated from me, and I am at Lake Village: his raid on Far Village goes on (" : "this bench: he is told to raid Far Village: he goes there (") + Did(run) + ")");
+                }
+            }
+
+            /// <summary>A new order after the retreat, and then a save and a load: the rest is still over for him, and only for him.</summary>
+            private void NewOrderLoaded()
+            {
+                Fresh();
+                PartyRow two = Ours("two", "Radbug", 600, 604, 1000);
+                Give(Order(_he, "engage", target: Me));
+                Runner.Start(++_id, Order(two, "engage", target: Me));
+                int b = _id;
+                Hours(1);
+                Retreats(12, two);
+                Hours(1);
+                Runner.Ended(b - 1, "a new order");
+                Runner.Start(++_id, Order(_he, "engage", target: Me, poke: Old + 1));
+                int a = _id, had = _moves.Count;
+                Hours(1);
+                bool goes = Last(a).Party == Me;
+                Load(Kept(_hour));
+                had = _moves.Count;
+                Hours(4);
+                Check(goes && _moves.Skip(had).Where(m => m.Key == a).All(m => m.Value.Verb != "hold") && AtMe(Last(a)), "battle-retreat.rest-new-order: a new order leads him at me, and after a save and a load it still does (" + Did(a) + ")");
+                Check(!_moves.Skip(had).Any(m => m.Key == b && AtMe(m.Value)) && !AtMe(Last(b)), "battle-retreat.rest-load: the other lord, without a new order, is still held after the load (" + Did(b) + ")");
+                Hours(8);
+                Check(_moves.Skip(had).Any(m => m.Key == b && AtMe(m.Value)), "battle-retreat.rest-after: and goes when his twelve hours are over (" + Did(b) + ")");
             }
 
             private void Shelters()
