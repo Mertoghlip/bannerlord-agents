@@ -1202,7 +1202,25 @@ namespace BannerlordAgents
         }
 
         /// <summary>Does this move lead him at me: at one of those WithMe, or to a place I besiege, to defend it?</summary>
-        private static bool GoesAtMe(HandOrder o) => o.Verb == "defend" ? IBesiege(o.Place) : (o.Verb == "engage" || o.Fights) && WithMe(o.Target);
+        private static bool GoesAtMe(HandOrder o) => o.Verb == "defend" ? IBesiege(o.Place) : o.Verb == "raid" ? IAmAt(o.Place) : (o.Verb == "engage" || o.Fights) && WithMe(o.Target);
+
+        /// <summary>I stand in this village or so near to it that I would be drawn into a fight there: raiding it would lead an army that has just retreated from me straight back at me.</summary>
+        private static bool IAmAt(Settlement s)
+            => s != null && MobileParty.MainParty is MobileParty me && (me.CurrentSettlement == s || me.Position.ToVec2().Distance(s.Position.ToVec2()) <= RetreatRest.Near);
+
+        private static readonly System.Reflection.MethodInfo KeepsOff = typeof(MobilePartyAi).GetProperty(nameof(MobilePartyAi.DoNotAttackMainPartyUntil))?.GetSetMethod(true);
+
+        /// <summary>
+        /// A new order leads a lord at me whose army had retreated from me: the game's own word that he leaves me alone, given at the retreat, is taken back for him and all who march with him.
+        /// While it stands a lord who has reached me only talks, and lets me go (HeroHelper.WillLordAttack). Without a retreat of his nothing is touched.
+        /// </summary>
+        private static void MayFightMe(HandOrder o)
+        {
+            double now = CampaignTime.Now.ToHours;
+            if (RetreatRest.Of(o.Party.StringId, now) == null || RetreatRest.Holds(o.Party.StringId, o.Poke, now)) return;
+            foreach (MobileParty p in new[] { o.Party }.Concat(o.Party.AttachedParties))
+                if (p?.Ai != null && p.Ai.DoNotAttackMainPartyUntil.IsFuture) KeepsOff?.Invoke(p.Ai, new object[] { CampaignTime.Now });
+        }
 
         /// <summary>My own party, and every party of an army I ride in (battle-retreat.rest-whom).</summary>
         private static bool Mine(MobileParty p) => p != null && MobileParty.MainParty is MobileParty me && (p == me || (me.Army != null && p.Army == me.Army));
@@ -2750,6 +2768,7 @@ namespace BannerlordAgents
         private static void Apply(HandOrder o)
         {
             MobileParty p = o.Party;
+            if (GoesAtMe(o)) MayFightMe(o);
             var nav = MobileParty.NavigationType.Default;
             Witness.Ours = true;
             try

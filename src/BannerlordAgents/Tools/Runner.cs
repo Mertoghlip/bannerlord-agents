@@ -1655,7 +1655,7 @@ namespace BannerlordAgents.Tools
             return Rests(t, w) && MoveNow(t, out his) && AtHim(t, his, w);
         }
 
-        private static bool AtHim(ToolInstance t, Move m, World w) => m.Verb == "defend" ? w.HeBesieges(m.Place) : Strikes(t, m) && w.HisSide().Contains(m.Party);
+        private static bool AtHim(ToolInstance t, Move m, World w) => m.Verb == "defend" ? w.HeBesieges(m.Place) : m.Verb == "raid" ? w.HeIsAt(m.Place) : Strikes(t, m) && w.HisSide().Contains(m.Party);
 
         // until when his order's own step at the player was last held back, whether it was at the last look, and what a rule said of a step that rests (its state, and the words before they are filled in):
         // under names no rule can write, and into a save with the rest of its memory

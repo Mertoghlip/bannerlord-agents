@@ -12,6 +12,9 @@ namespace BannerlordAgents
     /// </summary>
     internal static class RetreatRest
     {
+        /// <summary>Within so much of me a fight at a village draws me in (the game's own reach for joining a battle).</summary>
+        internal const double Near = 3;
+
         internal sealed class Row
         {
             public string Party, Realm;

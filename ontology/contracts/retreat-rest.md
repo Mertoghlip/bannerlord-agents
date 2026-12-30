@@ -40,7 +40,7 @@ internal static class RetreatRest
 ## 2. What it changes
 
 - **Me** here: my own party, and every party of an army I ride in.
-- An order that is held doesn't move him at me: no attack on me, no strike at me from a guard or a harassing, no breaking out at me, no relief of a place that I besiege myself, and no joining a fight against me. A siege of a place that I am in stays, but isn't stormed. The attack waits and is tried again at each hourly look, so it goes on by itself when the time is up. The hours held don't count for an order's own "comes no closer".
+- An order that is held doesn't move him at me: no attack on me, no strike at me from a guard or a harassing, no breaking out at me, no relief of a place that I besiege myself, and no joining a fight against me. A siege of a place that I am in stays, but isn't stormed. A village that I am in, or no farther than 3 from, isn't raided. The attack waits and is tried again at each hourly look, so it goes on by itself when the time is up. The hours held don't count for an order's own "comes no closer".
 - As the retreat is made, a lord whose move is aimed at me holds his place at once; so does one whose order would send him at me right after a load.
 - For him I and those with me are a danger like any other enemy (`orders.shelters`, with his order's own number). When I am that much stronger he goes to shelter; when I am not, and his order is nothing but this attack, he stands where the retreat set him down. A guard goes back to his round and may strike at others; lords who close in on me together stop doing so.
 - An attack on another enemy, a siege, and help for another lord against anybody else go on.
@@ -48,6 +48,7 @@ internal static class RetreatRest
 - Out of sight, an attacking order rides to where its enemy was last seen: that is held too when the enemy is me. One that only shadows me goes on.
 - An order's own limits that run on hours ("nobody has seen him for 6 hours", "comes no closer") don't count the hours in which its own move against me is held, and begin anew afterwards. Only then: who gathers an army, brings food or guards elsewhere meanwhile has his limits as always. The rules of the order go on running, so peace, my capture or a fallen place still end it.
 - A held order isn't reported as turned away, stuck, given up, given again, not set out, or as a storm that hasn't begun, because of this.
+- A new order that leads him at me takes the game's own word back too (the next point), for him and all who march with him: while it stands, a lord who has reached me only talks and lets me go.
 - `SetDoNotAttackMainParty` is set for the same hours, rounded up, for these parties, for lords without an order.
 - His realm's agent reads until when it rests, with the report of the battle (contract battle-report): `Your orders against <my name>'s party rest until <date and hour> for the lords who retreated with that army; an attack you order anew goes at once, also the same order again (adjust doesn't lift this).` When one of them besieges a place I am in: ` A storm on <place> waits as long.`
 - The log: `<n> parties that retreated keep away from the player until day <x>, hour <h>`.

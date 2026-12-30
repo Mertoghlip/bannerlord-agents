@@ -915,6 +915,10 @@ namespace BannerlordAgents.Tools
         /// <summary>Does he besiege this place himself?</summary>
         public bool HeBesieges(string place) => place != null && His().Any(id => Party(id)?.Besieging == place);
 
+        /// <summary>Is he in this village, or so near to it that he would be drawn into a fight there?</summary>
+        public bool HeIsAt(string place)
+            => HeIsIn(place) || Holding(place) is SettlementRow s && His().Any(id => Party(id) is PartyRow h && Math.Sqrt((h.X - s.X) * (h.X - s.X) + (h.Y - s.Y) * (h.Y - s.Y)) <= RetreatRest.Near);
+
         /// <summary>Is he inside this place?</summary>
         public bool HeIsIn(string place) => place != null && His().Any(id => Party(id)?.InSettlement == place);
 
