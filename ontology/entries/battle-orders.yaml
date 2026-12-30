@@ -103,7 +103,7 @@
   says: While the agent leads, men who come into an empty formation by themselves make a new formation of its, without an order. That wakes the agent. It is told how many and what kind they are.
   uses: [battle-words.leads, battle-orders.without-order, battle-words.told]
   because: [battle-game.ai-takes-back, battle-game.new-men-go]
-  note: "In the new way of new men (mods.new-men-replace) a new man no longer does that. It still happens when the game or another mod puts somebody back, and when nobody of a side stood any more."
+  note: "In the new way of new men (mods.new-men-replace) a single new man no longer does that. It still happens when the last formation of a kind is wiped out and ten or more of its kind form up anew, when the game or another mod puts somebody back, and when nobody of a side stood any more."
 - id: battle-orders.new-men
   kind: rule
   says: Men who come into one of the agent's formations, as new arrivals or because they were moved there, follow its order. The agent sees how many came.
