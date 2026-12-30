@@ -157,6 +157,8 @@ namespace SmokeTest
             Part("a changed card and the orders under way", UnderWay);
             Part("a changed card and what comes next", ComesNext);
             Part("a changed card and those it takes off", TakenOff);
+            Part("a changed card and its limit", LimitChanged);
+            Part("a changed card and its limit, next orders", LimitComesNext);
             Part("orders within the card", Within);
             Part("orders beyond the card", Beyond);
             Part("orders beyond the card, oddly written", OddlyWritten);
@@ -706,7 +708,7 @@ namespace SmokeTest
             Lieutenant.Restore(null);
             PacLink.Reset(null);
             var all = new List<RealmAgent> { _agent, _enemys };
-            Background.PostNewGame(next, () => Put(null, "_all", all, typeof(Agents)));
+            Background.PostNewGame(next, () => { Runner.Reset(); Put(null, "_all", all, typeof(Agents)); });
             if (load != null) load();
             else FrontTalk.AtLoad(kept);
             Background.Ask(() => true, 20000, out bool _);
@@ -1609,6 +1611,214 @@ namespace SmokeTest
             PartyAIControls.PAICustomOrder hand = InThePanel(_brand, _far);
             Settle();
             _check(ReferenceEquals(Panel(_brand).Order, hand) && !Orders.Holds(_brand.PartyBelongedTo), "lieutenant.task-lords-after: what I order him in the panel after that counts for more than the way home (" + (Panel(_brand).Order?.Target as Settlement)?.StringId + ", " + Held(_brand) + ")");
+        }
+
+        /// <summary>The number the order he is under now works with (null: it has none by that name, or he is under none).</summary>
+        private static double? Works(Hero h, string name)
+        {
+            string party = h.PartyBelongedTo?.StringId;
+            Background.Ask(() => Runner.ForParty(party) is ToolInstance t && t.Settings.TryGetValue(name, out double v) ? Math.Round(v, 6) : (double?)null, 20000, out double? now);
+            return now;
+        }
+
+        /// <summary>I change its limit, and nothing else of the card.</summary>
+        private void PullBackAt(params double[] limits)
+        {
+            foreach (double limit in limits) Answer(Say("They shall pull back at " + limit.ToString(System.Globalization.CultureInfo.InvariantCulture) + " of their strength."), Task("change", new JObject { ["pull_back"] = limit }));
+            Look();
+            Clock();
+            Look();
+            Clock();
+        }
+
+        /// <summary>The task gives these orders, which begin, and what my lieutenant had to read is read.</summary>
+        private void Gives_(params string[] orders)
+        {
+            Tells(Number(Out() ?? NextMessage()), orders.Length == 0 ? "" : Gives(orders));
+            Clock();
+            Look();
+            FrontNow();
+            Reached.Clear();
+            Mark();
+        }
+
+        /// <summary>
+        /// I set the card's limit for pulling back stricter while orders are under way: each goes on, by the new limit from then on; one that is stricter already keeps its own. A limit I raise loosens nothing by
+        /// itself, but the task may loosen an order up to it. I read whose orders pull back earlier now, and no others. An order I agreed to beyond the card keeps the limit I agreed to.
+        /// </summary>
+        private void LimitChanged()
+        {
+            string[] five = { "lord_girion", "lord_brand", "lord_beorn", "lord_dain", "lord_elf" };
+            // each kind of order with a limit, by the name it has there
+            foreach ((string verb, string at, string more, string[] names) in new (string, string, string, string[])[]
+            {
+                ("besiege", "castle_morgul", null, new[] { "pull_back" }), ("engage", null, "\"target\": \"lord_gothmog\"", new[] { "give_up_odds" }), ("hunt", null, "\"target\": \"lord_gothmog\"", new[] { "bigger_ratio" }),
+                ("harass", "castle_morgul", null, new[] { "withdraw_at", "strike_below", "raid_below" }), ("defend", "castle_hold", null, new[] { "strike_below" })
+            })
+            {
+                Anew();
+                Runs(Card(five));
+                Gives_(Order("lord_beorn", verb, at, out string _, more));
+                Orders.HandOrder his = Under(_beorn);
+                double?[] before = names.Select(n => Works(_beorn, n)).ToArray();
+                PullBackAt(0.4);
+                double?[] after = names.Select(n => Works(_beorn, n)).ToArray();
+                _check(his != null && before.All(x => x != null && x <= 0.6) && Now != null && Now.PullBack == 0.4, "contract 3, for these checks: Beorn is under an order to " + verb + " by a limit of at most 0.6, and I set the card's to 0.4 (" + string.Join(", ", before) + "; " + Held(_beorn) + ")");
+                _check(ReferenceEquals(Under(_beorn), his) && after.All(x => x == 0.4), "lieutenant.task-changed: that order to " + verb + " goes on, by the new limit from then on: " + string.Join(", ", names) + " 0.4 (" + string.Join(", ", after) + "; " + Held(_beorn) + ")");
+            }
+
+            // whose they are, and no others: one is stricter already, one has no limit, one has no order
+            string[] window = new string[2], front = new string[2];
+            for (int i = 0; i < 2; i++)
+            {
+                Anew();
+                Runs(Card(five));
+                if (i == 0) Gives_(); else Gives_(Order("lord_beorn", "besiege", "castle_morgul", out string _), Order("lord_girion", "besiege", "castle_morgul", out string _, "\"pull_back\": 0.3"), Order("lord_dain", "goto", "town_dale", out string _), Order("lord_brand", "engage", null, out string _, "\"target\": \"lord_gothmog\""));
+                PullBackAt(0.4);
+                window[i] = string.Join("\n", InWindow());
+                front[i] = FrontNow();
+            }
+            _check(Works(_girion, "pull_back") == 0.3 && Works(_beorn, "pull_back") == 0.4, "lieutenant.task-changed: a siege that was stricter already keeps its own limit, 0.3 (" + Works(_girion, "pull_back") + "; Beorn's " + Works(_beorn, "pull_back") + ")");
+            foreach (string[] where in new[] { window, front })
+                _check(Times(where[1], _beorn) > Times(where[0], _beorn) && Times(where[1], _brand) > Times(where[0], _brand) && new[] { _girion, _dain, _elf }.All(h => Times(where[1], h) == Times(where[0], h)), "contract 3, change: whose orders pull back earlier now stands in " + (where == window ? "the window" : "what my lieutenant reads") + ", Beorn's and Brand's, and nobody else's (" + Cut(where[1], 700) + ")");
+
+            // raised: nothing loosens by itself, the task may loosen one, up to the card's limit
+            for (int i = 0; i < 2; i++)
+            {
+                Anew();
+                Runs(Card(five));
+                if (i == 0) Gives_(); else Gives_(Order("lord_beorn", "besiege", "castle_morgul", out string _), Order("lord_girion", "defend", "castle_hold", out string _));
+                PullBackAt(0.9);
+                window[i] = string.Join("\n", InWindow());
+                front[i] = FrontNow();
+            }
+            _check(Now?.PullBack == 0.9 && Works(_beorn, "pull_back") == 0.6 && Works(_girion, "strike_below") <= 0.6, "lieutenant.task-changed: a limit I raise loosens nothing under way (" + Works(_beorn, "pull_back") + ", " + Works(_girion, "strike_below") + ")");
+            _check(new[] { _beorn, _girion }.All(h => Times(window[1], h) == Times(window[0], h) && Times(front[1], h) == Times(front[0], h)), "contract 3, change: and nobody is named for it (" + Cut(window[1], 500) + " | " + Cut(front[1]) + ")");
+            Orders.HandOrder same = Under(_beorn);
+            Gives_(Order("lord_beorn", "adjust", null, out string _, "\"pull_back\": 0.8"));
+            _check(Works(_beorn, "pull_back") == 0.8 && ReferenceEquals(Under(_beorn), same), "contract 3, change: the task loosens it with new numbers (adjust), to 0.8 (" + Works(_beorn, "pull_back") + "; " + Held(_beorn) + ")");
+            Gives_(Order("lord_beorn", "adjust", null, out string _, "\"pull_back\": 2"));
+            Gives_(Order("lord_beorn", "adjust", null, out string _, "\"settings\": {\"pull_back\": 3}"));
+            _check(Works(_beorn, "pull_back") <= 0.9, "contract 3, change: never beyond the card's limit, 0.9 (" + Works(_beorn, "pull_back") + ")");
+            Gives_(Order("lord_beorn", "adjust", null, out string _, "\"pull_back\": 0.5"));
+            _check(Works(_beorn, "pull_back") == 0.5, "lieutenant.task-limit-in-orders: a stricter one it may always set (" + Works(_beorn, "pull_back") + ")");
+
+            // lowered, and raised again at once
+            Anew();
+            Runs(Card(five));
+            Gives_(Order("lord_beorn", "besiege", "castle_morgul", out string _));
+            PullBackAt(0.4, 0.6);
+            _check(Now?.PullBack == 0.6 && Works(_beorn, "pull_back") == 0.4, "lieutenant.task-changed: I lower it and raise it again at once: the siege stays at the lower one (" + Works(_beorn, "pull_back") + ")");
+
+            // an order that still waits for the clock, and a change that waits for my yes
+            Anew();
+            Runs(Card(five));
+            Tells(Number(NextMessage()), Gives(new[] { Order("lord_beorn", "besiege", "castle_morgul", out string _) }));
+            PullBackAt(0.4);
+            _check(Besieges(_beorn) && Works(_beorn, "pull_back") == 0.4, "lieutenant.task-limit-in-orders: an order that still waited for the clock when I changed the limit begins with the new one (" + Works(_beorn, "pull_back") + "; " + Held(_beorn) + ")");
+            WatchAnswers(Task("change", new JObject { ["pull_back"] = 0.3 }));
+            Clock();
+            Look();
+            double? yet = Works(_beorn, "pull_back");
+            Answer(Say("Yes."), Task("begin"));
+            Look();
+            Clock();
+            _check(yet == 0.4 && Works(_beorn, "pull_back") == 0.3, "lieutenant.task-changed: a change my lieutenant thinks of itself reaches the siege only once I have said yes (" + yet + " before, " + Works(_beorn, "pull_back") + " after)");
+
+            // what I agreed to beyond the card
+            string[] agreed = new string[2];
+            for (int i = 0; i < 2; i++)
+            {
+                Anew();
+                Runs(Card(five));
+                if (i == 1)
+                {
+                    Gives_(Order("lord_beorn", "besiege", "castle_ungol", out string _));
+                    Tells(Number(Out() ?? NextMessage()), "");
+                    Answer(Say("Yes, he may take it."), FrontTalkUnitDoors.Agree());
+                    Clock();
+                    Look();
+                }
+                FrontNow();
+                Mark();
+                double? his = i == 1 ? Works(_beorn, "pull_back") : null;
+                Orders.HandOrder siege = Under(_beorn);
+                PullBackAt(0.4);
+                agreed[i] = string.Join("\n", InWindow()) + "\n" + FrontNow();
+                if (i == 1) _check(Besieges(_beorn) && his != null && Works(_beorn, "pull_back") == his && ReferenceEquals(Under(_beorn), siege), "lieutenant.task-changed: the siege I agreed to beyond the card goes on by the limit I agreed to, " + his + " (" + Works(_beorn, "pull_back") + "; " + Held(_beorn) + ")");
+            }
+            _check(Times(agreed[1], _beorn) == Times(agreed[0], _beorn), "contract 3, change: and isn't among those that pull back earlier now (" + Cut(agreed[1], 700) + ")");
+
+            // over a save and a load
+            foreach (bool frame in new[] { false, true })
+            {
+                Anew();
+                Runs(Card(five));
+                Gives_(Order("lord_beorn", "besiege", "castle_morgul", out string _), Order("lord_girion", "defend", "castle_hold", out string _));
+                Hours(1);
+                if (frame) Answer(Say("They shall pull back at 0.4 of their strength."), Task("change", new JObject { ["pull_back"] = 0.4 })); else PullBackAt(0.4);
+                SaveAs("the limit changed");
+                double hour = _now;
+                Loaded(null, hour, () => CarryOn.AtLoad("the limit changed", hour));
+                Look();
+                Clock();
+                Hours(1);
+                _check(Now?.PullBack == 0.4 && Besieges(_beorn) && Works(_beorn, "pull_back") == 0.4 && Works(_girion, "strike_below") == 0.4, "lieutenant.task-changed: saved " + (frame ? "in the very frame of the change" : "after the change") + " and loaded, the orders go on by the new limit (" + Works(_beorn, "pull_back") + ", " + Works(_girion, "strike_below") + "; " + AllHeld() + "; " + State() + "; " + Cut(CarryOn.NoteFor("player_k")) + ")");
+            }
+
+            // enemies between the two limits stand near it: it lifts by the new one, at one of the next looks
+            Anew();
+            Leads(_gothmog, 215);
+            Runs(Card(five));
+            Gives_(Order("lord_beorn", "besiege", "castle_morgul", out string _));
+            Stands(_beorn, 118, 133);
+            Camps(_beorn, _morgul);
+            Hours(6);
+            bool Lies() => Besieges(_beorn) && Under(_beorn).Place == _morgul;   // his order, and what it has him do now: while he rides home after it he is still under it
+            bool holds = Lies();
+            PullBackAt(0.4);
+            bool yetThere = Lies();
+            Hours(6);
+            _check(holds && yetThere && !Lies(), "lieutenant.task-changed: half of Beorn's strength stands near his siege, more than the new limit and less than the old one: he has gone on for hours, isn't gone the moment I change it, and lifts the siege within the next hours (" + (holds ? "it went on, " : "it had ended before, ") + (yetThere ? "" : "it ended at once, ") + Held(_beorn) + ", now to " + Under(_beorn)?.Place?.StringId + ")");
+        }
+
+        /// <summary>The same for what comes next: it starts by the stricter limit, also when I have raised it again meanwhile; what I agreed to beyond the card starts by its own.</summary>
+        private void LimitComesNext()
+        {
+            string Then(string at, string more = "") => "\"then\": {\"do\": \"besiege\", \"at\": " + Q(at) + more + "}";
+            foreach ((double[] limits, string more, double by) in new[] { (new double[0], "", 0.6), (new[] { 0.4 }, "", 0.4), (new[] { 0.4, 0.6 }, "", 0.4), (new[] { 0.4 }, ", \"pull_back\": 0.3", 0.3), (new[] { 0.9 }, "", 0.6) })
+            {
+                Anew();
+                Runs();
+                Gives_(Order("lord_brand", "goto", "town_dale", out string _, Then("castle_morgul", more)));
+                PullBackAt(limits);
+                Stands(_brand, 160, 100, _town);
+                Hours(4);
+                string how = limits.Length == 0 ? "the card stays at 0.6" : "I set the card to " + string.Join(" and then to ", limits);
+                _check(Besieges(_brand) && Works(_brand, "pull_back") == by, "lieutenant.task-changed: the siege that comes next was given under 0.6" + (more.Length > 0 ? " with 0.3 of its own" : "") + ", and " + how + ": it starts with " + by + " (" + Works(_brand, "pull_back") + "; " + Held(_brand) + ")");
+            }
+            // two steps on
+            Anew();
+            Runs();
+            Gives_(Order("lord_brand", "goto", "town_dale", out string _, "\"then\": {\"do\": \"goto\", \"at\": \"castle_hold\", " + Then("castle_morgul") + "}"));
+            PullBackAt(0.4, 0.6);
+            Stands(_brand, 160, 100, _town);
+            Hours(3);
+            Stands(_brand, 100, 100, _castle);
+            Hours(3);
+            _check(Besieges(_brand) && Works(_brand, "pull_back") == 0.4, "lieutenant.task-changed: the same two steps on (" + Works(_brand, "pull_back") + "; " + Held(_brand) + ")");
+            // what I agreed to
+            Anew();
+            Runs();
+            Gives_(Order("lord_brand", "goto", "castle_far", out string _, Then("castle_morgul", ", \"pull_back\": 0.55")));
+            Tells(Number(Out() ?? NextMessage()), "");
+            Answer(Say("Yes, and then the siege."), FrontTalkUnitDoors.Agree());
+            Clock();
+            Look();
+            PullBackAt(0.4);
+            Stands(_brand, 400, 400, _far);
+            Hours(4);
+            _check(Besieges(_brand) && Works(_brand, "pull_back") == 0.55, "lieutenant.task-changed: what was to come next in an order I agreed to beyond the card starts by the limit I agreed to, 0.55 (" + Works(_brand, "pull_back") + "; " + Held(_brand) + ")");
         }
 
         // ---------- which of its orders reach the game ----------
@@ -2836,7 +3046,7 @@ namespace SmokeTest
                     Runs();
                     JObject m = NextMessage();
                     Tells(Number(m), had[0] == 'a' ? Gives(new[] { Order("lord_girion", "defend", "castle_hold", out string _) }) : "");
-                    if (!had.EndsWith("the clock", StringComparison.Ordinal)) { Clock(); Look(); }
+                    if (!had.EndsWith("the clock", StringComparison.Ordinal)) { Clock(); Look(); Hours(1); Tells(Number(Out() ?? NextMessage()), ""); Look(); }
                     PartyAIControls.PAICustomOrder mine = null;
                     if (way == "in the panel") mine = InThePanel(_girion, _far); else Calls(_girion);
                     SaveAs("as I order him");
