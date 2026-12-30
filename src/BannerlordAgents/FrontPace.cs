@@ -19,32 +19,39 @@ namespace BannerlordAgents
             internal bool Slowed;
             /// <summary>The danger that waited in the frame before, and the one I sped the game up for.</summary>
             internal int? Seen, SpedUp;
+            /// <summary>How the game ran last, a pause passed over (0: not known).</summary>
+            internal int Ran;
         }
 
         /// <summary>The mode the game is to have now; null: leave it as it is. danger: a number that is new for each danger.</summary>
         public static CampaignTimeControlMode? Next(State s, CampaignTimeControlMode mode, bool dangerWaits, int danger)
         {
-            // I paused it: what I press after that is the speed I want, and nothing is given back. (While my lieutenant's window or a scene holds the clock, Frame doesn't come here.)
-            if (mode == CampaignTimeControlMode.Stop || mode == CampaignTimeControlMode.FastForwardStop) s.Slowed = false;
+            const int normal = 1, fast = 2;
+            bool begins = s.Seen != danger;
+            int ran = s.Ran;
+            s.Seen = dangerWaits && On ? danger : (int?)null;
+            // it stands (a pause of mine, a menu, an encounter, a battle that is over): nothing is learnt from that. Back to the speed it had before, everything goes on as it was
+            if (!IsNormal(mode) && !IsFast(mode)) return null;
+            s.Ran = IsFast(mode) ? fast : normal;
             if (dangerWaits && On)
             {
-                bool begins = s.Seen != danger;
-                s.Seen = danger;
                 if (!IsFast(mode) || s.SpedUp == danger) return null;
-                if (!begins)
+                if (!begins && ran != fast)
                 {
-                    // slowed, or never fast since this danger waits, and fast now: that was my key
+                    // slowed, or not fast before this danger, and fast now: that was my key
                     s.SpedUp = danger;
                     s.Slowed = false;
                     return null;
                 }
                 s.Slowed = true;
+                s.Ran = normal;
                 return Normal(mode);
             }
-            s.Seen = null;
             if (!s.Slowed) return null;
             s.Slowed = false;
-            return IsNormal(mode) ? Fast(mode) : (CampaignTimeControlMode?)null;
+            if (!IsNormal(mode)) return null;
+            s.Ran = fast;
+            return Fast(mode);
         }
 
         private static bool IsNormal(CampaignTimeControlMode m) => m == CampaignTimeControlMode.StoppablePlay || m == CampaignTimeControlMode.UnstoppablePlay;

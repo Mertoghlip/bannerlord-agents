@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json.Linq;
 using BannerlordAgents.Tools;
 
 namespace BannerlordAgents
@@ -28,9 +29,9 @@ namespace BannerlordAgents
 
         /// <summary>
         /// Game's thread: the task that runs, said when it begins, after a load and after each change of its card; null when none does. The same task (by the hour it began) goes on from what was
-        /// read before. A load says null first.
+        /// read before. A load says null first, and gives what KeepForSave put into the save: the picture then is the hour before of the first one now, so that what was told isn't told again.
         /// </summary>
-        public static void Follow(FrontCard card)
+        public static void Follow(FrontCard card, JObject kept = null)
         {
             Followed old = _task;
             if (card == null) { _task = null; return; }
@@ -41,7 +42,69 @@ namespace BannerlordAgents
                 ClanLords = card.ClanLords, PullBack = card.PullBack, ReportDays = card.ReportDays, Since = card.Since, Stay = card.Stay, Given = card.Given
             };
             if (old != null && old.Card.Since == card.Since) old.Card = copy;
-            else _task = new Followed { Card = copy };
+            else _task = new Followed { Card = copy, Before = Kept(kept) };
+        }
+
+        // ---------- with the save ----------
+
+        /// <summary>
+        /// Game's thread: the front as it was read last, for the save, with how strong each danger and each host was when it was told (lieutenant.task-told-again). Null when nothing has been read.
+        /// Without the numbers the game gives a battle and we give a host: after a load they are others, and both are known again by their lords.
+        /// </summary>
+        public static JObject KeepForSave() => ToJson(Latest);
+
+        internal static JObject ToJson(FrontView v)
+        {
+            if (v == null) return null;
+            JObject With(params object[] pairs)
+            {
+                var o = new JObject();
+                for (int i = 0; i + 1 < pairs.Length; i += 2)
+                    if (pairs[i + 1] != null && !(pairs[i + 1] is double d && (double.IsNaN(d) || double.IsInfinity(d))) && !(pairs[i + 1] is bool b && !b)) o[(string)pairs[i]] = JToken.FromObject(pairs[i + 1]);
+                return o;
+            }
+            return new JObject
+            {
+                ["hours"] = v.Hours,
+                ["lords"] = new JArray(v.Lords.Select(l => With("id", l.Id, "name", l.Name, "besieging", l.Besieging, "in_battle", l.InBattle, "leads", l.Leads, "prisoner", l.Prisoner, "men", l.Men, "strength", l.Strength,
+                    "near", l.Near, "food", l.FoodDays, "party", l.Party, "army", l.Army, "inside", l.Inside, "attacked", l.Attacked == null ? null : l.Attacked == true ? "yes" : "no", "small", l.Small, "side", l.Side,
+                    "near_men", l.NearMen, "near_lords", l.NearLords, "reached", l.Reached, "told", l.Told, "told_beyond", double.IsInfinity(l.Told)))),
+                ["places"] = new JArray(v.Places.Select(p => With("id", p.Id, "name", p.Name, "ours", p.Ours, "besieged", p.Besieged, "by_us", p.BesiegedByUs, "host_near", p.HostNear, "food", p.FoodDays))),
+                ["hosts"] = new JArray(v.Hosts.Select(h => With("place", h.Place, "place_name", h.PlaceName, "lords", h.Lords, "men", h.Men, "strength", h.Strength, "x", h.X, "y", h.Y, "told", h.Told)))
+            };
+        }
+
+        /// <summary>That picture again; null for none, or one that can't be read.</summary>
+        internal static FrontView Kept(JObject o)
+        {
+            if (o == null) return null;
+            try
+            {
+                double Num(JToken t, double otherwise) => (double?)t ?? otherwise;
+                IEnumerable<JObject> Rows(string key) => (o[key] as JArray ?? new JArray()).OfType<JObject>();
+                return new FrontView
+                {
+                    Hours = Num(o["hours"], 0),
+                    Lords = Rows("lords").Select(l => new FrontView.Lord
+                    {
+                        Id = (string)l["id"], Name = (string)l["name"], Besieging = (string)l["besieging"], InBattle = (bool?)l["in_battle"] ?? false, Leads = (bool?)l["leads"] ?? false, Prisoner = (bool?)l["prisoner"] ?? false,
+                        Men = (int?)l["men"] ?? 0, Strength = Num(l["strength"], 0), Near = Num(l["near"], 0), FoodDays = Num(l["food"], double.PositiveInfinity), Party = (string)l["party"], Army = (string)l["army"],
+                        Inside = (string)l["inside"], Attacked = l["attacked"] == null ? (bool?)null : (string)l["attacked"] == "yes", Small = (bool?)l["small"] ?? false, Side = Num(l["side"], double.NaN),
+                        NearMen = (int?)l["near_men"] ?? 0, NearLords = (int?)l["near_lords"] ?? 0, Reached = (int?)l["reached"] ?? -1, Told = (bool?)l["told_beyond"] == true ? double.PositiveInfinity : Num(l["told"], double.NaN)
+                    }).ToList(),
+                    Places = Rows("places").Select(p => new FrontView.Place
+                    {
+                        Id = (string)p["id"], Name = (string)p["name"], Ours = (bool?)p["ours"] ?? false, Besieged = (bool?)p["besieged"] ?? false, BesiegedByUs = (bool?)p["by_us"] ?? false, HostNear = (bool?)p["host_near"] ?? false,
+                        FoodDays = Num(p["food"], double.PositiveInfinity)
+                    }).ToList(),
+                    Hosts = Rows("hosts").Select(h => new FrontView.Host
+                    {
+                        Place = (string)h["place"], PlaceName = (string)h["place_name"], Lords = (h["lords"] as JArray ?? new JArray()).Select(x => (string)x).ToList(), Men = (int?)h["men"] ?? 0, Strength = Num(h["strength"], 0),
+                        X = (float)Num(h["x"], 0), Y = (float)Num(h["y"], 0), Told = Num(h["told"], double.NaN)
+                    }).ToList()
+                };
+            }
+            catch (Exception e) { Diag.Error("the front's picture out of the save", e); return null; }   // then it begins anew, and what stands is told once more
         }
 
         private static List<string> Ids(List<string> ids) => ids == null ? new List<string>() : new List<string>(ids);

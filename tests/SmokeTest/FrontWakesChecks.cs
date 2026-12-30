@@ -143,6 +143,28 @@ namespace SmokeTest
             Says(new FrontView { Hours = 3 }, Host(2, 2000, "x", "y"), "host", "one that isn't there any more is news");
             Says(Host(3, 2000, "v", "w"), Host(2, 2000, "x", "y"), "host, host", "another host at the same place is another host, and the first is gone");
 
+            // over a save: what was told isn't told again, and a danger that doubled is
+            FrontView Saved(FrontView v) => FrontReading.Kept(Newtonsoft.Json.Linq.JObject.Parse(FrontReading.ToJson(v).ToString()));
+            FrontView told = Limit(2, 800);
+            Of(told, Limit(1, 100));
+            told.Hosts.Add(new FrontView.Host { Id = 7, Place = "keep", Lords = { "x", "y" }, Men = 2000, Strength = 3000, Told = 3000 });
+            told.Places.Add(new FrontView.Place { Id = "keep", Name = "Keep", Ours = true, Besieged = true, FoodDays = 2 });
+            FrontView After(double near, double host)
+            {
+                FrontView v = Limit(3, near);
+                v.Hosts.Add(new FrontView.Host { Id = 1, Place = "keep", Lords = { "x", "y" }, Men = 2000, Strength = host });
+                v.Places.Add(new FrontView.Place { Id = "keep", Name = "Keep", Ours = true, Besieged = true, FoodDays = 2 });
+                return v;
+            }
+            Says(After(900, 3100), Saved(told), "nothing", "a danger, a siege and a host told before the save aren't told again after a load");
+            Says(After(1600, 6000), Saved(told), "limit!, host", "one that has doubled since is");
+            Says(After(900, 3100), null, "limit!, siege!", "without a picture in the save the standing dangers are told");
+            Check(FrontReading.ToJson(null) == null && FrontReading.Kept(null) == null && FrontReading.Kept(Newtonsoft.Json.Linq.JObject.Parse("{\"lords\":[{\"men\":\"many\"}]}")) == null, "a front's news: no picture, or one that can't be read, is none");
+            FrontView beyond = Limit(2, 800);
+            foreach (FrontView.Lord l in beyond.Lords) l.Side = 0;
+            Of(beyond, Limit(1, 100));
+            Says(beyond, Saved(beyond), "nothing", "nobody of ours beside that many enemies: told once, over a save too");
+
             // lords and food
             FrontView free = FrontHour(1, FrontLord("a")), taken = FrontHour(2, FrontLord("a"));
             taken.Lords[0].Prisoner = true; taken.Lords[0].Leads = false; taken.Lords[0].Strength = 0;
@@ -425,7 +447,20 @@ namespace SmokeTest
             Is(Go(s, Mode.StoppablePlay, true, 2) == null && Go(s, Mode.StoppableFastForward, true, 2) == null, "sped up during a second danger that followed at once: that is my key too");
             s = new FrontPace.State();
             Go(s, Mode.StoppableFastForward, true, 1);
-            Is(Go(s, Mode.Stop, true, 1) == null && Go(s, Mode.StoppablePlay, true, 1) == null && Go(s, Mode.StoppablePlay, false, 1) == null, "paused by me and played again: that is the speed I want, also when the answer is there");
+            Is(Go(s, Mode.Stop, true, 1) == null && Go(s, Mode.StoppablePlay, true, 1) == null && Go(s, Mode.StoppablePlay, false, 1) == Mode.StoppableFastForward, "slowed, paused, and back at the speed the danger had set: the slowing goes on, and the answer gives fast back");
+            s = new FrontPace.State();
+            Go(s, Mode.StoppableFastForward, true, 1);
+            Is(Go(s, Mode.Stop, true, 1) == null && Go(s, Mode.Stop, false, 1) == null && Go(s, Mode.StoppablePlay, false, 1) == Mode.StoppableFastForward, "the same when the answer comes while it stands");
+            s = new FrontPace.State();
+            Go(s, Mode.StoppableFastForward, true, 1);
+            Go(s, Mode.Stop, true, 1);
+            Is(Go(s, Mode.StoppableFastForward, true, 1) == null && Go(s, Mode.StoppableFastForward, false, 1) == null, "slowed, paused, and I press fast: mine");
+            s = new FrontPace.State();
+            Go(s, Mode.StoppableFastForward, false, 0);
+            Is(Go(s, Mode.Stop, true, 1) == null && Go(s, Mode.StoppableFastForward, true, 1) == Mode.StoppablePlay, "fast before, and the danger begins while the game stands: back at fast it is slowed, for I pressed no other speed");
+            s = new FrontPace.State();
+            Go(s, Mode.StoppablePlay, false, 0);
+            Is(Go(s, Mode.Stop, true, 1) == null && Go(s, Mode.StoppableFastForward, true, 1) == null, "at normal speed before, and fast after the pause: mine");
             s = new FrontPace.State();
             Is(Go(s, Mode.Stop, true, 1) == null && Go(s, Mode.StoppableFastForward, true, 1) == null && Go(s, Mode.StoppableFastForward, true, 1) == null, "the game stands as the danger begins and I press fast: that is my key");
             s = new FrontPace.State();

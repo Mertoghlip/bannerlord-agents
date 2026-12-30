@@ -460,6 +460,7 @@
   kind: rule
   says: What lasts is told to a task once, when it begins. A danger or an enemy host is told again when it was over in between, or when it has grown by a set share since it was last told.
   uses: [lieutenant.task-news, lieutenant.task-danger, lieutenant.task-host, lieutenant.task-grown]
+  note: "What was told is kept with the save: after a load a danger or a host is told again only when it has grown by that share since."
 - id: lieutenant.task-grown
   kind: setting
   says: To how many times its strength when last told a danger or an enemy host must have grown before a task is told of it again.
@@ -510,7 +511,7 @@
   kind: rule
   says: While a danger of a task waits for its answer, the game runs at normal speed at most. When the answer is there or doesn't come, it goes on as fast as I had it. If I speed it up again meanwhile, it stays so for that danger.
   uses: [lieutenant.task-danger, lieutenant.task-slows-on]
-  note: "What I press while a danger waits counts for that danger in every case, also play after a pause of my own, or fast when it wasn't fast before."
+  note: "What I press while a danger waits counts for that danger when it is another speed than the one before: fast after it was slowed, or fast when it wasn't fast before the danger. Back from a pause, mine or one the game makes by itself (a menu, an encounter, a battle that is over), to the speed the danger had set, the slowing goes on, and the answer gives fast-forward back."
 - id: lieutenant.task-slows-on
   kind: setting
   says: Whether the game slows down for a danger of a task (1 yes, 0 no).
