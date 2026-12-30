@@ -1809,6 +1809,18 @@ The save's files are to be repaired, with the game closed and copies made first,
 
 **Looked at and right already.** Garrison, supply, rest, sell, goto, hold and relieve at the besieged place, and a guard taken up again at a load.
 
+## 93. Warnings from my own orders reached neither my lieutenant nor me (repaired Dec 30, tested outside the game only; my own game)
+
+**What happens.** An order that runs says what matters to it: a relief is coming, a storm is held back, a decision is asked for. When many orders spoke in the same hours, most of it was dropped without a word. My lieutenant then answered me from what was left.
+
+**Example.** The camp at Nanduhirion, 1091. Spring 14: the storm guard held the storm, and the camp asked twice for a decision on it. Summer 6, 04:00: 42 enemy lords, strength 19,156, were coming against our 18,225. Both times these lines were among those that got lost, behind dozens of others from 35 lords. The camp was attacked on Summer 6 at 12:00 and destroyed on Summer 9; 35 lords and 7,570 men were lost.
+
+**Cause.** `Lieutenant.Heard` kept the first six pieces of each bundle, whatever they said, and on fast-forward one bundle covers many hours. Of what was kept, a message carried the last twelve lines. Lines from orders also stood among the receipts and pushed those out. I was shown none of it, by my own wish of Nov 8 that the window shouldn't list what the game does with each order; a danger to an army was never meant by that.
+
+**Repair.** Nothing is dropped any more: news is sorted by what it says, drawn together, the gravest first, and counted as told only when my lieutenant has answered (`OrderNews.cs`, unit order-news). Orders name the kind of their news themselves (`Trigger.News`). A check reads every sentence of the order library, so that a new one can't come in unsorted. Rules lieutenant.news-*.
+
+**Not changed.** News alone still wakes nobody. Seeing to a front by itself is the next step, a front in my lieutenant's hands.
+
 # Small wording faults
 
 | # | Fault | Example | How often (run 20261205-1200-C2) | Later runs (doctrine / facts) | Cause | Fix |
