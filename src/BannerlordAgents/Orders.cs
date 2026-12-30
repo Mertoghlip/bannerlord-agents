@@ -3107,7 +3107,8 @@ namespace BannerlordAgents
             if (quiet) return;
             if (o.Source == "agent" && what != "issued")
             {
-                string line = "order " + what + ": " + (what == "ended" ? Names.Hero(o.Lord) + "'s " + (o.Tool ?? "order") + " ended: " + text : text) + (what == "reissued" ? "" : ".");
+                // an ending that only goes into the record is no order news (Notice.RecordOnly), so my lieutenant has it from its receipts alone: under a word of its own, for "order ended" is left out there
+                string line = (recordOnly && Lieutenant.IsRealm(o.Realm?.StringId) ? "order done" : "order " + what) + ": " + (what == "ended" ? Names.Hero(o.Lord) + "'s " + (o.Tool ?? "order") + " ended: " + text : text) + (what == "reissued" ? "" : ".");
                 string realmId = o.Realm?.StringId;
                 Background.Post("agent receipt", () => AgentChannel.Event(realmId, line));
             }

@@ -268,13 +268,14 @@
   note: "My yes of Dec 30, 2026. Until then it got only the first six of each bundle and, once there were too many, the last twelve of all. On Spring 14 and Summer 6, 1091 the warnings for the camp at Nanduhirion were among the lost ones."
 - id: lieutenant.news-grave
   kind: rule
-  says: "Grave is news of these: a relief for a place we besiege, a fight at our camp, a lord or an army of ours attacked, beaten or taken, a storm that is held back or waits for a decision, a place of ours besieged, and an order that failed."
+  says: "Grave is news of these, the gravest first: a relief for a place we besiege or a fight at our camp, a storm held back or waiting for a decision, a place of ours besieged or lost, a lord or an army attacked, beaten or taken, an order that failed."
   uses: [lieutenant.news]
-  note: An order that ended because it was done is no failed one. That a lord goes on as ordered, waits, rests or has long stayed inside isn't grave.
+  note: "An order that ended because it was done is no failed one. That a lord goes on as ordered, waits, rests or has long stayed inside isn't grave. A lord who rides to relieve another in a fight, or turns back from it, is news of a lord attacked. News of two kinds counts as the graver one. An order that ended undone has failed; a lord without food alone isn't grave."
 - id: lieutenant.news-together
   kind: rule
-  says: News that says the same of the same place or the same enemy is one line, whatever lords or numbers it names. It has the newest numbers and hour, and names the lords it holds for up to a set number, the others as a count.
+  says: News is one line when it says the same of the same place, the same enemy and the same kind of order, whatever our lords or the numbers in it. It has the newest numbers and hour, and names those lords up to a set number, the others as a count.
   uses: [lieutenant.news, lieutenant.news-names]
+  note: "Several lords riding to one fight are one line, also when their own orders are for different places. A relief for one place warned of twice is one line with the newest names. The two questions on the storm of one place, about the besieged realm's lords and about other realms' lords, stay two: each asks for another answer."
 - id: lieutenant.news-names
   kind: setting
   says: How many lords a line of order news drawn together names before it only counts them.
@@ -295,24 +296,26 @@
   uses: [lieutenant.news-lines, lieutenant.news-grave]
 - id: lieutenant.news-answered
   kind: rule
-  says: News counts as told only once my lieutenant has answered a message that held it. Until then the next one brings it again. A load leaves it with the game it was heard in.
+  says: News counts as told only once my lieutenant has answered a message that held it. Until then the next one brings it again, also when I load a save that has it. What was heard after that save stays with the game I left.
   uses: [lieutenant.news-none-lost, lieutenant.own-game]
 - id: lieutenant.news-for-me
   kind: rule
-  says: Of order news I see only the grave kind, drawn together, in my lieutenant's window and in the game's message log. From one hour come at most a set number of lines, and the last of them says how many more there are.
+  says: Of order news I see only the grave kind, drawn together, in my lieutenant's window and in the game's message log. Of what comes at one time I see at most a set number of lines, and the last of them says how many more there are.
   uses: [lieutenant.news-grave, lieutenant.news-together, lieutenant.news-my-lines, lieutenant.window]
   note: "Read more exactly for me on Dec 30, 2026: on Nov 8 I didn't want the window to list what the game did with each order. A danger to an army isn't that. Everything else stays out of it."
 - id: lieutenant.news-my-lines
   kind: setting
-  says: How many lines of grave order news from one hour I am shown at most.
+  says: How many lines of grave order news I am shown at most of what comes at one time.
   value: 3
   min: 1
   max: 20
   unit: lines
+  note: "Watched news and other grave news each have this number for themselves."
 - id: lieutenant.news-watched
   kind: rule
-  says: The order news of lords whom a watch follows is told in the same way, the gravest first and drawn together. It wakes my lieutenant as before, and what isn't shown line by line is counted.
+  says: The order news of lords whom a watch follows is told in the same way, as that watch's news and not a second time beside it. It wakes my lieutenant as before, and I see no more lines of it at one time than of other grave news.
   uses: [lieutenant.watch, lieutenant.news-together, lieutenant.news-grave]
+  note: "Those lines stay out of the conversation's last lines too. What my lieutenant hadn't answered yet comes back after a load, once, as watch news or as order news."
 - id: lieutenant.news-no-new-right
   kind: rule
   says: Outside a task I handed over, order news alone doesn't wake my lieutenant, however grave it is, and lets it do nothing it may not do anyway.

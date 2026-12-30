@@ -267,7 +267,7 @@ namespace BannerlordAgents.WarRoom
                     foreach (JsonNode e in waiting) sb.AppendLine("(your ruler said just before) \"" + Str(e) + "\"");
                 if (refused)
                     sb.AppendLine("Your ruler took these orders for given. Tell them now in one short sentence what did not go through and why, and what you would do instead if anything. An order your ruler has since changed or that no longer matters needs no word.");
-                if (news || !refused) sb.AppendLine("Your ruler saw each line of WHAT YOUR WATCHES TURNED UP at the top of the screen as it happened. Report it to them now (Watches, in your instructions): what it means in a sentence or two, with the numbers that matter. Mend or end your watches in \"watch\" if this calls for it.");
+                if (news || !refused) sb.AppendLine("Your ruler saw WHAT YOUR WATCHES TURNED UP as it happened, of the order news of lords you follow only the first lines. Report it to them now (Watches, in your instructions): what it means in a sentence or two, with the numbers that matter. Mend or end your watches in \"watch\" if this calls for it.");
                 sb.AppendLine("Nothing you give in this answer is carried out: anything you would have done goes in \"propose\" and waits for their yes.");
                 return;
             }
@@ -302,7 +302,7 @@ namespace BannerlordAgents.WarRoom
             }
             if (chat["watch_news"] is JsonArray news && news.Count > 0)
             {
-                sb.AppendLine("WHAT YOUR WATCHES TURNED UP SINCE YOUR LAST ANSWER (oldest first; your ruler saw each as it happened)");
+                sb.AppendLine("WHAT YOUR WATCHES TURNED UP SINCE YOUR LAST ANSWER (oldest first, then the order news of lords you follow, the gravest first; your ruler saw each as it happened, of that order news the first lines)");
                 foreach (JsonNode l in news) sb.AppendLine("- " + Str(l));
                 sb.AppendLine();
             }
@@ -321,7 +321,7 @@ namespace BannerlordAgents.WarRoom
         private static void OrderNews(StringBuilder sb, JsonObject chat)
         {
             if (chat["order_news"] is not JsonArray news || news.Count == 0) return;
-            sb.AppendLine("ORDER NEWS SINCE YOUR LAST ANSWER (what the game said of orders in force and ended: the grave first, then the newest; news alike is one line with its newest numbers, and each piece stands word for word in conversation.txt)");
+            sb.AppendLine("ORDER NEWS SINCE YOUR LAST ANSWER (what the game said of orders in force and ended: the grave first, the gravest kind before the next, then the newest of the rest; news alike is one line with its newest numbers, and each piece stands word for word in conversation.txt)");
             foreach (JsonNode l in news) sb.AppendLine("- " + Str(l));
             if (news.Any(l => Str(l)?.Contains("GRAVE, ", StringComparison.Ordinal) == true)) sb.AppendLine("(Your ruler saw the gravest of these as they came. News is no order: what you would do about it, unless your ruler's words ask for it, you propose.)");
             sb.AppendLine();
@@ -627,8 +627,9 @@ namespace BannerlordAgents.WarRoom
         /// <summary>How many receipts a message shows at most: a first one, and a later one of those since the last answer.</summary>
         private const int OpeningReceipts = 12, LaterReceipts = 60;
 
-        /// <summary>An order that speaks while it runs writes into receipts.log too ("tool: ..."); that is order news and comes by itself (order_news).</summary>
-        private static readonly Regex Speaks = new Regex(@"^(?:\d\d:\d\d:\d\d\s+)?tool: ", RegexOptions.CultureInvariant);
+        /// <summary>What an order says while it runs or as it ends goes into receipts.log too ("tool: ...", "order ended: ..."); that is order news and comes by itself (order_news).
+        /// "order done: ..." is none: a lord who joined an army as ordered, or was called into one. It stays among the receipts.</summary>
+        private static readonly Regex Speaks = new Regex(@"^(?:\d\d:\d\d:\d\d\s+)?(?:tool|order ended): ", RegexOptions.CultureInvariant);
 
         /// <summary>
         /// What receipts.log says of the orders given and refused, the newest so many (most), with a line on how many more there are; after: only those after this line, the last a message showed

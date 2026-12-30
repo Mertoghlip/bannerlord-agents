@@ -35,10 +35,10 @@ namespace BannerlordAgents.WarRoom
                 b.Write(1, "How do we stand?");
                 Tell(b, relief, waited);
                 string first = b.Answer(talk);
-                b.Write(2, "And now?");
+                b.Write(2, "And now?", taken: 1);   // as the game says it: told only by the files' times, a message written in the same instant as the answer can pass for one sent before it
                 Tell(b, relief, waited);
                 string later = b.Answer(talk);
-                b.Write(3, "", kind: "watch");
+                b.Write(3, "", kind: "watch", taken: 2);
                 Tell(b, relief, waited);
                 string wake = b.Answer(talk);
                 var single = new OverlapBench(root, "news-single", continuous: false);
@@ -61,20 +61,24 @@ namespace BannerlordAgents.WarRoom
 
                 // the receipts: hundreds of lines of orders speaking between them
                 string log = Path.Combine(b.Channel, "receipts.log");
-                void Speaks(int many) => File.AppendAllText(log, string.Concat(Enumerable.Range(0, many).Select(i => "09:00:0" + i % 10 + "  tool: Imák waited " + i + " hours near Nanduhirion; 5 of 6 lords came. Besieging now.\n")));
+                void Speaks(int many) => File.AppendAllText(log, string.Concat(Enumerable.Range(0, many).Select(i => "09:00:0" + i % 10 + (i % 3 == 0 ? "  order ended: Imák's rest ended: Besieging now.\n" : "  tool: Imák waited " + i + " hours near Nanduhirion; 5 of 6 lords came. Besieging now.\n"))));
                 b.Receipt(2, 1, "lord_M1_1 gift lord_E6_1", "APPLIED", "Thranduil gives 50,000 to Flói");
                 Speaks(300);
                 b.Receipt(2, 2, "lord_M6_5 besiege", "REFUSED", "he is in a battle");
                 Speaks(300);
                 b.Write(3, "Well?");
                 string receipts = b.Answer(talk);
-                Check(receipts.Contains("Thranduil gives 50,000 to Flói") && receipts.Contains("he is in a battle") && !receipts.Contains("tool: ") && !receipts.Contains("Besieging now") && !receipts.Contains("not shown here"),
+                Check(receipts.Contains("Thranduil gives 50,000 to Flói") && receipts.Contains("he is in a battle") && !receipts.Contains("tool: ") && !receipts.Contains("order ended: ") && !receipts.Contains("Besieging now") && !receipts.Contains("not shown here"),
                       "WHAT BECAME OF ORDERS: both receipts since the last answer, though six hundred lines of order news stand around them, and none of those");
                 Speaks(40);
                 b.Write(4, "Good.");
                 Check(b.Answer(talk).Contains("- Nothing new."), "only order news since: no receipt is new");
+                File.AppendAllText(log, "09:00:05  order done: Harl's join ended: joined Brenna's army.\n");
+                Speaks(5);   // so few that the last line shown before doesn't come again word for word
+                b.Write(5, "Is he there?");
+                Check(b.Answer(talk).Contains("Harl's join ended: joined Brenna's army"), "an ending that is no order news stands among the receipts");
                 for (int i = 1; i <= 75; i++) b.Receipt(4, i, "lord_" + i + " defend", "APPLIED", "number " + i + " of all");
-                b.Write(5, "And?");
+                b.Write(6, "And?");
                 string many = b.Answer(talk);
                 Check(many.Contains("(15 older ones since then not shown here: receipts.log has them)") && !many.Contains("number 15 of all") && many.Contains("number 16 of all") && many.Contains("number 75 of all"),
                       "more receipts than a message shows: the newest, and how many more there are");
@@ -84,7 +88,7 @@ namespace BannerlordAgents.WarRoom
                 b.Receipt(1, 1, "lord_a defend", "APPLIED", "the only one");
                 b.Write(1, "Hm?");
                 string opened = b.Answer(talk);
-                Check(opened.Contains("the only one") && opened.Contains("an older order ended") && !opened.Contains("tool: "), "a new conversation: the last receipts, looked for behind the order news");
+                Check(opened.Contains("the only one") && !opened.Contains("an older order ended") && !opened.Contains("tool: "), "a new conversation: the last receipts, looked for behind the order news");
 
                 // no answer: nothing is told
                 b.Receipt(1, 2, "lord_b defend", "REFUSED", "he is a prisoner");
