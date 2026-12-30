@@ -27,7 +27,10 @@ namespace BannerlordAgents
         public Func<string, bool> HostNear = _ => false;
         public Func<string, int> Guarding = _ => 0;
         public Func<string, string> GuardOf = _ => null;
-        /// <summary>The castle or town of ours nearest to that spot: a lord who pulls back may go there wherever it is. While nobody fills it, only the places on the card are compared.</summary>
+        /// <summary>
+        /// The castle or town of ours nearest to that spot that isn't besieged: a lord who pulls back may go there wherever it is. Null when none is free: then any of ours will do. While nobody fills it,
+        /// nobody knows which that is, and no order leads out of the area.
+        /// </summary>
         public Func<double[], string> NearestOurs;
         /// <summary>An order my lieutenant wrote itself, by its name (LieutenantWords.Own); null when there is none. A task gives none of them; this only says so in the reason.</summary>
         public Func<string, ToolDef> OwnOrder = _ => null;
@@ -141,8 +144,8 @@ namespace BannerlordAgents
             w = w ?? new FrontWorld();
             var lines = new List<string> { string.IsNullOrEmpty(Name) ? "A task without a name" : Name };
             if (!string.IsNullOrEmpty(Goal)) lines.Add("Goal: " + Goal);
-            lines.Add("Holds: " + (Hold.Count == 0 ? "no place" : w.Called(Hold) + (Stay == 0 ? "; no lord has to stay there" :
-                "; at least " + Stay + (Stay == 1 ? " lord stays" : " lords stay") + (Hold.Count > 1 ? " in each" : " there") + " while an enemy host is within a day's march")));
+            lines.Add("Holds: " + (Hold.Count == 0 ? "no place; in one that it comes to hold, " : w.Called(Hold) + "; ") + (Stay == 0 ? "no lord has to stay there" :
+                "at least " + Stay + (Stay == 1 ? " lord stays" : " lords stay") + (Hold.Count > 1 ? " in each" : " there") + " while an enemy host is within a day's march"));
             lines.Add("May take: " + (Take.Count == 0 ? "no place, so it lays no siege" : w.Called(Take)));
             if (Places.Count > 0) lines.Add("Also belongs to it: " + w.Called(Places));
             lines.Add("Lords (" + Lords.Count + "): " + (Lords.Count == 0 ? "none" : Text.List(Lords.Select(l => w.Called(l) + (w.OfMyClan(l) ? " (of your own clan)" : "") + (w.LeadsNow(l) ? "" : " (leads no party now)")).ToList())));
@@ -263,10 +266,11 @@ namespace BannerlordAgents
             if (string.IsNullOrEmpty(Goal)) faults.Add("the card doesn't say what the goal is");
             if (Hold.Count + Take.Count + Places.Count == 0) faults.Add("the card names no place, so nobody could be sent anywhere");
             if (Lords.Count == 0) faults.Add("the card names no lord");
+            bool Comes(string p, List<string> now, List<string> then) => In(now, p) && (then == null || !In(then, p));
             foreach (string p in All.Distinct(StringComparer.OrdinalIgnoreCase))
-                if (before != null && In(before.All, p) && (In(before.Hold, p) || !In(Hold, p))) continue;
-                else if (w.IdOf(p) == null || !w.IsPlace(p)) faults.Add(p + ": there is no such castle, town or village");
-                else if (In(Hold, p) && !w.Ours(p)) faults.Add(w.Called(p) + " isn't ours, so it can't be held");
+                if ((before == null || !In(before.All, p)) && (w.IdOf(p) == null || !w.IsPlace(p))) faults.Add(p + ": there is no such castle, town or village");
+                else if (Comes(p, Hold, before?.Hold) && !w.Ours(p)) faults.Add(w.Called(p) + " isn't ours, so it can't be held");
+                else if (Comes(p, Take, before?.Take) && w.Ours(p)) faults.Add(w.Called(p) + " is ours already, so it can't be taken");
             // a lord of my own clan is one I say yes to by name; clan_lords says only whether my lieutenant may think of others of them
             foreach (string l in Lords)
                 if (before != null && In(before.Lords, l)) continue;

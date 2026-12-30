@@ -155,7 +155,7 @@ namespace BannerlordAgents.WarRoom
             sb.AppendLine("From here on this conversation is your memory: your ruler's every message, your every answer and what you looked up stay in it until your next handover. "
                           + "Each later message brings only what is new (see \"How you are asked\" in your instructions).");
             sb.AppendLine();
-            string handover = NewestHandover(memDir, hours, out string date);
+            string handover = NewestHandover(memDir, hours, out string date, chat);
             if (handover != null)
             {
                 sb.AppendLine("YOUR HANDOVER (written by you, as of " + date + ")");
@@ -464,7 +464,11 @@ namespace BannerlordAgents.WarRoom
                 _talk.Save();
                 return null;
             }
-            if (!known || double.IsNaN(point) || point >= _talk.LastHours - 0.5)
+            // a save of another game than the one this conversation is of, though it is later by its hour: not carried on (Dec 30). It is this one's when it came through the session the conversation
+            // was in last, or through that of its last answer
+            List<KeyValuePair<string, double>> before = SaveHistory(chat);
+            bool elsewhere = known && !double.IsNaN(point) && point >= _talk.LastHours - 0.5 && _talk.HeldBy(before) == false && !Memory.InHistory(before, _talk.LoadId, _talk.LastHours - 0.5);
+            if (!elsewhere && (!known || double.IsNaN(point) || point >= _talk.LastHours - 0.5))
             {
                 _talk.LoadId = loadId;
                 _talk.Save();
@@ -481,8 +485,9 @@ namespace BannerlordAgents.WarRoom
                 _talk.LastHours = point;
                 _talk.Save();
                 Say("Memory: an earlier save was loaded (" + Program.When(point) + "): the conversation goes back to its answer of " + back + " (" + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens) and carries on from there.");
-                return "THE GAME WAS LOADED FROM AN EARLIER SAVE, of " + Program.When(point) + ". This conversation has been taken back to where it stood then, just after your answer of " + back
-                       + ": what was said, ordered and learned after that did not happen. Your orders in force are as they stood at that save.";
+                return (elsewhere ? "THE GAME WAS LOADED FROM A SAVE OF ANOTHER GAME than the one this conversation went on with, of " : "THE GAME WAS LOADED FROM AN EARLIER SAVE, of ") + Program.When(point) + ". This conversation has been taken back to where it stood then, just after your answer of " + back
+                       + (elsewhere ? ": what it went on with is of the other game, and what you said and ordered between that answer and this save it no longer holds. Your orders in force are as the report says."
+                                    : ": what was said, ordered and learned after that did not happen. Your orders in force are as they stood at that save.");
             }
             // the save's history last saw a handover (0.18.8): the next message begins the conversation that follows it, from it
             if (_talk.AfterHandover)
@@ -494,7 +499,7 @@ namespace BannerlordAgents.WarRoom
                 return null;
             }
             _talk.Unsent = null;   // of a game that did not happen
-            _talk.Reset("the game was loaded from a save of " + Program.When(point) + ", earlier than your last conversation reached, so what it held after that day did not happen; you begin from what you knew then");
+            _talk.Reset("the game was loaded from a save of " + Program.When(point) + (elsewhere ? ", of another game than the one your last conversation went on with, so what it held did not happen here" : ", earlier than your last conversation reached, so what it held after that day did not happen") + "; you begin from what you knew then");
             _talk.LoadId = loadId;
             _talk.LastHours = point;
             _talk.Save();
@@ -506,7 +511,7 @@ namespace BannerlordAgents.WarRoom
         /// The newest handover of the campaign written at or before this hour and not set aside, or null when there is none. Throws when the list or that handover is there and can't be read:
         /// it counted as none (until Dec 25), so a new conversation began with no memory, or with an older one, and nothing said so.
         /// </summary>
-        internal static string NewestHandover(string memDir, double hours, out string date)
+        internal static string NewestHandover(string memDir, double hours, out string date, JsonObject chat = null)
         {
             date = "";
             foreach (JsonObject h in ReadHandovers(memDir).AsEnumerable().Reverse())
@@ -514,6 +519,7 @@ namespace BannerlordAgents.WarRoom
                 if (h["void"] is JsonValue v && v.TryGetValue(out bool off) && off) continue;
                 double at = Hours(h["hours"]);
                 if (!double.IsNaN(hours) && !double.IsNaN(at) && at > hours + 0.5) continue;
+                if (!OfThisGame(h, chat)) continue;
                 if (h["begun"] != null) return null;   // a front was handed over here: the handovers before it are of another one (FrontRoom)
                 string file = Path.Combine(memDir, Str(h["file"]) ?? "");
                 string text = Str(h["file"]) != null ? Disk.Read(file) : null;
@@ -525,6 +531,10 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>Sets aside the handovers written after this hour (a save from before them was loaded); how many.</summary>
+        /// <summary>Was a handover, or a front's beginning, written in a session the loaded save came through? One from before Dec 30 doesn't say its session: it counts, as then.</summary>
+        internal static bool OfThisGame(JsonObject h, JsonObject chat)
+            => chat == null || SaveHistory(chat) is not List<KeyValuePair<string, double>> before || before.Count == 0 || Str(h["load"]) is not string load || load == Str(chat["load_id"]) || Memory.InHistory(before, load, Hours(h["hours"]));
+
         internal static int VoidHandoversAfter(string memDir, double hours)
         {
             List<JsonObject> all = ReadHandovers(memDir);
@@ -540,12 +550,12 @@ namespace BannerlordAgents.WarRoom
         }
 
         /// <summary>A handover kept: its text as handover-(time).md in the campaign's memory folder, and its line in the list.</summary>
-        internal static string KeepHandover(string memDir, string text, double hours, string date)
+        internal static string KeepHandover(string memDir, string text, double hours, string date, string load = null)
         {
             string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture), name = "handover-" + stamp + ".md";
             for (int k = 2; File.Exists(Path.Combine(memDir, name)); k++) name = "handover-" + stamp + "-" + k + ".md";
             Disk.Write(Path.Combine(memDir, name), text + "\n");
-            var line = new JsonObject { ["hours"] = double.IsNaN(hours) ? null : hours, ["date"] = date, ["file"] = name, ["written"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) };
+            var line = new JsonObject { ["hours"] = double.IsNaN(hours) ? null : hours, ["date"] = date, ["load"] = load, ["file"] = name, ["written"] = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture) };
             Disk.Append(Path.Combine(memDir, HandoverList), line.ToJsonString() + "\n");
             return name;
         }
@@ -668,7 +678,7 @@ namespace BannerlordAgents.WarRoom
                 r.Cost += r2.Cost;
             }
             // the conversation ends only with its handover written (Dec 23): refused, it carries on
-            bool kept = text != null && Disk.Keep("The handover", () => KeepHandover(_talkDir, text, hours, date));
+            bool kept = text != null && Disk.Keep("The handover", () => KeepHandover(_talkDir, text, hours, date, _talk.LoadId));
             string refused = text != null && !kept ? "its file could not be written" : null;
             if (kept)
             {

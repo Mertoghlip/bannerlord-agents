@@ -28,6 +28,7 @@ namespace BannerlordAgents.WarRoom
                 FrontNobodyWaits(root);
                 FrontErrors(root);
                 FrontLoads(root);
+                FrontOtherGame(root);
                 FrontRestart(root);
                 FrontHandovers(root);
                 FrontTask(root);
@@ -186,7 +187,7 @@ namespace BannerlordAgents.WarRoom
             string whole = FrontRoom.Extract("{\"say\": null, \"orders\": [{\"each\": [\"lord_a\", \"lord_b\"], \"do\": \"rest\", \"at\": \"town_x\"}, {\"lord\": \"lord_c\", \"do\": \"hold\"}], \"propose\": [{\"each\": [\"lord_a\"], \"do\": \"free\"}]}", false, out JsonObject many);
             Check(whole == null && many["orders"].ToJsonString() == "[{\"do\":\"rest\",\"at\":\"town_x\",\"lord\":\"lord_a\"},{\"do\":\"rest\",\"at\":\"town_x\",\"lord\":\"lord_b\"},{\"lord\":\"lord_c\",\"do\":\"hold\"}]" && many["propose"].ToJsonString() == "[{\"do\":\"free\",\"lord\":\"lord_a\"}]",
                   "one order written for several lords is one for each of them (" + many?["orders"]?.ToJsonString() + ")");
-            Check(FrontRoom.Extract("{\"say\": null, \"orders\": [{\"each\": [], \"do\": \"rest\"}]}", false, out _) != null && FrontRoom.Extract("{\"say\": null, \"orders\": [{\"each\": [1], \"do\": \"rest\"}]}", false, out _) != null, "one for nobody, or for no names, is asked for again");
+            Check(FrontRoom.Extract("{\"say\": null, \"orders\": [{\"each\": [], \"do\": \"rest\"}]}", false, out JsonObject nobody) == null && (nobody["orders"] as JsonArray).Count == 0 && FrontRoom.Extract("{\"say\": null, \"orders\": [{\"each\": [1], \"do\": \"rest\"}]}", false, out _) != null, "one for nobody is no order, one for no names is asked for again");
             // an answer that writes a name twice is one that can't be read, and it is told so: nothing breaks
             foreach (string twice in new[] { "{\"say\": \"a\", \"say\": \"b\", \"orders\": []}", "{\"say\": \"a\", \"orders\": [{\"lord\": \"lord_harl\", \"do\": \"defend\", \"at\": \"town_x\", \"at\": \"town_y\"}]}" })
                 Check(FrontRoom.Extract(twice, false, out JsonObject no) is string said && said.Contains("twice") && no == null && LieutenantRoom.ExtractAnswer(twice, out JsonObject none) is string also && also.Contains("twice") && none == null, "a name written twice in an answer: said, and nothing of it is taken");
@@ -224,6 +225,8 @@ namespace BannerlordAgents.WarRoom
             // the game may write its lists as plain text too
             Check(string.Join("|", FrontRoom.Lines(JsonNode.Parse("\"a\\nb\""))) == "a|b" && string.Join("|", FrontRoom.Lines(JsonNode.Parse("[\"a\\nb\", {\"Hours\": 2200000, \"Text\": \"c\", \"Danger\": true}]"))) == "- a|  b|- DANGER: " + Program.When(2200000) + ": c" && FrontRoom.Lines(null).Count == 0,
                   "a text, a list and news as the game writes them");
+            Check(string.Join("|", FrontRoom.Lines(JsonNode.Parse("[{\"number\": 4, \"text\": \"Harl: storm Stonewall\", \"why_not\": \"over the card\", \"at\": null}, {\"text\": \"d\", \"danger\": false, \"lord\": \"lord_harl\"}]"))) == "- 4: Harl: storm Stonewall (why not over the card)|- d (lord lord_harl)",
+                  "a proposal with its number, and what an item says beside its text");
             Room.GameRunningForTest = true;
             TimeSpan wait = GamePage.Wait;
             GamePage.Wait = TimeSpan.FromSeconds(3);
@@ -275,6 +278,20 @@ namespace BannerlordAgents.WarRoom
             Check((string)state["ForkAt"] == lastGood, "what got no answer is taken out of the conversation before the next message (" + (string)state["ForkAt"] + ", " + lastGood + ")");
             b.OnFront = _ => null;
             Check((bool)b.Answer(room, b.Message(7))["failed"], "a call that fails says so at once too");
+            Check((string)got["campaign"] == "camp" && (string)got["load_id"] == "L1" && (string)b.Got(true, 7)["campaign"] == "camp" && (string)b.Got(true, 7)["load_id"] == "L1", "the file says which campaign and which load it is for, a failed one too");
+
+            // "lord" beside "each": for whom is it? That order goes to nobody, the others go through, and the front reads so with its next message, once
+            b.OnFront = _ => "{\"say\": \"One.\\r\\nTwo.\", \"orders\": [{\"lord\": \"lord_a\", \"each\": [\"lord_b\", \"lord_c\"], \"do\": \"rest\", \"at\": \"town_x\"}, {\"each\": [\"lord_b\", \"LORD_B\", \" lord_c\"], \"do\": \"defend\", \"at\": \"town_x\"}, {\"each\": [], \"do\": \"rest\"}], \"propose\": [{\"lord\": \"lord_a\", \"each\": [\"lord_b\"], \"do\": \"free\"}]}";
+            before = b.Fronts.Count;
+            got = b.Answer(room, b.Message(8));
+            Check(b.Fronts.Count == before + 1 && string.Join(",", (got["orders"] as JsonArray).Select(o => (string)o["lord"] + " " + (string)o["do"])) == "lord_b defend,lord_c defend" && (got["propose"] as JsonArray).Count == 0 && (got["orders"] as JsonArray).All(o => o["each"] == null),
+                  "an order for \"lord\" and \"each\" at once goes to nobody, one for nobody is none, and each lord gets his once (" + got["orders"].ToJsonString() + ")");
+            Check((string)got["say"] == "One." && (string)got["detail"] == "Two.", "only the first line of \"say\" stands there");
+            b.OnFront = _ => FrontBench.Quiet;
+            b.Answer(room, b.Message(9));
+            string why = b.Fronts.Last().Prompt;
+            b.Answer(room, b.Message(10));
+            Check(why.Contains("NOT GIVEN, of your answer to message #8") && why.Contains("\"rest\" at town_x") && why.Contains("\"free\"") && !b.Fronts.Last().Prompt.Contains("NOT GIVEN"), "and it reads that with its next message, once");
         }
 
         // lieutenant.task-own-talk
@@ -399,6 +416,50 @@ namespace BannerlordAgents.WarRoom
             Directory.Delete(lists, true);
         }
 
+        // lieutenant.task-with-the-save, and my own talk
+        private static void FrontOtherGame(string root)
+        {
+            // a save of another game that is later than all this conversation knows: it isn't carried on as if that game were this one, my own talk with the lieutenant neither
+            JsonObject Other(JsonObject m)
+            {
+                m["loaded_at"] = 131;
+                m["load_id"] = "L9";
+                m["hours"] = 132;
+                m["save_history"] = JsonNode.Parse("{\"before\": [{\"load\": \"L1\", \"until\": 131}]}");
+                return m;
+            }
+            var o = new FrontBench(root, "other-game");
+            FrontRoom others = o.NewRoom();
+            o.Answer(others, o.Message(1, "begin", 100));
+            o.Answer(others, o.Message(2, "news", 110));
+            JsonObject away = o.Message(3, "news", 112, "L2");
+            away["loaded_at"] = 111;
+            away["save_history"] = JsonNode.Parse("{\"before\": [{\"load\": \"L1\", \"until\": 111}]}");
+            o.Answer(others, away);
+            o.Answer(others, Other(o.Message(4)));
+            FrontBench.Call c = o.Fronts.Last();
+            Check(c.Prompt.Contains("A SAVE OF ANOTHER GAME") && (string)c.State["ForkAt"] == "u2", "a save of a game I had left, later than this one: the front's conversation goes back to where the two parted (" + (string)c.State["ForkAt"] + ")");
+            o.Answer(others, o.Message(5, "news", 133, "L9"));
+            Check(!o.Fronts.Last().Prompt.Contains("ANOTHER GAME") && o.Fronts.Last().State["ForkAt"] == null, "and goes on from there");
+            var his = new LieutenantRoom(o.C, Path.Combine(o.Dir, "logs"));
+            void Mine(int n, double hours, string load, JsonNode history)
+            {
+                o.Write(o.Channel, new JsonObject { ["number"] = n, ["said"] = "And now?", ["date"] = "Summer 4, 1091, 09:00", ["hours"] = hours, ["campaign"] = "camp", ["realm"] = "new_kingdom", ["load_id"] = load, ["loaded_at"] = load == "L1" ? 80 : hours, ["history"] = new JsonArray(), ["history_total"] = 0, ["save_history"] = history });
+                his.Answer(LieutenantRoom.ReadChat(o.Channel));
+            }
+            int from = o.Fronts.Count;
+            Mine(1, 100, "L1", null);
+            string first = (string)JsonNode.Parse(Room.ReadShared(Directory.GetFiles(Path.Combine(o.Dir, "memory"), "conversation.json", SearchOption.AllDirectories)[0]))["LastUuid"];
+            Mine(2, 111, "L2", JsonNode.Parse("{\"before\": [{\"load\": \"L1\", \"until\": 110}]}"));
+            Check(o.Mine.Last().Prompt.Contains("THE GAME WAS LOADED AGAIN"), "my own talk: the same game loaded later on is carried on");
+            Mine(3, 131, "L9", JsonNode.Parse("{\"before\": [{\"load\": \"L1\", \"until\": 131}]}"));
+            Check(o.Mine.Last().Prompt.Contains("A SAVE OF ANOTHER GAME") && (string)o.Mine.Last().State["ForkAt"] == first && o.Fronts.Count == from, "my own talk goes back in the same way (" + (string)o.Mine.Last().State["ForkAt"] + ", " + first + ")");
+            string kept = Path.Combine(o.Dir, "handovers-kept");
+            Directory.CreateDirectory(kept);
+            LieutenantRoom.KeepHandover(kept, "HANDOVER of the game I left.", 120, "Summer 5", "L2");
+            Check(LieutenantRoom.NewestHandover(kept, 131, out _, Other(o.Message(1))) == null && LieutenantRoom.NewestHandover(kept, 131, out _, o.Message(1, "news", 131, "L2")) != null, "nor is a handover of another game taken for this one's");
+        }
+
         private static void FrontRestart(string root)
         {
             var b = new FrontBench(root, "restart");
@@ -448,8 +509,8 @@ namespace BannerlordAgents.WarRoom
             Battle();
             Check(Until(() => File.Exists(Path.Combine(b.Dir, "memory-front", "camp", "lieutenant-handovers.jsonl")) && File.ReadAllText(Path.Combine(b.Dir, "memory-front", "camp", "lieutenant-handovers.jsonl")).Contains("handover-")), "one that has grown long is");
             string asked = b.Fronts.Last().Prompt;
-            Check(asked.StartsWith(FrontRoom.Mark, StringComparison.Ordinal) && asked.Contains("WRITE YOUR HANDOVER NOW") && asked.Contains("It holds Northgate.") && asked.Contains("- Harl [lord_harl]: defend Northgate") && !asked.Contains("lord_far") && !asked.Contains("conversation.txt"),
-                  "asked for in the front's own words, with its card and its lords' orders");
+            Check(asked.StartsWith(FrontRoom.Mark, StringComparison.Ordinal) && asked.Contains("WRITE YOUR HANDOVER NOW") && !asked.Contains("It holds Northgate.") && asked.Contains("- Harl [lord_harl]: defend Northgate") && !asked.Contains("lord_far") && !asked.Contains("conversation.txt"),
+                  "asked for in the front's own words, with its lords' orders; its card stands in the conversation");
             b.Ask(b.Message(3));
             Until(() => b.Got(true, 3) != null);
             Check(b.Fronts.Last().Prompt.Contains("A NEW CONVERSATION ABOUT THIS FRONT BEGINS") && b.Fronts.Last().Prompt.Contains("This one is the front's.") && b.Fronts.Last().Session != b.Fronts.First().Session, "the next conversation begins from it");
@@ -525,6 +586,13 @@ namespace BannerlordAgents.WarRoom
             Check(w.Got(false, 2)["task"] == null && w.Mine.Last().Prompt.Contains("THE FRONT IN YOUR LAST ANSWER WAS LEFT OUT") && w.Got(false, 3)["task"] != null, "written all the same, it is left out and the next message says why; taking one back always goes through");
             JsonObject refused = w.Answer(w.NewRoom(), w.Message(1, "begin"));
             Check((bool)refused["failed"] && w.Fronts.IsEmpty, "and a front's message is answered at once with none, without a call");
+
+            // one whose memory is written anew each time has no conversation to keep that with: its next message begins with it, once
+            var f = new FrontBench(root, "task-without-written", instructions: false, settings: "memory = written\ncouncil = off\nroute_tool = off\n");
+            var fresh = new LieutenantRoom(f.C, Path.Combine(f.Dir, "logs"));
+            f.OnMine = p => f.Mine.Count == 1 ? "{\"say\": \"I take it.\", \"task\": {\"do\": \"card\", \"card\": {}}}" : "{\"say\": \"Sorry.\"}";
+            for (int n = 1; n <= 3; n++) { f.Say(n, "Take the north."); fresh.Answer(LieutenantRoom.ReadChat(f.Channel)); }
+            Check(f.Got(false, 1)["task"] == null && f.Mine.Count(p => p.Prompt.Contains("THE FRONT IN YOUR LAST ANSWER WAS LEFT OUT")) == 1 && f.Mine.ElementAt(1).Prompt.Contains("warroom-front.md"), "with a memory written anew each time it reads that with its next message too");
         }
     }
 }

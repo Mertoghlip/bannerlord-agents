@@ -1056,6 +1056,7 @@ namespace BannerlordAgents
             }
             drop = LieutenantRules.InBattle(BattleWords, n, _pending != null, extras, ref carry, drop, ref orders, ref propose, out bool heldBack);
             if (heldBack) LieutenantWindow.Add("(You wrote this in a battle, while a proposal waited here. So nothing was given: it waits for your answer.)", Aside, true);
+            if (carry) orders = FrontTalk.WithoutYes(orders, n);   // Dec 30: my yes to what a front asked for, where its order is written out: it goes out as the front's own
             // Dec 30: gold, grain or another realm that a front in its hands had asked for, with my yes to it: from here on like its own orders and acts of that kind
             if (FrontTalk.HandedOn(out JArray handed, out JArray acts))
             {
@@ -1314,7 +1315,7 @@ namespace BannerlordAgents
                 {
                     LieutenantGold.Over(order);
                     LieutenantGrain.Over(order);
-                    FrontTalk.MyOrder(order, chat, status, reason);   // Dec 30: a lord of a front I order myself leaves it, but for an order the front asked my yes for
+                    if (status == "applied" || status == "posted") FrontTalk.MyOrder(order, chat);   // Dec 30: a lord of a front I order myself leaves it
                     if (status == "refused") Say("(" + (reason ?? "an order for " + lord + " was refused") + ")", Refused, !LieutenantGold.Changed(order) && !LieutenantGrain.Changed(order), about);
                     else if (status == "applied" && reason != null && reason.Contains(Garrisons.Projects.NoGold)) Say("(" + reason + ")", Refused, !LieutenantGold.Changed(order), about);
                     // gold of mine: kept in the call that paid it, so that no save falls between the two
@@ -1360,7 +1361,6 @@ namespace BannerlordAgents
             foreach (AgentChannel.AgentOrder order in orders) order.Siblings = orders;   // Dec 7: a join beside the gather that forms its army
             LieutenantGold.Agree(chat, late, orders, realmId);   // Dec 24: gifts from my own purse, which only these orders can make
             LieutenantGrain.Agree(chat, late, orders, realmId);   // Dec 30: and grain from my own inventory
-            FrontTalk.Agree(orders);   // and my yes to what a front in its hands asked for, where it writes the order out
             Diag.Count("lieutenant:orders carried out", i);
             int d = 0;
             var acts = new List<KeyValuePair<DiploAct, string>>();

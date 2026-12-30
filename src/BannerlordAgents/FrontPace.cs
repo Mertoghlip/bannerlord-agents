@@ -21,6 +21,8 @@ namespace BannerlordAgents
             internal int? Seen, SpedUp;
             /// <summary>How the game ran last, a pause passed over (0: not known).</summary>
             internal int Ran;
+            /// <summary>The fast speed I had when it was slowed.</summary>
+            internal CampaignTimeControlMode Had;
         }
 
         /// <summary>The mode the game is to have now; null: leave it as it is. danger: a number that is new for each danger.</summary>
@@ -44,6 +46,7 @@ namespace BannerlordAgents
                     return null;
                 }
                 s.Slowed = true;
+                s.Had = mode;
                 s.Ran = normal;
                 return Normal(mode);
             }
@@ -51,12 +54,14 @@ namespace BannerlordAgents
             s.Slowed = false;
             if (!IsNormal(mode)) return null;
             s.Ran = fast;
-            return Fast(mode);
+            return Normal(s.Had) == mode ? s.Had : Fast(mode);
         }
 
         private static bool IsNormal(CampaignTimeControlMode m) => m == CampaignTimeControlMode.StoppablePlay || m == CampaignTimeControlMode.UnstoppablePlay;
-        private static bool IsFast(CampaignTimeControlMode m) => m == CampaignTimeControlMode.StoppableFastForward || m == CampaignTimeControlMode.UnstoppableFastForward;
-        private static CampaignTimeControlMode Normal(CampaignTimeControlMode m) => m == CampaignTimeControlMode.UnstoppableFastForward ? CampaignTimeControlMode.UnstoppablePlay : CampaignTimeControlMode.StoppablePlay;
+        private static bool IsFast(CampaignTimeControlMode m) => m == CampaignTimeControlMode.StoppableFastForward || Unstoppable(m);
+        // the last one is set by nothing in the game of 1.4.8 (a wait in a town runs at the ordinary one); it runs as fast
+        private static bool Unstoppable(CampaignTimeControlMode m) => m == CampaignTimeControlMode.UnstoppableFastForward || m == CampaignTimeControlMode.UnstoppableFastForwardForPartyWaitTime;
+        private static CampaignTimeControlMode Normal(CampaignTimeControlMode m) => Unstoppable(m) ? CampaignTimeControlMode.UnstoppablePlay : CampaignTimeControlMode.StoppablePlay;
         private static CampaignTimeControlMode Fast(CampaignTimeControlMode m) => m == CampaignTimeControlMode.UnstoppablePlay ? CampaignTimeControlMode.UnstoppableFastForward : CampaignTimeControlMode.StoppableFastForward;
 
         private static Campaign _of;

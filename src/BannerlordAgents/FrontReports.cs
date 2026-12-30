@@ -10,9 +10,10 @@ namespace BannerlordAgents
     internal sealed class FrontOrder
     {
         /// <summary>
-        /// It waits for the clock; the game took it; the game refused it; it wasn't given, for the front had changed; it waits for my yes; I said yes, and it went the way my lieutenant's own of that kind go.
+        /// It waits for the clock; the game took it; the game refused it; it wasn't given, for the front had changed; it waits for my yes; I said yes, and it went the way my lieutenant's own of that kind go;
+        /// I said no.
         /// </summary>
-        public const string Waits = "waits", Taken = "taken", Refused = "refused", Dropped = "dropped", Asked = "asked", Handed = "handed";
+        public const string Waits = "waits", Taken = "taken", Refused = "refused", Dropped = "dropped", Asked = "asked", Handed = "handed", Declined = "declined";
 
         /// <summary>The message of the task whose answer held it, and which of its orders it is.</summary>
         public int Chat, Index;
@@ -21,23 +22,26 @@ namespace BannerlordAgents
         /// <summary>The lord it is for, by his id, and the order as I read it.</summary>
         public string Lord, Words;
         public string State = Waits, Why;
+        /// <summary>What the card's rules had to say beside it, though they allowed it; null for nothing.</summary>
+        public string Note;
         public double Hours;
         /// <summary>A report has named it as given and not begun yet: what the game makes of it is told.</summary>
         public bool Reported;
-        /// <summary>As a proposal: its number, which no other of this task has, and the newest message I had written when it was shown to me. Only a later one can be my yes to it.</summary>
-        public int Number, Shown = -1;
-        /// <summary>I said yes to it: by its number, or (ByLieutenant) with the same order written out in my lieutenant's answer, which then went out among that one's orders.</summary>
-        public bool Agreed, ByLieutenant;
+        /// <summary>As a proposal: its number, which no other of this task has.</summary>
+        public int Number;
+        /// <summary>I said yes to it, by its number or with the same order written out, in message YesIn of mine.</summary>
+        public bool Agreed;
+        public int YesIn = -1;
         /// <summary>The order as it was written.</summary>
         public JObject Order;
 
-        public JObject ToJson() => new JObject { ["chat"] = Chat, ["index"] = Index, ["run"] = Run, ["lord"] = Lord, ["words"] = Words, ["state"] = State, ["why"] = Why, ["hours"] = Hours, ["number"] = Number, ["shown"] = Shown, ["agreed"] = Agreed, ["by_lieutenant"] = ByLieutenant, ["order"] = Order?.DeepClone() };
+        public JObject ToJson() => new JObject { ["chat"] = Chat, ["index"] = Index, ["run"] = Run, ["lord"] = Lord, ["words"] = Words, ["state"] = State, ["why"] = Why, ["note"] = Note, ["hours"] = Hours, ["number"] = Number, ["agreed"] = Agreed, ["order"] = Order?.DeepClone() };
 
         public static FrontOrder Read(JObject o) => new FrontOrder
         {
             Chat = (int?)o["chat"] ?? -1, Index = (int?)o["index"] ?? 0, Run = (int?)o["run"] ?? 0, Lord = (string)o["lord"], Words = (string)o["words"] ?? "an order",
-            State = (string)o["state"] ?? Taken, Why = (string)o["why"], Hours = (double?)o["hours"] ?? 0, Number = (int?)o["number"] ?? 0, Shown = (int?)o["shown"] ?? -1, Agreed = (bool?)o["agreed"] ?? false,
-            ByLieutenant = (bool?)o["by_lieutenant"] ?? false, Order = o["order"] as JObject
+            State = (string)o["state"] ?? Taken, Why = (string)o["why"], Note = (string)o["note"], Hours = (double?)o["hours"] ?? 0, Number = (int?)o["number"] ?? 0, Agreed = (bool?)o["agreed"] ?? false,
+            Order = o["order"] as JObject
         };
     }
 
@@ -138,7 +142,9 @@ namespace BannerlordAgents
         internal static string News(FrontNews n) => (n.Danger ? "DANGER, " : "") + Text.When(n.Hours) + ": " + (n.Text ?? "").Trim();
 
         /// <summary>What became of an order it gave before, by what the game said (lieutenant.task-report-true). held: the run its lord is on now (0: none).</summary>
-        internal static string Became(FrontOrder o, int held)
+        internal static string Became(FrontOrder o, int held) => Came(o, held) + (string.IsNullOrWhiteSpace(o.Note) ? "" : " " + o.Note.Trim().TrimEnd('.') + ".");
+
+        private static string Came(FrontOrder o, int held)
         {
             string from = (o.Agreed ? "your ruler said yes to " : "") + o.Words + " (your answer to #" + o.Chat + ")", why = (o.Why ?? "").Trim().TrimEnd('.');
             switch (o.State)
@@ -146,6 +152,7 @@ namespace BannerlordAgents
                 case FrontOrder.Waits: return from + ": it still waits for the game's clock, so it hasn't begun.";
                 case FrontOrder.Refused: return from + ": REFUSED by the game: " + why + ".";
                 case FrontOrder.Dropped: return from + ": NOT GIVEN: " + why + ".";
+                case FrontOrder.Declined: return "your ruler said no to " + from + ".";
                 case FrontOrder.Handed: return from + ": it went the way of your ruler's own dealings of that kind. What becomes of it is told in your other conversation with your ruler.";
                 case FrontOrder.Asked: return from + ": NOT GIVEN; it waits for your ruler's yes" + (why.Length > 0 ? ": " + why : "") + ".";
                 default:
@@ -202,6 +209,8 @@ namespace BannerlordAgents
                 lines.Add(h.Name + " [" + id + "] (" + h.Kind + ", " + what + "): " + string.Join("; ", parts) + ".");
             }
             if (places.Count > MostPlaces) lines.Add("And " + (places.Count - MostPlaces) + " more places of the card; the report has them.");
+            List<SettlementRow> walled = w.S.Settlements.Where(h => h.Faction == w.Realm && World.IsFort(h)).ToList();
+            if (walled.Count > 0 && walled.All(w.Besieged)) lines.Add("NONE OF YOUR CASTLES AND TOWNS IS FREE OF A SIEGE: whoever pulls back may go to any of them.");
             lines.AddRange(OnTheWay(w, card.Lords));
             bool Near(PartyRow r) => places.Select(w.Holding).Any(h => h != null && (h.X - r.X) * (h.X - r.X) + (h.Y - r.Y) * (h.Y - r.Y) <= around * around);
             List<PartyRow> foes = w.Enemies.Where(r => r.Kind == "lord" && !r.Attached && w.Visible(r) && Near(r)).OrderByDescending(World.StrengthOf).ToList();
@@ -255,7 +264,9 @@ namespace BannerlordAgents
             bool There(PartyRow r) => r.Besieging == place || r.InSettlement == place || (r.X - x) * (r.X - x) + (r.Y - y) * (r.Y - y) <= close * close;
             bool Bound(PartyRow r) => bound.Contains(r.Id) || r.Besieging == place || Rides(r) == place;
             int Heads(PartyRow r) => 1 + ours.Count(m => m.Attached && m.ArmyLeader == r.Id);
-            string Who(PartyRow r) => (r.Name ?? r.Id) + (Heads(r) > 1 ? "'s army of " + Heads(r) + " lords" : "");
+            // an army once, with each of its lords by his name
+            List<string> With(PartyRow r) => ours.Where(m => m.Attached && m.ArmyLeader == r.Id).Select(m => m.Name ?? m.Id).ToList();
+            string Who(PartyRow r) => (r.Name ?? r.Id) + (Heads(r) > 1 ? " with " + Named(With(r), MostComing) : "");
             var here = new List<PartyRow>();
             var coming = new List<KeyValuePair<PartyRow, double>>();
             var cannot = new List<string>();
@@ -274,7 +285,7 @@ namespace BannerlordAgents
             coming = coming.OrderBy(c => c.Value).ToList();
             string N(double strength) => Text.N((int)Math.Round(strength));
             double there = here.Sum(World.StrengthOf);
-            string line = "Ours at " + w.Name(place) + ": " + (here.Count == 0 ? "no lord there now" : Count(here.Sum(Heads), "lord") + " there now, strength " + N(there)) + ".";
+            string line = "Ours at " + w.Name(place) + ": " + (here.Count == 0 ? "no lord there now" : Count(here.Sum(Heads), "lord") + " there now (" + Named(here.SelectMany(r => new[] { r.Name ?? r.Id }.Concat(With(r))), MostComing) + "), strength " + N(there)) + ".";
             if (coming.Count > 0)
             {
                 List<string> named = coming.Take(MostComing).Select(c => Who(c.Key) + " (" + N(World.StrengthOf(c.Key)) + ", " + GrainGifts.HoursText(c.Value) + ")").ToList();

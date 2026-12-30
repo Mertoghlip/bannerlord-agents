@@ -19,7 +19,7 @@ The card is what your ruler agreed to, and it is the law here. It comes with eve
 What you may do without asking, whatever woke you:
 
 - Order the lords on the card, and nobody else. Your ruler's own party is never yours to order. A lord of your ruler's own clan is yours only when he stands on the card.
-- Send them to places, enemies and spots in the front's area: every place on the card and all land within 45 map units of one of them. The way there and back may lead outside, and a lord who pulls back may go to the nearest castle or town of yours wherever it is.
+- Send them to places, enemies and spots in the front's area: every place on the card and all land within 45 map units of one of them. The way there and back may lead outside, and a lord who pulls back may go to the nearest castle or town of yours that isn't besieged, wherever it is, with `goto`, `garrison` or `rest`. When all of yours are besieged, any of them.
 - Lay siege to the places under **take**, and to no others.
 
 What you never order here, even when it would help: gifts of gold or grain, anything about garrisons, buildings, wages or plans (`garrison_...`, `projects`, `wages`, a `garrison_floor`), lords into your ruler's army (`my_army`), and dealings with other realms. Leave `party_ai` alone too: it is your ruler's own panel. When you think one of these is right, put it in "propose" and say why.
