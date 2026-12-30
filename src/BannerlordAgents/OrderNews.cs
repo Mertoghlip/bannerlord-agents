@@ -173,6 +173,7 @@ namespace BannerlordAgents
                 "{at} is besieged (your realm does not see by whom) while {lord} is outside it, so he cannot garrison",
                 "{at} is now under siege. {lord} is strong enough",
                 "{lord} is strong enough to attack the siege camp at {at}, but stays in place by his limit",
+                "{lord} is strong enough to attack the siege camp at {at} now, but does not set out by his limit",
                 "{at} is now under siege, and {lord} is still too weak",
                 "{lord} is strong enough and sets out now to attack the siege camp at {at}.",
                 "{lord} is now strong enough and sets out to attack the siege camp at {at}.",
