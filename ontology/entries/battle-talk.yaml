@@ -61,12 +61,56 @@
   uses: [battle-talk.wake]
 - id: battle-talk.whom-it-plays
   kind: rule
-  says: With the first wake of a battle the agent gets the plan of the realm's agent and the orders of the lords who fight, without waiting for that agent.
+  says: With the first wake of a battle the agent gets the plan its realm's agent has really written, that agent's word for the battle and the orders of the lords who fight, without waiting for that agent.
+  uses: [battle-talk.plan-pages, battle-talk.plan-none, battle-word.told]
+  note: "Found on Dec 30, 2026, in the first battle at the bridge: the commander got the notes' empty form of 102 bytes, in all three realms, because an agent that works from files writes its plan on pages. Reworded by the battle agent's chat that day, so that the plan arrives."
+- id: battle-talk.plan-pages
+  kind: rule
+  says: "The plan is all the pages the realm's agent has written as its plan, each under its name and its date: the main one first, then the others, the newest first. Nothing else of what it keeps goes along."
+  because: [battle-word.talk]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center, on the campaign agents' answers. At times more stands on the other pages than on the main one."
+- id: battle-talk.plan-notes
+  kind: rule
+  says: When no page of its plan holds anything, the plan in the notes of the realm's agent is taken, and only that part of them.
+  uses: [battle-talk.plan-pages]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: an agent that doesn't work from files keeps its plan there."
+- id: battle-talk.plan-none
+  kind: rule
+  says: An empty form is no plan, whether it stands on a page or in the notes. The agent is then told that its realm's agent has written none.
+  uses: [battle-talk.plan-pages, battle-talk.plan-notes]
+  note: Settled by the battle agent's chat on Dec 30, 2026, with the command center.
+- id: battle-talk.plan-hour
+  kind: rule
+  says: A page that was written later than the hour of the battle is left out, since that never happened in the game I play now. When the pages are from before my last load, the agent is told so.
+  uses: [battle-talk.plan-pages]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, on the campaign agents' answers: the realm's agent takes its pages back only at the first hour after a load, and a battle can open before that."
+- id: battle-talk.plan-most
+  kind: setting
+  says: How long the plan may be that a battle's first message holds.
+  value: 8000
+  min: 2000
+  max: 20000
+  unit: characters
+  note: "Of 22 plans kept from the kingdom's agent 19 fit whole. It comes while the field loads, so its length costs no time in the fight."
+- id: battle-talk.plan-cut
+  kind: rule
+  says: "A plan that is too long is cut at the end of a line, and that is said. After the main page come those that name the battle's place or the leading lord. Pages that find no room are named with their dates."
+  uses: [battle-talk.plan-most, battle-talk.plan-pages]
+  note: "Settled by the battle agent's chat on Dec 30, 2026, on the campaign agents' advice. No model shortens it: the commander reads its agent's own words."
+- id: battle-talk.ids-named
+  kind: rule
+  says: The ids of lords and places in what the realm's agent has written, its plan and its word, get their names beside them before the commander reads them.
+  uses: [battle-talk.plan-pages, battle-word.told]
+  note: "Settled by the battle agent's chat on Dec 30, 2026: the realms' agents write ids, and the commander knows only names."
 - id: battle-talk.causes
   kind: rule
-  says: "These wake it in a fight: its start, first contact, a formation gone that it didn't empty, one formed by itself, heavy losses, its general fallen, an order that ended or calls, a watch come true, a set time without a wake, idling as the attacker."
-  uses: [battle-words.contact, battle-words.gone, battle-talk.heavy-losses, battle-talk.quiet-most, battle-attack.asked]
+  says: "These wake it in a fight: its start, first contact, a formation gone that it didn't empty, one formed by itself, heavy losses, its general fallen, an order that ended or calls, a watch come true, a set time without a wake."
+  uses: [battle-words.contact, battle-words.gone, battle-talk.heavy-losses, battle-talk.quiet-most]
   note: Watches are not built. A written order can call the agent when something comes true.
+- id: battle-talk.causes-more
+  kind: rule
+  says: It is also woken when it stands idle as the attacker, when a wait it asked for then is over, and once when the losses in its realm's word are reached.
+  uses: [battle-attack.asked, battle-attack.may-wait, battle-word.reached]
 - id: battle-talk.causes-siege
   kind: rule
   says: In a siege it is also woken when a ladder first stands on a side, a tower or the ram arrives, a gate falls, stormers first stand on the wall or in the yard, and when the last of them there are gone.

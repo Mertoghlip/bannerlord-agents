@@ -320,7 +320,7 @@
 - id: battle-retreat-map
   what: What a retreat made in the open leaves of the army on the map.
   owner: battle agent
-  entries: [battle-retreat.made, battle-retreat.saves, battle-retreat.what-i-get, battle-retreat.knocked-down, battle-retreat.lord-down, battle-retreat.lord-dies, battle-retreat.lord-dead, battle-retreat.left-before, battle-retreat.fails-as-before, battle-retreat.own-retreat, battle-retreat.no-lord-no-party, battle-retreat.sally-counts, battle-retreat.with-garrison, battle-retreat.notes-mended, battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.broke-lost]
+  entries: [battle-retreat.made, battle-retreat.saves, battle-retreat.what-i-get, battle-retreat.knocked-down, battle-retreat.lord-down, battle-retreat.lord-dies, battle-retreat.lord-dead, battle-retreat.left-before, battle-retreat.fails-as-before, battle-retreat.own-retreat, battle-retreat.no-lord-no-party, battle-retreat.sally-counts, battle-retreat.camp-stormed, battle-retreat.with-garrison, battle-retreat.notes-mended, battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.broke-lost]
   outputs: [src/BannerlordAgents/Battle/BattleSaved.cs, src/BannerlordAgents/Battle/BattleRetreatMap.cs]
   tests: [tests/SmokeTest/BattleSavedUnit.cs]
   references: [ontology/contracts/battle-retreat.md (section 5)]
@@ -334,10 +334,31 @@
 - id: battle-attack
   what: As the attacker the enemy's agent attacks or retreats, and is asked for it when it stands idle.
   owner: battle agent
-  entries: [battle-attack.or-retreat, battle-attack.ai-attacks, battle-attack.told, battle-attack.not-known, battle-attack.under-way, battle-attack.march-nearer, battle-attack.nearer, battle-attack.enough-men, battle-attack.idle, battle-attack.idle-after, battle-attack.idle-losses, battle-attack.asked, battle-attack.acts, battle-attack.retreat-men, battle-attack.may-wait, battle-attack.march-is-wait, battle-attack.put-off, battle-attack.wait-most, battle-attack.waits-most, battle-attack.count-anew, battle-attack.told-again, battle-attack.asks-again, battle-attack.handed-over, battle-attack.leads-again, battle-attack.sally, battle-attack.no-asking, battle-attack.log, battle-talk.causes, battle-orders.given-back]
+  entries: [battle-attack.or-retreat, battle-attack.ai-attacks, battle-attack.told, battle-attack.not-known, battle-attack.under-way, battle-attack.march-nearer, battle-attack.nearer, battle-attack.enough-men, battle-attack.idle, battle-attack.idle-after, battle-attack.idle-losses, battle-attack.asked, battle-attack.acts, battle-attack.retreat-men, battle-attack.may-wait, battle-attack.march-is-wait, battle-attack.put-off, battle-attack.wait-most, battle-attack.waits-most, battle-attack.count-anew, battle-attack.told-again, battle-attack.asks-again, battle-attack.handed-over, battle-attack.leads-again, battle-attack.sally, battle-attack.no-asking, battle-attack.log, battle-talk.causes-more, battle-orders.given-back]
   outputs: [src/BannerlordAgents/Battle/BattleAttack.cs]
   tests: [tests/SmokeTest/BattleAttackUnit.cs, tests/BattleTests/AttackChecks.cs]
   references: [ontology/contracts/battle-attack.md]
+- id: battle-plan
+  what: The commander reads the plan its realm's agent has really written, short enough for the first message, with names beside the ids.
+  owner: battle agent
+  entries: [battle-talk.whom-it-plays, battle-talk.plan-pages, battle-talk.plan-notes, battle-talk.plan-none, battle-talk.plan-hour, battle-talk.plan-most, battle-talk.plan-cut, battle-talk.ids-named]
+  outputs: [src/BannerlordAgents/Battle/BattlePlan.cs]
+  tests: [tests/BattleTests/WordChecks.cs]
+  references: [ontology/contracts/battle-word.md (section 1), docs/BATTLE-AGENT.md]
+- id: battle-word
+  what: A realm's agent gives its commander a word for battles against me; what the commander reads of it, and what the word does in the fight.
+  owner: battle agent
+  entries: [battle-word.talk, battle-word.word, battle-word.whom-for, battle-word.stands, battle-word.one-counts, battle-word.leading-realm, battle-word.place-fits, battle-word.place-near, battle-word.clock-stands, battle-word.at-once, battle-word.holds, battle-word.told, battle-word.told-changed, battle-word.binds, battle-word.losses, battle-word.lost-men, battle-word.reached, battle-word.only-a-wake, battle-word.at-all-costs, battle-word.costs-attack, battle-word.not-both, battle-word.no-retreat-there, battle-word.refused, battle-word.answered, battle-word.page, battle-word.most, battle-word.longest, battle-word.limits, battle-word.with-the-save, battle-word.no-file, battle-word.nobody-waits, battle-word.only-realms, battle-word.not-for-me, battle-word.goes-before, battle-word.instructions, battle-talk.causes, battle-talk.ids-named]
+  outputs: [src/BannerlordAgents/Battle/BattleWord.cs, src/BannerlordAgents/BattleWords.cs]
+  tests: [tests/SmokeTest/BattleWord.cs, tests/BattleTests/WordChecks.cs]
+  references: [ontology/contracts/battle-word.md, ontology/contracts/battle-retreat.md, protocol/README.md (Agent channel)]
+- id: battle-report
+  what: After a battle the commander led against me its realm's agent learns how it went and why; a load undoes the report or tells it again.
+  owner: battle agent
+  entries: [battle-word.talk, battle-report.goes-up, battle-report.two-parts, battle-report.code-part, battle-report.rests, battle-report.others-rest, battle-report.word-kept, battle-report.ending, battle-report.broken-off, battle-report.asked, battle-report.look-back-takes, battle-report.together, battle-report.words-wait, battle-report.words-later, battle-report.message-first, battle-report.wakes, battle-report.never-answered, battle-report.instead, battle-report.no-report, battle-report.several-goes, battle-report.kept, battle-report.undone, battle-report.told-again, battle-report.page, battle-report.page-most, battle-report.words-most, battle-report.words-cut, battle-report.gives-away, battle-report.nobody-waits]
+  outputs: [src/BannerlordAgents/BattleReports.cs, src/BannerlordAgents.BattleRoom/Reports.cs]
+  tests: [tests/SmokeTest/BattleReport.cs, tests/BattleTests/WordChecks.cs]
+  references: [ontology/contracts/battle-report.md, ontology/contracts/battle-after.md, protocol/README.md (Agent channel)]
 - id: battle-stops
   what: What I read when the Claude plan, the sign-in or a limit ends the enemy's agent or my lieutenant in a battle, and when.
   owner: lieutenant

@@ -35,14 +35,20 @@
   version: 1.4.8
 - id: battle-retreat.own-retreat
   kind: fact
-  says: In a battle the game works out by itself a side can retreat. None of it is caught then, no party is dissolved, and it is set down out of the winner's reach and walks away. In a battle I fight that never happens by itself, but it can be had.
+  says: In a battle the game works out by itself a side can retreat. None of it is caught then, no party is dissolved, and it is set down out of the winner's reach. In a battle I fight that never happens by itself, but it can be had.
   known_from: read
   where: MapEvent.RetreatingSide and EndedByRetreat, MapEvent.CaptureDefeatedPartyMembers, MapEventSide.HandleMapEventEndForPartyInternal, AiMilitaryBehavior.OnMapEventEnded
   version: 1.4.8
-  note: "The results of a battle I fight are reckoned by the same code. The side that retreats still loses about half of its food and goods, some gold and some courage, and the prisoners it had go free. It isn't slowed."
+  note: "The results of a battle I fight are reckoned by the same code. The side that retreats still loses about half of its food and goods, some gold and some courage, and the prisoners it had go free. Where it is set down it stands until its next decision. Only parties that leave their army then are slowed."
 - id: battle-retreat.sally-counts
   kind: fact
   says: When a garrison fights beside an army that comes to relieve its place, the game counts the whole battle as a sally. If that side loses, the place falls, also when it retreats.
+  known_from: read
+  where: MapEvent.AddInvolvedPartyInternal, MapEvent.FinalizeEventAux
+  version: 1.4.8
+- id: battle-retreat.camp-stormed
+  kind: fact
+  says: When I attack besiegers from outside while they storm, the game counts them as the attackers of that battle. If they lose it, their siege is over, also when they retreat.
   known_from: read
   where: MapEvent.AddInvolvedPartyInternal, MapEvent.FinalizeEventAux
   version: 1.4.8
@@ -159,7 +165,7 @@
   note: "Settled on Dec 30, 2026, in my stead. Else one blow against the leading lord would break up the whole army that had just got away."
 - id: battle-retreat.lord-dies
   kind: fact
-  says: When a lord dies in a battle, another hero in his party leads it from then on, outside the army. With none there it breaks up, unless another lord of his clan comes to lead it. If he led the army, that breaks up and the others go on alone.
+  says: When a lord dies in a battle, another hero in his party leads it from then on, outside the army. With none there it breaks up, unless another lord of his clan comes to lead it. An army breaks up when its leader dies or nothing is left of his party.
   known_from: read
   where: MapEventSide.HandleMapEventEndForPartyInternal, KillCharacterAction, DisbandPartyCampaignBehavior
   version: 1.4.8

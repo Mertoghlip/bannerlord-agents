@@ -40,7 +40,7 @@ internal static class BattleRetreat
 | Battle | It says (after that beginning) |
 |---|---|
 | a storm it leads | `Here you may retreat. Men who run off the field on a "retreat" stay with your army on the map, and so do those who never came in, the wounded and your lords. Lost are the fallen and those who panic and run. When your whole army has retreated the storm is called off, and the siege goes on with the men who are left.` |
-| in the open, where it may retreat | `Here you may retreat. When your whole army has retreated, the field is lost, and your army goes away on the map with the men who are left: those who ran on a "retreat" and those who never came in. Lost are the fallen, those who were knocked down, for they become prisoners, and those who panic and run. A lord who was knocked down stays with his party while it has a healthy man left. About half of your food and goods stay behind.` and then ` When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in.` |
+| in the open, where it may retreat | `Here you may retreat. When your whole army has retreated, the field is lost, and your army goes away on the map with the men who are left: those who ran on a "retreat" and those who never came in. Lost are the fallen, those who were knocked down, for they become prisoners, and those who panic and run. A lord who was knocked down stays with his party while it has a healthy man left. About half of your food and goods stay behind.` and then ` When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in.`; at a siege camp last ` If the siege there is yours, it is over either way.` |
 | its own walls are stormed | `This battle is fought to the end: a garrison has no "retreat". When you lose it the place falls, and nobody of its garrison is left to your side, also not those who ran.` |
 | in the open without a retreat | `This battle is fought to the end: there is no "retreat" here. When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more.` |
 | `sally from a besieged place`, attacker | the same, and ` Men of a besieged castle or town fight on your side, and it falls with this battle.` |
@@ -136,14 +136,14 @@ internal static class BattleSaved
   3. `Nothing is left of the parties of Rhia and Sevin.` (`of the party of Rhia`): the beaten ones.
   4. `The party of Temun breaks up, for its lord is dead.` (`The parties of Temun and Grisha break up, for their lords are dead.`)
   5. `Grasha is dead, and somebody else leads that party now.`, one sentence for each such party.
-  6. `The army breaks up, for its leader is dead.`: a party that led the army and whose lord is dead, whoever takes over.
+  6. `The army breaks up, for its leader is dead.`: a party that led the army and whose lord is dead, whoever takes over. Else `The army breaks up, for nothing is left of its leader's party.`: one that led it and is beaten.
 
 `over.json` has `saved`: what `Told` gave, null when no retreat was made in the open. The look back has it under HOW IT ENDED, after the retreat.
 
 In `battle.txt`: `battle_retreat_open` (on; `an army that attacks me in the open may retreat, and what is left of it stays on the map`) and `battle_retreat_rest` (12, 0 to 72; contract retreat-rest).
 
 In the game (a reader checks it):
-- Between the end of the battle and the reckoning of its results the game's own `MapEvent.RetreatingSide` is set to the agent's side, and the result I get says that the enemy retreated. Everything that goes with it is the game's: nobody is caught, no party with men is dissolved, it is set down out of reach and walks away.
+- Between the end of the battle and the reckoning of its results the game's own `MapEvent.RetreatingSide` is set to the agent's side, and the result I get says that the enemy retreated. Everything that goes with it is the game's: nobody is caught, no party with men is dissolved, it is set down out of reach and stands there until its next decision.
 - What `Prisoners` says is moved from the parties into the prisoners I and those on my side get, shared as the game shares them. A beaten party's lord goes the game's way for the beaten: caught when he is hurt.
 - Before anything is changed it is checked that the battle is one of mine, stands in the open, is won for me, and has no garrison on the agent's side. Any fault: nothing is set, the battle ends as before, and the log says `the retreat could not be carried out on the map: <why>; the battle ends as one that was lost`.
 - Renown, influence, and loot from the fallen and the baggage come to me as after any battle I win; the prisoners that army had go free.
