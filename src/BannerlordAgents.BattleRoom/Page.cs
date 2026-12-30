@@ -101,7 +101,7 @@ namespace BannerlordAgents.BattleRoom
             sb.Append("You lead the army of ").Append(S("realm") ?? "your realm").Append(S("side") is string side ? ", the " + side : "").Append(".\n");
             Lords(sb, "Your lords", a["lords"], "Your men", a["own_men"]);
             Lords(sb, "Their lords", a["their_lords"], "Their men", a["their_men"]);
-            if (means) sb.Append(BattleRetreat.Means(S("kind"), S("side"), b.Siege)).Append('\n');
+            if (means) sb.Append(BattleRetreat.Means(S("kind"), S("side"), b.Siege, b.OpenRetreat, b.Attack != null)).Append('\n');
             if (S("terrain") is string ground) sb.Append("Kind of ground: ").Append(ground).Append(".\n");
             if (S("walls") is string walls) sb.Append("Walls: ").Append(walls).Append(".\n");
             if (S("engines") is string engines) sb.Append("Engines: ").Append(engines).Append(".\n");

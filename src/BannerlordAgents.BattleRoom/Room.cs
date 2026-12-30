@@ -694,12 +694,34 @@ namespace BannerlordAgents.BattleRoom
             => string.Join("\n", text.Split('\n').Select(l => (was: l, now: ForSome.Replace(l, m => (m.Groups[1].Value switch { "retreat" => retreat, "no retreat" => !retreat, "garrison" => garrison, _ => !retreat && !garrison }) ? m.Groups[2].Value : ""))).Where(l => l.now.Length > 0 || l.was.Length == 0).Select(l => l.now));
 
         /// <summary>garrison: it commands a stormed castle's garrison, which fights to the end (battle-siege.told-to-the-end). retreat: it may retreat (battle-retreat.where-allowed); a garrison never may.</summary>
-        internal static string Instructions(string language, bool garrison = false, bool retreat = true)
+        /// <remarks>attack: the numbers of what is asked of an attacker (about.attack, contract battle-attack); null when nothing is, and then not a word of it stands there.</remarks>
+        internal static string Instructions(string language, bool garrison = false, bool retreat = true, JObject attack = null)
         {
             using Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("BannerlordAgents.BattleRoom.Instructions.md");
             using var r = new StreamReader(s, Encoding.UTF8);
-            string text = For(garrison, retreat && !garrison, r.ReadToEnd().Replace("\r\n", "\n").Trim()).Replace("{{our orders}}", OurOrders()).Replace("{{spot near}}", Js.N(BattleSpotWait.Near)) + "\n";
+            string text = For(garrison, retreat && !garrison, r.ReadToEnd().Replace("\r\n", "\n").Trim())
+                .Replace("\n{{attacker}}", attack == null ? "" : "\n\n" + Attacker(attack, retreat && !garrison)).Replace("\n{{a wait}}", attack == null ? "" : "\n \"waits\": {\"for\": \"<what you wait for>\", \"seconds\": <how long>},")
+                .Replace("{{our orders}}", OurOrders()).Replace("{{spot near}}", Js.N(BattleSpotWait.Near)) + "\n";
             return string.Equals(language, "English", StringComparison.OrdinalIgnoreCase) ? text : text + "\nWrite \"note\", \"why\", \"notes\" and \"summary\" in " + language + ". Everything else in an answer stays as it is described here.\n";
+        }
+
+        /// <summary>What is asked of an attacker, with the numbers of this battle: facts and the rule, and no word on how to attack.</summary>
+        private static string Attacker(JObject n, bool retreat)
+        {
+            string N(string k, double usual) => Js.N(Js.Num(n[k]) is double v && !double.IsNaN(v) ? v : usual);
+            var usually = new BattleAttackNumbers();
+            string after = N("idle_after", usually.IdleAfter), lost = N("idle_losses", usually.IdleLosses), men = N("enough_men", usually.EnoughMen), run = N("retreat_men", usually.RetreatMen), near = N("nearer", usually.Nearer),
+                most = N("wait_most", usually.WaitMost), waits = N("waits_most", usually.WaitsMost), again = N("asks_again", usually.AsksAgain);
+            string or = retreat ? " or a retreat" : "", neither = retreat ? "neither an attack nor a retreat" : "no attack", does = retreat ? "attacks or retreats" : "attacks";
+            return "You are the attacker\n"
+                + "- Your side came to fight, and the other side needn't come to you. Waiting takes no field. You attack and try to take it" + (retreat ? ", or you retreat" : "") + ". What you do before an attack, such as gathering men, falling back or shooting, is there to prepare one.\n"
+                + "- You stand idle when for " + after + " s no attack was under way with at least " + men + "% of your men on the field, and the other side lost less than " + lost + "% of all its men in that time. An attack is under way in a formation that is in contact, "
+                + "whose order is a charge, an advance, a \"storm\" or a \"strike\", or that takes a ram or a tower along. In a written order the step it is in counts. A march to a place at least " + near + " m nearer to their closest formation than it stands is no attack: "
+                + "it only stops the count while it lasts" + (retreat ? ", and so does a retreat of at least " + run + "% of your men" : "") + ".\n"
+                + "- When you stand idle, you are woken and asked for an attack" + or + ". " + (retreat ? "An answer retreats when after it at least " + run + "% of your men on the field are on a \"retreat\"; the others can cover them. " : "")
+                + (waits == "0" ? "" : "Instead you can wait: \"waits\" says what for and for how many seconds, " + most + " at most, and when they are over you are asked again. There can be " + waits + " such waits until you attack again, or until the other side has lost as much as said above. "
+                    + "An answer to such a question that only marches nearer counts as one of them.") + "\n"
+                + "- An answer to such a question that brings none of this is told so, and " + again + " s later you are asked once more. If that answer brings " + neither + ", the game's own AI takes your army over. It leads until an answer of yours " + does + ".";
         }
 
         /// <summary>The written orders that are always there, from the module's own code: what each needs, does and can be set to.</summary>

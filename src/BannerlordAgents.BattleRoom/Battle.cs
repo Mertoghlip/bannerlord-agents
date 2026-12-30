@@ -165,7 +165,11 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>The agent of this battle holds a castle or town that is stormed.</summary>
         public bool Garrison => Siege && Js.Str(About["side"]) == "defender";
         /// <summary>The agent of this battle may retreat (battle-retreat.where-allowed).</summary>
-        public bool MayRetreat => BattleRetreat.Not(Siege, Js.Str(About["side"]) == "attacker") == null;
+        public bool MayRetreat => BattleRetreat.Not(Js.Str(About["kind"]), Js.Str(About["side"]), Siege, OpenRetreat) == null;
+        /// <summary>A retreat in the open leaves its army on the map; false only when that is switched off.</summary>
+        public bool OpenRetreat => About["open_retreat"] == null || Js.Yes(About["open_retreat"]);
+        /// <summary>What is asked of it as the attacker, in numbers; null when nothing is (contract battle-attack, section 6).</summary>
+        public JObject Attack => About["attack"] as JObject;
 
         /// <summary>
         /// The map's own files, read once for the battle. They are trusted only when their heights agree with the game's at the points the wake brings (ground.points, or its

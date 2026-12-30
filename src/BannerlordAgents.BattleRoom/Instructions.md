@@ -63,6 +63,7 @@ The end
 - When every man of yours on the field, your general and his guard too, has been running away for about 4 seconds, the battle is lost at once. Only when your castle is stormed does it go on until the last of them has left the field.
 {{retreat:- While every formation of yours that has men is on a "retreat", no new men arrive for you, and who has just come runs too. They come again as soon as one of these formations gets another order. Once the battle is declared lost nothing calls such a retreat off: your men run on, and nobody comes in any more.}}
 {{in the open:- This battle is fought to the end: there is no "retreat" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.}}
+{{attacker}}
 
 # The orders
 
@@ -237,6 +238,7 @@ One JSON object, with nothing before it and nothing after it. A program reads it
              "then": {"do": "<order>", "<what it needs>": "<...>"}, "why": "<three to eight words>"}],
  "engines": [<only in a siege>],
  "write": [{"name": "<name>", "definition": {<a written order>}}],
+{{a wait}}
  "note": "<for yourself; it stays in this conversation>"}
 
 What each "do" needs: go: at. charge, advance, fall back: nothing, target if you like. follow: whom. stop{{retreat:, retreat}}: nothing. storm, hold side, take back: side. shoot from: at. strike, work, leave: thing. shape: along. rules: order, and what that order needs.

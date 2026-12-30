@@ -35,7 +35,9 @@ namespace BannerlordAgents.Battle
         private readonly BattleFelled[] _felled = new BattleFelled[BattleSeat.Slots];
         /// <summary>Everybody who is out of the battle. The engine gives a fallen man's number to a newcomer, and what the game says of him from then on is the newcomer's.</summary>
         private readonly HashSet<Agent> _gone = new HashSet<Agent>();
-        private int _fallen, _theirFallen, _toEngines, _theirToEngines;
+        private int _fallen, _theirFallen, _theirFled, _toEngines, _theirToEngines;
+        /// <summary>How many men of the other side have fallen, or fled off the field, so far.</summary>
+        internal int TheirLost => _theirFallen + _theirFled;
         /// <summary>Men hit last by an engine's shot: only as it hits does the game say so.</summary>
         private readonly HashSet<Agent> _byEngine = new HashSet<Agent>();
         /// <summary>Where new men were first seen, the latest ones; and everybody seen in the first look, who was there from the start.</summary>
@@ -232,6 +234,7 @@ namespace BannerlordAgents.Battle
                 if (a.Team == _own || _seat.Allies.Contains(a.Team)) { _fallen++; if (engine) _toEngines++; }
                 else if (_theirs.Contains(a.Team)) { _theirFallen++; if (engine) _theirToEngines++; }
             }
+            else if (a.Team != null && _theirs.Contains(a.Team)) _theirFled++;
             // whoever has panicked is in no formation any more when he is struck down: he counts for the one he ran from
             if (!Ours(a, out int s) && (!fell || (s = Array.FindIndex(_fled, x => x != null && x.Contains(a))) < 0)) return;
             Had(s).Add(a);

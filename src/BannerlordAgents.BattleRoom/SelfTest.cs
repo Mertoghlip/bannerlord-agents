@@ -874,6 +874,7 @@ namespace BannerlordAgents.BattleRoom
             Check(Role.Enemy.Instructions("English", Of("defender", true)) == garrison && Role.Enemy.Instructions("English", Of("attacker", true)) == text && Role.Enemy.Instructions("English", Of("defender", false)) == open && Role.Enemy.Instructions("English", Of("attacker", false)) == open
                 && LieutenantRole.One.Instructions("English", Of("defender", true)) == LieutenantRole.One.Instructions("English"), "each reads what holds in its battle, and my lieutenant what he always did");
             Retreats();
+            Attacks();
             // written in a battle: into the folder only when it is over
             string root = NewRoot("written"), battle = "20260112-000000";
             Room room = NewRoom(root, out _);
@@ -889,13 +890,20 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>Which battles allow a retreat, what is told of it at the start and afterwards, and when the whole army retreats (contract battle-retreat).</summary>
         private static void Retreats()
         {
-            Check(BattleRetreat.Not(true, true) == null && BattleRetreat.Not(true, false) == BattleGarrison.NoRetreat && BattleRetreat.Not(false, true) == BattleRetreat.InTheOpen && BattleRetreat.Not(false, false) == BattleRetreat.InTheOpen, "only who storms may retreat");
+            Check(BattleRetreat.Not(BattleKinds.Storm, "attacker", true) == null && BattleRetreat.Not(BattleKinds.Storm, "defender", true) == BattleGarrison.NoRetreat && BattleRetreat.Not(null, null, true) == BattleGarrison.NoRetreat, "who storms may retreat, whoever holds the walls not");
+            Check(new[] { BattleKinds.Field, BattleKinds.Village, BattleKinds.Camp }.All(k => BattleRetreat.Not(k, "Attacker", false) == null && BattleRetreat.Not(k, "defender", false) == BattleRetreat.InTheOpen && BattleRetreat.Not(k, "attacker", false, false) == BattleRetreat.InTheOpen)
+                && BattleRetreat.Not(BattleKinds.Sally, "attacker", false) == BattleRetreat.WithAGarrison && BattleRetreat.Not(BattleKinds.Sally, "defender", false) == BattleRetreat.InTheOpen
+                && BattleRetreat.Not("something", "attacker", false) == BattleRetreat.InTheOpen && BattleRetreat.Not(null, null, false) == BattleRetreat.InTheOpen, "in the open the attacker may, but not beside a garrison, nor where it isn't known");
             var chain = new BattleOrder { Do = "go", Then = new BattleOrder { Do = "stop", Then = new BattleOrder { Do = "Retreat", Then = new BattleOrder { Do = "stop" } } } };
             Check(!BattleRetreat.Cut(chain, null) && BattleRetreat.Cut(chain, BattleRetreat.InTheOpen) && chain.Then.Then == null && !BattleRetreat.Cut(chain, BattleRetreat.InTheOpen), "a retreat that was to follow is left out with all behind it, and only where there is none");
-            string storm = BattleRetreat.Means(BattleKinds.Storm, "attacker", true), held = BattleRetreat.Means(BattleKinds.Storm, "defender", true), field = BattleRetreat.Means(BattleKinds.Field, "attacker", false);
-            Check(storm.StartsWith("Here you may retreat.") && held.StartsWith("This battle is fought to the end: a garrison has no \"retreat\".") && field.StartsWith("This battle is fought to the end: there is no \"retreat\" here."), "what is told by the kind of battle");
-            Check(BattleRetreat.Means(BattleKinds.Sally, "attacker", false) == field + " The castle or town you came out of falls with it." && BattleRetreat.Means(BattleKinds.Sally, "defender", false) == field + " Your siege is over then."
-                && BattleRetreat.Means(BattleKinds.Camp, "defender", false) == field + " Your siege is over then." && BattleRetreat.Means(BattleKinds.Camp, "attacker", false) == field && BattleRetreat.Means(BattleKinds.Village, "defender", false) == field && BattleRetreat.Means(null, null, false) == field, "and what else is lost with it");
+            string storm = BattleRetreat.Means(BattleKinds.Storm, "attacker", true), held = BattleRetreat.Means(BattleKinds.Storm, "defender", true), field = BattleRetreat.Means(BattleKinds.Field, "defender", false);
+            const string you = "You are the attacker: your side came to fight, and the other side needn't come to you. Waiting takes no field.", either = you + " You attack and try to take the field, or you retreat. ", only = you + " You attack and try to take the field. ";
+            Check(storm.StartsWith(either + "Here you may retreat.") && held.StartsWith("This battle is fought to the end: a garrison has no \"retreat\".") && field.StartsWith("This battle is fought to the end: there is no \"retreat\" here."), "what is told by the kind of battle");
+            string open = BattleRetreat.Means(BattleKinds.Field, "attacker", false);
+            Check(open.StartsWith(either + "Here you may retreat. When your whole army has retreated, the field is lost") && BattleRetreat.Means(BattleKinds.Field, "attacker", false, true, false) == open.Substring(either.Length)
+                && BattleRetreat.Means(BattleKinds.Field, "attacker", false, false) == only + field && BattleRetreat.Means(BattleKinds.Field, "attacker", false, false, false) == field, "the attacker in the open, and with each switch off");
+            Check(BattleRetreat.Means(BattleKinds.Sally, "attacker", false) == only + field + " Men of a besieged castle or town fight on your side, and it falls with this battle." && BattleRetreat.Means(BattleKinds.Sally, "defender", false) == field + " Your siege is over then."
+                && BattleRetreat.Means(BattleKinds.Camp, "defender", false) == field + " Your siege is over then." && BattleRetreat.Means(BattleKinds.Camp, "attacker", false) == open && BattleRetreat.Means(BattleKinds.Village, "defender", false) == field && BattleRetreat.Means(null, null, false) == field, "and what else is lost with it");
             // in the first message of a battle, in the first of a new conversation, in none between them, and never for my lieutenant
             Battle b = new Battle(NewRoot("means")) { About = new JObject { ["kind"] = BattleKinds.Camp, ["side"] = "defender", ["siege"] = false, ["realm"] = "Rhûn" } };
             string all = field + " Your siege is over then.", first = Page.Compose(b, 1, Wake("x", 1, "opening"), new Page.Extra()), later = Page.Compose(b, 5, Wake("x", 5, "event"), new Page.Extra { First = true }), other = Page.Compose(b, 6, Wake("x", 6, "event"), new Page.Extra());
@@ -917,6 +925,60 @@ namespace BannerlordAgents.BattleRoom
             Disk.Replace(Path.Combine(root, "over.json"), "{\"t\": 794.3, \"result\": \"they won\", \"recording\": null, \"retreat\": \"Your whole army was on a retreat from 741 s on.\"}");
             string back = After.Compose(new List<Battle> { new Battle(root) { About = b.About } }, null, null, false);
             Check(back.Contains("they won, 794 s into the battle.\nYour whole army was on a retreat from 741 s on.\n") && back.Contains(all), "the look back has it under how it ended");
+        }
+
+        /// <summary>As the attacker it attacks or retreats: what an attack is, when it stands idle, what it is asked and what follows (contract battle-attack).</summary>
+        private static void Attacks()
+        {
+            Check(BattleAttack.Attacker(BattleKinds.Field, "attacker", false) && BattleAttack.Attacker(BattleKinds.Sally, "attacker", false) && BattleAttack.Attacker(null, "attacker", true) && !BattleAttack.Attacker(BattleKinds.Field, "defender", false)
+                && !BattleAttack.Attacker(BattleKinds.Ambush, "attacker", false) && !BattleAttack.Attacker(null, "attacker", false) && !BattleAttack.Attacker(BattleKinds.Field, null, false), "who is the attacker");
+            Check(BattleAttack.UnderWay(true, "stop", false) && BattleAttack.UnderWay(false, "Charge", false) && BattleAttack.UnderWay(false, "work", true) && !BattleAttack.UnderWay(false, "work", false) && !BattleAttack.UnderWay(false, "go", false) && !BattleAttack.UnderWay(false, null, false), "what an attack is");
+            Check(BattleAttack.Marches("go", 20) && !BattleAttack.Marches("go", 19.9) && !BattleAttack.Marches("go", null) && !BattleAttack.Marches("charge", 50) && !BattleAttack.Marches(null, 50), "what a march nearer is");
+            BattleActing f(int men, string what) => new BattleActing { Men = men, Attacks = what == "a", Marches = what == "m", Retreats = what == "r" };
+            Check(BattleAttack.Of(new[] { f(25, "a"), f(75, "") }) == BattleActs.Attacks && BattleAttack.Of(new[] { f(24, "a"), f(76, "") }) == BattleActs.Neither && BattleAttack.Of(new[] { f(10, "a"), f(15, "m"), f(75, "") }) == BattleActs.Marches
+                && BattleAttack.Of(new[] { f(75, "r"), f(25, "a") }) == BattleActs.Retreats && BattleAttack.Of(new[] { f(74, "r"), f(26, "") }) == BattleActs.Neither && BattleAttack.Of(null) == BattleActs.Neither, "what an answer comes to");
+
+            var i = new BattleIdle();
+            for (int t = 0; t < 180; t++) i.Look(t, 1000, 0, 0, 0, 4000, 0);
+            Check(i.Stand == BattleStanding.Stands && i.Look(180, 1000, 0, 0, 0, 4000, 0) == BattleStanding.Idle && i.For == 180, "after three minutes it stands idle");
+            Check(i.Look(181, 1000, 0, 300, 0, 4000, 0) == BattleStanding.Moves && i.For == 180 && i.Look(182, 1000, 0, 0, 750, 4000, 0) == BattleStanding.Moves && i.Look(183, 1000, 200, 60, 0, 4000, 0) == BattleStanding.Moves && i.Look(184, 1000, 0, 0, 0, 4000, 0) == BattleStanding.Idle && i.For == 181, "a march and a retreat only stop the clock");
+            Check(i.Look(190, 1000, 0, 0, 0, 4000, 80) == BattleStanding.Fights && i.Look(369, 1000, 0, 0, 0, 4000, 80) == BattleStanding.Fights && i.Look(370, 1000, 0, 0, 0, 4000, 80) == BattleStanding.Idle, "eighty of my four thousand down count for as long as they are recent");
+            Check(i.Look(372, 1000, 250, 0, 0, 4000, 80) == BattleStanding.Fights && i.For == 0 && i.Look(400, 1000, 0, 0, 0, -1, -1) == BattleStanding.Stands && i.Look(552, 1000, 0, 0, 0, -1, -1) == BattleStanding.Idle && i.Look(553, 0, 0, 0, 0, 1, 1) == BattleStanding.Stands && i.For == 0, "an attack sets it back, and so does an empty field");
+
+            const string a = "you are the attacker, and for 180 s there was no attack: attack, or retreat", c = "still no attack and no retreat: if this answer brings neither, the game's own AI takes your army over",
+                told = "you are the attacker, and this was neither an attack nor a retreat. In 60 s you are asked again; if that answer brings neither, the game's own AI takes your army over";
+            const BattleStanding idle = BattleStanding.Idle, fights = BattleStanding.Fights, moves = BattleStanding.Moves;
+            BattleWaits w(double s) => new BattleWaits { For = "the new men", Seconds = s };
+            var q = new BattleAsking(true);
+            Check(q.Look(0, BattleStanding.Stands, false, 5) == null && q.Look(1, idle, true, 180) == null && q.Look(2, idle, false, 180) == a && q.Look(3, idle, false, 181) == null, "asked once");
+            Check(q.Answered(10, BattleActs.Neither, w(120), true) == BattleAsked.Waits && q.Waited == 1 && q.Told == null && q.Look(129, idle, false, 300) == null && q.Look(130, moves, false, 300) == null && q.Look(131, idle, false, 300) == "your wait is over (\"the new men\"): attack, or retreat", "a wait, and the question when it is over");
+            Check(q.Answered(140, BattleActs.Marches, null, true) == BattleAsked.Marches && q.Waited == 2 && q.Look(150, idle, false, 180) == a, "a march on a question is a wait too");
+            Check(q.Answered(160, BattleActs.Marches, w(999), true) == BattleAsked.ToldAgain && q.Told == "you have waited 2 times since your last attack, and that is all there is; " + told && q.Look(219, idle, false, 300) == null && q.Look(221, moves, false, 300) == null && q.Look(230, idle, false, 300) == c, "with none left it is asked once more, and a march only puts that off");
+            q.Unheard();
+            Check(q.Look(231, idle, false, 300) == c && q.Look(232, idle, false, 300) == null && q.Answered(240, BattleActs.Neither, w(60), true) == BattleAsked.HandOver && !q.Stands, "an answer that never came is asked for again, and then the game's AI takes over");
+            Check(q.Look(300, fights, false, 0) == null && q.Waited == 0 && q.Look(301, idle, false, 180) == a && q.Look(302, fights, false, 0) == null && q.Answered(303, BattleActs.Neither, null, true) == BattleAsked.NotAsked, "a fight sets the waits back, and an answer after it has no consequence");
+            Check(q.Look(304, idle, false, 180) == a && q.Answered(305, BattleActs.Neither, new BattleWaits { For = " ", Seconds = 5 }, true) == BattleAsked.ToldAgain && q.Told == "a wait needs \"for\" and \"seconds\"; " + told && q.Answered(306, BattleActs.Retreats, null, false) == BattleAsked.Acts && !q.Stands, "half a wait is none, and a retreat closes the question whenever it comes");
+            q = new BattleAsking(false, 180, 0);
+            Check(q.Look(0, idle, false, 180) == "you are the attacker, and for 180 s there was no attack: attack" && q.Answered(1, BattleActs.Neither, w(10), true) == BattleAsked.ToldAgain
+                && q.Told == "you have waited 0 times since your last attack, and that is all there is; you are the attacker, and this was no attack. In 60 s you are asked again; if that answer brings none, the game's own AI takes your army over"
+                && q.Look(61, idle, false, 240) == "still no attack: if this answer brings none, the game's own AI takes your army over", "without a retreat it is asked for an attack alone");
+            q = new BattleAsking(true);
+            q.Look(0, idle, false, 180);
+            Check(q.Answered(0, BattleActs.Neither, w(500), true) == BattleAsked.Waits && q.Told == "you may wait 180 s at most: you are asked again then" && q.Look(180, idle, false, 360) != null, "a longer wait is cut");
+
+            // what it writes, and what it reads
+            BattleAnswer x = BattleAnswers.Read("{\"wake\": 5, \"waits\": {\"for\": \"the new men\", \"seconds\": 120}}"), y = BattleAnswers.Read("{\"waits\": 5, \"orders\": [{\"formation\": \"infantry\", \"do\": \"charge\"}]}"), z = BattleAnswers.Read("{\"waits\": {\"for\": \"x\", \"seconds\": \"soon\"}}");
+            Check(x.Waits.For == "the new men" && x.Waits.Seconds == 120 && x.Faults.Count == 0 && !x.Leads && y.Waits == null && y.Faults.Count == 1 && y.Orders.Count == 1 && z.Waits != null && !z.Waits.Whole && BattleAnswers.Read("{}").Waits == null, "a wait in an answer");
+            var n = JObject.FromObject(new BattleAttackNumbers(), new Newtonsoft.Json.JsonSerializer { ContractResolver = new Newtonsoft.Json.Serialization.DefaultContractResolver { NamingStrategy = new Newtonsoft.Json.Serialization.SnakeCaseNamingStrategy() } });
+            string plain = Room.Instructions("English", false, true), with = Room.Instructions("English", false, true, n), sally = Room.Instructions("English", false, false, n);
+            Check(!plain.Contains("{{") && !with.Contains("{{") && !sally.Contains("{{") && !plain.Contains("\"waits\"") && !plain.Contains("You are the attacker") && with.Contains("\n\nYou are the attacker\n- ") && with.Contains(" \"waits\": {\"for\": \"<what you wait for>\""), "the attacker's part, and none for others");
+            Check(with.Contains("for 180 s no attack was under way with at least 25% of your men") && with.Contains("less than 2% of all its men") && with.Contains("at least 20 m nearer") && with.Contains("180 at most") && with.Contains("There can be 2 such waits") && with.Contains("60 s later"), "with the numbers");
+            string part = sally.Substring(sally.IndexOf("You are the attacker"), sally.IndexOf("# The orders") - sally.IndexOf("You are the attacker"));
+            Check(!part.Contains("retreat") && Room.Instructions("English", true, true, null) == Room.Instructions("English", true), "and without a retreat it names none");
+            Battle b = new Battle(NewRoot("attacks")) { About = new JObject { ["kind"] = BattleKinds.Field, ["side"] = "attacker", ["siege"] = false, ["attack"] = n } };
+            Check(Role.Enemy.Instructions("English", b) == with && b.MayRetreat && Page.Compose(b, 1, Wake("x", 1, "opening"), new Page.Extra()).Contains("Waiting takes no field."), "the battle chooses its text");
+            b.About["open_retreat"] = false; b.About.Remove("attack");
+            Check(Role.Enemy.Instructions("English", b) == Room.Instructions("English", false, false) && !b.MayRetreat, "with both switched off it is the text for a fight to the death");
         }
 
         /// <summary>The same room for my lieutenant: a folder of its own, no session after a battle, and an order it wrote stays only when I said so.</summary>

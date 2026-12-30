@@ -144,7 +144,7 @@ namespace BannerlordAgents.Battle
                 _todo.Enqueue(_ => { string no = Give(order, now(), ground); if (string.IsNullOrEmpty(no)) Carried(); Tell(order.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no)); return true; });
             }
             bool retreats = a.Orders.Any(o => BattleText.Same(o.Do, "retreat"));
-            _todo.Enqueue(_ => { _answered = true; _sweep |= retreats; return true; });
+            _todo.Enqueue(_ => { _answered = true; _sweep |= retreats; Answered(a); return true; });
         }
 
         /// <summary>In this frame the last order of an answer was given; and that answer sent somebody off the field, so whoever had come meanwhile is looked for once.</summary>
@@ -660,7 +660,7 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>Why the agent's army has no "retreat" in this battle (battle-retreat.none-there); null when it may retreat. My lieutenant's men always may.</summary>
-        private string NoRetreat => Book != null ? null : BattleRetreat.Not(Castle != null, Castle?.Storms == true);
+        private string NoRetreat => Book != null ? null : Castle != null ? BattleRetreat.Not(BattleKinds.Storm, Castle.Storms ? "attacker" : "defender", true) : BattleRetreat.Not(About?.Kind, About?.Side, false, About?.OpenRetreat != false);
 
         /// <summary>It stays: at the castle's place it holds, else where it stands. was: what it did until now.</summary>
         private void Rest(Formation f, Held h, Held was)

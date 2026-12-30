@@ -20,6 +20,10 @@ namespace BannerlordAgents.Battle
     {
         public bool Agent, Wait = true, Place = true, Orders = true, Form = true, Sieges, Engines = true, WaitUnplaced = true, AnyEnemy, Trial;
         public double WaitSeconds = 180, LeastGap = 20, QuietMost = 120, Silence = 60, WaitLeast = 200, LostShare = 0.25, ArmyShare = 0.15, LeastLost = 10, LookEvery = 0.5, RoomFresh = 15;
+        /// <summary>As the attacker it is asked for an attack or a retreat when it stands idle (contract battle-attack, section 6).</summary>
+        public bool Attack = true;
+        public double AttackIdle = 180, AttackLosses = 2, AttackWait = 180, AttackWaits = 2;
+        internal BattleAttackNumbers AttackNumbers() => new BattleAttackNumbers { IdleAfter = AttackIdle, IdleLosses = AttackLosses, WaitMost = AttackWait, WaitsMost = (int)Math.Round(AttackWaits) };
         public string Room = "";
         public MyLevel Lieutenant = MyLevel.Off, LieutenantSieges = MyLevel.Orders;
         /// <summary>The line I draw for a formation, and the scatter that fills the walls (contract battle-shaped).</summary>
@@ -56,6 +60,11 @@ namespace BannerlordAgents.Battle
             new[] { "battle_lost_share", "the share of its men a formation has lost since the last wake when the agent is woken for it, each time anew" },
             new[] { "battle_army_share", "the same for its whole army" },
             new[] { "battle_least_lost", "so many men lost since the last wake at least, for either of the two" },
+            new[] { "battle_attack", "the enemy's agent is asked for an attack or a retreat when it stands idle as the attacker" },
+            new[] { "battle_attack_idle", "seconds without an attack after which it is asked (60 to 900)" },
+            new[] { "battle_attack_losses", "percent of all my men that must be lost in that time for it not to count as idle (1 to 20)" },
+            new[] { "battle_attack_wait", "seconds one wait may last that it takes instead (30 to 600)" },
+            new[] { "battle_attack_waits", "how many such waits there may be between two attacks (0 to 10)" },
             new[] { "battle_room_fresh", "seconds without a sign of life after which the battle room counts as gone" },
             new[] { "battle_lieutenant", "my lieutenant in battles I fight, on my own side: off, marks (spots by a key, no Claude, nobody is moved), talk (it answers and shows) or orders. off: nothing of it runs" },
             new[] { "battle_lieutenant_sieges", "the same for sieges: off, marks, talk or orders. Never further than battle_lieutenant itself" },
@@ -91,6 +100,11 @@ namespace BannerlordAgents.Battle
                 case "battle_lost_share": return N(LostShare);
                 case "battle_army_share": return N(ArmyShare);
                 case "battle_least_lost": return N(LeastLost);
+                case "battle_attack": return On(Attack);
+                case "battle_attack_idle": return N(AttackIdle);
+                case "battle_attack_losses": return N(AttackLosses);
+                case "battle_attack_wait": return N(AttackWait);
+                case "battle_attack_waits": return N(AttackWaits);
                 case "battle_lieutenant_sieges": return LieutenantSieges.ToString().ToLowerInvariant();
                 case "battle_room_fresh": return N(RoomFresh);
                 case "battle_shaped": return On(Shaped);
@@ -128,6 +142,11 @@ namespace BannerlordAgents.Battle
                 case "battle_lost_share": return Num(v, 0.1, 0.9, ref LostShare);
                 case "battle_army_share": return Num(v, 0.05, 0.9, ref ArmyShare);
                 case "battle_least_lost": return Num(v, 1, 200, ref LeastLost);
+                case "battle_attack": return Yes(v, ref Attack);
+                case "battle_attack_idle": return Num(v, 60, 900, ref AttackIdle);
+                case "battle_attack_losses": return Num(v, 1, 20, ref AttackLosses);
+                case "battle_attack_wait": return Num(v, 30, 600, ref AttackWait);
+                case "battle_attack_waits": return Num(v, 0, 10, ref AttackWaits);
                 case "battle_lieutenant_sieges": return Step(v, ref LieutenantSieges);
                 case "battle_room_fresh": return Num(v, 5, 60, ref RoomFresh);
                 case "battle_shaped": return Yes(v, ref Shaped);
