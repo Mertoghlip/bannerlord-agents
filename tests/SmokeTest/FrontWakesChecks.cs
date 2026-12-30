@@ -118,6 +118,18 @@ namespace SmokeTest
             Says(Field(4, "a"), Field(3, "a", "b", "c"), "nothing", "nor is one who gets away");
             Says(Field(5), Field(4, "a", "b"), "battle", "and the end is told once for all of them");
             Says(Fight(3, false), Fight(2, true, false, true), "nothing", "nor is its end");
+            // one who comes to a camp while it is attacked, in a view that doesn't say which battle it is
+            FrontView Joined(double h, string battle = null)
+            {
+                FrontView v = Fight(h, true, true);
+                FrontView.Lord old = v.Lords[0], c = FrontLord("c", 400);
+                c.Besieging = old.Besieging; c.Army = old.Army; c.InBattle = true; c.Attacked = true; c.Battle = battle;
+                v.Lords.Add(c);
+                return v;
+            }
+            Says(Joined(3), Fight(2, true, true), "nothing", "who joins a camp that is attacked already is no new danger, though no battle is named");
+            Says(Joined(3, "one"), Fight(2, true, true), "nothing", "nor when only his own battle is");
+            Says(Joined(3), Fight(2, false), "battle!", "with the attack itself new it is one danger, with him in it");
 
             // places
             FrontView Place(double h, bool besieged, bool ours, bool byUs = false, string id = "keep", double food = double.PositiveInfinity) =>

@@ -180,7 +180,9 @@ namespace BannerlordAgents
         private static void Fights(FrontView now, FrontView before, Say tell)
         {
             FrontView.Lord Was(FrontView.Lord l) => before?.Lords.FirstOrDefault(x => x.Id == l.Id);
-            bool Known(FrontView.Lord l) => l.Battle != null && before != null && before.Lords.Any(x => x.Id != l.Id && x.InBattle && x.Battle == l.Battle && (x.Attacked != false || l.Attacked == false));
+            // the battle others of the task were in an hour ago already: by its number, else by the camp or army it is about, as long as they still stand in it
+            bool Theirs(FrontView.Lord l, FrontView.Lord x) => l.Battle != null && x.Battle != null ? x.Battle == l.Battle : (l.Besieging != null || l.Army != null) && With(x) == With(l) && now.Lords.Any(y => y.Id == x.Id && y.InBattle);
+            bool Known(FrontView.Lord l) => before != null && before.Lords.Any(x => x.Id != l.Id && x.InBattle && (x.Attacked != false || l.Attacked == false) && Theirs(l, x));
             var begun = new List<FrontView.Lord>();
             foreach (FrontView.Lord l in now.Lords.Where(x => x.InBattle && !Lost(x)))
             {
