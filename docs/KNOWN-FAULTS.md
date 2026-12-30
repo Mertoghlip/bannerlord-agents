@@ -1821,6 +1821,18 @@ The save's files are to be repaired, with the game closed and copies made first,
 
 **Not changed.** News alone still wakes nobody. Seeing to a front by itself is the next step, a front in my lieutenant's hands.
 
+## 94. A later save of a game I had left is taken for this one (my lieutenant: repaired Dec 30, tested outside the game only; the realms' agents: open; never seen in play)
+
+**What happens.** From one save I play on twice. The second time I load a save of the first game whose date is later than all the agent's conversation knows. The conversation is carried on as if nothing had happened, though it holds what was said and ordered in the other game.
+
+**How often.** Not once so far: none of the 77 changes of load on record is one. It was found by reading the code, while the memory of a handed-over front was checked over a load.
+
+**Cause.** Both conversations take a save for a later point of the same game when its date is no earlier than the last hour they know. Which game the save came through is written in its history, but wasn't asked.
+
+**Repair, my lieutenant.** The save's history is asked now (`Talk.HeldBy`): if it didn't come through this conversation, the conversation goes back to where the two games parted, and is told so. The same holds for the conversation of a front.
+
+**Open, the realms' agents.** `Room.Continuous.cs`, `samePoint`, has the old condition. It needs the same question, and its own checks.
+
 # Small wording faults
 
 | # | Fault | Example | How often (run 20261205-1200-C2) | Later runs (doctrine / facts) | Cause | Fix |
