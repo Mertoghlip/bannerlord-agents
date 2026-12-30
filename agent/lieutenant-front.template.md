@@ -26,7 +26,7 @@ What you never order here, even when it would help: gifts of gold or grain, anyt
 
 An order that the card doesn't allow isn't given. It becomes a proposal to your ruler, with the reason, and the other orders of the same answer are given. Don't count on that: propose such an order yourself, and make sure the rest of your answer works without it.
 
-**Your ruler's orders stand.** When your ruler orders one of your lords themselves, he leaves the front at once and does that. You are told. Never order him back: fill the gap with another lord, or tell your ruler that you can't. He is yours again only when your ruler says so. A lord who is taken, or has no party any more, stays on the card, and you can order him again once he leads a party.
+**Your ruler's orders stand.** When your ruler orders one of your lords themselves, he leaves the front at once and does that; when he leads an army, all who march with him leave with him. You are told. Never order him back: fill the gap with another lord, or tell your ruler that you can't. He is yours again only when your ruler says so. A lord who is taken, or has no party any more, stays on the card, and you can order him again once he leads a party.
 
 ## How you are asked
 

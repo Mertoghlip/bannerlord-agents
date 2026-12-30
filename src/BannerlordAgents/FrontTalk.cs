@@ -1609,6 +1609,8 @@ namespace BannerlordAgents
             {
                 JToken a = In(mine, name), b = In(had, name);
                 if (LookedAt.Contains(name) || a == null && b == null || b == null && FrontCard.In(put, name)) continue;
+                // the card's limit for a strike or a raid, which the rules put into the proposal and nobody named (FrontRules)
+                if (a == null && (Is(name, "strike_below") || Is(name, "raid_below")) && Number(b) is double limit && Book.Running is FrontCard card && Math.Abs(limit - card.PullBack) < 1e-9) continue;
                 bool same = Is(name, "then") ? SameOrder(First(a), First(b), true)
                           : Is(name, "lords") || Is(name, "places") ? Names(a).SetEquals(Names(b))
                           : a == null || b == null ? false

@@ -54,7 +54,8 @@ namespace BannerlordAgents
             s.Slowed = false;
             if (!IsNormal(mode)) return null;
             s.Ran = fast;
-            return Normal(s.Had) == mode ? s.Had : Fast(mode);
+            // as I had it; when I pressed play myself meanwhile, the fast mode that stops when I arrive
+            return Normal(s.Had) == mode ? s.Had : CampaignTimeControlMode.StoppableFastForward;
         }
 
         private static bool IsNormal(CampaignTimeControlMode m) => m == CampaignTimeControlMode.StoppablePlay || m == CampaignTimeControlMode.UnstoppablePlay;
@@ -62,7 +63,6 @@ namespace BannerlordAgents
         // the last one is set by nothing in the game of 1.4.8 (a wait in a town runs at the ordinary one); it runs as fast
         private static bool Unstoppable(CampaignTimeControlMode m) => m == CampaignTimeControlMode.UnstoppableFastForward || m == CampaignTimeControlMode.UnstoppableFastForwardForPartyWaitTime;
         private static CampaignTimeControlMode Normal(CampaignTimeControlMode m) => Unstoppable(m) ? CampaignTimeControlMode.UnstoppablePlay : CampaignTimeControlMode.StoppablePlay;
-        private static CampaignTimeControlMode Fast(CampaignTimeControlMode m) => m == CampaignTimeControlMode.UnstoppablePlay ? CampaignTimeControlMode.UnstoppableFastForward : CampaignTimeControlMode.StoppableFastForward;
 
         private static Campaign _of;
         private static State _state = new State();
