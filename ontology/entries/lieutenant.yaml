@@ -385,7 +385,7 @@
   kind: rule
   says: In a task it sends lords only to places, enemies and spots inside its area. The way there and back may lead outside, and a lord who pulls back may go to the nearest castle or town of ours wherever it is.
   uses: [lieutenant.task-area]
-  note: "What an order names has to lie in the area. A lord whose place nobody knows doesn't. A radius larger than the area's own distance isn't allowed, nor one of nothing, by which the game would choose; an order that names none is looked at with its usual one. A reach in hours isn't judged, so a chase or a round of recruiting can lead out of the area."
+  note: "What an order names has to lie in the area. A lord whose place nobody knows doesn't. A radius larger than the area's own distance isn't allowed, nor one of nothing, by which the game would choose; an order that names none is looked at with its usual one. A reach in hours isn't judged, so a chase or a round of recruiting can lead out of the area. A retreat may go to the nearest castle or town of ours that isn't besieged. When none is free it may go to any of ours, and I am told that none is free: pulling back stays possible always."
 - id: lieutenant.task-never
   kind: rule
   says: No order out of a task moves my gold or my grain, touches garrisons, buildings, wages or plans, calls lords into my army, or deals with another realm. What it thinks right there, it proposes to me.
@@ -424,6 +424,7 @@
   kind: rule
   says: An order out of a task that its card or these rules don't allow isn't given. It becomes a proposal to me with the reason, and the other orders of the same answer are given.
   uses: [lieutenant.task-whom, lieutenant.task-where, lieutenant.task-never, lieutenant.task-sieges, lieutenant.task-keeps-places, lieutenant.only-on-word]
+  note: "My no settles it as well: the proposal is gone, and the task is told."
 - id: lieutenant.task-asks-first
   kind: rule
   says: Before an attack or a storm that by its own reckoning costs more than half of our men, or that enemies within reach could still turn, my lieutenant asks me, also inside a task.
@@ -433,7 +434,7 @@
   kind: rule
   says: If I order a lord of a task myself, by my lieutenant, in the panel of Party AI Controls or by calling him into my army, he leaves the task at once and does what I said. My lieutenant is told and fills the gap, or tells me that it can't.
   uses: [lieutenant.task, lieutenant.replaces-panel]
-  note: "My yes to something the task proposed is its own order, given with my leave: its lord stays with it, also when the order goes beyond the card. An order of mine in the same answer that puts a lord on the card doesn't take him off. \"As you see fit\" in the panel of Party AI Controls is my order too."
+  note: "My yes to something the task proposed is its own order, given with my leave: its lord stays with it, also when the order goes beyond the card. An order of mine in the same answer that puts a lord on the card doesn't take him off. \"As you see fit\" in the panel of Party AI Controls is my order too. An order of mine that differs from what the task proposed in anything is my own, and so is one I gave before the proposal was shown."
 - id: lieutenant.task-never-over-mine
   kind: rule
   says: An order out of a task never takes the place of one I gave, however much later it comes. A lord comes back into the task only when I say so or agree to it.
@@ -447,6 +448,7 @@
   kind: rule
   says: "These wake a task: a fight of its lords that begins or ends, a siege in its area that does or changes hands, a host near it that gathers or breaks up, a lord beaten or taken, food that runs out, an order that ended, failed, didn't begin or asks."
   uses: [lieutenant.task, lieutenant.task-area, lieutenant.task-host]
+  note: "A fight or a siege that began and ended between two looks is told from the game's own news."
 - id: lieutenant.task-host
   kind: term
   says: "An enemy host is what the realm's report names as one that gathers: enemy lords in sight who stand close to each other, at least a set number of them with a set strength together."
@@ -455,7 +457,7 @@
   kind: term
   says: Danger for a task is an army or a siege camp of it that is attacked or whose enemies within a day's march reach its limit for pulling back, and a place it holds that is besieged.
   uses: [lieutenant.task-pulls-back]
-  note: "Attacked is one whose fight the enemy began. A fight he began himself is news, and a danger only when his limit is reached: else every chase of bandits would slow the game. A lord who rides by himself, neither in a camp, an army nor a fight, has no limit that rings."
+  note: "Attacked is one whose fight the enemy began. A fight he began himself is news, and a danger only when his limit is reached: else every chase of bandits would slow the game. A lord who rides by himself, neither in a camp, an army nor a fight, has no limit that rings. The limit counts for a camp, an army and a lord in a fight."
 - id: lieutenant.task-told-again
   kind: rule
   says: What lasts is told to a task once, when it begins. A danger or an enemy host is told again when it was over in between, or when it has grown by a set share since it was last told.
@@ -573,6 +575,7 @@
   kind: rule
   says: When the answers of an hour are used up but for those kept for danger, only danger wakes the task. When those are gone too, I am told once, and its lords go on by their orders until the hour is over.
   uses: [lieutenant.task-answers-an-hour, lieutenant.task-kept-for-danger, lieutenant.task-danger]
+  note: "A danger that comes when all answers of the hour are gone doesn't slow the game: none is on its way."
 - id: lieutenant.task-report-days
   kind: setting
   says: How often a task reports to me when nothing big happens, unless its card says otherwise.
