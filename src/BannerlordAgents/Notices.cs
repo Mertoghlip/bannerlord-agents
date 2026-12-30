@@ -288,6 +288,8 @@ namespace BannerlordAgents
             if (me == null) return;
             Battles.TryGetValue(me, out Opened start);
             Battles.Remove(me);
+            // a realm whose commander led in it reads its report instead: the lines below go to the others alone (battle-report.instead)
+            List<string> reported = Battle.BattleReportMap.Ended(me);
             if (!me.HasWinner) return;
             IFaction a = me.AttackerSide?.MapFaction, d = me.DefenderSide?.MapFaction;
             List<string> involved = Involved(a, d);
@@ -303,6 +305,7 @@ namespace BannerlordAgents
             {
                 foreach (IFaction realm in RealmsOn(side))
                 {
+                    if (reported.Contains(realm.StringId)) continue;
                     Losses(side, realm, out int lost, out List<string> taken);
                     if (lost <= SinceBattleMen && taken.Count <= BigBattleLords) continue;
                     bool won = side == me.Winner;
@@ -316,6 +319,7 @@ namespace BannerlordAgents
                         Send("battle_big", line, new List<string> { realm.StringId }, foe?.StringId, place: me.MapEventSettlement?.StringId);
                 }
             }
+            involved.RemoveAll(reported.Contains);
             Send("battle", what + place + ": " + attacker + " (" + F(a) + ") against " + defender + " (" + F(d) + "); " + winner + " won." + WhoFought(me, attacker, defender), involved, null, Small(me, start),
                  me.MapEventSettlement?.StringId, since: since);
         }
@@ -337,7 +341,7 @@ namespace BannerlordAgents
         /// A realm's losses on one side of a battle at its end (0.25.0, item 13): its men down since the battle began (each of its parties' healthy men at the start, less
         /// those standing now), and its lords taken in it (a lord party of the realm whose lord is a prisoner now; their parties are still in the side's list).
         /// </summary>
-        private static void Losses(MapEventSide side, IFaction realm, out int lost, out List<string> taken)
+        internal static void Losses(MapEventSide side, IFaction realm, out int lost, out List<string> taken)
         {
             lost = 0;
             taken = new List<string>();

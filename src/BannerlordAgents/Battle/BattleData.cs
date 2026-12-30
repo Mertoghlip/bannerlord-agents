@@ -216,6 +216,8 @@ namespace BannerlordAgents.Battle
     {
         public string Kind, Side, Realm, Place, Date, Campaign, Load, PlanFile, Terrain, Walls;
         public bool Siege;
+        /// <summary>The realm of the lord who leads has an agent that is switched on: after the battle that one is told how it went and why. Left out where there is none.</summary>
+        public bool? RealmAgent;
         public double Hours;
         public List<BattleLord> Lords = new List<BattleLord>(), TheirLords = new List<BattleLord>();
         public int OwnMen, TheirMen;

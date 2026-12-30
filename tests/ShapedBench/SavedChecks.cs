@@ -36,12 +36,12 @@ namespace ShapedBench
 
         // ---------------------------------------------------------------- the made-up campaign
 
-        private static T Bare<T>() { object o = FormatterServices.GetUninitializedObject(typeof(T)); GC.SuppressFinalize(o); return (T)o; }
-        private static void Set(object o, string name, object value) => MadeBattle.Set(o, name, value);
-        private static CharacterObject _infantry, _archer;
-        private static Campaign _campaign;
+        internal static T Bare<T>() { object o = FormatterServices.GetUninitializedObject(typeof(T)); GC.SuppressFinalize(o); return (T)o; }
+        internal static void Set(object o, string name, object value) => MadeBattle.Set(o, name, value);
+        internal static CharacterObject _infantry, _archer;
+        internal static Campaign _campaign;
 
-        private static object Game()
+        internal static object Game()
         {
             FieldInfo current = typeof(Game).GetField("_current", Any) ?? typeof(Game).GetField("<Current>k__BackingField", Any);
             object was = current.GetValue(null);
@@ -64,9 +64,9 @@ namespace ShapedBench
             return was;
         }
 
-        private static void Here(object campaign) { if (campaign is Campaign || campaign == null) typeof(Campaign).GetProperty(nameof(Campaign.Current)).GetSetMethod(true).Invoke(null, new[] { campaign }); }
+        internal static void Here(object campaign) { if (campaign is Campaign || campaign == null) typeof(Campaign).GetProperty(nameof(Campaign.Current)).GetSetMethod(true).Invoke(null, new[] { campaign }); }
 
-        private static Hero Lord(string name, int health)
+        internal static Hero Lord(string name, int health)
         {
             var h = Bare<Hero>();
             var c = Bare<CharacterObject>();
@@ -99,7 +99,7 @@ namespace ShapedBench
         }
 
         /// <summary>A battle in which an army attacked me and lost: its parties, I with my own, and whoever is with me.</summary>
-        private sealed class Fight
+        internal sealed class Fight
         {
             internal readonly MapEvent Event = Bare<MapEvent>();
             internal readonly MapEventSide[] Sides = { Bare<MapEventSide>(), Bare<MapEventSide>() };
