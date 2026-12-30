@@ -793,10 +793,7 @@ namespace BannerlordAgents.Battle
         private void Against(BattleReply r) { if (r.Ok && r.Answer?.AgainstWord != null && Said != null) Said.Against = r.Answer.AgainstWord; }
 
         private double _nextCount;
-        /// <summary>
-        /// Who is lost so far, looked at as often as the field is, whoever leads. What was reached only after the result is no fault of the commander's and isn't told as reached; the number
-        /// of the lost goes on to the end where it was reached before.
-        /// </summary>
+        /// <summary>Who is lost so far, looked at as often as the field is, whoever leads, and until I leave the field: men still fall and run after the result, and the report tells the end.</summary>
         private void CountLosses()
         {
             if (_finished || Said?.Count == null || Mission.CurrentTime < _nextCount) return;
@@ -807,7 +804,6 @@ namespace BannerlordAgents.Battle
         private void TakeLosses()
         {
             BattleWordCount c = Said.Count;
-            if (_result != null && c.At >= 0 && !c.Reached) return;
             if (!(c.Look(_field.SideFell, _field.SideRanOff, Mission.CurrentTime) is string reached)) return;
             _lossesReached = reached;
             Log.Line("the battle agent: " + reached + " (" + BattleText.N(c.Since) + " s)");
