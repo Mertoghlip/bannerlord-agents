@@ -216,6 +216,8 @@ namespace BannerlordAgents.Battle
     {
         public string Kind, Side, Realm, Place, Date, Campaign, Load, PlanFile, Terrain, Walls;
         public bool Siege;
+        /// <summary>The setting battle_retreat_open: an army that attacks me in the open may retreat. Off, there is no retreat outside a storm.</summary>
+        public bool OpenRetreat = true;
         public double Hours;
         public List<BattleLord> Lords = new List<BattleLord>(), TheirLords = new List<BattleLord>();
         public int OwnMen, TheirMen;

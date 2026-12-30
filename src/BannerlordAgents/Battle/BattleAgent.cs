@@ -147,6 +147,7 @@ namespace BannerlordAgents.Battle
             if (no != null) { Log.Line("the battle agent stays out of this battle: " + no); _outLine = "The battle agent stays out of this battle: " + no; return null; }
             if (o.Problem != null) Log.Line(o.Problem);
             BattleAbout about = About(me, false, out RealmAgent realm);
+            about.OpenRetreat = o.OpenRetreat;
             if (realm == null && !o.AnyEnemy && !o.Trial) { Log.Line("the battle agent stays out of this battle: " + (about.Realm ?? "the enemy") + " has no agent (battle_any_enemy = off)"); return null; }
             var e = new Early { State = state, Options = o, About = about };
             if (o.Trial) return e;

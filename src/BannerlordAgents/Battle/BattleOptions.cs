@@ -20,6 +20,8 @@ namespace BannerlordAgents.Battle
     {
         public bool Agent, Wait = true, Place = true, Orders = true, Form = true, Sieges, Engines = true, WaitUnplaced = true, AnyEnemy, Trial;
         public double WaitSeconds = 180, LeastGap = 20, QuietMost = 120, Silence = 60, WaitLeast = 200, LostShare = 0.25, ArmyShare = 0.15, LeastLost = 10, LookEvery = 0.5, RoomFresh = 15;
+        /// <summary>An army that attacks me in the open may retreat (contract battle-retreat, section 5).</summary>
+        public bool OpenRetreat = true;
         public string Room = "";
         public MyLevel Lieutenant = MyLevel.Off, LieutenantSieges = MyLevel.Orders;
         /// <summary>The line I draw for a formation, and the scatter that fills the walls (contract battle-shaped).</summary>
@@ -57,6 +59,7 @@ namespace BannerlordAgents.Battle
             new[] { "battle_army_share", "the same for its whole army" },
             new[] { "battle_least_lost", "so many men lost since the last wake at least, for either of the two" },
             new[] { "battle_room_fresh", "seconds without a sign of life after which the battle room counts as gone" },
+            new[] { "battle_retreat_open", "an army that attacks me in the open may retreat, and what is left of it stays on the map" },
             new[] { "battle_lieutenant", "my lieutenant in battles I fight, on my own side: off, marks (spots by a key, no Claude, nobody is moved), talk (it answers and shows) or orders. off: nothing of it runs" },
             new[] { "battle_lieutenant_sieges", "the same for sieges: off, marks, talk or orders. Never further than battle_lieutenant itself" },
             new[] { "battle_lieutenant_pace", "the battle's speed while I write to it (0.1 to 1). 1: full speed" },
@@ -93,6 +96,7 @@ namespace BannerlordAgents.Battle
                 case "battle_least_lost": return N(LeastLost);
                 case "battle_lieutenant_sieges": return LieutenantSieges.ToString().ToLowerInvariant();
                 case "battle_room_fresh": return N(RoomFresh);
+                case "battle_retreat_open": return On(OpenRetreat);
                 case "battle_shaped": return On(Shaped);
                 case "battle_scatter": return On(Scatter);
                 case "scatter_reach": return N(ScatterReach);
@@ -130,6 +134,7 @@ namespace BannerlordAgents.Battle
                 case "battle_least_lost": return Num(v, 1, 200, ref LeastLost);
                 case "battle_lieutenant_sieges": return Step(v, ref LieutenantSieges);
                 case "battle_room_fresh": return Num(v, 5, 60, ref RoomFresh);
+                case "battle_retreat_open": return Yes(v, ref OpenRetreat);
                 case "battle_shaped": return Yes(v, ref Shaped);
                 case "battle_scatter": return Yes(v, ref Scatter);
                 case "scatter_reach": return Num(v, 20, 200, ref ScatterReach);
