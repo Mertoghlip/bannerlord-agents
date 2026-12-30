@@ -1198,7 +1198,8 @@ namespace SmokeTest
                     BattleFormation Seen(Unit u, List<Unit> foes) => new BattleFormation
                     {
                         Name = u.F.Name, Kind = u.F.Kind, Shape = "line", Men = (int)Math.Ceiling(Math.Max(0, u.Men)), At = u.F.At.ToArray(), Map = u.F.At.ToArray(), Facing = u.F.Facing.ToArray(), Heading = u.Heading.ToArray(), Width = u.F.Width, Depth = u.F.Depth, Speed = u.Speed,
-                        Contact = foes?.Where(x => x.Men > 0 && Gap(u.F, x.F) <= 15).Select(x => x.F.Name).ToList()
+                        Contact = foes?.Where(x => x.Men > 0 && Gap(u.F, x.F) <= 15).Select(x => x.F.Name).ToList(),
+                        Losses = foes == null ? u.F.Men - (int)Math.Ceiling(Math.Max(0, u.Men)) : (int?)null   // a strike counts them since battle-new-men
                     };
                     return new BattleMoment { T = 1000 + T, Own = Own.Where(u => Keeps || u.Men > 0).Select(u => Seen(u, Theirs)).ToList(), Theirs = Theirs.Where(u => Keeps || u.Men > 0).Select(u => Seen(u, null)).ToList() };
                 }
