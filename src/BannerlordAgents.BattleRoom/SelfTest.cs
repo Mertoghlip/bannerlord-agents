@@ -27,7 +27,7 @@ namespace BannerlordAgents.BattleRoom
             Directory.CreateDirectory(_root);
             try
             {
-                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays })
+                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, ForTheRealm, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays })
                 {
                     try { test(); }
                     catch (Exception e) { Check(false, test.Method.Name + " broke off: " + e); }
@@ -423,6 +423,64 @@ namespace BannerlordAgents.BattleRoom
             Claude.Fake = (p, s) => { told ??= p; return Said("{\"wake\": 1}"); };
             Lay(root, two, 1, Wake(two, 1, "opening", 0, new[] { one }));
             Check(Until(room, () => Answer(root, two, 1) != null) && !told.Contains("OF ONE") && m.Opening() == "", "a battle undone by an earlier save leaves nothing behind");
+        }
+
+        /// <summary>The commander's words to its realm's agent (contract battle-report, section 6): asked for in the look back, and laid into each battle's own folder.</summary>
+        private static void ForTheRealm()
+        {
+            const string A = "20260114-000000", B = "20260114-010000", C = "20260114-020000";
+            // what is asked, and what an answer gives
+            Check(Reports.Ask(new string[0]) == "" && Reports.Ask(null) == "" && Reports.Ask(new[] { A }) == "\"reports\" is read by your realm's agent. It leads the war on the campaign map and has not seen this field. Tell it for each battle by itself, in \"why\", why it went as it did, and in \"next\", "
+                + "what it would take next time. At most 600 characters each. Battles: " + A + "." && Reports.Ask(new[] { A, B }).EndsWith("Battles: " + A + ", " + B + "."), "what the look back asks for");
+            string Got(string answer, params string[] of) => string.Join(" | ", Reports.Read(answer == null ? null : Js.Parse(answer), of).Select(w => w.Battle.Substring(9, 2) + " " + (w.Why ?? "-") + " " + (w.Next ?? "-")));
+            Check(Got("{\"reports\": [{\"battle\": \"" + A + "\", \"why\": \" a\\nb \", \"next\": \"c\"}]}", A) == "00 a b c", "a report is read");
+            Check(Got("{\"reports\": {\"why\": \"a\"}}", A) == "00 a -" && Got("{\"reports\": [{\"next\": \"c\"}]}", A) == "00 - c", "one object is a list of one, and the only battle needn't be named");
+            Check(Got("{\"reports\": [{\"why\": \"a\"}, {\"battle\": \"" + C + "\", \"why\": \"x\"}, {\"battle\": \"" + B + "\", \"why\": \"b\"}, {\"battle\": \"" + B + "\", \"next\": \"last\"}, 7]}", A, B) == "01 - last", "of several battles one without a name, or with another's, is passed over, and the last of two counts");
+            Check(Got("{\"reports\": [{\"battle\": \"" + A + "\", \"why\": \"a\"}, {\"battle\": \"" + A + "\", \"why\": \" \", \"next\": 5}]}", A) == "00 a -", "one without words is passed over");
+            Check(Got("{}", A) == "" && Got(null, A) == "" && Got("{\"reports\": \"text\"}", A) == "" && Got("{\"reports\": {\"why\": \"a\"}}") == "", "nothing is read out of nothing, nor where nothing was asked");
+            string cut = Reports.Read(new JObject { ["reports"] = new JObject { ["why"] = string.Join(" ", Enumerable.Repeat("word", 300)) } }, new[] { A })[0].Why;
+            Check(cut.EndsWith("word (cut here)") && cut.Length <= 611, "too long an answer is cut at the end of a word: " + cut.Length);
+
+            // a whole look back, for two battles of a realm that has an agent and one of a realm that has none
+            foreach (bool agent in new[] { true, false })
+            {
+                string root = NewRoot(agent ? "realm" : "no-realm"), told = null;
+                Room room = NewRoom(root, out _);
+                Room.SessionDelay = 0;
+                JObject Fought(string battle) { JObject w = Wake(battle, 1, "field"); if (agent && battle != B) w["about"]["realm_agent"] = true; return w; }
+                int sat = 0;
+                var hold = new ManualResetEventSlim(false);
+                Claude.Fake = (p, s) =>
+                {
+                    if (p.StartsWith("WAKE") || p.Contains("\nWAKE ")) return Said("{\"wake\": 1}");
+                    if (++sat < 3) { if (sat == 2) hold.Wait(10000); return new CallResult { Error = "made up", Seconds = 1 }; }
+                    told = p;
+                    return Said("{\"reports\": [{\"battle\": \"" + A + "\", \"why\": \"because\"}, {\"battle\": \"" + B + "\", \"why\": \"not asked\"}, {\"battle\": \"" + C + "\", \"why\": \"w\", \"next\": \"n\"}], \"notes\": \"n\", \"summary\": \"SUM\"}");
+                };
+                var m = new BattleMemory(Path.Combine(root, "memory", "camp"));
+                foreach (string battle in new[] { A, B, C })
+                {
+                    Lay(root, battle, 1, Fought(battle));
+                    Until(room, () => Answer(root, battle, 1) != null);
+                    End(root, battle);
+                    // the look back after the first one fails, and that after the second is broken off by the third: so the last one is for all three
+                    Until(room, () => battle == C ? m.Waiting.Count == 0 : battle == A ? sat == 1 && !room.Busy : sat == 2);
+                }
+                hold.Set();
+                string Words(string battle) => Js.ReadText(Path.Combine(root, battle, "report.json"));
+                Check(told != null && m.Opening().Contains("SUM"), "the look back is held for what waits: " + string.Join(", ", m.Waiting));
+                if (!agent) { Check(!told.Contains("report") && Words(A) == null && Words(B) == null && Words(C) == null && told.Contains("\n{\"notes\": \"what you write down about "), "without an agent of that realm nothing is asked for and nothing laid down"); continue; }
+                Check(told.Contains("(nobody reads words outside it):\n{\"reports\": [{\"battle\": \"" + A + "\", \"why\": \"...\", \"next\": \"...\"}, {\"battle\": \"" + C + "\", \"why\": \"...\", \"next\": \"...\"}], \"notes\": \"what you write down about ")
+                    && told.Contains("under 6,000 characters.\n" + Reports.Ask(new[] { A, C }) + "\nThe written orders in your folder"), "each battle of a realm that has one is asked for by itself, before all else: " + told.Substring(Math.Max(0, told.Length - 1500)));
+                JObject a = Js.Parse(Words(A) ?? ""), c = Js.Parse(Words(C) ?? "");
+                Check(Words(B) == null && Js.Str(a?["battle"]) == A && Js.Str(a["why"]) == "because" && a["next"] == null && Js.Str(c?["next"]) == "n" && Words(C).Contains("\"at\":\"20"), "and has its words in its own folder: " + Words(A) + Words(C));
+            }
+            // with no realm that asks, the message is word for word what it was
+            string both = NewRoot("said");
+            Battle One(bool agent) { JObject w = Wake(A, 1, "field"); if (agent) w["about"]["realm_agent"] = true; var b = new Battle(Path.Combine(both, A)); b.Take(1, w); return b; }
+            Battle with = One(true), without = One(false);
+            string more = After.Compose(new List<Battle> { with }, with, null, true), asEver = After.Compose(new List<Battle> { without }, without, null, true);
+            Check(more != asEver && more.Replace(Reports.Example(new[] { A }), "").Replace(Reports.Ask(new[] { A }) + "\n", "") == asEver, "only what is asked for is added to the message");
         }
 
         private static void Tools()

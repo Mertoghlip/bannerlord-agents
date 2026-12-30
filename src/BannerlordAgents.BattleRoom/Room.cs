@@ -1005,11 +1005,24 @@ namespace BannerlordAgents.BattleRoom
                 if (answer["orders"] == null && answer["write"] != null) answer["orders"] = answer["write"];   // the name a battle's answer has for the same thing
                 if (answer["orders"] is JObject single) answer["orders"] = new JArray(single);
                 if (answer["orders"] is JArray list) answer["orders"] = new JArray(list.Select(o => o is JObject w ? WithName(w) : o.DeepClone()));
+                // first the words for the realm's agent: once the session counts as done nobody asks for them again
+                List<ReportWords> words = Reports.Read(answer, Reports.Of(battles));
+                foreach (ReportWords w in words) Put(Path.Combine(battles.First(b => b.Name == w.Battle).Folder, "report.json"), ReportFile(w));
+                if (words.Count > 0) Say("words for the realm's agent on " + string.Join(", ", words.Select(w => w.Battle)));
                 List<string> lines = memory.SessionDone(waiting, answer, OrderFault(Js.Rows(answer["orders"])));
                 Say("the session for " + string.Join(", ", waiting) + " is done in " + Js.N(job.Clock.Elapsed.TotalSeconds) + " s" + (lines.Count > 0 ? ": " + string.Join("; ", lines) : ""));
                 _lastSign = DateTime.UtcNow;
                 return true;
             }
+        }
+
+        private static string ReportFile(ReportWords w)
+        {
+            var o = new JObject { ["battle"] = w.Battle };
+            if (w.Why != null) o["why"] = w.Why;
+            if (w.Next != null) o["next"] = w.Next;
+            o["at"] = DateTimeOffset.Now.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
+            return o.ToString(Formatting.None);
         }
 
         /// <summary>
