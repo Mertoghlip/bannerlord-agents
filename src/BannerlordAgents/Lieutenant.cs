@@ -1360,7 +1360,7 @@ namespace BannerlordAgents
             foreach (AgentChannel.AgentOrder order in orders) order.Siblings = orders;   // Dec 7: a join beside the gather that forms its army
             LieutenantGold.Agree(chat, late, orders, realmId);   // Dec 24: gifts from my own purse, which only these orders can make
             LieutenantGrain.Agree(chat, late, orders, realmId);   // Dec 30: and grain from my own inventory
-            FrontTalk.Agree(orders);   // and my yes to what a front in its hands asked for, where it writes the order out
+            FrontTalk.Agree(orders, chat);   // and my yes to what a front in its hands asked for, where it writes the order out
             Diag.Count("lieutenant:orders carried out", i);
             int d = 0;
             var acts = new List<KeyValuePair<DiploAct, string>>();

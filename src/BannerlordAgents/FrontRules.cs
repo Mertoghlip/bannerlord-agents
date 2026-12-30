@@ -13,6 +13,8 @@ namespace BannerlordAgents
         public string Why;
         /// <summary>The order with the card's limit in it and with ids for the names it used. It stands here for one that isn't allowed too, as it would be given on my yes.</summary>
         public JObject Order;
+        /// <summary>What the answer to an allowed order has to say beside it, such as that no castle or town of ours is free for a retreat; null for nothing.</summary>
+        public string Note;
     }
 
     /// <summary>
@@ -59,8 +61,8 @@ namespace BannerlordAgents
         private static readonly HashSet<string> Calls = Set("gather", "add", "release");
         // a guard who gets one of these for the place he guards stays there
         private static readonly HashSet<string> Stays = Set("defend", "garrison", "goto", "rest", "sell", "gather", "relieve");
-        // he goes inside: how one pulls back
-        private static readonly HashSet<string> Inside = Set("goto", "garrison", "rest");
+        // how a lord pulls back: he goes inside
+        private static readonly HashSet<string> Back = Set("goto", "garrison", "rest");
         // the fields of an order that are looked at by themselves, or hold my lieutenant's own words
         private static readonly HashSet<string> Fields = Set("do", "order", "verb", "lord", "lords", "at", "place", "target", "places", "then", "why", "poke", "tool_hash");
 
@@ -99,6 +101,7 @@ namespace BannerlordAgents
             look.Numbers(v.Order);
             v.Why = look.Whole(v.Order);
             v.Allowed = v.Why == null;
+            v.Note = v.Allowed ? look.Note : null;
             return v;
         }
 
@@ -112,21 +115,31 @@ namespace BannerlordAgents
 
         private static string Verb(JObject o) => (LieutenantWords.VerbOf(o) ?? "").Trim().ToLowerInvariant();
 
-        /// <summary>What is to come after an order: one, or those in a list, though the door leaves a list out.</summary>
-        private static IEnumerable<JObject> Next(JToken then) => then is JArray list ? list.SelectMany(Next) : then is JObject one ? new[] { one } : Enumerable.Empty<JObject>();
-
         /// <summary>Every order from this one on: its next ones to any depth.</summary>
         private static IEnumerable<JObject> Chain(JObject o)
         {
-            var open = new Stack<JObject>();
-            open.Push(o);
-            while (open.Count > 0)
-            {
-                JObject at = open.Pop();
-                yield return at;
-                foreach (JObject x in Next(at["then"])) open.Push(x);
-            }
+            for (; o != null; o = o["then"] as JObject) yield return o;
         }
+
+        /// <summary>A value and all that is in it, at any depth; a text that is JSON itself is opened.</summary>
+        private static IEnumerable<JToken> AllIn(JToken t)
+        {
+            t = Opened(t);
+            yield return t;
+            foreach (JToken x in t.Children())
+                foreach (JToken y in AllIn(x)) yield return y;
+        }
+
+        private static JToken Opened(JToken t)
+        {
+            string text = t.Type == JTokenType.String ? ((string)t).Trim() : "";
+            if (!text.StartsWith("{", StringComparison.Ordinal) && !text.StartsWith("[", StringComparison.Ordinal)) return t;
+            try { return JToken.Parse(text); }
+            catch (Newtonsoft.Json.JsonException) { return t; }   // an id in brackets, say
+        }
+
+        /// <summary>Is there an order in it: something that says what to do?</summary>
+        private static bool HoldsOrder(JToken t) => AllIn(t).OfType<JObject>().Any(o => o.Properties().Any(p => (Same(p.Name, "do") || Same(p.Name, "order") || Same(p.Name, "verb")) && p.Value.Type == JTokenType.String));
 
         // ---------- an order's numbers: at its top, or under "settings"; the letters' case says nothing, and the top wins (AgentChannel.OrderFrom) ----------
 
@@ -170,6 +183,9 @@ namespace BannerlordAgents
                 _limit = card.PullBack > 0 && !double.IsInfinity(card.PullBack) ? card.PullBack : FrontCard.UsualPullBack;
             }
 
+            /// <summary>What has to be said beside the order when it is given; null for nothing.</summary>
+            public string Note;
+
             private string Task => string.IsNullOrEmpty(_card.Name) ? "the task" : "\"" + _card.Name + "\"";
 
             // ---------- its name and its numbers (lieutenant.task-limit-in-orders) ----------
@@ -181,8 +197,9 @@ namespace BannerlordAgents
             /// </summary>
             public void Numbers(JObject order)
             {
-                foreach (JObject o in Chain(order).ToList())
+                foreach (JObject o in Chain(order))
                 {
+                    if (OrderFields.Empty(o["then"])) o.Remove("then");
                     // NaN and Infinity can be written as numbers, the door would take them, and nothing is ever more than the one or less than the other
                     foreach (JProperty p in ((o["settings"] as JObject)?.Properties() ?? Enumerable.Empty<JProperty>()).Concat(o.Properties()).ToList())
                         if (p.Value.Type == JTokenType.Float && FrontCard.Number(p.Value) == null) p.Remove();
@@ -216,24 +233,25 @@ namespace BannerlordAgents
             /// <summary>Why the order isn't allowed; null when it is, and then whom it sends away is noted.</summary>
             public string Whole(JObject order)
             {
-                string why = From(order, null, new List<string>(), null, false) ?? Guards();
+                string why = Each(order) ?? Guards();
                 if (why != null || _sent == null) return why;
                 _sent.Lords.ExceptWith(_kept);
                 _sent.Lords.UnionWith(_leaves.Keys);
                 return null;
             }
 
-            /// <summary>An order and all after it. lord: whose the one before was; army: who marches with him since; from: where that one left him.</summary>
-            private string From(JObject o, string lord, List<string> army, double[] from, bool next)
+            /// <summary>The order and all after it, one after the other: whose the one before was, who marches with him since, and where that one left him.</summary>
+            private string Each(JObject order)
             {
-                for (; o != null; next = true)
+                string lord = null;
+                var army = new List<string>();
+                double[] from = null;
+                foreach (JObject o in Chain(order))
                 {
                     string why = One(o, ref lord, army, ref from);
-                    if (why != null) return next ? "what is to come next: " + why : why;
-                    if (o["then"] is JArray)
-                        foreach (JObject x in Next(o["then"]))
-                            if ((why = From(x, lord, army.ToList(), from, true)) != null) return why;
-                    o = o["then"] as JObject;
+                    if (why != null) return o == order ? why : "what is to come next: " + why;
+                    // whoever reads a next order takes only one that is written out: a list or a text is passed over without a word
+                    if (o["then"] != null && !(o["then"] is JObject)) return "what is to come next isn't written as one order";
                 }
                 return null;
             }
@@ -271,9 +289,10 @@ namespace BannerlordAgents
                 if (verb == "disband" && Disbands(lord) is string stay) return stay;
 
                 // where to (lieutenant.task-where, lieutenant.task-sieges)
-                if (Goes(o, d, Inside.Contains(verb) ? from ?? _w.LordAt(lord) : null, out string at) is string away) return away;
+                if (Goes(o, d, Back.Contains(verb) ? from ?? _w.LordAt(lord) : null, out string at) is string away) return away;
                 if (Besieges(d, at) is string siege) return siege;
                 if (Strange(o) is string strange) return strange;
+                if (o.Properties().FirstOrDefault(p => p.Name != "then" && HoldsOrder(p.Value)) is JProperty hidden) return "an order stands under \"" + hidden.Name + "\", where none is read";
                 if ((Number(o, "radius") ?? (verb == "patrol" ? PatrolRadius : (double?)null)) is double wide && (wide > Around || wide <= 0))
                     return wide <= 0 ? "with a radius of " + wide.ToString("0.#", Text.Inv) + " nothing holds him near that place" : "a radius of " + wide.ToString("0.#", Text.Inv) + " map units is more than the " + Around.ToString(Text.Inv) + " of a task's area";
                 if (Number(o, "garrison_floor") is double floor && floor != 0) return "a task takes no men out of garrisons";
@@ -322,7 +341,7 @@ namespace BannerlordAgents
                 List<string> places = FrontCard.Listed(o["places"]);
                 for (int i = 0; i < places.Count; i++)
                 {
-                    string id = places[i], no = Place(ref id, null);
+                    string id = places[i], no = Place(ref id, from);
                     if (no != null) return no;
                     places[i] = id;
                 }
@@ -350,7 +369,7 @@ namespace BannerlordAgents
             private string Strange(JObject o)
             {
                 foreach (JProperty p in o.Properties().Where(p => !Fields.Contains(p.Name)))
-                    foreach (JValue v in p.Value is JContainer c ? c.Descendants().OfType<JValue>() : new[] { (JValue)p.Value })
+                    foreach (JValue v in AllIn(p.Value).OfType<JValue>())
                         if (v.Type == JTokenType.String && FrontCard.Number(v) == null)
                             foreach (string word in FrontCard.Listed(v))
                             {
@@ -412,7 +431,7 @@ namespace BannerlordAgents
 
             private static double[] Spot(string word) => Spots.TryParse(word, out float x, out float y) ? new double[] { x, y } : null;
 
-            /// <summary>A place or spot inside the area. from: where a lord stands who would go inside; the castle or town of ours nearest to there is allowed wherever it is.</summary>
+            /// <summary>A place or spot inside the area. from: where a lord stands who may pull back by this order; the castle or town of ours nearest to there that isn't besieged is allowed wherever it is, and any of ours when none is free.</summary>
             private string Place(ref string word, double[] from)
             {
                 if (Spot(word) is double[] spot)
@@ -425,21 +444,19 @@ namespace BannerlordAgents
                 double[] at = known == null ? null : _w.PlaceAt(known);
                 if (at == null && (known == null || !_w.IsPlace(known))) return "nobody knows a place called " + word;
                 word = known;
-                return InArea(_card, _w, at) || Refuge(known, at, from) ? null : _w.Called(known) + Outside;
+                return InArea(_card, _w, at) || Refuge(known, from) ? null : _w.Called(known) + Outside;
+            }
+
+            private bool Refuge(string place, double[] from)
+            {
+                if (from == null || _w.NearestOurs == null || !_w.Ours(place)) return false;
+                string free = _w.NearestOurs(from);
+                if (free != null || place.IndexOf("village", StringComparison.OrdinalIgnoreCase) >= 0) return Same(free, place);   // a village has no walls
+                Note = "no castle or town of ours is free of a siege, " + _w.Called(place) + " neither";
+                return true;
             }
 
             private string Outside => " lies outside the area of " + Task;
-
-            private bool Refuge(string place, double[] at, double[] from)
-            {
-                if (from == null || !_w.Ours(place)) return false;
-                if (_w.NearestOurs != null) return Same(_w.NearestOurs(from), place);
-                // nobody says which is the nearest: then it has to be nearer than all of ours on the card, and a village has no walls
-                List<string> ours = _card.All.Where(p => !IsVillage(p) && _w.Ours(p)).ToList();
-                return at != null && !IsVillage(place) && ours.Count > 0 && ours.All(p => _w.PlaceAt(p) is double[] c && Apart(from, c) > Apart(from, at));
-            }
-
-            private static bool IsVillage(string id) => id.IndexOf("village", StringComparison.OrdinalIgnoreCase) >= 0;
 
             /// <summary>
             /// An enemy inside the area, or a lord on the card who is there: with another he could be led anywhere. For a lord who marches in an army the door takes its leader, so he has to be on the card too.
@@ -456,8 +473,11 @@ namespace BannerlordAgents
                     if (leader != null && !FrontCard.In(_card.Lords, leader)) return _w.Called(id) + " marches in the army of " + _w.Called(leader) + ", who isn't on the card of " + Task;
                     return There(id, _w.LordAt(id) ?? _w.PartyAt(id));
                 }
+                // one of ours is no enemy, and one who isn't of the task has no business in its orders
+                string known = _w.IdOf(word), mine = Lord(word, out string not);
+                if (mine != null) return not ?? _w.Called(mine) + " is a lord of yours, no enemy";
+                if (Same(known ?? word, _w.Player) || (known != null && _w.IsLord(known))) return not;
                 double[] At(string x) => x == null ? null : _w.PartyAt(x) ?? _w.LordAt(x) ?? _w.PlaceAt(x);   // a bandits' hideout is a place that is attacked
-                string known = _w.IdOf(word);
                 double[] at = At(known);
                 if (at != null) word = known;
                 return There(word, at ?? At(word));
