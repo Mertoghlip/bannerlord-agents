@@ -339,12 +339,17 @@
   min: 0
   max: 72
   unit: hours
-  note: "As if he hadn't moved, not as if he had come nearer all the while. Reckoned from the hourly pictures of what my side saw: counting everybody seen in three days as marching at us would have given 1.3 to 1.5 times our camp at Dale on Summer 17, 1091, and lifted a siege I won. Counted this way it was 0.1. At Dol Guldur and Nanduhirion both ways say nearly the same."
+  note: "As if he hadn't moved, not as if he had come nearer all the while. Reckoned from the hourly pictures of what my side saw: counting everybody seen in three days as marching at us would have given 1.3 to 1.5 times our camp at Dale on Summer 17, 1091, and lifted a siege I won. Counted this way it was 0.1. At Dol Guldur and Nanduhirion both ways say nearly the same. One last seen besieging, fighting or shut in by a siege doesn't count while he is out of sight. One last seen in an army counts with it, and one seen without it since no longer does: that lords out of sight have joined or left one is nothing my side knows."
+- id: orders.sightings-kept
+  kind: rule
+  says: Where each enemy out of sight was last seen belongs to the save, as long as he still counts there. A load brings it back for the enemies within reach and for the hosts.
+  uses: [orders.reach-seen, reports.host]
+  note: "Dec 30, 2026, found by a reader: at a load everybody out of sight was forgotten, so a limit that had been met for two hours began again, and a host that had stood there for days came out as new. The older rules for reliefs still begin with what is in sight after a load."
 - id: orders.reach-who
   kind: rule
   says: Lords of every realm at war with us count, also inside their own castles and towns. One who besieges another place, is shut in by a siege or fights elsewhere doesn't count until that is over.
   uses: [orders.within-reach]
-  note: "Every realm at war with us, also one that is at war with the place's realm too: it would strike our camp as well. Bandits, garrisons, militia, caravans and patrols don't count. A lord whose siege or fight is over counts from that hour on, wherever he then stands."
+  note: "Every realm at war with us, also one that is at war with the place's realm too: it would strike our camp as well. Bandits, garrisons, militia, caravans and patrols don't count. A lord whose siege or fight is over counts from that hour on, wherever he then stands. One who loots a village counts all along. A lord called to an army who still rides there counts once. A lord inside the place itself counts as long as no camp of ours stands there. An enemy at the very place, or chasing our lord there, counts with 0 hours too."
 - id: orders.reach-defenders
   kind: rule
   says: The garrison, the militia and the lords inside a place we besiege are not among the enemies within reach. Whatever names those names the defenders beside them, with a strength of their own.
@@ -353,7 +358,7 @@
   kind: term
   says: Held against the enemies within reach, our side is the lords of ours who are at the place and those whose order takes them there and who could be there within the same hours.
   uses: [orders.reach-march]
-  note: At a siege the lords camped there and this siege's lords, at a gathering its leader, those who have joined him and those named. Lords of ours who are held elsewhere don't count.
+  note: At a siege the lords camped there and this siege's lords, at a gathering its leader, those who have joined him and those named. Lords of ours who are held elsewhere don't count, nor one on his way home or one who left the siege for another fight. At the place is within 6 map units of it.
 - id: orders.limit-hours
   kind: setting
   says: For how many hours running a limit for pulling back must be reached before it counts as met.
@@ -365,7 +370,7 @@
   kind: term
   says: A limit for pulling back is met when, at each hourly look for a set number of hours running, the enemies within reach had at least the share of our side's strength that it names.
   uses: [orders.within-reach, orders.reach-ours, orders.limit-hours]
-  note: "By the strength the orders use already. In my own games: at Dol Guldur three quarters were reached on Spring 18, 1090, 08:00, two days before the attack; at Nanduhirion between Spring 19 and Spring 20, 1091, over six days before; at Dale in Summer 1091 never. Reckoned from the hourly pictures of what my side saw, roads taken as a fifth longer than the straight line."
+  note: "By the strength the orders use already. In my own games: at Dol Guldur three quarters were reached on Spring 18, 1090, 08:00, two days before the attack; at Nanduhirion between Spring 19 and Spring 20, 1091, over six days before; at Dale in Summer 1091 never. Reckoned from the hourly pictures of what my side saw, roads taken as a fifth longer than the straight line. Each hourly look counts as one, also after a jump of several hours. The hours before a camp stands and those of a battle count neither way. With nobody of ours there the share is above every limit while enemies are within reach, and nothing when there are none."
 - id: orders.goes-home
   kind: term
   says: A lord goes home when he gives up what he was sent for and goes on guard at our nearest holding that will do. His order is over and his next order doesn't start. An army breaks up first, and each of its lords goes home.

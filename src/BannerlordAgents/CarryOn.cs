@@ -379,8 +379,8 @@ namespace BannerlordAgents
         private static readonly List<string> OldSieges = new List<string>();
 
         /// <summary>
-        /// A line for each siege order of my lieutenant's that this load carried on and that was given before orders had a limit for pulling back (it goes on as it was given, without one): the lord, the
-        /// place and his withdraw_on_relief. Game's thread. Empty when there is none. It fills at a load (AtLoad) and empties at the next one, or with OldSiegesTold, once
+        /// A line for each siege of my lieutenant's that this load carried on, that was ordered before orders had a limit for pulling back, and that has no other: a withdraw_on_relief above 0 is one. It
+        /// goes on as it was given. The place, and the lords ordered there, those still on the march too. Game's thread. Empty when there is none. It fills at a load (AtLoad) and empties at the next one, or with OldSiegesTold, once
         /// an answer to a message that told of the load is taken. A save made while it is empty says so (sieges_told), and a load of that save leaves it empty.
         /// </summary>
         internal static List<string> SiegesWithoutLimit() => OldSieges.ToList();
@@ -388,19 +388,22 @@ namespace BannerlordAgents
         /// <summary>The same from a save's orders file: its runs carried on, whose realm is my lieutenant's, and a holding's name by its id. An order's record from before lacks the option.</summary>
         internal static List<string> WithoutLimit(JObject file, IEnumerable<JObject> runs, Func<string, bool> lieutenants, Func<string, string> place)
         {
-            var lines = new List<string>();
-            if ((bool?)file?["sieges_told"] == true) return lines;
+            var sieges = new List<KeyValuePair<string, List<string>>>();   // by place, in the order they come
+            if ((bool?)file?["sieges_told"] == true) return new List<string>();
             foreach (JObject run in runs)
             {
                 var o = run["order"] as JObject;
                 if (o == null || (string)run["def"]?["name"] != "besiege" || ((string)run["def"]["author"] ?? "ours") != "ours" || ((string)o["source"] ?? "agent") != "agent" || (bool?)run["finished"] == true) continue;
                 if (run["settings"]?["pull_back"] != null || !lieutenants((string)run["realm"] ?? (string)o["realm"])) continue;
                 if (new[] { "withdraw", "elsewhere", "stranded", "out" }.Contains((string)run["state"])) continue;   // lifted already, he is on his way home
-                string at = (string)o["at"];
-                double bar = (double?)run["settings"]?["withdraw_on_relief"] ?? 0;
-                lines.Add(((string)o["lord_name"] ?? (string)o["lord"]) + " [" + (string)o["lord"] + "]: " + (at != null ? place(at) + " [" + at + "]" : "?") + " (withdraw_on_relief " + ToolDef.Num(bar) + ")");
+                if (((double?)run["settings"]?["withdraw_on_relief"] ?? 0) > 0) continue;
+                string at = (string)o["at"] ?? "?", lord = ((string)o["lord_name"] ?? (string)o["lord"]) + " [" + (string)o["lord"] + "]";
+                List<string> there = sieges.FirstOrDefault(s => s.Key == at).Value;
+                if (there == null) sieges.Add(new KeyValuePair<string, List<string>>(at, there = new List<string>()));
+                there.Add(lord);
             }
-            return lines;
+            const int most = 6;
+            return sieges.Select(s => (s.Key == "?" ? "a place the save doesn't name" : place(s.Key) + " [" + s.Key + "]") + ": " + string.Join(", ", s.Value.Take(most)) + (s.Value.Count > most ? " and " + (s.Value.Count - most) + " more" : "")).ToList();
         }
 
         /// <summary>Every frame (SubModule): what the load has to say on screen, once the map has been up for about a second. A null check otherwise.</summary>

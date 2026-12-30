@@ -7,11 +7,11 @@
   "settings": {
     "strike_at": [1, 0.3, 4, "how many times their side our side must be before the lord strikes"],
     "wait_hours": [72, 6, 240, "how many hours the lord waits for enough strength before he gives up; also the longest he waits for a siege to begin"],
-    "pull_back": [0, 0, 10, "his limit for pulling back: he does not set out while the enemy lords and armies who could be at the place within near_hours of march, its siege camp among them, have at least this share of our side's strength at 3 hourly looks running (0: not looked at). Our side as for strike_at. Once he has set out he does not turn back"],
+    "pull_back": [0, 0, 10, "his limit for pulling back: he does not set out while the enemy lords and armies who could be at the place within near_hours of march, its siege camp among them, have at least this share of our side's strength, from the first look on (0: not looked at). Our side as for strike_at. Once he has set out he does not turn back"],
     "near_hours": [24, 0, 72, "for pull_back: how many hours of march away an enemy may stand and still count, wherever he is and whatever he does (0: only those already on their way to the place)"],
-    "ask_hours": [24, 0, 240, "how many hours the relief waits for enough strength before you are asked what to do, and how many until you are asked again (0: never)"]
+    "ask_hours": [24, 0, 240, "how many hours the relief waits for enough strength before you are asked what to do, and how many until you are asked again (0: never, nor when all who are ordered there would fall short)"]
   },
-  "init": { "limit_due": "0", "limit_told": "0", "asked_at": "0", "short_at": "0" },
+  "init": { "limit_told": "0", "asked_at": "0", "short_at": "0" },
   "start": "look",
   "states": {
     "look": {
@@ -22,7 +22,7 @@
           "poke": "{at} has fallen: it is no longer ours. {me}'s order to relieve it is over." },
         { "if": "not besieged(at)", "go": "no_siege",
           "poke": "{at} is not under siege, so {me} has nothing to relieve yet. {me} stays in place and waits for a siege there, for at most {wait_hours} hours." },
-        { "if": "fight_odds(besieger(at)) * strike_at <= 1 and (pull_back <= 0 or limit_due == 0 or reach_strength(at, near_hours) < pull_back * fight_side(besieger(at)))", "go": "strike", "set": { "target": "besieger(at)" },
+        { "if": "fight_odds(besieger(at)) * strike_at <= 1 and (pull_back <= 0 or reach_strength(at, near_hours) < pull_back * fight_side(besieger(at)))", "go": "strike", "set": { "target": "besieger(at)" },
           "poke": "{me} is strong enough and sets out now to attack the siege camp at {at}. Strength: our side {round(fight_side(besieger(at)))}, {me}'s own {round(strength)}, the camp {round(siege_strength(at))}. Their side, with every enemy who could reach the battle in time, is {round(fight_odds(besieger(at)) * 100)}% of ours. Worse odds will not turn this attack back." },
         { "if": "fight_odds(besieger(at)) * strike_at <= 1", "go": "wait", "set": { "limit_told": "1" },
           "poke": "{me} is strong enough to attack the siege camp at {at}, but stays in place by his limit for pulling back: the enemies who could be there within {near_hours} hours of march, the camp among them, have strength {round(reach_strength(at, near_hours))}, {round(100 * reach_strength(at, near_hours) / max(1, fight_side(besieger(at))))}% of our side's {round(fight_side(besieger(at)))} (his own {round(strength)}), and at {round(pull_back * 100)}% (pull_back) he does not set out. He gives up after {wait_hours} hours." },
@@ -36,7 +36,7 @@
       "when": [
         { "if": "not ours(at)", "go": "failed",
           "poke": "{at} has fallen: it is no longer ours. {me}'s order to relieve it is over." },
-        { "if": "besieged(at) and fight_odds(besieger(at)) * strike_at <= 1 and (pull_back <= 0 or limit_due == 0 or reach_strength(at, near_hours) < pull_back * fight_side(besieger(at)))", "go": "strike", "set": { "target": "besieger(at)" },
+        { "if": "besieged(at) and fight_odds(besieger(at)) * strike_at <= 1 and (pull_back <= 0 or reach_strength(at, near_hours) < pull_back * fight_side(besieger(at)))", "go": "strike", "set": { "target": "besieger(at)" },
           "poke": "{at} is now under siege. {me} is strong enough and sets out now to attack the siege camp. Strength: our side {round(fight_side(besieger(at)))}, {me}'s own {round(strength)}, the camp {round(siege_strength(at))}. Their side, with every enemy who could reach the battle in time, is {round(fight_odds(besieger(at)) * 100)}% of ours. Worse odds will not turn this attack back." },
         { "if": "besieged(at) and fight_odds(besieger(at)) * strike_at <= 1", "go": "wait", "set": { "limit_told": "1" },
           "poke": "{at} is now under siege. {me} is strong enough to attack the siege camp at {at}, but stays in place by his limit for pulling back: the enemies who could be there within {near_hours} hours of march, the camp among them, have strength {round(reach_strength(at, near_hours))}, {round(100 * reach_strength(at, near_hours) / max(1, fight_side(besieger(at))))}% of our side's {round(fight_side(besieger(at)))} (his own {round(strength)}), and at {round(pull_back * 100)}% (pull_back) he does not set out. He gives up after {wait_hours} hours." },
@@ -54,14 +54,16 @@
           "poke": "{at} has fallen: it is no longer ours. {me} was still waiting for enough strength. The order to relieve it is over." },
         { "if": "not besieged(at)", "go": "over",
           "poke": "The siege of {at} is over and the place is still ours. {me} was still waiting for enough strength. The order to relieve it is over." },
-        { "if": "fight_odds(besieger(at)) * strike_at <= 1 and (pull_back <= 0 or limit_due == 0 or reach_strength(at, near_hours) < pull_back * fight_side(besieger(at)))", "go": "strike", "set": { "target": "besieger(at)" },
+        { "if": "fight_odds(besieger(at)) * strike_at <= 1 and (pull_back <= 0 or reach_strength(at, near_hours) < pull_back * fight_side(besieger(at)))", "go": "strike", "set": { "target": "besieger(at)" },
           "poke": "{me} is now strong enough and sets out to attack the siege camp at {at}. Strength: our side {round(fight_side(besieger(at)))}, {me}'s own {round(strength)}, the camp {round(siege_strength(at))}. Their side, with every enemy who could reach the battle in time, is {round(fight_odds(besieger(at)) * 100)}% of ours. Worse odds will not turn this attack back." },
+        { "if": "hours_in_state >= wait_hours and pull_back > 0 and fight_odds(besieger(at)) * strike_at <= 1", "go": "failed",
+          "poke": "{me} waited {round(hours_in_state)} hours to relieve {at}, is held by his limit for pulling back to the end, and gives up. {at} is still under siege. Strength: our side {round(fight_side(besieger(at)))}, {me}'s own {round(strength)}, enough against the camp ({round(siege_strength(at))}); but the enemies who could be there within {near_hours} hours of march, the camp among them, have strength {round(reach_strength(at, near_hours))}, and at {round(pull_back * 100)}% of our side's (pull_back) he does not set out. The order to relieve it is over." },
         { "if": "hours_in_state >= wait_hours", "go": "failed",
           "poke": "{me} waited {round(hours_in_state)} hours for enough strength to relieve {at}, is still too weak, and gives up. {at} is still under siege. Strength: our side {round(fight_side(besieger(at)))}, {me}'s own {round(strength)}, the camp {round(siege_strength(at))}. Their side, with every enemy who could reach the battle in time, is {round(fight_odds(besieger(at)) * 100)}% of ours. The order to relieve it is over." },
-        { "if": "limit_told == 0 and pull_back > 0 and limit_due > 0 and reach_strength(at, near_hours) >= pull_back * fight_side(besieger(at))", "go": "wait", "set": { "limit_told": "1" },
+        { "if": "limit_told == 0 and pull_back > 0 and reach_strength(at, near_hours) >= pull_back * fight_side(besieger(at))", "go": "wait", "set": { "limit_told": "1" },
           "poke": "{me} does not set out for {at} by his limit for pulling back, also once he is strong enough against the camp: the enemies who could be there within {near_hours} hours of march, the camp among them, have strength {round(reach_strength(at, near_hours))}, {round(100 * reach_strength(at, near_hours) / max(1, fight_side(besieger(at))))}% of our side's {round(fight_side(besieger(at)))} (his own {round(strength)}), and at {round(pull_back * 100)}% (pull_back) he stays. He waits on, until {wait_hours} hours are over." },
-        { "if": "hours_running >= 1 and short_at <= 0 and can_bring_odds(at) * strike_at > 1 and relief_line(at) != none", "go": "wait", "set": { "short_at": "now" },
-          "poke": "{relief_line(at)} All who are ordered there, however late they come, fall short of that: waiting won't be enough. What should they do? Order more lords there, send these elsewhere, or adjust strike_at or wait_hours; until then they wait on.",
+        { "if": "ask_hours > 0 and hours_running >= 1 and (short_at == 0 or (short_at < 0 and now + short_at >= 6)) and can_bring_odds(at) * strike_at > 1 and relief_line(at) != none", "go": "wait", "set": { "short_at": "now" },
+          "poke": "{relief_line(at)} All whose orders are to break this siege, however late they come, fall short of that: waiting for them won't be enough. What should they do? Order more lords there, send these elsewhere, or adjust strike_at or wait_hours; until then they wait on.",
           "news": "relief_asks", "reason": "out_of_reach" },
         { "if": "ask_hours > 0 and hours_in_state >= ask_hours and (asked_at <= 0 or now >= asked_at + ask_hours) and relief_line(at) != none", "go": "wait", "set": { "asked_at": "now" },
           "poke": "{relief_line(at)} The relief has waited {round(hours_in_state)} hours. What should they do? Give them another order, order more lords there, or adjust strike_at or wait_hours; until then they wait on.",

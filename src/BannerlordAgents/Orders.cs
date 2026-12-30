@@ -1534,7 +1534,8 @@ namespace BannerlordAgents
         {
             HandOrder o = Active.FirstOrDefault(x => x.ToolId == toolId);
             Army army = o?.Party?.Army;
-            if (army == null || army.LeaderParty != o.Party || o.Party == MobileParty.MainParty || PacLink.LookAt(o.Party) || army.Parties.Any(m => m != null && CalledByRuler(m))) return;
+            // not in the middle of its battle, where the game would take each lord out of it, nor from under me when I march in it
+            if (army == null || army.LeaderParty != o.Party || o.Party == MobileParty.MainParty || o.Party.MapEvent != null || army.Parties.Contains(MobileParty.MainParty) || PacLink.LookAt(o.Party) || army.Parties.Any(m => m != null && CalledByRuler(m))) return;
             foreach (MobileParty m in army.Parties.Where(m => m != null && m != o.Party)) Marches(m, o.Party, o.Realm, o.Source, o.Poke);
             BreakUp(army);
         }

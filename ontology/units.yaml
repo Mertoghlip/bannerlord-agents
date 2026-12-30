@@ -412,8 +412,8 @@
 - id: safer-count
   what: The enemies who could be at a place within a day, a limit held against them, and the enemy hosts in the report.
   owner: campaign agents
-  entries: [orders.within-reach, orders.reach-march, orders.reach-seen, orders.reach-who, orders.reach-defenders, orders.reach-ours, orders.limit-hours, orders.limit-met, orders.goes-home, reports.host, reports.host-near, reports.host-lords, reports.host-strength, reports.host-march, reports.host-named, reports.hosts-most, reports.host-grew, reports.host-days, reports.host-sample, reports.host-kept, reports.host-far, reports.host-whose, wakes.pulled-back, wakes.asked, wakes.not-begun]
-  outputs: [src/BannerlordAgents/Safer.cs, src/BannerlordAgents/Hosts.cs, src/BannerlordAgents/Tools/World.cs#safer-count]
+  entries: [orders.within-reach, orders.reach-march, orders.reach-seen, orders.sightings-kept, orders.reach-who, orders.reach-defenders, orders.reach-ours, orders.limit-hours, orders.limit-met, orders.goes-home, reports.host, reports.host-near, reports.host-lords, reports.host-strength, reports.host-march, reports.host-named, reports.hosts-most, reports.host-grew, reports.host-days, reports.host-sample, reports.host-kept, reports.host-far, reports.host-whose, wakes.pulled-back, wakes.asked, wakes.not-begun]
+  outputs: [src/BannerlordAgents/Safer.cs, src/BannerlordAgents/Hosts.cs, src/BannerlordAgents/SightBook.cs, src/BannerlordAgents/Tools/World.cs#safer-count]
   tests: [tests/SmokeTest/SaferCountUnit.cs]
   references: [ontology/contracts/safer-orders.md]
 - id: orders-begun

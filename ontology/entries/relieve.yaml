@@ -111,7 +111,7 @@
   kind: rule
   says: While his limit for pulling back is met, a relieving lord doesn't set out, however strong our side is by his other bar. The agent is told once, with the numbers. He waits on until his time is up.
   uses: [relieve.pull-back, relieve.strike-at, relieve.wait-hours]
-  note: "Once he has set out he doesn't turn back (relieve.no-turning-back). I approved that rule myself, so it stays."
+  note: "From the first look on: the hours running that orders.limit-met asks for are for giving up what has begun. Once he has set out he doesn't turn back (relieve.no-turning-back). I approved that rule myself, so it stays."
 - id: relieve.ask-hours
   kind: setting
   says: "How long a relief waits for enough strength before the agent is asked what to do, and how long until it is asked again (0: never)."
@@ -129,4 +129,4 @@
   kind: rule
   says: When all that a relief can still bring falls short of the odds its order asks for, the agent is asked at once, with the same line, and is told that waiting won't be enough.
   uses: [orders.can-bring, relieve.their-side, relieve.strike-at, relieve.asks]
-  note: "Looked at from the second hour on, so that lords ordered in the same answer are counted. Said again only after it had come within reach in between. At Nanduhirion on Summer 16, 1090 all together had 0.63 of the enemy's strength and needed 0.8. Nobody was told for 66 hours."
+  note: "Looked at from the second hour on, so that lords ordered in the same answer are counted. Said again only after it had come within reach in between, and no sooner than six hours after that. With ask_hours 0 this isn't said either. Those who only guard the place aren't among them: the sentence names all whose orders are to break the siege. At Nanduhirion on Summer 16, 1090 all together had 0.63 of the enemy's strength and needed 0.8. Nobody was told for 66 hours."

@@ -405,7 +405,8 @@ namespace SmokeTest
                 {
                     ("besiege.wait-hours", "wait_hours", 24, 0, 96), ("besiege.tell-at", "relief_ratio", 1, 0.2, 5), ("besiege.relief-radius", "relief_radius", 15, 3, 50), ("besiege.storm", "storm", 3, 0, 3), ("besiege.engines", "engines", 1, 0, 2),
                     ("besiege.trebuchets", "trebuchets", 4, 1, 4), ("besiege.fire", "fire", 1, 0, 1), ("besiege.storm-engines", "storm_engines", 1, 0, 7), ("besiege.storm-ratio", "storm_ratio", 0, 0, 20), ("besiege.guard-share", "storm_guard", 0.25, 0, 0.9),
-                    ("besiege.whole-realm", "storm_whole_realm", 0, 0, 2), ("besiege.storm-at", "storm_on_relief", 0, 0, 10), ("besiege.withdraw-at", "withdraw_on_relief", 0, 0, 10), ("besiege.relief-hours", "relief_hours", 0, 0, 96)
+                    ("besiege.whole-realm", "storm_whole_realm", 0, 0, 2), ("besiege.storm-at", "storm_on_relief", 0, 0, 10), ("besiege.withdraw-at", "withdraw_on_relief", 0, 0, 10), ("besiege.relief-hours", "relief_hours", 0, 0, 96),
+                    ("besiege.pull-back", "pull_back", 0, 0, 10), ("orders.reach-march", "near_hours", 24, 0, 72), ("besiege.food-home", "food_home", 0, 0, 5)
                 };
                 string[] own = d.Settings.Keys.Where(k => !Library.Shared(k)).OrderBy(k => k).ToArray();
                 Check(own.SequenceEqual(options.Select(x => x.Name).OrderBy(k => k)), "contract: besiege has the options of the contract's table and no others of its own (" + string.Join(", ", own) + ")");
