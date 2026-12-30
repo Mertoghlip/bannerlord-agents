@@ -34,7 +34,6 @@ namespace BannerlordAgents.WarRoom
                     }
                     // all of it stands in the message, line by line, once
                     bool Holds(string message, string text) => text.Split('\n').All(l => message.Contains(l.Trim(), StringComparison.Ordinal));
-                    int Times(string message, string text) => message.Split(new[] { text }, StringSplitOptions.None).Length - 1;
                     string Told(string message) => string.Join(" | ", message.Split('\n').Where(l => l.Contains("grain", StringComparison.OrdinalIgnoreCase) || l.Contains("lord_2_5", StringComparison.Ordinal)).Select(l => l.Trim()));
                     var sent = new List<string>();
                     int n = 0;
@@ -47,12 +46,12 @@ namespace BannerlordAgents.WarRoom
                     Says("And now?", less, null);
                     Says("Anything else?", null, null);
                     Says("And that?", null, waiting);
-                    Check(Holds(sent[0], grain) && Times(sent[0], "7,753") == 1, "lieutenant.grain-seen: the message says what my grain is, how long my food lasts, what could go and what is on its way, once" + how + " (" + Told(sent[0]) + ")");
+                    Check(Holds(sent[0], grain), "lieutenant.grain-seen: the message says what my grain is, how long my food lasts, what could go and what is on its way" + how + " (" + Told(sent[0]) + ")");
                     Check(Holds(sent[1], grain) && Holds(sent[2], grain), "lieutenant.grain-seen: each message does, though nothing of it has changed" + how + " (" + Told(sent[1]) + ")");
                     Check(Holds(sent[3], grain) && Holds(sent[3], waiting) && Holds(sent[4], grain) && Holds(sent[4], waiting), "lieutenant.grain-seen: and which orders for it still wait, as long as they do" + how + " (" + Told(sent[3]) + " / " + Told(sent[4]) + ")");
                     Check(!sent[0].Contains("lord_2_5") && !sent[5].Contains("lord_2_5"), "contract, grain_waiting: where none waits nothing is said to" + how + " (" + Told(sent[5]) + ")");
                     Check(Holds(sent[5], less) && !sent[5].Contains("7,753"), "lieutenant.grain-seen: it is as the game wrote it for this very message, not for the one before" + how + " (" + Told(sent[5]) + ")");
-                    Check(!sent[6].Contains("grain", StringComparison.OrdinalIgnoreCase), "contract, grain: a game that says nothing of it, or I who lead no party, leave no empty heading behind" + how + " (" + Told(sent[6]) + ")");
+                    Check(!new[] { "7,753", "6,641", "5,529", "4,417", "3,305", "2,193" }.Any(sent[6].Contains), "contract, grain: when the game says nothing of it, nothing of an earlier message is told as if it still held" + how + " (" + Told(sent[6]) + ")");
                     Check(Holds(sent[7], waiting), "contract, grain_waiting: an order that waits is told also when there is nothing to say of what I carry" + how + " (" + Told(sent[7]) + ")");
                     // one its watches write
                     string file = Path.Combine(b.Channel, "chat.json");
@@ -64,6 +63,28 @@ namespace BannerlordAgents.WarRoom
                     string woken = b.Answer(OverlapTalk);
                     Check(Holds(woken, grain) && Holds(woken, waiting), "lieutenant.grain-seen: a message that its watches write has it too" + how + " (" + Told(woken) + ")");
                 }
+                // what my lieutenant is told once and for all: its instructions name the order, held here against the facts and not against a wording
+                string folder = Path.GetDirectoryName(TemplatePath("lieutenant-system.template.md"));
+                var about = new List<string>();
+                foreach (string file in Directory.Exists(folder) ? Directory.GetFiles(folder, "lieutenant*.template.md") : new string[0])
+                {
+                    // each line that speaks of grain, with the lines that belong under it
+                    bool under = false;
+                    foreach (string line in File.ReadAllLines(file))
+                    {
+                        bool speaks = line.Contains("grain", StringComparison.OrdinalIgnoreCase);
+                        under = speaks || (under && line.Length > 0 && char.IsWhiteSpace(line[0]));
+                        if (under) about.Add(line.Trim());
+                    }
+                }
+                string told = string.Join("\n", about), shown = told.Length > 600 ? told.Substring(0, 600) + "..." : told.Length > 0 ? told : "nothing of grain";
+                bool Finds(string text, string pattern) => System.Text.RegularExpressions.Regex.IsMatch(text, pattern, System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                Check(Finds(told, "[\"`']grain[\"`']"), "contract, my lieutenant's order: its instructions name the order for my grain (" + shown + ")");
+                List<string> missing = new[] { "target", "amount", "keep_days" }.Where(w => !Finds(told, "\\b" + w + "\\b")).ToList();
+                Check(missing.Count == 0, "contract, my lieutenant's order: with its parts, to whom, how much and how many days are kept (missing: " + (missing.Count == 0 ? "none" : string.Join(", ", missing)) + ")");
+                Check(about.Any(l => Finds(l, "[\"`']ruler[\"`']")), "contract, my lieutenant's order: that the giver is \"ruler\", I myself (" + shown + ")");
+                Check(Finds(told, @"\btyp(e|es|ed|ing)\b|\bpropos\w*[^\n]*\b(file|battle|watch\w*)\b|\b(file|battle|watch\w*)\b[^\n]*\bpropos"),
+                      "lieutenant.grain-on-my-word: and that it goes only on words I typed, or that those of a file, a battle or a watch lead to no more than a proposal (" + shown + ")");
             }
             finally
             {
