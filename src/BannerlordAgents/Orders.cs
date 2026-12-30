@@ -570,7 +570,7 @@ namespace BannerlordAgents
                     running.Signature = sig;
                     running.HasNext = o.Then != null;
                     running.ToolText = text;
-                    running.Poke = o.Poke;
+                    running.Poke = verySame ? Math.Max(running.Poke, o.Poke) : o.Poke;   // the very same one, late, takes no older number
                     int tid = running.ToolId;
                     o.Id = tid;
                     a.ToolRun = tid;
