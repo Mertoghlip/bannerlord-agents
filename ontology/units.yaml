@@ -419,8 +419,8 @@
 - id: orders-begun
   what: An order, a gathering or a storm that hasn't begun is noticed, and a lord who can't come any more.
   owner: campaign agents
-  entries: [orders.begin-hours, orders.begin-nearer, orders.not-set-out, orders.begin-told, orders.cant-come, orders.can-bring, orders.named-lost, gather.nobody-comes, besiege.storm-allowed, besiege.storm-not-begun]
-  outputs: [src/BannerlordAgents/Tools/Runner.cs#orders-begun]
+  entries: [orders.begin-hours, orders.begin-nearer, orders.not-set-out, orders.begin-told, orders.cant-come, orders.can-bring, orders.named-lost, gather.nobody-comes, besiege.storm-allowed, besiege.storm-not-begun, besiege.camp-attacked]
+  outputs: [src/BannerlordAgents/Tools/Runner.cs#orders-begun, src/BannerlordAgents/CampAttacks.cs]
   tests: [tests/SmokeTest/OrdersBegunUnit.cs]
   references: [ontology/contracts/safer-orders.md]
 - id: order-starts

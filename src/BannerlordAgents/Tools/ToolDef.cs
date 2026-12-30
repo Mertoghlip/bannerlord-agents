@@ -216,7 +216,9 @@ namespace BannerlordAgents.Tools
             // Dec 25 (besiege from the ontology): the realm's own castle or town to withdraw into, the engines at a siege the human player defends, and the hours since the agent last changed the order
             ["nearest_own_fort"] = 0, ["engines_fight"] = 1, ["hours_unchanged"] = 0,
             // Dec 30 (safer orders): the enemies who could be there within so many hours, wherever they are now, and our side beside them
-            ["reach_strength"] = 2, ["reach_men"] = 2, ["reach_count"] = 2, ["reach_side"] = 2, ["reach_text"] = 2
+            ["reach_strength"] = 2, ["reach_men"] = 2, ["reach_count"] = 2, ["reach_side"] = 2, ["reach_text"] = 2,
+            // the days of food left beyond the way home, and whether the human player leads a siege camp
+            ["food_past_home"] = 0, ["my_camp"] = 1
         };
 
         /// <summary>The functions in words, with what they take, for the instructions' and the library's account of the language (0.13).</summary>
@@ -231,7 +233,9 @@ namespace BannerlordAgents.Tools
             ["reach_strength"] = "reach_strength(x, hours): the strength of the enemy lords and armies within reach of x, a castle, town, village or party: every one in view who could be there within that many hours by his own march, wherever he is now and whatever he does, also inside his own castles and towns, and those on their way there from farther off; one out of view counts for a day where he was last seen. Not counted: those inside x itself, and those who besiege, are shut in or fight elsewhere",
             ["reach_men"] = "reach_men(x, hours): their men", ["reach_count"] = "reach_count(x, hours): how many lords they are",
             ["reach_side"] = "reach_side(x, hours): your side held against them: your lords at x, and those whose order takes them there who could be there within the same hours",
-            ["reach_text"] = "reach_text(x, hours): the nearest of them in words, with their hours and where they stand",
+            ["reach_text"] = "reach_text(x, hours): how many and how strong they are and the nearest of them in words, with their hours and where they stand, and apart from them the defenders of a place you besiege",
+            ["food_past_home"] = "food_past_home(): the days of his food left after his march to nearest_own_fort(), below 0 when it doesn't last the way: what he carries himself, and the grain on its way to him that arrives before that is gone; none when there is no such place",
+            ["my_camp"] = "my_camp(x): whether the human player leads the siege camp at x (for a party: at the place it besieges)",
             ["marched_anew"] = "marched_anew(h, r): marched_on(h, r), leaving out an enemy who counts there only from his own siege of h, under way or over; he counts again once he has headed for it anew for 2 hours",
             ["would_hold_against"] = "would_hold_against(h, p): whether the defenders of your or an ally's castle or town h, with this lord inside, would hold it against the enemy p with those who march in his army (once p besieges h: against the whole camp), by the game's own test for whether besiegers should assault; nobody else near counts (would_hold_within counts them). True for a place whose defenders your realm can't see",
             ["hours_aside"] = "hours_aside(): the hours since the order was given in which help, a shelter or a food trip kept him from it",

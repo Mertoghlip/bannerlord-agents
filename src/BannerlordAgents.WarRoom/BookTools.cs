@@ -176,7 +176,7 @@ namespace BannerlordAgents.WarRoom
         {
             ["name"] = ListName,
             ["description"] = "Everything of one kind your realm knows, " + AsOf(fresh) + ", as the whole report would list it: lords (yours, with their armies), holdings (yours, and the enemy's near your lands), "
-                              + "enemies (in view, seen earlier, and the enemy armies' trails), sieges (and battles, with their clocks), orders (yours in force), captives (your captured lords), allies (and joint plans), "
+                              + "enemies (the enemy hosts, in view, seen earlier, and the enemy armies' trails), sieges (and battles, with their clocks), orders (yours in force), captives (your captured lords), allies (and joint plans), "
                               + "diplomacy, votes (open votes and offers), purse, realm (your realm in sum and the enemy realms), history (the last two days of your chronicle), notes (your notes on every enemy), "
                               + "or regions (your realm's regions and their holdings). Give a region's name to see only what is in it, and words to keep only the lines with them.",
             ["inputSchema"] = new JsonObject
@@ -446,6 +446,7 @@ namespace BannerlordAgents.WarRoom
                 {
                     if ((item["ids"] as JsonArray)?.Any(x => string.Equals(Str(x), q, StringComparison.OrdinalIgnoreCase)) != true) continue;
                     string t = Str(item["t"]) ?? "";
+                    if (t.StartsWith("- HOST ", StringComparison.Ordinal)) continue;   // an enemy host's line names places and lords of ours in the middle of it (Dec 30)
                     int b = t.IndexOf(" [" + q + "]", StringComparison.OrdinalIgnoreCase);
                     if (b > 0) { string head = t.Substring(0, b); int sp = head.LastIndexOf("- ", StringComparison.Ordinal); name = (sp >= 0 ? head.Substring(sp + 2) : head).Replace("ENEMY ", "").Replace("SEEN EARLIER ", "").Trim(); break; }
                 }

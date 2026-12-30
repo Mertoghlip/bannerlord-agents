@@ -76,7 +76,8 @@ namespace BannerlordAgents
             // the urgent lane, as each hour's tool steps are: the tools are written as they stood at the hour the save was made in
             // whether garrison plans stood then: their own file is beside this one, and a load without it can tell a loss from none set (Dec 23)
             bool plans = !Garrisons.GarrisonKeeper.Book.Empty;
-            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats, grain, front));
+            bool sieges = OldSieges.Count == 0;   // the lieutenant has been told of its sieges from before the limit for pulling back, or there was none
+            PostSaveWrite("orders kept for the save", () => Write(file, save, hours, load, held, caps, waiting, answers, agents, plans, chats, grain, sieges, front));
         }
 
         // module 0.27.8: the save's own writes (its orders file here, its history note in BridgeBehavior) not done yet
@@ -146,7 +147,7 @@ namespace BannerlordAgents
             }
         }
 
-        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null, JArray grain = null, JObject front = null)
+        internal static void Write(string file, string save, double hours, string load, List<JObject> held, List<JObject> caps, int lieutenantWaiting = 0, int lieutenantAnswers = 0, JObject agentsWaiting = null, bool? garrisonPlans = null, List<int> lieutenantChats = null, JArray grain = null, bool siegesTold = false, JObject front = null)
         {
             var orders = new JArray();
             foreach (JObject h in held)
@@ -179,6 +180,10 @@ namespace BannerlordAgents
             // the gifts of grain under way (Dec 30, GrainGifts): out of their givers' inventories in the save, so what is not written here is lost at a load of it
             if (grain != null && grain.Count > 0) o["grain"] = grain;
             if (front != null) o["front"] = front;   // a front in my lieutenant's hands (Dec 30, FrontTalk)
+            if (siegesTold) o["sieges_told"] = true;
+            // what each realm's agent knows of the enemy hosts from before (Dec 30, reports.host-kept)
+            JObject hosts = HostBook.KeepForSave();
+            if (hosts.Count > 0) o["hosts"] = hosts;
             if (!Files.Overwrite(file, o.ToString(Formatting.None), patient: true))
             {
                 Diag.Alarm("orders_file_not_written", "The orders file of the save " + save + " could not be written (" + file + "), so a load of that save carries no order on.", true, new { save, file });
@@ -196,6 +201,7 @@ namespace BannerlordAgents
         public static void AtLoad(string save, double loadedAt)
         {
             _onTheMap = _lieutenantNote = null;
+            OldSieges.Clear();
             JObject o = Read(save, loadedAt, out string why);
             GrainGifts.AtLoad(o?["grain"] as JArray);
             FrontTalk.AtLoad(o?["front"] as JObject);
@@ -215,6 +221,7 @@ namespace BannerlordAgents
                 {
                     Told.Clear();
                     Watches.SetPending(null);
+                    HostBook.AtLoad(null);
                     foreach (string realm in realms) Told[realm] = " " + NoFileForAgent(why, grain.TryGetValue(realm, out int g) ? g : 0);
                 });
                 return;
@@ -223,6 +230,9 @@ namespace BannerlordAgents
             var watches = new Dictionary<string, JArray>(StringComparer.Ordinal);
             if (o["watches"] is JObject wo) foreach (JProperty p in wo.Properties()) if (p.Value is JArray wa) watches[p.Name] = wa;
             Background.Post("watches carried on", () => Watches.SetPending(watches));
+            // and what was written down of the enemy hosts (Dec 30): none in a save from before
+            var hosts = o["hosts"] as JObject;
+            Background.Post("enemy hosts carried on", () => HostBook.AtLoad(hosts));
             var tools = new List<KeyValuePair<JObject, JObject>>();
             var refused = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             void Refuse(string realm, string what) { if (realm == null) return; if (!refused.TryGetValue(realm, out List<string> l)) refused[realm] = l = new List<string>(); l.Add(what); }
@@ -269,6 +279,8 @@ namespace BannerlordAgents
                 try { Lieutenant.NotInSave(save, lost, (int?)o["lieutenant_waiting"]?["answers"] ?? 1, (o["lieutenant_waiting"]?["chats"] as JArray)?.Select(x => (int)x).ToList()); }
                 catch (Exception e) { Diag.Error("telling of the lieutenant's orders the save does not hold", e); }
             }
+            try { OldSieges.AddRange(WithoutLimit(o, tools.Select(t => t.Key), Lieutenant.IsRealm, id => TaleWorlds.CampaignSystem.Settlements.Settlement.Find(id) is TaleWorlds.CampaignSystem.Settlements.Settlement s ? Names.Settlement(s) : id)); }
+            catch (Exception e) { Diag.Error("looking for sieges without a limit for pulling back", e); }
             Log.Line("orders: " + tools.Count + " carried on from " + save + " (" + Text.When((double?)o["hours"] ?? loadedAt) + "), " + refused.Values.Sum(l => l.Count) + " not, " + caps + " wage caps");
             Diag.Event("orders", "carried on", new { save, orders = tools.Count, not_carried = refused.Values.Sum(l => l.Count), wage_caps = caps });
             Background.Post("orders carried on", () => Resume(tools, refused));
@@ -352,7 +364,36 @@ namespace BannerlordAgents
 
         /// <summary>For the lieutenant, with my next words until it has answered some that carried it (Lieutenant.LoadNotes, LoadTold); null: nothing to tell.</summary>
         internal static string LieutenantNote => _lieutenantNote;
-        internal static void LieutenantTold() => _lieutenantNote = null;
+        internal static void LieutenantTold() { _lieutenantNote = null; OldSieges.Clear(); }
+
+        // ---- the lieutenant's sieges from before the limit for pulling back (Dec 30, lieutenant.old-sieges) ----
+
+        private static readonly List<string> OldSieges = new List<string>();
+
+        /// <summary>
+        /// A line for each siege order of my lieutenant's that this load carried on and that was given before orders had a limit for pulling back (it goes on as it was given, without one): the lord, the
+        /// place and his withdraw_on_relief. Game's thread. Empty when there is none. It fills at a load (AtLoad) and empties at the next one, or with LieutenantTold, which Lieutenant.LoadTold calls once
+        /// an answer to a message that told of the load is taken. A save made while it is empty says so (sieges_told), and a load of that save leaves it empty.
+        /// </summary>
+        internal static List<string> SiegesWithoutLimit() => OldSieges.ToList();
+
+        /// <summary>The same from a save's orders file: its runs carried on, whose realm is my lieutenant's, and a holding's name by its id. An order's record from before lacks the option.</summary>
+        internal static List<string> WithoutLimit(JObject file, IEnumerable<JObject> runs, Func<string, bool> lieutenants, Func<string, string> place)
+        {
+            var lines = new List<string>();
+            if ((bool?)file?["sieges_told"] == true) return lines;
+            foreach (JObject run in runs)
+            {
+                var o = run["order"] as JObject;
+                if (o == null || (string)run["def"]?["name"] != "besiege" || ((string)run["def"]["author"] ?? "ours") != "ours" || ((string)o["source"] ?? "agent") != "agent" || (bool?)run["finished"] == true) continue;
+                if (run["settings"]?["pull_back"] != null || !lieutenants((string)run["realm"] ?? (string)o["realm"])) continue;
+                if (new[] { "withdraw", "elsewhere", "stranded", "out" }.Contains((string)run["state"])) continue;   // lifted already, he is on his way home
+                string at = (string)o["at"];
+                double bar = (double?)run["settings"]?["withdraw_on_relief"] ?? 0;
+                lines.Add(((string)o["lord_name"] ?? (string)o["lord"]) + " [" + (string)o["lord"] + "]: " + (at != null ? place(at) + " [" + at + "]" : "?") + " (withdraw_on_relief " + ToolDef.Num(bar) + ")");
+            }
+            return lines;
+        }
 
         /// <summary>Every frame (SubModule): what the load has to say on screen, once the map has been up for about a second. A null check otherwise.</summary>
         internal static void Frame()

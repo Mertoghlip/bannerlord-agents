@@ -272,6 +272,8 @@ namespace BannerlordAgents
             {
                 // an answer orders only the lords of the realm whose channel it came by
                 Kingdom realm = a.Realm != null ? Bridge.SeatOf(a.Realm) : Bridge.Watched;
+                // my lieutenant's alone start with my numbers where they name none (Dec 30, lieutenant.starts-whose), its next orders too, here where they come out of its answer
+                if (realm != null && Lieutenant.IsRealm(realm.StringId)) OrderStarts.Give(a);
                 reason = realm == null ? (a.Realm != null ? a.Realm + " is no longer under watch" : "no realm is under watch") : Issue(a, realm, "agent", false, ref status);
                 if (status == "applied" && reason != null && realm != null)
                 {
@@ -739,6 +741,7 @@ namespace BannerlordAgents
                 if (Math.Abs(v - kv.Value) > 1e-9) notes.Add(kv.Key + " kept to " + ToolDef.Num(v) + ", its range is " + ToolDef.Num(sd.Min) + " to " + ToolDef.Num(sd.Max));
                 o.Settings[sd.Name] = v;
             }
+            o.Starts.AddRange(a.Starts);
             if (a.Then != null)
             {
                 string next = ((string)a.Then["do"] ?? "").Trim().ToLowerInvariant();
@@ -1303,8 +1306,8 @@ namespace BannerlordAgents
                     text = lord + " " + def.Name + (at != null ? " " + at : "") + (target != null ? " " + target : "") + (with != null ? ", with " + with : ""); break;
             }
             List<string> set = o.Settings.Select(kv => kv.Key + " " + ToolDef.Num(kv.Value)).ToList();
-            if (set.Count > 0) text += " (" + string.Join(", ", set) + ")";
-            if (o.Then != null) text += ", then " + ((string)o.Then["do"] ?? "?") + AgentChannel.Where(o.Then);
+            if (set.Count > 0) text += " (" + string.Join(", ", set) + (o.Starts.Count > 0 ? "; " + OrderStarts.Said(o.Starts, o.Settings) : "") + ")";
+            if (o.Then != null) text += ", then " + ((string)o.Then["do"] ?? "?") + AgentChannel.Where(o.Then) + OrderStarts.SaidOf(o.Then);
             return text;
         }
 
@@ -1337,7 +1340,8 @@ namespace BannerlordAgents
             string text = name + " calls " + who + " to " + Names.Settlement(place) + " (" + (members.Count + 1) + " lords, " + Text.N(men) + " men now"
                           + (far.Count > 0 ? "; " + far.Count + " more lords, " + Text.N(farMen) + " men, march to join" : "") + ") for " + cost
                           + " influence; the clan has " + (int)influence;
-            if (o.Then != null) text += "; then " + ((string)o.Then["do"] ?? "?") + AgentChannel.Where(o.Then);
+            if (o.Starts.Count > 0) text += "; " + OrderStarts.Said(o.Starts, o.Settings);
+            if (o.Then != null) text += "; then " + ((string)o.Then["do"] ?? "?") + AgentChannel.Where(o.Then) + OrderStarts.SaidOf(o.Then);
             if (shadow)
             {
                 status = "checked";
