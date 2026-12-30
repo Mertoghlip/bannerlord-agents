@@ -273,7 +273,8 @@ namespace BannerlordAgents
                 // an answer orders only the lords of the realm whose channel it came by
                 Kingdom realm = a.Realm != null ? Bridge.SeatOf(a.Realm) : Bridge.Watched;
                 // my lieutenant's alone start with my numbers where they name none (Dec 30, lieutenant.starts-whose), its next orders too, here where they come out of its answer
-                if (realm != null && Lieutenant.IsRealm(realm.StringId)) OrderStarts.Give(a);
+                // (another agent of my realm, as the one that rules it in a test run, gets none, and a next order comes in by another door)
+                if (a.OfLieutenant && realm != null && Lieutenant.IsRealm(realm.StringId)) OrderStarts.Give(a);
                 reason = realm == null ? (a.Realm != null ? a.Realm + " is no longer under watch" : "no realm is under watch") : Issue(a, realm, "agent", false, ref status);
                 if (status == "applied" && reason != null && realm != null)
                 {

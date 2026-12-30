@@ -105,11 +105,14 @@ namespace BannerlordAgents
         [Newtonsoft.Json.JsonIgnore] public List<string> With;
         /// <summary>He was shut in by a siege when he was last seen (Dec 30, orders.reach-who).</summary>
         [Newtonsoft.Json.JsonIgnore] public bool Shut;
+        /// <summary>How many lords it is: an army with those who were seen marching in it.</summary>
+        internal int Lords => Math.Max(Math.Max(1, ArmyParties), 1 + (With?.Count ?? 0));
         /// <summary>The same army without some of its lords, who are known to be elsewhere now.</summary>
-        internal ViewParty Without(int lords, int men, float strength)
+        internal ViewParty Without(ICollection<string> gone, int men, float strength)
         {
             var v = (ViewParty)MemberwiseClone();
-            v.ArmyParties = Math.Max(1, ArmyParties - lords);
+            v.ArmyParties = Math.Max(1, Lords - gone.Count);
+            v.With = With?.Where(id => !gone.Contains(id)).ToList();
             v.ArmyMen = ArmyMen > 0 ? Math.Max(Men, ArmyMen - men) : 0;
             v.Strength = Math.Max(0, Strength - strength);
             return v;
@@ -1024,6 +1027,17 @@ namespace BannerlordAgents
         /// <summary>The most parties the printed IN VIEW list shows (never cutting an enemy army); the rest are counted, "and N more further off".</summary>
         public const int SeenCap = 40;
 
+        /// <summary>The parties that march in the army this one leads; null for one who leads none (Dec 30, World.SeenLately).</summary>
+        internal static List<string> With(Snapshot s, PartyRow r)
+        {
+            if (r.Kind != "lord" || (r.ArmyParties <= 1 && r.ArmyLeader != r.Id)) return null;
+            List<string> with = s.Parties.Where(p => p.Attached && p.ArmyLeader == r.Id && p.Id != r.Id).Select(p => p.Id).ToList();
+            return with.Count > 0 ? with : null;
+        }
+
+        /// <summary>Is he shut in by a siege?</summary>
+        internal static bool ShutIn(Snapshot s, PartyRow r) => r.InSettlement != null && s.SettlementById.TryGetValue(r.InSettlement, out SettlementRow around) && around.BesiegedBy != null;
+
         public static ViewParty Party(Snapshot s, PartyRow r, Sighting seen, string relation, List<SettlementRow> own, string viewer = null)
         {
             var vp = new ViewParty
@@ -1044,7 +1058,8 @@ namespace BannerlordAgents
             }
             vp.InPerson = s.PlayerParty != null && s.HumanPlays && (r.Id == s.PlayerParty || r.ArmyLeader == s.PlayerParty);
             vp.Entrance = r.InSettlement ?? r.Entrance;
-            vp.Shut = r.InSettlement != null && s.SettlementById.TryGetValue(r.InSettlement, out SettlementRow around) && around.BesiegedBy != null;
+            vp.Shut = ShutIn(s, r);
+            if (relation == "enemy") vp.With = With(s, r);
             if (r.Kind == "lord")
             {
                 Common.Pace pace = Forecast.PaceOf(s, r);

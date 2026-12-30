@@ -21,6 +21,7 @@ The agents write these names in their orders, so they never change. Each stands 
 ## Counting: `World`
 
 - `World.WithinADay(string id, double hours)` and `World.WithinADay(PartyRow party, double hours)`, a `World.Reach`; `id` is a castle, town, village or party. Without `hours`: orders.reach-march.
+- An enemy who fights at the siege of the place, or within 6 map units of it, is there: `Eta` 0. `ViewParty.With` and `ViewParty.Shut` (filled by `Views.Party`) say who marched with one last seen, and whether a siege shut him in then.
 - `World.Reach`: `Lords`, `Men` (`int`), `Strength` (`double`): the enemies within reach; `Who`, a `List<World.Comer>`, the nearest in hours first (`Id`, `Name`, `Strength`, `Eta`, `SeenAgo`, `Doing`); `Ours` (`double`, orders.reach-ours); `Share` (`Strength` over `Ours`); `Defenders`, `DefenderMen` (`double`, `int`; 0 where nobody of ours besieges).
 - An army counts as one `Comer` and with each of its lords in `Lords`.
 - `Runner.PullBackOf(string party)`, a `PullBack` or null (he holds no order with a limit that counts now): `Limit`, `Share` (`double`, the higher of the two counts), `Hours` (`int`, how many hourly looks running it is met), `Reach` (the `World.Reach` of this hour), `Place`. Cheap: it reads what the hour's look of his order found.
@@ -28,7 +29,7 @@ The agents write these names in their orders, so they never change. Each stands 
 - `World.Hosts()`, a `List<Host>`, the strongest first, all there are. `Host`: `Id` (`int`, the same as long as it is the same host: the one that has most of its lords of the look before), `Place` (id of the castle, town or village nearest to it), `X`, `Y`, `Lords` (a `List<string>` of party ids), `Realms` (a `List<string>`), `Men` (`int`), `Strength`, `StrengthBefore`, `HoursBefore` (`double`), `Doing` (`string`), `OurPlace` and `OurPlaceHours` (our castle, town or village it could reach first), `OurCamp` and `OurCampHours` (the party id of the lord of ours who leads the nearest siege camp or army, and the hours to him; null and `NaN` for none). `HoursBefore`: how long ago `StrengthBefore` was. Both are `NaN` when nothing from before is known; for a new host `StrengthBefore` is 0.
 - Settings: `Hosts.Near`, `Hosts.Lords`, `Hosts.Strength`, `Hosts.March`, `Hosts.Most`, `Hosts.Days`, `Hosts.Sample`.
 - `HostBook`, one for each realm that has an agent: `HostBook.Note(World w)`, called once for each hourly picture; `HostBook.KeepForSave()`, a `JObject`; `HostBook.AtLoad(JObject kept)` (null: none); `HostBook.Reset()`. In a save's orders file: the field `hosts`.
-- `SightBook`, for orders.sightings-kept, the same way: `Note(World w)`, `KeepForSave()`, `AtLoad(JObject kept)`, `Reset()`; in a save's orders file the field `sightings`.
+- `SightBook`, for orders.sightings-kept, the same way (`HostBook.Note` calls its `Note`, `HostBook.Reset` its `Reset`): `Note(World w)`, `KeepForSave()`, `AtLoad(JObject kept)`, `Reset()`; in a save's orders file the field `sightings`.
 - `Hosts.Lines(World w)`, a `List<string>`: the part of the report, one line for each host named, then one that counts the rest. Empty when there is none. The heading in the report is `ENEMY HOSTS`; where agents read files instead, the lines stand with the enemies.
 
 ## What an order can ask (the language)
@@ -70,7 +71,7 @@ Each gets a line in `ToolDef.cs` and in `docs/TOOLS.md`. Existing functions keep
 ## My lieutenant's starting numbers: `OrderStarts` (static, internal; it needs no game)
 
 - `OrderStarts.PullBack`, `OrderStarts.FoodHome`, `OrderStarts.StandHours`, `double`.
-- `OrderStarts.Fill(string tool, IDictionary<string, double> options, bool lieutenant)`, a `List<string>`: the names of the options it put in. `options` holds only what the answer named. It is called for an order as it is given and for each next order in it.
+- `OrderStarts.Fill(string tool, IDictionary<string, double> options, bool lieutenant)`, a `List<string>`: the names of the options it put in. `options` holds only what the answer named. It is called for an order as it is given and for each next order in it, by `Orders.FromAgent` for an order with `AgentOrder.OfLieutenant`: true for one out of a file named `chat-N.json`, where my lieutenant's answers lie, and where it is set. No other agent's order is one, also not one of an agent that rules my realm.
 - What it put in counts as part of the order (`ToolOrder.Settings`), so the answer, the proposal and the list of orders show it.
 - `CarryOn.SiegesWithoutLimit()`, a `List<string>`: a line for each siege of lieutenant.old-sieges, once. In `chat.json`: `sieges_without_limit`, null when there is none.
 
