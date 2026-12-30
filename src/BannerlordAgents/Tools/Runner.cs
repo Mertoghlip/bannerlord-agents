@@ -352,7 +352,7 @@ namespace BannerlordAgents.Tools
         }
 
         /// <summary>
-        /// A lord inside a besieged castle or town who waits for others at that very place (gather), or stays by a lord who is inside it too (follow, reserve), waits inside (Dec 30,
+        /// A lord inside a besieged castle or town who waits for others at that very place (gather), or stays by a lord who is inside it too (follow, reserve, join), waits inside (Dec 30,
         /// orders.out-of-a-siege): the game takes a lord out of the gate for a move to a point near it, and for riding along with a party that stands in it. His step's own move is kept,
         /// and given as soon as the siege is over, or the lord he stays by goes out.
         /// </summary>
@@ -363,7 +363,7 @@ namespace BannerlordAgents.Tools
             if (t.Finished || t.Shelter != null || t.SupplyAt != null || t.ReliefOf != null || t.GoingBack) return;
             Move m = t.HasPending ? t.Pending : t.HasKept ? t.Kept : t.Current;
             SettlementRow shut = Shut(me, w);
-            bool stays = shut != null && (m.Verb == "near" ? m.Place == shut.Id : (m.Verb == "follow" || m.Verb == "shadow") && m.Party != null && w.Party(m.Party)?.InSettlement == shut.Id);
+            bool stays = shut != null && (m.Verb == "near" ? m.Place == shut.Id : (m.Verb == "follow" || m.Verb == "shadow" || m.Verb == "join") && m.Party != null && w.Party(m.Party)?.InSettlement == shut.Id);
             if (stays)
             {
                 t.Kept = m;
@@ -385,13 +385,16 @@ namespace BannerlordAgents.Tools
         /// </summary>
         private static string OutOfSiege(ToolInstance t, World w)
         {
-            if (t.Finished || !(Shut(w.Party(t.Order.Party), w) is SettlementRow shut) || !MoveNow(t, out Move m) || m.Verb == null || m.Verb == "hold" || m.Verb == "wait") return null;
+            if (t.Finished || !(Shut(w.Party(t.Order.Party), w) is SettlementRow shut) || !MoveNow(t, out Move m) || m.Verb == null) return null;
+            // one sent to relieve another place while our side is too weak for it waits inside (relieve.waits-in-place), and goes out later
+            bool later = m.Verb == "hold" && t.Def.Name == "relieve" && t.Order.At != null && t.Order.At != shut.Id;
+            if (!later && (m.Verb == "hold" || m.Verb == "wait")) return null;
             bool within = m.Place == shut.Id && (m.Verb == "enter" || m.Verb == "goto" || m.Verb == "near" || m.Verb == "supply" || m.Verb == "recruit" || m.Verb == "tour" || m.Verb == "sell" || m.Verb == "buy")
                           || (m.Verb == "follow" || m.Verb == "join") && w.Party(m.Party)?.InSettlement == shut.Id;
             if (within) return null;
             float camp = w.Siege(shut.Id)?.Attackers ?? 0;
             return (t.Order.LordName ?? t.Order.Lord) + " is inside " + (shut.Name ?? shut.Id) + ", which is besieged" + (camp > 0 ? " (the camp's strength is " + Text.N((int)Math.Round(camp)) + ")" : "")
-                   + ": this order takes him out of it, " + (m.Verb == "engage" && w.Party(m.Party)?.Besieging == shut.Id ? "at the besiegers" : "past the besiegers");
+                   + (later ? ": he waits inside, and goes out past the besiegers once " + (!w.Besieged(w.Holding(t.Order.At)) ? w.Name(t.Order.At) + " is besieged and " : "") + "our side is strong enough" : ": this order takes him out of it, " + (m.Verb == "engage" && w.Party(m.Party)?.Besieging == shut.Id ? "at the besiegers" : "past the besiegers"));
         }
 
         // what an order's start has to say in its own receipt (Dec 7, KNOWN-FAULTS 57), by tool run, until the receipt takes it (worker thread, as the receipt)
