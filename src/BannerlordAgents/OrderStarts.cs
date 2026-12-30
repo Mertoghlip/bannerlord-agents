@@ -103,6 +103,6 @@ namespace BannerlordAgents
         /// withdrawing too, since it is why the order has no limit.
         /// </summary>
         internal static bool SaidAtDefault(ToolInstance t, string name)
-            => t.Order.Settings.ContainsKey(name) && (name == Pull || name == Food || name == Stand || (name == Withdraw && t.Settings.ContainsKey(Pull) && Lieutenant.IsRealm(t.Owner?.Realm ?? t.Order.Realm)));
+            => t.Order.Settings.ContainsKey(name) && (name == Pull || name == Food || name == Stand || (name == Withdraw && (t.Order.Settings.ContainsKey(Pull) || t.Order.Settings.ContainsKey(Food)) && Lieutenant.IsRealm(t.Owner?.Realm ?? t.Order.Realm)));
     }
 }
