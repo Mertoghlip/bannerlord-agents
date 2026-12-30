@@ -30,11 +30,22 @@ The loading waits at most 3 minutes once both armies stand there, and never beyo
 |---|---|---|
 | the agent storms a castle or town | allowed | whoever ran on its order and whoever never came in stays with the army; the storm is called off and the siege goes on |
 | its own castle or town is stormed | to the death | nobody who ran stays with it |
-| in the open: field, village, siege camp, a sally from either side | to the death | the game takes the whole beaten army off the map, also those who ran and those who never came in |
+| its army attacks me in the open: in the field, at a bridge or ford, at a village, at my siege camp from outside | allowed | the army is left on the map, see below |
+| it defends in the open, or comes out of a besieged place; also a relief army beside whom a garrison fights | to the death | the game takes the whole beaten army off the map, also those who ran and those who never came in; after a sally the place falls as well |
 
 To the death means that "retreat" is neither offered nor accepted. The agent is told at the start which kind it is in and what running and losing bring there. Once a battle in which the agent serves is declared decided, no new men of the enemy's side come in any more, in any kind of battle.
 
 The log of a full retreat: `the enemy's whole army retreats`, `the battle is decided during the full retreat`, and `the full retreat is at its end`, with how many got off, fell, and never came in.
+
+**A retreat in the open** is made when my victory is declared while the agent's whole army is on a retreat. The game then does what it does in the battles it works out by itself: nobody who got away is caught, and the army is set down on the map out of my reach. Whoever ran on the order or never came in stays with his lord. Ordinary men who were knocked down become prisoners, as after any battle I win; a lord who was knocked down stays with his party while it has a healthy man left. About half of the food and goods stay on the field. For 12 hours that army keeps away from me (`battle_retreat_rest`), unless its realm's agent gives a new order after it has heard of the retreat. When it can't be carried out on the map, the battle ends as one that was lost, and the log says why: `the retreat could not be carried out on the map`.
+
+## As the attacker it attacks or it retreats
+
+An army that attacks me has come to fight, and I needn't come to it. So its agent is told that waiting takes no field, and when it stands idle it is asked for an attack or a retreat. It stands idle when for three minutes no attack was under way with at least a quarter of its men on the field, and I have lost less than 2% of all my men in that time. An attack is contact, a charge, an advance, a storm, a strike at a gate, or a ram or tower on its way. A march to a place nearer to me only stops the clock while it lasts.
+
+Asked so, it may wait instead, twice between two attacks and three minutes each at most, when it says what for: `"waits": {"for": "the new men", "seconds": 120}`. An answer that only marches nearer counts as one of these waits. If an answer brings neither an attack nor a retreat, it is told so and asked once more a minute later. If that answer brings neither as well, the game's AI takes the army and attacks, until an answer of the agent attacks or retreats. Code gives no order here: it only asks, and hands over. At a sally the same is asked, but there is no retreat.
+
+The log says when it is asked, what it answered, and when the game's AI took over: `the battle agent: as the attacker ...`.
 
 ## Switching it on
 
@@ -56,6 +67,11 @@ The log of a full retreat: `the enemy's whole army retreats`, `the battle is dec
 | `battle_any_enemy` | off | it commands any enemy army, also one whose realm has no agent |
 | `battle_least_gap`, `battle_quiet_most`, `battle_silence` | 20, 120, 60 | seconds: when it is woken, and when it counts as silent |
 | `battle_lost_share`, `battle_army_share`, `battle_least_lost` | 0.25, 0.15, 10 | heavy losses since the last wake: the share of a formation, the share of the whole army, and so many men at least. They wake it each time anew |
+| `battle_attack` | on | the agent is asked for an attack or a retreat when it stands idle as the attacker |
+| `battle_attack_idle`, `battle_attack_losses` | 180, 2 | it counts as idle after so many seconds without an attack, unless I have lost so many percent of my men in that time |
+| `battle_attack_wait`, `battle_attack_waits` | 180, 2 | how many seconds one wait may last, and how many there may be between two attacks |
+| `battle_retreat_open` | on | an army that attacks me in the open may retreat, and what is left of it stays on the map. off: to the death, as in 0.44 |
+| `battle_retreat_rest` | 12 | for so many hours an army that retreated keeps away from me (0 to 72) |
 | `battle_room`, `battle_room_fresh` | empty, 15 | the battle room's program if it lies elsewhere; seconds without a sign of life until it counts as gone |
 
 ## Trying it, in this order
