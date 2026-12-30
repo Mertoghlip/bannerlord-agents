@@ -103,6 +103,8 @@ namespace BannerlordAgents
         public int Men, ArmyMen, ArmyParties;
         /// <summary>The parties that marched in its army when it was last seen (Dec 30, World.SeenLately): none of them stands where he was seen before as well. In no file an agent reads.</summary>
         [Newtonsoft.Json.JsonIgnore] public List<string> With;
+        /// <summary>He was shut in by a siege when he was last seen (Dec 30, orders.reach-who).</summary>
+        [Newtonsoft.Json.JsonIgnore] public bool Shut;
         /// <summary>The same army without some of its lords, who are known to be elsewhere now.</summary>
         internal ViewParty Without(int lords, int men, float strength)
         {
@@ -1042,6 +1044,7 @@ namespace BannerlordAgents
             }
             vp.InPerson = s.PlayerParty != null && s.HumanPlays && (r.Id == s.PlayerParty || r.ArmyLeader == s.PlayerParty);
             vp.Entrance = r.InSettlement ?? r.Entrance;
+            vp.Shut = r.InSettlement != null && s.SettlementById.TryGetValue(r.InSettlement, out SettlementRow around) && around.BesiegedBy != null;
             if (r.Kind == "lord")
             {
                 Common.Pace pace = Forecast.PaceOf(s, r);

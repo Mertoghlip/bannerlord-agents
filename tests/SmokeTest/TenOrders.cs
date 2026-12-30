@@ -304,7 +304,7 @@ namespace SmokeTest
                     ("raid", "tool", "enemy_village", null, false, new[] { S("raid.reach", "reach_hours", 0, 0, 24), S("raid.avoid-ratio", "avoid_ratio", 1.2, 0.2, 5), S("raid.avoid-hours", "avoid_hours", 3, 1, 12) }),
                     ("follow", "move", null, "own_lord", false, new (string, string, double, double, double)[0]),
                     ("leave", "move", null, null, false, new (string, string, double, double, double)[0]),
-                    ("gather", "army", "friendly_holding", null, true, new[] { S("gather.wait-hours", "wait_hours", 48, 6, 120) }),
+                    ("gather", "army", "friendly_holding", null, true, new[] { S("gather.wait-hours", "wait_hours", 48, 6, 120), S("gather.pull-back", "pull_back", 0, 0, 10), S("orders.reach-march", "near_hours", 24, 0, 72), S("gather.stand-hours", "stand_hours", 0, 0, 240) }),
                     ("recruit", "move", "friendly_holding", null, false, new[] { S("recruit.max-days", "max_days", 10, 1, 30) }),
                     ("garrison", "tool", "friendly_fort", null, false, new[] { S("garrison.stay-inside", "stay_inside", 0, 0, 1), S("orders.idle-days", "idle_days", 4, 0, 30) }),
                     ("reserve", "tool", null, "own_lord", false, new[] { S("reserve.keep", "keep", 3, 3, 30), S("reserve.away", "away", 0, 0, 1) })
