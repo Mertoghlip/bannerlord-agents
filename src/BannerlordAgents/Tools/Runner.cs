@@ -934,11 +934,13 @@ namespace BannerlordAgents.Tools
             if (o.Signature() == t.Order.Signature())
             {
                 t.Order.Poke = o.Poke;   // as the game's side takes it (Orders.GiveTool)
-                if (t.Storm?.HoldBy?.Contains(AfterRetreat) == true) StormRuleNow(t);   // and with it the storm may be free again (Dec 30, battle-retreat.rest-new-order)
+                bool waited = t.Storm?.HoldBy?.Contains(AfterRetreat) == true;
+                if (waited) StormRuleNow(t);   // and with it the storm may be free again (Dec 30, battle-retreat.rest-new-order)
+                waited = waited && t.Storm?.HoldBy?.Contains(AfterRetreat) != true;
                 List<string> adjusted = t.Def.Settings.Values.Where(sd => t.Settings.TryGetValue(sd.Name, out double now) && Math.Abs(now - Given(o, sd)) > 1e-9)
                                          .Select(sd => sd.Name + " " + ToolDef.Num(t.Settings[sd.Name])).ToList();
                 Diag.Event("tool", "given again", new { id, tool = t.Def.Name, lord = t.Order.Lord, state = t.State, same = true, adjusted });
-                NoteForReceipt(id, "that siege order goes on where it stands, not started over" + (adjusted.Count > 0 ? ", with what was adjusted since (" + string.Join(", ", adjusted) + ")" : "") + NowDoing(id));
+                NoteForReceipt(id, "that siege order goes on where it stands, not started over" + (adjusted.Count > 0 ? ", with what was adjusted since (" + string.Join(", ", adjusted) + ")" : "") + NowDoing(id) + (waited ? ". Its storm waits no longer for " + AfterRetreat : ""));
                 return;
             }
             var had = new Dictionary<string, double>(t.Settings, StringComparer.OrdinalIgnoreCase);
@@ -1126,6 +1128,7 @@ namespace BannerlordAgents.Tools
             // leave a besieger be; his relief bars decide)
             bool camped = behind && t.Order.InCamp;
             NoteAside(t, w);
+            NoteRested(t, w, scope);
             NoteSight(t, w);
             KnowsUnled(t, w);
             KnowsAsked(t, w);
@@ -1152,6 +1155,7 @@ namespace BannerlordAgents.Tools
                 }
                 WithWhom(t, me, w);
                 own += Stopwatch.GetTimestamp() - mark - (Scope.Shared - shared);
+                SaidLate(t, w, scope);
                 // an attack on the human player closes in and strikes together (0.17.3)
                 if (!t.Finished && t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null && t.Sally == null) CloseIn(t, me, w, scope);
             }
@@ -1648,7 +1652,48 @@ namespace BannerlordAgents.Tools
         private static bool RestsNow(ToolInstance t, World w, out Move his)
         {
             his = default;
-            return Rests(t, w) && MoveNow(t, out his) && (his.Verb == "defend" ? w.HeBesieges(his.Place) : Strikes(t, his) && w.HisSide().Contains(his.Party));
+            return Rests(t, w) && MoveNow(t, out his) && AtHim(t, his, w);
+        }
+
+        private static bool AtHim(ToolInstance t, Move m, World w) => m.Verb == "defend" ? w.HeBesieges(m.Place) : Strikes(t, m) && w.HisSide().Contains(m.Party);
+
+        // until when his order's own step at the player was last held back, whether it was at the last look, and what a rule said of a step that rests (its state, and the words before they are filled in):
+        // under names no rule can write, and into a save with the rest of its memory
+        private const string RestedKey = "(rested until)", RestsKey = "(rests)", LateKey = "(said when the rest is over)";
+
+        /// <summary>Would this state's own step lead him at the player while his order rests? A guard or harasser doesn't wait for him, he goes back to his round (BackToRound).</summary>
+        private static bool StepRests(ToolInstance t, string state, World w, Scope scope)
+            => Rests(t, w) && !GuardOrHarass(t) && state != null && t.Def.States.TryGetValue(state, out StateDef st) && st.Do != null && AtHim(t, Resolve(t, st.Do, scope, w, new List<string>()), w);
+
+        /// <summary>
+        /// The hours in which his order's own step at the player is held back count for no limit of the order that runs on hours, and those begin anew when the rest is over (battle-retreat.rest-after): its
+        /// hours_running and hours_in_state count from there (HoursOf), and our attack's count of coming no closer begins as at its start. Its rules go on, so an enemy gone or peace ends it all the same.
+        /// </summary>
+        private static void NoteRested(ToolInstance t, World w, Scope scope)
+        {
+            if (!t.Finished && StepRests(t, t.State, w, scope))
+            {
+                t.Memory[RestedKey] = Math.Min(w.Party(t.Order.Party).RestsTill, w.Hours + 1);   // when it ends before the next look, that long
+                t.Memory[RestsKey] = 1.0;
+            }
+            else if (t.Memory.Remove(RestsKey)) Anew(t, scope);
+        }
+
+        private static void Anew(ToolInstance t, Scope scope)
+        {
+            if (Ours(t, "engage")) foreach (KeyValuePair<string, Expr> kv in t.Def.Init) t.Memory[kv.Key] = kv.Value.Eval(scope);
+        }
+
+        /// <summary>Since when the hours of a limit of his order count: since it was given or its step began, or since its own step at the player rested last.</summary>
+        private static double CountsFrom(ToolInstance t, double since) => t.Memory.TryGetValue(RestedKey, out object v) && v is double until && until > since ? until : since;
+
+        /// <summary>A rule had something to say of a step that rests after a retreat ("sets out now"): it is said once he does.</summary>
+        private static void SaidLate(ToolInstance t, World w, Scope scope)
+        {
+            if (!t.Memory.TryGetValue(LateKey, out object v) || StepRests(t, t.State, w, scope)) return;
+            t.Memory.Remove(LateKey);
+            // not when his order has gone on to something else meanwhile
+            if (!t.Finished && v is Dictionary<string, object> late && t.Def.States.TryGetValue(late["state"] as string ?? "", out StateDef then) && then.Do?.ToString() == t.Def.States[t.State].Do?.ToString()) Poke(t, Template.Fill(late["say"] as string, scope, x => Show(x, w)), w);
         }
 
         /// <summary>
@@ -1734,7 +1779,14 @@ namespace BannerlordAgents.Tools
                 if (fired == null) return;
                 for (int i = 0; i < fired.Set.Count; i++) Remember(t, fired.Set[i].Key, fired.SetAt[i], fired.Set[i].Value, scope);
                 // what a rule says as it ends the order goes out with where its lord goes from there (Finish), in one message
+                scope.Telling = true;
                 string says = fired.Poke != null ? Template.Fill(fired.Poke, scope, v => Show(v, w)) : null;
+                scope.Telling = false;
+                if (says != null && !string.Equals(fired.Go, t.State, StringComparison.OrdinalIgnoreCase) && StepRests(t, fired.Go, w, scope))
+                {
+                    t.Memory[LateKey] = new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase) { ["state"] = t.Def.States[fired.Go].Name, ["say"] = fired.Poke };
+                    says = null;
+                }
                 bool ends = t.Def.States.TryGetValue(fired.Go, out StateDef last) && last.End != null && !string.Equals(fired.Go, t.State, StringComparison.OrdinalIgnoreCase);
                 if (says != null && !ends) Poke(t, says, w, fired.News, fired.Reason);
                 if (says != null) t.SaidAt = w.Hours;
@@ -1905,9 +1957,14 @@ namespace BannerlordAgents.Tools
             t.Order.Poke = poke;
             if (!rested || Rests(t, w) || t.Finished || t.Left || me.Attached || !t.Entered) return;
             var scope = new Scope(t, w);
+            if (t.Memory.Remove(RestsKey)) Anew(t, scope);
+            t.Memory.Remove(LateKey);   // the receipt says it
             if (t.Shelter != null && t.ShelterFrom != null && w.HisSide().Contains(t.ShelterFrom)) { EndShelter(t); Resume(t, scope, w); }
             if (t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null && t.Sally == null) CloseIn(t, me, w, scope);
             Issue(t, w);
+            bool goes = MoveNow(t, out Move now) && AtHim(t, now, w);
+            if (goes || GuardOrHarass(t))
+                NoteForReceipt(t.Id, (t.Order.LordName ?? t.Order.Lord) + (goes ? " goes at " : " may strike at ") + (Named(w, w.S.PlayerParty) ?? "the enemy his army retreated from") + " again" + (goes ? " now" : "") + ": this order ends " + AfterRetreat + " for him");
         }
 
         /// <summary>
@@ -2106,6 +2163,7 @@ namespace BannerlordAgents.Tools
                 string holds = HeldBy(t, me, w, out reason, out told);
                 if (holds != null) return holds;
                 if (w.Hours - t.BeginHeld < 3) return null;   // let go an hour or two ago: his way has just begun
+                if (w.Hours - CountsFrom(t, t.BeginAt) < Safer.BeginHours - 1e-6) return null;   // and one that rested after a retreat has all of these hours anew
                 if (t.NoWay == null) t.NoWay = HasNoWay(t, me, w);
                 told = !double.IsNaN(t.StallTold);
                 if (t.NoWay == true) { reason = "no_way"; return "there is no way by land to it from where he stands"; }
@@ -2513,7 +2571,7 @@ namespace BannerlordAgents.Tools
                 foreach (TransitionDef tr in st.When.Where(x => x.If != null && !string.Equals(x.Go, st.Name, StringComparison.OrdinalIgnoreCase)))
                     foreach (KeyValuePair<string, Expr> x in tr.If.Reached(Clocks))
                     {
-                        double at = (string.Equals(x.Key, "hours_running", StringComparison.OrdinalIgnoreCase) ? t.Started : t.StateSince) + Expr.Number(x.Value.Eval(scope));
+                        double at = CountsFrom(t, string.Equals(x.Key, "hours_running", StringComparison.OrdinalIgnoreCase) ? t.Started : t.StateSince) + Expr.Number(x.Value.Eval(scope));
                         if (at > w.Hours && !(until > at)) until = at;
                     }
             }
@@ -2625,6 +2683,8 @@ namespace BannerlordAgents.Tools
 
         // since when the storm is allowed by the order's own rule (-1: that it hasn't begun was told), whether the agent was told so since the last storm, and the last change of its numbers dealt with
         private const string StormSinceKey = "(storm allowed)", StormToldKey = "(storm told)", StormSeenKey = "(storm change seen)";
+        // until when the storm waited for the rest after a retreat (Dec 30, battle-retreat.rest-no-storm): the hours of a storm that doesn't begin count from there
+        private const string StormRestedKey = "(storm rested until)";
 
         /// <summary>
         /// A storm that was allowed and isn't being fought Safer.BeginHours later is told of, with what holds it or what the order still waits for. Allowed: the rule of the order that decides is met and
@@ -2647,6 +2707,8 @@ namespace BannerlordAgents.Tools
                 if (w.Storming(at)) { t.Memory[StormSeenKey] = changed; t.Memory[StormToldKey] = 0.0; t.Memory.Remove(StormSinceKey); }
                 return;
             }
+            // what keeps it from beginning is the rest, of which the agent was told with the report of the battle
+            if (t.Storm.Hold && t.Storm.HoldBy?.Contains(AfterRetreat) == true) { t.Memory[StormRestedKey] = w.Hours; t.Memory.Remove(StormSinceKey); return; }
             string decides = Decider(w.S, w.Realm, at);
             bool mine = decides == t.Order.Party;
             string waits = null;
@@ -2656,7 +2718,7 @@ namespace BannerlordAgents.Tools
             if (!met || game || t.Storm.Hold) t.Memory.Remove(StormSinceKey);
             else if (!t.Memory.ContainsKey(StormSinceKey)) t.Memory[StormSinceKey] = w.Hours;
             double since = change ? changed : Kept(t, StormSinceKey);
-            if (!(since > 0) || w.Hours - since < Safer.BeginHours - 1e-6) return;
+            if (!(since > 0) || w.Hours - Math.Max(since, Kept(t, StormRestedKey)) < Safer.BeginHours - 1e-6) return;
             string reason, why;
             if (!mine)
             {
@@ -2673,7 +2735,7 @@ namespace BannerlordAgents.Tools
             else if (t.Storm.Hold)
             {
                 string by = t.Storm.HoldBy ?? "the storm guard";
-                if (by.Contains("the load of the save") || by == AfterRetreat) return;   // the agent was told with the report of the battle
+                if (by.Contains("the load of the save")) return;
                 reason = by.Contains("storm guard") ? "guard" : "realms";
                 why = Forecast.HoldText(t.Storm);
             }
@@ -5239,6 +5301,16 @@ namespace BannerlordAgents.Tools
             private string Id(object v) => v as string;
             private SettlementRow H(object v) => _w.Holding(v as string);
 
+            /// <summary>What is worked out now is said to somebody, no rule goes by it: hours are the true ones then (HoursOf).</summary>
+            public bool Telling;
+
+            /// <summary>The hours since then, as a limit counts them: anew since his order's own step at the player rested last (CountsFrom), and none meanwhile.</summary>
+            private double HoursOf(double since)
+            {
+                double from = Telling ? since : CountsFrom(_t, since);
+                return from > since ? Math.Max(0, _w.Hours - from) : _w.Hours - since;
+            }
+
             private double ArmyCount(bool comingOnly)
             {
                 PartyRow me = Me;
@@ -5264,8 +5336,8 @@ namespace BannerlordAgents.Tools
                     case "food_days": return me != null && me.FoodDays >= 0 ? (double)me.FoodDays : (object)null;
                     // map units an hour over a day, night counted, by the game's marching rules (0.11.6: defend's early shelter)
                     case "pace": return me != null ? _w.PerHour(me) : (object)null;
-                    case "hours_in_state": return _w.Hours - _t.StateSince;
-                    case "hours_running": return _w.Hours - _t.Started;
+                    case "hours_in_state": return HoursOf(_t.StateSince);
+                    case "hours_running": return HoursOf(_t.Started);
                     // Dec 7 (KNOWN-FAULTS 8, run 20261205-1200-C2: Alenon led an army of about 1,750 under a guard order for 16 days and never weighed an enemy):
                     // marching in another lord's army (or called into it, on his way); an army's own leader is not in_army (leads_army says he leads one)
                     case "in_army": return me?.ArmyLeader != null && me.ArmyLeader != me.Id;
