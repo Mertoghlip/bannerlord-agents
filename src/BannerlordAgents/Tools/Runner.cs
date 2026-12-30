@@ -196,10 +196,10 @@ namespace BannerlordAgents.Tools
         public readonly List<string> Held = new List<string>();
         /// <summary>
         /// The limit for pulling back as this hour's look found it (Dec 30, Runner.NoteLimit, for a relief and a gathering Runner.LimitLook; null: it doesn't count now), and for a siege for how many
-        /// hourly looks running each of its two counts has met it, the last of them when and against which limit.
+        /// hourly looks running the higher of its two counts has met it, the last of them when, against which limit and within which hours.
         /// </summary>
         public PullBack Limit;
-        public int NearRun, ReliefRun;
+        public int LimitRun;
         public double LimitAt = double.NaN, LimitWas = double.NaN, LimitReach = double.NaN;
         /// <summary>Since when he stays in the camp for its storm although his limit is met (besiege.storms-instead; NaN: he doesn't).</summary>
         public double StormFrom = double.NaN;
@@ -512,7 +512,7 @@ namespace BannerlordAgents.Tools
                 ["call_back_day"] = t.CallBackDay, ["day_call_backs"] = t.DayCallBacks, ["slow_hours"] = t.SlowHours, ["held"] = new JArray(t.Held),
                 ["idle_at"] = t.IdleAt, ["idle_since"] = Num(t.IdleSince),
                 ["food_start_items"] = t.FoodStartItems, ["food_start_days"] = t.FoodStartDays, ["camp_food_told"] = t.CampFoodTold,
-                ["limit"] = double.IsNaN(t.LimitAt) ? null : new JObject { ["near"] = t.NearRun, ["relief"] = t.ReliefRun, ["at"] = t.LimitAt, ["was"] = Num(t.LimitWas), ["within"] = Num(t.LimitReach), ["storm_from"] = Num(t.StormFrom) }
+                ["limit"] = double.IsNaN(t.LimitAt) ? null : new JObject { ["looks"] = t.LimitRun, ["at"] = t.LimitAt, ["was"] = Num(t.LimitWas), ["within"] = Num(t.LimitReach), ["storm_from"] = Num(t.StormFrom) }
             };
         }
 
@@ -619,8 +619,7 @@ namespace BannerlordAgents.Tools
             t.CloseSince = Dbl(j["close_since"]);
             if (j["limit"] is JObject lim)
             {
-                t.NearRun = (int?)lim["near"] ?? 0;
-                t.ReliefRun = (int?)lim["relief"] ?? 0;
+                t.LimitRun = (int?)lim["looks"] ?? 0;
                 t.LimitAt = Dbl(lim["at"]);
                 t.LimitWas = Dbl(lim["was"]);
                 t.LimitReach = Dbl(lim["within"]);
@@ -1173,7 +1172,7 @@ namespace BannerlordAgents.Tools
 
         /// <summary>
         /// A siege order's hourly look at its limit for pulling back, before its own rules are asked: the enemies within reach (World.WithinADay), and beside them the relief's odds as the older bar
-        /// weighs them (besiege.pull-back-relief), each with a run of its own of hours in which it has met the limit. It counts only while his camp stands, by the measure the older bar goes by
+        /// weighs them (besiege.pull-back-relief), the higher of the two at each look, in one run of looks. It counts only while his camp stands, by the measure the older bar goes by
         /// (besiege.not-too-early). What the rules go by stands in the order's memory: limit_near and limit_relief, the hours running once there are enough of them, and limit_storm while the camp is
         /// to storm instead. An order with no limit has nothing reckoned and nothing changed.
         /// </summary>
@@ -1185,7 +1184,7 @@ namespace BannerlordAgents.Tools
             if (!counts)
             {
                 t.Limit = null;
-                t.NearRun = t.ReliefRun = 0;
+                t.LimitRun = 0;
                 t.LimitAt = t.LimitWas = t.LimitReach = t.StormFrom = double.NaN;
             }
             else
@@ -1194,17 +1193,18 @@ namespace BannerlordAgents.Tools
                 World.Reach r = w.WithinADay(at, hours);
                 double odds = Expr.Number(scope.Call("fight_odds", new object[] { at }));
                 if (double.IsNaN(odds)) odds = 0;
-                if (limit > t.LimitWas) t.NearRun = t.ReliefRun = 0;   // raised since: what met the lower one says nothing of it
-                if (Math.Abs(hours - t.LimitReach) > 1e-9) t.NearRun = 0;   // another reach: the hours counted with the old one don't count for it
+                if (limit > t.LimitWas) t.LimitRun = 0;   // raised since: what met the lower one says nothing of it
+                if (Math.Abs(hours - t.LimitReach) > 1e-9) t.LimitRun = 0;   // another reach: the hours counted with the old one don't count for it
                 t.LimitReach = hours;
                 int look = t.LimitAt == w.Hours ? 0 : 1;   // a second look at the same hour is none of its own
-                t.NearRun = r.Share >= limit - 1e-9 ? Math.Max(1, t.NearRun + look) : 0;
-                t.ReliefRun = odds >= limit - 1e-9 ? Math.Max(1, t.ReliefRun + look) : 0;
+                double share = Math.Max(r.Share, odds);   // one run of looks for both counts, by the higher share of each
+                t.LimitRun = share >= limit - 1e-9 ? Math.Max(1, t.LimitRun + look) : 0;
                 t.LimitAt = w.Hours;
                 t.LimitWas = limit;
-                t.Limit = new PullBack { Limit = limit, Share = Math.Max(r.Share, odds), Hours = Math.Max(t.NearRun, t.ReliefRun), Reach = r, Place = at };
+                t.Limit = new PullBack { Limit = limit, Share = share, Hours = t.LimitRun, Reach = r, Place = at };
             }
-            int near = t.NearRun >= Safer.LimitHours ? t.NearRun : 0, relief = t.ReliefRun >= Safer.LimitHours ? t.ReliefRun : 0;
+            // which of the two meets it now names the reason
+            int looks = t.LimitRun >= Safer.LimitHours ? t.LimitRun : 0, near = t.Limit != null && t.Limit.Reach.Share >= limit - 1e-9 ? looks : 0, relief = near > 0 ? 0 : looks;
             bool storms = near + relief > 0 && StormsInstead(w, at);
             if (!storms) t.StormFrom = double.NaN;
             else if (double.IsNaN(t.StormFrom)) t.StormFrom = w.Hours;
@@ -2349,7 +2349,7 @@ namespace BannerlordAgents.Tools
         private static bool HasLimit(ToolInstance t, out double limit)
         {
             limit = 0;
-            return t.Def.Author == "ours" && t.Settings.TryGetValue("pull_back", out limit) && t.Def.Init.Exists(kv => kv.Key == "limit_due");
+            return (Ours(t, "relieve") || Ours(t, "gather")) && t.Settings.TryGetValue("pull_back", out limit);
         }
 
         /// <summary>
@@ -2375,7 +2375,7 @@ namespace BannerlordAgents.Tools
             string at = t.Order.At;
             t.Limit = null;
             double run = 0;
-            if (at != null && !t.Finished && !t.Left && t.State != null && t.Def.States.TryGetValue(t.State, out StateDef st) && st.When.Exists(r => r.IfText != null && r.IfText.Contains("limit_due")))
+            if (at != null && !t.Finished && !t.Left && t.State != null && t.Def.States.TryGetValue(t.State, out StateDef st) && st.When.Exists(r => r.IfText != null && r.IfText.Contains("pull_back")))
             {
                 World.Reach reach = w.WithinADay(at, t.Settings.TryGetValue("near_hours", out double hours) ? hours : double.NaN);
                 double ours = !Ours(t, "relieve") ? reach.Ours : w.Holding(at) is SettlementRow h && w.Besieged(h) && h.Besieger != null ? scope.SideAt(h.Besieger) : 0;

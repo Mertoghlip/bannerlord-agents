@@ -1134,7 +1134,13 @@ namespace BannerlordAgents.Tools
             if (who != null) who = Lead(who) ?? who;
             if (at == null && who == null) return res;
             float px = at == null ? who.X : at.Gx != 0 || at.Gy != 0 ? at.Gx : at.X, py = at == null ? who.Y : at.Gx != 0 || at.Gy != 0 ? at.Gy : at.Y;
+            // our lords there: those camped at it and those within Safer.There of it, for an enemy marches to them or to the gate, whichever is nearer
             List<PartyRow> camp = at == null ? new List<PartyRow>() : CampLords(at.Id);
+            bool camped = camp.Any(Own);
+            if (at != null)
+                foreach (PartyRow r in S.Parties)
+                    if (Own(r) && r.Kind == "lord" && !r.Attached && r.Besieging == null && r.InSettlement == null && (r.X - px) * (r.X - px) + (r.Y - py) * (r.Y - py) <= Safer.There * Safer.There) camp.Add(r);
+            var ours = new HashSet<string>(camp.Where(Own).Select(r => r.Id), StringComparer.Ordinal);
             bool InTime(Common.ClockParty sp, float fromX, float fromY, bool heading, out double hrs)
             {
                 hrs = double.PositiveInfinity;
@@ -1149,7 +1155,7 @@ namespace BannerlordAgents.Tools
                     Common.MarchTime m = MarchTo(sp, near.X, near.Y);
                     if (m.Reached) hrs = Math.Min(hrs, m.Hours);
                 }
-                return heading || hrs <= hours;
+                return heading || hrs <= hours + 0.01;   // who stands there already is there in no time at all
             }
             // the ways these marches ask for, side by side ahead of them: at a front a hundred enemies may stand within a day
             var ahead = new List<KeyValuePair<Common.ClockParty, float[]>>();
@@ -1164,11 +1170,12 @@ namespace BannerlordAgents.Tools
             WarmWays(ahead);
             foreach (PartyRow e in _enemies)
             {
-                if (at != null && e.InSettlement == at.Id) continue;   // its defenders, named beside them
+                if (at != null && e.InSettlement == at.Id && camped) continue;   // its defenders, named beside them
                 bool here = at != null ? e.Besieging == at.Id : e.TargetParty == who.Id;
                 if (e.Besieging != null && !here) continue;
-                if (e.InBattle && !here && !(BattleOf(e.Id) is BattleRow b && (at != null ? AtSiegeOf(S, b, at.Id) : b.Attackers.Parties.Contains(who.Id) || b.Defenders.Parties.Contains(who.Id)))) continue;
-                bool heading = here || (at != null && Views.Toward(e) == at.Id);
+                // who loots a village is in no fight he couldn't leave; every other battle elsewhere holds him
+                if (e.InBattle && e.Raiding == null && !here && !(BattleOf(e.Id) is BattleRow b && (at != null ? AtSiegeOf(S, b, at.Id) : b.Attackers.Parties.Contains(who.Id) || b.Defenders.Parties.Contains(who.Id)))) continue;
+                bool heading = here || (at != null && (Views.Toward(e) == at.Id || (e.TargetParty != null && ours.Contains(e.TargetParty))));
                 if (!InTime(SeenOf(e), e.X, e.Y, heading, out double hrs)) continue;
                 res.Who.Add(new Comer { Id = e.Id, Name = e.Name ?? e.Id, Doing = Views.Doing(S, e), Strength = StrengthOf(e), Eta = hrs, Heading = heading });
                 res.Lords += LordsWith(e);
@@ -1177,10 +1184,10 @@ namespace BannerlordAgents.Tools
             foreach (KeyValuePair<string, ViewParty> kv in SeenLately())
             {
                 ViewParty v = kv.Value;
-                bool besieges = v.Doing != null && v.Doing.StartsWith("besieging ", StringComparison.Ordinal), heading = at != null && v.Toward == at.Id;
-                // as those in sight: who besieges another place, who is inside this one (its defenders), and who is shut in by a siege don't count (orders.reach-who)
-                if (besieges && !heading) continue;
-                if (v.Doing != null && v.Doing.StartsWith("inside ", StringComparison.Ordinal) && Holding(v.Entrance) is SettlementRow place && (place.Id == at?.Id || Besieged(place))) continue;
+                bool heading = at != null && v.Toward == at.Id;
+                // as those in sight (orders.reach-who): one last seen besieging or in a battle, one shut in by a siege, and one inside the place we besiege (its defenders) don't count
+                if (v.Doing != null && (v.Doing.StartsWith("besieging ", StringComparison.Ordinal) || v.Doing.StartsWith("fighting", StringComparison.Ordinal))) continue;
+                if (v.Doing != null && v.Doing.StartsWith("inside ", StringComparison.Ordinal) && Holding(v.Entrance) is SettlementRow place && ((place.Id == at?.Id && camped) || Besieged(place))) continue;
                 if (!InTime(Standing(v), v.X, v.Y, heading, out double hrs)) continue;
                 res.Who.Add(new Comer { Id = kv.Key, Name = v.Name ?? kv.Key, Doing = v.Doing, Strength = v.Strength, Eta = hrs, Heading = heading, SeenAgo = Hours - v.SeenHours });
                 res.Lords += Math.Max(1, v.ArmyParties);
@@ -1196,14 +1203,13 @@ namespace BannerlordAgents.Tools
         /// <summary>Our lords at a place (or with a lord of ours), and those whose order takes them there who could be there within the hours; an army once (orders.reach-ours).</summary>
         private double OursAt(SettlementRow at, PartyRow who, float px, float py, double hours)
         {
-            const double close = 6;   // as near as the orders count a lord as being at a siege or a gathering
             HashSet<string> bound = Runner.BoundFor(this, at?.Id, who?.Id);
             var counted = new HashSet<string>(StringComparer.Ordinal);
             double sum = 0;
             foreach (PartyRow r in S.Parties)
             {
                 if (!Own(r) || r.Kind != "lord" || r.Attached || !counted.Add(r.Id)) continue;
-                bool there = r.Id == who?.Id || (at != null && (r.Besieging == at.Id || r.InSettlement == at.Id)) || (r.X - px) * (r.X - px) + (r.Y - py) * (r.Y - py) <= close * close;
+                bool there = r.Id == who?.Id || (at != null && (r.Besieging == at.Id || r.InSettlement == at.Id)) || (r.X - px) * (r.X - px) + (r.Y - py) * (r.Y - py) <= Safer.There * Safer.There;
                 if (!there)
                 {
                     if (!bound.Contains(r.Id) || r.InBattle || r.Besieging != null || (r.InSettlement != null && Besieged(Holding(r.InSettlement)))) continue;
@@ -1218,7 +1224,7 @@ namespace BannerlordAgents.Tools
         internal IEnumerable<KeyValuePair<string, ViewParty>> OutOfSight()
         {
             bool Counts(KeyValuePair<string, ViewParty> kv) => kv.Value.Kind == "lord" && (kv.Value.Faction == null ? kv.Value.Relation == "enemy" : HostileFaction(kv.Value.Faction)) && !InView(kv.Key) && !Gone(kv.Key)
-                                                              && Hours - kv.Value.SeenHours <= Safer.SeenHours;
+                                                              && Hours - kv.Value.SeenHours <= Safer.SeenHours + 1e-6;
             return _lastSeen.Where(Counts).Concat(SightBook.Of(Realm).Where(kv => !_lastSeen.ContainsKey(kv.Key) && Counts(kv)));
         }
 

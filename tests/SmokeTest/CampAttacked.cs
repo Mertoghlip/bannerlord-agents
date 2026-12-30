@@ -23,7 +23,7 @@ namespace SmokeTest
                 Id = "p_" + id, Leader = "lord_" + id, Name = id, Faction = side, Kind = "lord", Men = 600, Strength = 800, Speed = 4, X = x, Y = 100, Doing = camped ? "BesiegeSettlement" : "Hold", Spottable = true,
                 Besieging = camped ? "castle_men" : null, TargetSettlement = camped ? "castle_men" : null
             };
-            Snapshot At(double hour, string fight, string place, bool turned = false)
+            Snapshot At(double hour, string fight, string place, bool turned = false, double began = double.NaN)
             {
                 PartyRow[] ours = { Man("ca1", "orcs", 168, true), Man("ca2", "orcs", 168, true) }, relief = { Man("ca3", "player_k", 167, false), Man("ca4", "player_k", 167, false), Man("ca5", "player_k", 167, false) };
                 bool with = fight == "outside" || fight == null;
@@ -39,7 +39,7 @@ namespace SmokeTest
                 }
                 BattleSideRow camp = Side("orcs", ours), them = Side("player_k", with ? relief : new PartyRow[0]);
                 bool attacks = fight == "storm" || turned;
-                s.Battles.Add(new BattleRow { Key = attacks ? "storm@1" : "relief@2", Kind = fight == "outside" ? "siege_outside" : fight == "sally" ? "sally" : "siege", Settlement = place, X = 168, Y = 100, StartHours = hour,
+                s.Battles.Add(new BattleRow { Key = attacks ? "storm@1" : "relief@2", Kind = fight == "outside" ? "siege_outside" : fight == "sally" ? "sally" : "siege", Settlement = place, X = 168, Y = 100, StartHours = double.IsNaN(began) ? hour : began,
                                               Attackers = attacks ? camp : them, Defenders = attacks ? them : camp });
                 return s;
             }
@@ -59,13 +59,13 @@ namespace SmokeTest
             Check(Runner.WorldFor(elsewhere).WithinADay("castle_men").Lords == 0, "who fights elsewhere isn't counted, as before");
 
             CampAttacks.Reset();
-            List<string> none = Hour(At(900110, null, null)), storm = Hour(At(900111, "storm", "castle_men")), struck = Hour(At(900112, "outside", null)), again = Hour(At(900113, "outside", null));
+            List<string> none = Hour(At(900110, null, null)), storm = Hour(At(900111, "storm", "castle_men")), struck = Hour(At(900112, "outside", null)), again = Hour(At(900113, "outside", null, began: 900112));
             Check(none.Count == 0 && storm.Count == 0, "no word of an attack on the camp in a quiet hour, nor of our own storm");
             Check(struck.Count == 1 && again.Count == 0 && struck[0].Contains("Fornost") && struck[0].Contains("ca3, ca4 and ca5 struck") && struck[0].Contains("Theirs 1,800 men") && struck[0].Contains("yours 1,200 men") && !struck[0].Contains("storm"),
                   "a relief strikes the camp: told once, who attacks and both sides' men (" + string.Join(" // ", struck.Concat(again)) + ")");
             CampAttacks.Reset();
             Hour(At(900120, null, null)); Hour(At(900121, "storm", "castle_men"));
-            List<string> turned = Hour(At(900122, "outside", null, turned: true)), sally = Hour(At(900123, "sally", "castle_men"));
+            List<string> turned = Hour(At(900122, "outside", null, turned: true, began: 900121)), sally = Hour(At(900123, "sally", "castle_men"));
             Check(turned.Count == 1 && turned[0].Contains("a relief has turned the storm into a battle outside the walls") && turned[0].Contains("yours 1,200 men"), "a relief that turns our storm into a battle outside is told (" + string.Join(" // ", turned) + ")");
             Check(sally.Count == 1 && sally[0].Contains("the defenders of Fornost have come out"), "a sally is told (" + string.Join(" // ", sally) + ")");
             // a battle that was hours old at a load has been told of already
