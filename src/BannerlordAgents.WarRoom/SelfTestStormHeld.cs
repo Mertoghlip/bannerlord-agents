@@ -11,8 +11,8 @@ namespace BannerlordAgents.WarRoom
     {
         /// <summary>
         /// The war room's side of the unit storm-held (besiege.held-said, besiege.held-why; ontology/contracts/storm-held.md, "The war room"): an answer on a battle at a siege of ours repeats the siege's
-        /// own clock from the report's line, up to the bracket with the besiegers' strength, and what the line says of a held storm goes with it. The line's wording is the game's side to choose, so the
-        /// lines here say the hold in the rule's own sentence, in sentences after it, and without the rule's usual first words; nothing but that bracket marks where the clock ends.
+        /// own clock from the report's line, up to the bracket with the besiegers' strength, and what the line says of a held storm goes with it. The hold stands in one sentence with the rule's own,
+        /// "Your storm rule: ...; but the storm is held now by ...", and that sentence is repeated whole.
         /// </summary>
         private static void StormHeldTests(string root)
         {
@@ -25,7 +25,8 @@ namespace BannerlordAgents.WarRoom
                              Walls = ". The walls (walls level 1): both stretches whole; the besiegers' throwing engines: none; the defenders': none. The camp builds by the game's own strategy; the walls not down within 10 days. ",
                              Tail = " (besiegers 2,000 against defenders 260 times the walls' worth 2.0). A storm begun now would last about 40 hours: the besiegers would take it with about 700 of their 1,000 men left. Food lasts about 9 days (Summer 21, 1087, 16:00), then a tenth of the garrison falls wounded each day.";
                 const string By = "the storm guard", Reason = "2 enemy lords could be there in time, Erkenbrand (4,000) in about 6 hours and Elfhelm (900) in about 14 hours, strength 4,900 against the camp's 2,000, and would turn the storm",
-                             Ends = "it ends once no enemy who could come would turn it, or with storm_guard 0", Hour = "by the order's own rule it would be met about Summer 13, 1087, 02:00", Rule = "Your storm rule: storm once ready, 2 engines in place";
+                             Ends = "it ends once no enemy who could come would turn it, or with storm_guard 0", Hour = "by the order's own rule it would be met about Summer 13, 1087, 02:00", Rule = "Your storm rule: storm once ready, 2 engines in place",
+                             Held = "; but the storm is held now by ", Asked = "the question about whole realms", AskedWhy = "all 9 lords of Rohan could arrive before it ends", AskedEnds = "it ends with your answer, storm_whole_realm 1 or 2";
                 string view = "{\"hours\":1000,\"map\":\"test\",\"own\":[{\"id\":\"p_thal\",\"lord\":\"lord_thal\",\"name\":\"Thalion\",\"x\":40,\"y\":25,\"men\":1000,\"strength\":2000,\"morale\":80,\"tactics\":100,\"pace\":4,\"doing\":\"besieging Edoras\"}],\"seen\":[],"
                               + "\"frontier\":[{\"id\":\"castle_e\",\"name\":\"Edoras\",\"kind\":\"castle\",\"faction_name\":\"Rohan\",\"garrison\":100,\"militia\":50,\"defence\":260,\"wall_level\":1,\"x\":40,\"y\":25}],"
                               + "\"holdings\":[{\"id\":\"castle_k\",\"name\":\"Orc Keep\",\"kind\":\"castle\",\"garrison\":20,\"militia\":0,\"defence\":30,\"wall_level\":1,\"x\":20,\"y\":29}]}";
@@ -64,26 +65,25 @@ namespace BannerlordAgents.WarRoom
 
                 foreach (var (how, storm, needs) in new[]
                 {
-                    ("in the rule's own sentence", Rule + "; the storm is held by " + By + ": " + Reason + "; " + Ends + "; " + Hour, new[] { Rule, By, Reason, Ends, Hour }),
-                    ("in sentences of its own after the rule's", Rule + ". The storm is held by " + By + ": " + Reason + ". " + char.ToUpperInvariant(Ends[0]) + Ends.Substring(1) + ". " + char.ToUpperInvariant(Hour[0]) + Hour.Substring(1), new[] { Rule, By, Reason, Ends, Hour }),
-                    ("without the rule's usual words, as with storm 0", "The storm is held by " + By + ": " + Reason + "; " + Ends, new[] { By, Reason, Ends })
+                    ("by one thing", Rule + Held + By + ": " + Reason + "; " + Ends + "; " + Hour, new[] { Rule, By, Reason, Ends, Hour }),
+                    ("by two things", Rule + Held + By + " and by " + Asked + ": " + Reason + "; " + AskedWhy + "; " + Ends + "; " + AskedEnds + "; " + Hour, new[] { Rule, By, Reason, Ends, Asked, AskedWhy, AskedEnds, Hour })
                 })
                 {
                     RouteTool tool = Tool(Head + Camp + Walls + storm + Tail, "held" + ++n);
                     string got = tool.SiegeClockOf("castle_e") ?? "";
                     string[] gone = needs.Where(x => got.IndexOf(x, StringComparison.OrdinalIgnoreCase) < 0).ToArray();
-                    Check(got.StartsWith(Camp, StringComparison.Ordinal) && gone.Length == 0, "besiege.held-said: a held storm is told " + how + ": the siege's clock in an answer has all of it, by what, why, what would end it and the rule's own hour (" + (gone.Length == 0 ? "all there" : "missing: " + string.Join(" | ", gone)) + "): " + got);
-                    Check(got.Length > 0 && !got.Contains("(besiegers") && !got.Contains("A storm begun now") && !got.Contains("Food lasts"), "contract, the war room: a held storm is told " + how + ": the clock ends at the bracket with the besiegers' strength: " + got);
+                    Check(got.StartsWith(Camp, StringComparison.Ordinal) && gone.Length == 0, "besiege.held-said: a storm held " + how + ": the siege's clock in an answer has all of it, by what, why, what would end it and the rule's own hour (" + (gone.Length == 0 ? "all there" : "missing: " + string.Join(" | ", gone)) + "): " + got);
+                    Check(got.Length > 0 && !got.Contains("(besiegers") && !got.Contains("A storm begun now") && !got.Contains("Food lasts"), "contract, the war room: a storm held " + how + ": the clock ends at the bracket with the besiegers' strength: " + got);
                     string odds = AskTool(tool, "battle_odds", "{\"ours\":[\"lord_thal\"],\"at\":\"castle_e\"}") ?? "";
                     string line = odds.Split('\n').FirstOrDefault(l => l.Contains("The siege's own clock")) ?? "";
-                    Check(needs.All(x => line.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0) && !Regex.IsMatch(line, @"\bstorms now\b|storm could come"), "besiege.held-said: a held storm is told " + how + ": an answer on a storm there repeats it, and nowhere beside it that the camp storms now: " + (line.Length > 0 ? line : odds.Replace("\n", " | ")));
+                    Check(needs.All(x => line.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0) && !Regex.IsMatch(line, @"\bstorms now\b|storm could come"), "besiege.held-said: a storm held " + how + ": an answer on a storm there repeats it, and nowhere beside it that the camp storms now: " + (line.Length > 0 ? line : odds.Replace("\n", " | ")));
                 }
 
                 // the pages made of that line: the castle's and the lord's
                 string channel = Path.Combine(data, "channel");
                 Directory.CreateDirectory(channel);
                 var shelf = new Shelf(channel);
-                string held = Rule + "; the storm is held by " + By + ": " + Reason + "; " + Ends + "; " + Hour;
+                string held = Rule + Held + By + ": " + Reason + "; " + Ends + "; " + Hour;
                 shelf.Build(new ShelfInput
                 {
                     Book = BookOf(Head + Camp + Walls + held + Tail), View = (JsonObject)JsonNode.Parse("{\"load_id\":\"load1\",\"hours\":1000,\"own\":[],\"holdings\":[]}"), Poke = 40, Campaign = "c", LoadId = "load1", RealmName = "Misty Mountain Orcs",
