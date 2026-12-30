@@ -103,7 +103,7 @@ namespace SmokeTest
                 Bridge.CampaignId = Campaign1;
                 World();
                 Ready();
-                foreach (Action part in new Action[] { ShownAndBegun, NotOnAnOldYes, ByItsWatches, AnOrder, OnTheDoor, WithTheLimit, OverTheCard, NotAllAtOnce, WhatIOrder, CalledToMyArmy, InThePanel, TheLastLord, OneDies, TakenBackByTheButton, TakenBackInWords, AfterAFight, NoOrderAfterwards, ChangedMeanwhile, ChangedWhileItWaits, NotTwice, OneMessageForAnother, NoAnswer, Unreadable, Reports, AQuestion, ItEnds, Told, TheCardChanges, AChangeOfItsOwn, WithTheSave, SavedWhileItWaits, DangerOverALoad, AnHour, OnTheWay, FromAnotherLoad, WithoutTheFile, InTheOrdersFile, TheWindow, NextOrders, OldSieges })
+                foreach (Action part in new Action[] { ShownAndBegun, NotOnAnOldYes, ByItsWatches, AnOrder, OnTheDoor, WithTheLimit, OverTheCard, NotAllAtOnce, WhatIOrder, CalledToMyArmy, InThePanel, TheLastLord, OneDies, TakenBackByTheButton, TakenBackInWords, AfterAFight, NoOrderAfterwards, ChangedMeanwhile, ChangedWhileItWaits, NotTwice, OneMessageForAnother, NoAnswer, Unreadable, Reports, AQuestion, ItEnds, Told, TheCardChanges, AChangeOfItsOwn, WithTheSave, ToldOverALoad, SavedWhileItWaits, DangerOverALoad, AnHour, OnTheWay, FromAnotherLoad, WithoutTheFile, InTheOrdersFile, TheWindow, NextOrders, OldSieges })
                 {
                     FrontTalk.GivenForTest = null;
                     _given.Clear();
@@ -850,6 +850,24 @@ namespace SmokeTest
                 Told("Go on.", Task("tell", new JObject { ["words"] = "Go on." }));
                 JObject next = Asked();
                 _check(Number(next) > Number(chat) && Lines(next, "proposals").Count == 1 && All1(next, "orders").Contains("lord_girion") && (string)next["load_id"] == Bridge.LoadId, "its numbers go on, and it knows its proposals and orders of before (" + Number(next) + ", " + All1(next, "proposals") + " | " + All1(next, "orders") + ")");
+            }
+
+            /// <summary>A report that comes while my lieutenant writes an answer to me, and then a save.</summary>
+            private void ToldOverALoad()
+            {
+                JObject chat = HandOver();
+                Lieutenant.OnPlayerSays("How is the front?");
+                JObject mine = Letter();
+                Its(Number(chat), "\"say\": \"The castle holds.\"");
+                Answer(Number(mine));
+                string kept = FrontTalk.KeepForSave().ToString(Newtonsoft.Json.Formatting.None);
+                Load();
+                FrontTalk.NotHeard("The castle holds.", 112000);   // as the conversation of a save brings one back that came after its last answer
+                FrontTalk.AtLoad(JObject.Parse(kept));
+                Quiet();
+                Lieutenant.OnPlayerSays("And now?");
+                string told = Lines(Letter(), "front").FirstOrDefault(x => x.StartsWith("What the front did")) ?? "";
+                _check(!NotesOf(mine).Contains("The castle holds.") && told.Split(new[] { "The castle holds." }, StringSplitOptions.None).Length == 2, "lieutenant.task-told-to-other: what it reported while my lieutenant wrote to me is told with my next words, once, also after a load (" + told + ")");
             }
 
             private void SavedWhileItWaits()

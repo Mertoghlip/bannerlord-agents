@@ -1236,7 +1236,7 @@ namespace BannerlordAgents
         /// <summary>The answer to message n is taken: what it was told of the front is told.</summary>
         internal static void Read(int n) => Told.RemoveAll(t => t.In >= 0 && t.In <= n);
 
-        /// <summary>At a load, a line of the save's conversation that came after my lieutenant's last answer: it hasn't heard of it yet.</summary>
+        /// <summary>At a load, a line of the save's conversation that came after my lieutenant's last answer: it hasn't heard of it yet. What the orders file kept takes its place (AtLoad).</summary>
         internal static void NotHeard(string text, double hours) => Told.Add(new Said { Text = Text.When(hours) + ", " + text });
 
         // ---------- the window ----------
@@ -1291,9 +1291,11 @@ namespace BannerlordAgents
         public static JObject KeepForSave()
         {
             Follow();
-            if (Book.Running == null && Book.Shown == null && After.Count == 0) return null;
+            if (Book.Running == null && Book.Shown == null && After.Count == 0 && Told.Count == 0) return null;
             var o = new JObject { ["book"] = Book.KeepForSave(), ["highest"] = Highest.TryGetValue(Bridge.CampaignId ?? "", out int h) ? h : 0 };
             if (After.Count > 0) o["after"] = JObject.FromObject(After);
+            // what my lieutenant hasn't answered to yet: a report that came while it wrote stands before its answer in our conversation, so that alone doesn't show it (NotHeard)
+            o["told"] = new JArray(Told.Select(t => t.Text));
             if (!_on) return o;
             List<Look> open = Looks.Values.Where(l => l.Term == _term && !l.Answered).ToList();
             o["said"] = _lastSaid;
@@ -1333,6 +1335,11 @@ namespace BannerlordAgents
                 string campaign = Bridge.CampaignId ?? "";
                 Highest[campaign] = Math.Max(Highest.TryGetValue(campaign, out int h) ? h : 0, (int?)kept["highest"] ?? 0);
                 Follow();
+                if (kept["told"] is JArray told)
+                {
+                    Told.Clear();
+                    Told.AddRange(told.Select(t => new Said { Text = (string)t }));
+                }
                 if (kept["after"] is JObject after) foreach (JProperty p in after.Properties()) After[p.Name] = (string)p.Value;
                 if (!_on) return;
                 _beginning = (bool?)kept["beginning"] ?? false;
