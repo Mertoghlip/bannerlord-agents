@@ -33,7 +33,7 @@ namespace BattleTests
                 Program.Part("battle-retreat.none-there: the text for a fight to the death in the open", InTheOpen);
                 Program.Part("battle-orders.retreat-told: the text where it may retreat", WhereItMay);
                 Program.Part("battle-retreat.where-allowed: who gets which", WhoGetsWhich);
-                foreach (Case c in Cases()) Program.Part("battle-retreat.told-at-start: " + c.What, () => ToldAtStart(c));
+                foreach (Case c in All()) Program.Part("battle-retreat.told-at-start: " + c.What, () => ToldAtStart(c));
                 Program.Part("battle-retreat.told-at-start: the ordinary messages of a fight in the open", NothingOffered);
                 foreach (Case c in Cases().Where(c => c.Looks)) Program.Part("contract, the look back: " + c.What, () => LooksBack(c));
                 Program.Part("battle-retreat.told-after: how it ended", HowItEnded);
@@ -56,59 +56,66 @@ namespace BattleTests
             May = "Here you may retreat. Men who run off the field on a \"retreat\" stay with your army on the map, and so do those who never came in, the wounded and your lords. Lost are the fallen and those who panic and run. When your whole army has retreated the storm is called off, and the siege goes on with the men who are left.",
             Walls = "This battle is fought to the end: a garrison has no \"retreat\". When you lose it the place falls, and nobody of its garrison is left to your side, also not those who ran.",
             Open = "This battle is fought to the end: there is no \"retreat\" here. When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more.",
-            PlaceFalls = " The castle or town you came out of falls with it.",
-            SiegeOver = " Your siege is over then.",
+            MayOpen = "Take the field, and it is yours: the beaten army is gone from the map, and its lords are caught or without a party. Here you may retreat. When your whole army has retreated, the battle is lost and the field is the other side's, with what you came for. Left to you on the map are the men who ran on a \"retreat\" and those who never came in, with their lords. Gone are the fallen, those who were knocked down, for they become prisoners, those who panic and run, about half of your food and goods, some gold and much of your men's courage, and the prisoners you had. A lord who was knocked down stays with his party while it has a healthy man left. When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in.",
+            PlaceFalls = " Men of a besieged castle or town fight on your side, and it falls with this battle.",
+            SiegeOver = " Your siege is over then.", EitherWay = " If the siege there is yours, it is over either way.",
             Line_ = "- This battle is fought to the end: there is no \"retreat\" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.";
 
-        private static readonly string[] AnyOfThem = { "Here you may retreat", "This battle is fought to the end", "is gone from the map", "Your siege is over then", "falls with it", "the storm is called off" };
+        private static readonly string[] AnyOfThem = { "Here you may retreat", "This battle is fought to the end", "is gone from the map", "Your siege is over then", "falls with it", "falls with this battle", "Take the field, and it is yours", "the storm is called off" };
 
-        /// <summary>One kind of battle, as the module tells it, and what holds there.</summary>
-        private sealed class Case
+        /// <summary>One kind of battle, as the module tells it, and what holds there. That it is the attacker, and what is asked of it for that, is the unit battle-attack's (AttackChecks): here nothing is asked.</summary>
+        internal sealed class Case
         {
             public string What, Kind, Side, Means, Text;   // Text: may (it may retreat), walls (a garrison's), open (to the death in the open)
             public bool Siege, Looks;
             public void In(JObject about) { about["kind"] = Kind; about["side"] = Side; about["siege"] = Siege; }
         }
 
-        private static List<Case> Cases()
+        internal static List<Case> Cases()
         {
             const string storm = "storm of a castle or town", sally = "sally from a besieged place", camp = "battle at a siege camp";
-            Case C(string what, string kind, string side, string means, string text, bool looks = false) => new Case { What = what, Kind = kind, Side = side, Means = means, Text = text, Siege = text != "open", Looks = looks };
+            Case C(string what, string kind, string side, string means, string text, bool looks = false) => new Case { What = what, Kind = kind, Side = side, Means = means, Text = text, Siege = kind == storm, Looks = looks };
             return new List<Case>
             {
                 C("a storm it leads", storm, "attacker", May, "may", true),
                 C("its own walls are stormed", storm, "defender", Walls, "walls", true),
-                C("in the open, it attacks", "field battle", "attacker", Open, "open"),
+                C("in the open, it attacks", "field battle", "attacker", MayOpen, "may", true),
                 C("in the open, it defends", "field battle", "defender", Open, "open", true),
                 C("it comes out of a besieged place", sally, "attacker", Open + PlaceFalls, "open", true),
                 C("I come out of the place it besieges", sally, "defender", Open + SiegeOver, "open", true),
                 C("its siege camp is attacked", camp, "defender", Open + SiegeOver, "open", true),
-                C("it attacks a siege camp", camp, "attacker", Open, "open"),
+                C("it attacks a siege camp", camp, "attacker", MayOpen + EitherWay, "may"),
                 C("at a village, it defends", "battle at a village", "defender", Open, "open"),
                 C("a kind nobody has named, it attacks", "something else", "attacker", Open, "open"),
                 C("no word for the kind", null, "defender", Open, "open")
             };
         }
+        /// <summary>The kinds that came later. My lieutenant's mark (Messages_) was taken over those above, so these stand apart.</summary>
+        internal static List<Case> All() => Cases().Concat(new[]
+        {
+            new Case { What = "at a village, it attacks", Kind = "battle at a village", Side = "attacker", Means = MayOpen, Text = "may" }, new Case { What = "no word for the kind, it attacks", Side = "attacker", Means = Open, Text = "open" },
+            new Case { What = "in the open, no word for its side", Kind = "field battle", Means = Open, Text = "open" }
+        }).ToList();
 
         // ---------------------------------------------------------------- the texts
 
         /// <summary>What Room.Instructions gives for these; null when it can't be asked so.</summary>
-        private static string Text(string language, bool? garrison = null, bool? retreat = null)
+        internal static string Text(string language, bool? garrison = null, bool? retreat = null, JObject attack = null)
         {
             object[] given = null;
             MethodInfo m = typeof(Room).GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).Where(x => x.Name == "Instructions" && x.GetParameters().FirstOrDefault()?.ParameterType == typeof(string)).OrderBy(x => x.GetParameters().Length).FirstOrDefault(x =>
             {
                 ParameterInfo[] p = x.GetParameters();
-                if (p.Length < (retreat != null ? 3 : garrison != null ? 2 : 1) || p.Skip(1).Any(q => q.ParameterType != typeof(bool))) return false;
-                given = p.Select((q, i) => i == 0 ? language : i == 1 && garrison != null ? garrison : i == 2 && retreat != null ? retreat : q.HasDefaultValue ? q.DefaultValue : null).ToArray();
-                return given.All(g => g != null);
+                if (p.Length < (retreat != null ? 3 : garrison != null ? 2 : 1) || p.Skip(1).Any(q => q.ParameterType != typeof(bool) && q.ParameterType != typeof(JObject))) return false;
+                given = p.Select((q, i) => i == 0 ? language : q.ParameterType == typeof(JObject) ? attack : i == 1 && garrison != null ? garrison : i == 2 && retreat != null ? retreat : q.HasDefaultValue ? q.DefaultValue : null).ToArray();
+                return given.Zip(p, (g, q) => g != null || q.ParameterType == typeof(JObject)).All(x => x) && (attack == null || p.Any(q => q.ParameterType == typeof(JObject)));
             });
             return m == null ? null : (string)m.Invoke(null, given);
         }
 
         private static string Of(string text, string language = "English") => text == "may" ? Room.Instructions(language) : text == "walls" ? Text(language, true) : Text(language, false, false);
 
-        private static string Lines(string text) => (text ?? "").Replace("\r", "");
+        internal static string Lines(string text) => (text ?? "").Replace("\r", "");
         /// <summary>A short mark of a text: any other word in it gives another one.</summary>
         internal static string Mark(string text)
         {
@@ -119,7 +126,7 @@ namespace BattleTests
         private static readonly Regex Retreat = new Regex(@"\bretreat\w*\b", RegexOptions.IgnoreCase), Around = new Regex(@"\bretreat\w*\b|\bkeep\b|lords' hall|\brun(s|ning)?\b|\bran\b|new men|called off|calls? it off|declared|decided|another order|comes in|come in|come again|turns? round|to the end", RegexOptions.IgnoreCase);
 
         /// <summary>The sentences that offer an order to retreat: those that name it and don't say that there is none.</summary>
-        private static string[] Offers(string text) => Sentences(Lines(text)).Where(s => s.Contains("\"retreat\"") && !Regex.IsMatch(s, "(there is|has|have|is|with) no( order)? \"retreat\"|\"retreat\" (is refused|isn't|doesn't exist|is not)", RegexOptions.IgnoreCase) || Regex.IsMatch(s, @"\bretreat\b[^.""]*: nothing")).ToArray();
+        internal static string[] Offers(string text) => Sentences(Lines(text)).Where(s => s.Contains("\"retreat\"") && !Regex.IsMatch(s, "(there is|has|have|is|with) no( order)? \"retreat\"|\"retreat\" (is refused|isn't|doesn't exist|is not)", RegexOptions.IgnoreCase) || Regex.IsMatch(s, @"\bretreat\b[^.""]*: nothing")).ToArray();
 
         /// <summary>The heading a line of the text stands under.</summary>
         private static string Under(string text, Func<string, bool> line)
@@ -238,7 +245,7 @@ namespace BattleTests
         {
             MethodInfo by = typeof(Role).GetMethods(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public).FirstOrDefault(m => m.Name == "Instructions" && m.GetParameters().Length == 2 && m.GetParameters()[1].ParameterType == typeof(Battle));
             Check(by != null, "contract, what it reads: a role chooses its text by the battle");
-            foreach (Case c in Cases())
+            foreach (Case c in All())
                 foreach (bool opening in new[] { true, false })
                 {
                     using var t = new Talking("enemy");
@@ -267,7 +274,7 @@ namespace BattleTests
         private static int Times(string text, string words) { int n = 0; for (int i = 0; (i = (text ?? "").IndexOf(words, i, StringComparison.Ordinal)) >= 0; i += words.Length) n++; return n; }
 
         /// <summary>What is wrong with a message that has to say what losing brings; null when nothing is.</summary>
-        private static string Wrong(string message, string means)
+        internal static string Wrong(string message, string means)
         {
             string part = Part(message, Heading);
             if (part == null) return "there is no part " + Heading;
@@ -276,7 +283,7 @@ namespace BattleTests
             if (part.Split('\n').Count(l => l.Trim() == means) != 1) return "not word for word on a line of its own in that part: " + string.Join(" / ", about);
             return about.Length == 1 ? null : about.Length + " lines speak of it: " + string.Join(" / ", about.Select(Short));
         }
-        private static string Fine(string message, string means) => Wrong(message, means) ?? "word for word";
+        internal static string Fine(string message, string means) => Wrong(message, means) ?? "word for word";
         private static bool Silent(string message) => !AnyOfThem.Any(message.Contains);
         private static string Said(string message) => Lines(message).Split('\n').FirstOrDefault(l => AnyOfThem.Any(l.Contains)) ?? "nothing";
 
@@ -312,7 +319,7 @@ namespace BattleTests
         /// <summary>Not a word in the messages themselves offers what isn't there.</summary>
         private static void NothingOffered()
         {
-            foreach (Case c in Cases().Where(c => c.Text != "may"))
+            foreach (Case c in All().Where(c => c.Text != "may"))
             {
                 using var t = new Talking("enemy");
                 t.Ask(A(c, "enemy", 1, "opening")); t.Ask(A(c, "enemy", 2, "field")); t.Ask(A(c, "enemy", 3, "fight")); t.Ask(A(c, "enemy", 4, "event"));
@@ -324,13 +331,13 @@ namespace BattleTests
         // ---------------------------------------------------------------- the look back
 
         private const string Ended = "HOW IT ENDED";
-        private static bool Session(string message) => Regex.IsMatch(message, "session after it|THE SESSION FOR");
+        internal static bool Session(string message) => Regex.IsMatch(message, "session after it|THE SESSION FOR");
 
         /// <summary>The battle is over, with this in over.json as the retreat; older: a module which doesn't know it. Gives what the agent is asked then.</summary>
-        private static string LookBack(Talking t, string result, JToken retreat, bool older = false)
+        internal static string LookBack(Talking t, string result, JToken retreat, bool older = false, JToken saved = null)
         {
             var over = new JObject { ["t"] = 812.4, ["result"] = result, ["recording"] = null };
-            if (!older) over["retreat"] = retreat;
+            if (!older) { over["retreat"] = retreat; over["saved"] = saved; }
             Disk.Replace(Path.Combine(t.Folder, "over.json"), over.ToString());
             for (int i = 0; i < 3; i++) t.Settle();
             return t.Messages.LastOrDefault(Session);
@@ -392,6 +399,8 @@ namespace BattleTests
             Lost = "Your whole army was on a retreat from 741 s on. The battle was declared lost at 753 s; your men ran on, and nobody came in any more. 160 of them got off the field, 52 fell on the way and 3 were still on it at the end. 1269 never came in.",
             AllIn = "Your whole army was on a retreat from 41 s on. The battle was declared lost at 60 s; your men ran on, and nobody came in any more. 7 of them got off the field, 0 fell on the way and 0 were still on it at the end.",
             Won = "Your whole army was on a retreat from 741 s on. The battle was declared won at 753 s; your men ran on, and nobody came in any more. 160 of them got off the field, 52 fell on the way and 3 were still on it at the end. 1269 never came in.",
+            Kept = "Your army is left on the map: 5432 men in 20 parties. 611 of its men are prisoners. Nothing is left of the parties of Rhia and Sevin.",
+            Nothing = "Nothing is left of your army on the map. 40 of its men are prisoners. Nothing is left of the party of Rhia.",
             Words_ = "Whatever the module has to say of it, \"in its own words\": 7 % of Mûmak's men, 1,5 km off & away.",
             Left = "Your whole army was on a retreat from 741 s on. The battle was left before it was decided. 160 of them got off the field, 52 fell on the way and 3 were still on it at the end. 1269 never came in.";
 
@@ -413,6 +422,29 @@ namespace BattleTests
                 string message = LookBack(t, result, told), part = Part(message, Ended);
                 Check(part != null && part.Contains(told) && part.Contains(result) && Times(Lines(message), told) == 1, "battle-retreat.told-after: " + what + ": under " + Ended + " it reads word for word what became of its full retreat, once, beside how it ended (" + (part == null ? "no such part" : part.Replace("\n", " / ")) + ")");
                 if (result == "they won") Check(part != null && bare != null && bare.Split('\n').All(part.Contains), "contract, the look back: " + what + ": and all that stood there before still does");
+            }
+            // a retreat made in the open: what is left of the army stands beside it, after it
+            Case field = Cases().First(c => c.What == "in the open, it attacks");
+            foreach ((string what, string saved) in new[] { ("most of it is left", Kept), ("nothing is", Nothing) })
+            {
+                using Talking t = Fought(field);
+                string message = LookBack(t, "you won", Lost, false, saved), part = Lines(Part(message, Ended));
+                int ran = part.IndexOf(Lost, StringComparison.Ordinal), left = part.IndexOf(saved, StringComparison.Ordinal);
+                Check(ran >= 0 && left > ran && Times(Lines(message), saved) == 1, "battle-retreat.told-after: a retreat made in the open, " + what + ": under " + Ended + " it reads word for word what of its army is left, once, after what became of the retreat (" + part.Replace("\n", " / ") + ")");
+            }
+            using (Talking t = Fought(field))
+            {
+                string part = Lines(Part(LookBack(t, "you won", null), Ended));
+                Check(part.Length > 0 && !part.Contains("left on the map") && !Regex.IsMatch(part, @"\bnull\b"), "battle-retreat.told-after: no retreat was made: nothing is said of what is left (" + part.Replace("\n", " / ") + ")");
+            }
+            using (Talking t = Fought(field))
+            {
+                Gone(t);
+                LookBack(t, "you won", Lost, false, Kept);
+                t.Battle = "20260101-120000";
+                Fights(t, storm);
+                string message = LookBack(t, "they won", null), older = Of1(message, "20260101-100000"), newer = Of1(message, "20260101-120000");
+                Check(Part(older, Ended)?.Contains(Kept) == true && newer?.Contains(Kept) == false, "battle-retreat.told-after: its session is held only after the next battle: what was left stands with the battle it was in (" + Short(Part(older, Ended)) + " / " + Short(Part(newer, Ended)) + ")");
             }
             using (Talking t = Fought(storm))
             {

@@ -57,7 +57,7 @@ namespace SmokeTest
 
         private sealed partial class Field
         {
-            private const string ToTheEnd = "this battle is fought to the end: there is no \"retreat\" here", StormKind = "storm of a castle or town", SallyKind = "sally from a besieged place";
+            private const string ToTheEnd = "this battle is fought to the end: there is no \"retreat\" here", WithAGarrison = "the men of a besieged place fight on your side, and it falls when your side loses: there is no \"retreat\" here", StormKind = "storm of a castle or town", SallyKind = "sally from a besieged place";
             private const string BothAway = "{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'retreat', 'why': 'away'}, {'formation': 'archers', 'do': 'retreat', 'why': 'away'}]}";
             private const string OneAway = "{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'retreat', 'why': 'away'}, {'formation': 'archers', 'do': 'stop', 'why': 'hold'}]}";
             private const string NobodyAway = "{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'stop', 'why': 'hold'}, {'formation': 'archers', 'do': 'stop', 'why': 'hold'}]}";
@@ -66,7 +66,7 @@ namespace SmokeTest
             {
                 TheirsReady();
                 RetreatReady();
-                foreach (Action part in new Action[] { RetreatInTheOpen, RetreatWhereItStorms, RetreatIsFull, RetreatWhenTheLastFall, RetreatOfOneOnly, RetreatStandsAlone, RetreatAndMyHand, RetreatLateComers, RetreatBeforeItIsTold, RetreatIsLedOff, RetreatWithoutAResult, RetreatNobodyAfter, RetreatOfMine })
+                foreach (Action part in new Action[] { RetreatInTheOpen, RetreatWhereItAttacks, RetreatWhereItStorms, RetreatIsFull, RetreatWhenTheLastFall, RetreatOfOneOnly, RetreatStandsAlone, RetreatAndMyHand, RetreatLateComers, RetreatBeforeItIsTold, RetreatIsLedOff, RetreatWithoutAResult, RetreatNobodyAfter, RetreatOfMine })
                     try { _kindSaid = null; part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                     finally { _kindSaid = null; _breaksIn = false; RetreatKeys.Down.Clear(); }
@@ -222,13 +222,13 @@ namespace SmokeTest
 
             // ---------- 1. where it is allowed ----------
 
-            /// <summary>In the open, whichever side it is on and whatever the battle is called: no retreat, alone, as a next order or in a written one. The words are the contract's.</summary>
+            /// <summary>In the open where it defends, and in a sally whichever side comes out: no retreat, alone, as a next order or in a written one. The words are the contract's.</summary>
             private void RetreatInTheOpen()
             {
-                foreach (var (what, kind, attacks, twice) in new (string, string, bool, bool)[]
+                foreach (var (what, kind, attacks, twice, why) in new (string, string, bool, bool, string)[]
                 {
-                    ("in the open field, where it defends", "field battle", false, true), ("in the open field, where it attacks", "field battle", true, false), ("at a village", "battle at a village", true, false),
-                    ("at its siege camp", "battle at a siege camp", false, false), ("in a sally of mine", SallyKind, false, false), ("in its own sally", SallyKind, true, true)
+                    ("in the open field, where it defends", "field battle", false, true, ToTheEnd), ("at a village, where it defends", "battle at a village", false, false, ToTheEnd), ("a battle nobody has a name for, where it attacks", "something new", true, false, ToTheEnd),
+                    ("at its siege camp", "battle at a siege camp", false, false, ToTheEnd), ("in a sally of mine", SallyKind, false, false, ToTheEnd), ("in a sally on its side", SallyKind, true, true, WithAGarrison)
                 })
                 {
                     LogBegins();
@@ -244,10 +244,10 @@ namespace SmokeTest
                     foreach (Agent a in MenOf(_theirs.GetFormation(I)).Take(12).ToList()) Fell(a, _me);
                     JObject w = Next(had, Long);
                     string told = Told1();
-                    _check(Does(_theirs.GetFormation(I)) != "Retreat" && told.Contains(ToTheEnd), rule + "its infantry is to run: refused, with the reason (" + How(I) + "; " + told + ")");
+                    _check(Does(_theirs.GetFormation(I)) != "Retreat" && told.Contains(why), rule + "its infantry is to run: refused, with the reason (" + How(I) + "; " + told + ")");
                     _check(!told.Contains("a garrison"), "contract 1, the refusals: " + what + ": and nothing is said of a garrison (" + told + ")");
-                    _check(Does(_theirs.GetFormation(R)) == "Move" && !_theirs.GetFormation(R).IsAIControlled && told.Contains("the \"retreat\" that was to follow is left out, " + ToTheEnd), "battle-retreat.none-there: " + what + ": a retreat deep in the chain is left out, and the order before it is given (" + How(R) + "; " + told + ")");
-                    _check(told.Contains("its step \"b\" gives \"retreat\", and " + ToTheEnd) && !told.Contains("can be used"), "battle-retreat.none-there: " + what + ": a written order with a retreat is kept for other battles, and it is told that it can't be started here (" + told + ")");
+                    _check(Does(_theirs.GetFormation(R)) == "Move" && !_theirs.GetFormation(R).IsAIControlled && told.Contains("the \"retreat\" that was to follow is left out, " + why), "battle-retreat.none-there: " + what + ": a retreat deep in the chain is left out, and the order before it is given (" + How(R) + "; " + told + ")");
+                    _check(told.Contains("its step \"b\" gives \"retreat\", and " + why) && !told.Contains("can be used"), "battle-retreat.none-there: " + what + ": a written order with a retreat is kept for other battles, and it is told that it can't be started here (" + told + ")");
                     if (w == null || !twice) continue;
                     // the written one is given all the same; and the archers' chain once more, whose first part they do already
                     had = (int)w["n"];
@@ -255,7 +255,7 @@ namespace SmokeTest
                     Waits1(700);
                     Quietly(() => { for (int i = 0; i < 8; i++) Man(_theirs, H, 240 + i, 60).Formation = _theirs.GetFormation(H); });   // others come up: that wakes it
                     w = Next(had, Long);
-                    _check(Texts(w?["last"]).Contains("gives \"retreat\"") && Texts(w?["last"]).Contains(ToTheEnd) && Does(_theirs.GetFormation(I)) != "Retreat", "battle-retreat.none-there: " + what + ": and the written one isn't started when it is given all the same (" + How(I) + "; " + Texts(w?["last"]) + ")");
+                    _check(Texts(w?["last"]).Contains("gives \"retreat\"") && Texts(w?["last"]).Contains(why) && Does(_theirs.GetFormation(I)) != "Retreat", "battle-retreat.none-there: " + what + ": and the written one isn't started when it is given all the same (" + How(I) + "; " + Texts(w?["last"]) + ")");
                     _check(Texts(w?["last"]).Contains("the \"retreat\" that was to follow is left out") && Does(_theirs.GetFormation(R)) == "Move", "battle-retreat.none-there: " + what + ": its archers march there already, and now a retreat is to follow: that it is left out is told all the same (" + How(R) + "; " + Texts(w?["last"]) + ")");
                     if (w == null) continue;
                     had = (int)w["n"];
@@ -268,6 +268,39 @@ namespace SmokeTest
                     Runs(5);
                     string none = RetreatOf(IsOver());
                     _check(none == null, "contract 3, over.json: " + what + ": nothing of a retreat (" + none + ")");
+                }
+            }
+
+            /// <summary>In the open where it attacks it may: at once, as a next order and by a written one; and its whole army's retreat is a full one, with the reserve kept out, as in a storm.</summary>
+            private void RetreatWhereItAttacks()
+            {
+                foreach (var (what, kind) in new[] { ("in the open field, where it attacks", "field battle"), ("at a village, where it attacks", "battle at a village"), ("at my siege camp, from outside", "battle at a siege camp") })
+                {
+                    LogBegins();
+                    _kindSaid = kind;
+                    try { Theirs(() => RetreatWaves(120, 340), true); } finally { _kindSaid = null; }
+                    Until(() => Last != null, Long);
+                    string rule = "battle-retreat.where-allowed: " + what + ": ";
+                    if (Last == null) { _check(false, rule + "its agent is asked at all (" + All0(Screen) + ")"); continue; }
+                    Starts("{'wake': 1, 'write': [{'name': 'away', 'definition': {'name': 'away', 'start': 'a', 'steps': {'a': {'order': {'do': 'retreat'}, 'rules': [{'if': 'false', 'end': true}]}}}}], "
+                         + "'orders': [{'formation': 'infantry', 'do': 'go', 'at': [20, 0], 'then': {'do': 'retreat'}, 'why': 'on, then away'}, {'formation': 'archers', 'do': 'retreat', 'why': 'away'}]}");
+                    int had = (int)Last["n"];
+                    foreach (Agent a in MenOf(_theirs.GetFormation(I)).Take(5).ToList()) Fell(a, _me);
+                    JObject w = Next(had, Long);
+                    string told = Told1();
+                    _check(Runs1(R), rule + "its archers may retreat (" + How(R) + "; " + told + ")");
+                    _check(Does(_theirs.GetFormation(I)) == "Move" && !told.Contains("left out") && !told.Contains("there is no \"retreat\"") && !told.Contains("kept for other battles"), rule + "a retreat may follow a march, and nothing is left out (" + How(I) + "; " + told + ")");
+                    if (w == null) { _check(false, rule + "its losses wake it"); continue; }
+                    Answers("{'wake': " + w["n"] + ", 'orders': [{'formation': 'infantry', 'do': 'rules', 'order': 'away', 'why': 'away'}]}");
+                    Until(() => Runs1(I), Long);
+                    Runs(10);
+                    _check(AllAway, rule + "and a written order with one can be started (" + How() + ")");
+                    _check(LoggedSoon(FullLine).Count == 1 && !_wavesOn.Last(), "battle-retreat.full: " + what + ": its whole army is on a retreat: a full one, and its reserve stays out (" + LogSays() + ")");
+                    Declared();
+                    Runs(30);
+                    _check(AllAway && !_wavesOn.Last(), "battle-retreat.led-off: " + what + ": the battle is declared won for me: they run on, and nobody comes in (" + How() + ")");
+                    string of = RetreatOf(IsOver());
+                    _check(of != null && of.StartsWith("Your whole army was on a retreat from "), "battle-retreat.told-after: " + what + ": and it is told of it afterwards (" + (of ?? "nothing") + ")");
                 }
             }
 
