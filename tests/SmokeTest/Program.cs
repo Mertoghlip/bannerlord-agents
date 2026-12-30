@@ -36,6 +36,7 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--save-exit") return SaveExitAlone();   // a save's files at "save and exit", its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--left-at-load") return LeftAtLoadAlone();   // what waits at a load, its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--chronicle-load") return ChronicleLoadAlone(args);   // how the realms' histories are read after a load, and ways into closed ground, their checks alone
+            if (args.Length > 0 && args[0] == "--safer-count") return SaferCountAlone(args);   // who could be at a place within a day, limits against them and the enemy hosts, their checks alone
             if (args.Length > 0 && args[0] == "--perf") return Perf(args);
             if (args.Length > 1 && args[0] == "--lookups") return LookupsTime(args);
             if (args.Length > 2 && args[0] == "--waysdump") return WaysDump(args);
@@ -315,6 +316,7 @@ namespace SmokeTest
             LeftAtLoadTests(root);
             WaysClosedGroundTests(root);   // Dec 28: a way that ends in water is answered at once, all others as before
             ChronicleLoadTests(root);   // Dec 28: how the realms' histories are read after a load, while orders go on and reports wait
+            SaferCountTests(root);   // Dec 30: who could be at a place within a day, a limit held against them, and the enemy hosts
             LieutenantAnswersTests(root);   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
             OneOrderEndsUnitTests(root);   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
             LineAskedUnitTests(root);
