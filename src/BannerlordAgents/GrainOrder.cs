@@ -19,6 +19,13 @@ namespace BannerlordAgents
         /// <summary>My lieutenant's part. While there is none, no order takes grain from me.</summary>
         public static RulersGrain ForRuler;
 
+        /// <summary>Am I meant, by the lieutenant's word for me or by my own id?</summary>
+        private static bool IsRuler(string word)
+        {
+            string w = (word ?? "").Trim().Trim('[', ']').Trim();
+            return string.Equals(w, Ruler, StringComparison.OrdinalIgnoreCase) || w.Length > 0 && string.Equals(w, Hero.MainHero?.StringId, StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool Is(string verb) => string.Equals((verb ?? "").Trim(), Verb, StringComparison.OrdinalIgnoreCase);
 
         public static string Issue(AgentChannel.AgentOrder a, Kingdom realm, string source, bool forceLive, ref string status)
@@ -26,11 +33,10 @@ namespace BannerlordAgents
             string mode = Orders.ModeOf(realm);
             bool shadow = !forceLive && mode == "shadow";
             string error = null;
-            bool ruler = string.Equals((a.Lord ?? "").Trim().Trim('[', ']').Trim(), Ruler, StringComparison.OrdinalIgnoreCase);
-            Hero giver = ruler ? Hero.MainHero : Orders.FindHero(realm, a.Lord, out error);
+            Hero giver = IsRuler(a.Lord) ? Hero.MainHero : Orders.FindHero(realm, a.Lord, out error);
             if (giver == null) return error ?? "there is nobody to take the grain from";
             string to = (a.Target ?? a.At ?? "").Trim();
-            Hero lord = to.Length == 0 ? null : Orders.FindHero(realm, to, out error);
+            Hero lord = to.Length == 0 ? null : IsRuler(to) ? Hero.MainHero : Orders.FindHero(realm, to, out error);
             if (lord != null && lord == Hero.MainHero) return "grain is sent to the lords of the realm, not to " + Names.Hero(lord) + ", the human player";
             if (giver == Hero.MainHero) return ForRuler != null ? ForRuler(a, realm, shadow, ref status) : "no order takes grain from " + Names.Hero(giver) + ", the human player";
             if (to.Length == 0) return "grain needs \"target\": the lord of your realm who gets it, and \"amount\"";

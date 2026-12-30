@@ -383,6 +383,9 @@ namespace BannerlordAgents
                 if (def.Settings.TryGetValue(name, out SettingDef s)) Show(name, Math.Max(s.Min, Math.Min(s.Max, v)), v);
                 else { Show(name, v, v); f.Refuse(kind + " has no number called " + Plain(name)); }
             }
+            // what it starts with where it names nothing (Dec 30, lieutenant.starts-said), as it will be given; one that won't be starts with nothing
+            List<string> starts = f.Bad == null && Library.Get(kind) == def ? OrderStarts.For(kind, a.Settings, !OrderFields.Empty(o["then"])) : new List<string>();
+            if (starts.Count > 0) shown.Add(OrderStarts.Said(starts, a.Settings, Plain));
             return Done(Plain(VerbOf(o)) + (string.IsNullOrWhiteSpace(place) ? "" : " " + Name(place)) + (string.IsNullOrWhiteSpace(foe) || foe == place ? "" : " " + Name(foe)) + (lords.Length > 0 ? ", with " + lords : "")
                         + (places.Count > 0 ? ", places " + string.Join(", ", places) : ""));
         }

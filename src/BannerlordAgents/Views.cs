@@ -51,6 +51,8 @@ namespace BannerlordAgents
         public List<string> Allied = new List<string>();
         /// <summary>The watched realm only (0.19.4, Views.Borders): the enemy realms that border it and their strength, what of it was seen near its lands, its friendly and neutral neighbours, and its castles and towns that face no enemy.</summary>
         public List<string> Borders = new List<string>();
+        /// <summary>The enemy hosts near enough to anything of the realm's, a line each, the strongest first, and one that counts the rest (Dec 30, Hosts.Told).</summary>
+        public List<HostLine> Hosts = new List<HostLine>();
     }
 
     /// <summary>
@@ -379,6 +381,8 @@ namespace BannerlordAgents
                 // the enemies that border it and their strength (0.19.4)
                 v.Borders = Borders(s, fid, v, hostile);
             }
+            // the enemy hosts (Dec 30), from the realm's own sight and its whole memory of the lords seen lately, which the view's own list cuts at 25
+            v.Hosts = Hosts.Told(new Tools.World(s, fid, sees, mem?.LastSeen));
             // who the human player is and how his battles are fought (0.17.3): for every realm, told in plain words
             v.HumanPlayer = InPerson.Lines(s, fid);
             v.Clocks = Clocks(s, fid, sees, allies, v.ClockItems);
@@ -748,6 +752,8 @@ namespace BannerlordAgents
                 foreach (string c in v.Clocks) sb.AppendLine("- " + c);
             }
 
+            HostsSection(sb, v);
+
             List<ViewParty> listed = v.Listed();
             sb.AppendLine().AppendLine("IN VIEW (" + listed.Count + (v.SeenNotListed > 0 ? ", and " + v.SeenNotListed + " more further off" : "") + ")");
             if (listed.Count == 0) sb.AppendLine("- No lords or enemies in view.");
@@ -787,6 +793,14 @@ namespace BannerlordAgents
         }
 
         // ---------- the report's lines and notes, shared with a news wake's report (0.14, Views.News) ----------
+
+        /// <summary>ENEMY HOSTS (Dec 30, reports.host-named): the same in every kind of report, wherever the news is.</summary>
+        private static void HostsSection(StringBuilder sb, View v)
+        {
+            if (v.Hosts.Count == 0) return;
+            sb.AppendLine().AppendLine("ENEMY HOSTS").AppendLine(Hosts.Note);
+            foreach (HostLine l in v.Hosts) sb.AppendLine("- " + l.Text);
+        }
 
         internal const string MarchNote = "\"There in about N hours\", here and below, is the game's own reckoning of the march: along the way the game planned for that party, at its "
                                           + "own speed (set by its men, horses, wounded, prisoners and loads), slowed by forest, fords and bridges and by night, as it comes. "

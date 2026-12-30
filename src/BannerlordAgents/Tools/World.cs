@@ -1100,6 +1100,22 @@ namespace BannerlordAgents.Tools
 
         public Reach WithinADay(PartyRow party, double hours = double.NaN) => WithinADay(party?.Id, hours);
 
+        private Dictionary<string, int> _marching;
+
+        /// <summary>How many lords a party in sight is: an army's leader with those who march with him. The game's own number of an army counts those it has called who aren't there yet as well, and each of them is counted where he is.</summary>
+        private int LordsWith(PartyRow r)
+        {
+            if (_marching == null) _marching = S.Parties.Where(p => p.Attached && p.Kind == "lord" && p.ArmyLeader != null && p.ArmyLeader != p.Id).GroupBy(p => p.ArmyLeader).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+            return 1 + (_marching.TryGetValue(r.Id, out int with) ? with : 0);
+        }
+
+        /// <summary>
+        /// Is a battle fought at the siege of a place: a storm or a sally, which name the place, or one outside the walls, which the game gives no place at all: there a lord who besieges it is
+        /// among the fighters (at Nanduhirion the count of who could come fell to nobody the hour the relief struck).
+        /// </summary>
+        internal static bool AtSiegeOf(Snapshot s, BattleRow b, string place)
+            => b != null && place != null && (b.Settlement == place || b.Attackers.Parties.Concat(b.Defenders.Parties).Any(id => s.PartyById.TryGetValue(id, out PartyRow r) && r.Besieging == place));
+
         /// <summary>
         /// Everybody who could be at a place, or at a party, within so many hours (Safer.ReachHours when none are named): each at his own march by the clock, to the gate or to our nearest
         /// lord camped there, whichever is sooner, wherever he stands now; and those on their way there from farther off. ReliefComing sees only who is close by or heading there: at
@@ -1140,23 +1156,18 @@ namespace BannerlordAgents.Tools
                 if (at != null && e.InSettlement == at.Id) continue;   // its defenders, named beside them
                 bool here = at != null ? e.Besieging == at.Id : e.TargetParty == who.Id;
                 if (e.Besieging != null && !here) continue;
-                if (e.InBattle && !here && !(BattleOf(e.Id) is BattleRow b && (at != null ? b.Settlement == at.Id : b.Attackers.Parties.Contains(who.Id) || b.Defenders.Parties.Contains(who.Id)))) continue;
+                if (e.InBattle && !here && !(BattleOf(e.Id) is BattleRow b && (at != null ? AtSiegeOf(S, b, at.Id) : b.Attackers.Parties.Contains(who.Id) || b.Defenders.Parties.Contains(who.Id)))) continue;
                 bool heading = here || (at != null && Views.Toward(e) == at.Id);
                 if (!InTime(SeenOf(e), e.X, e.Y, heading, out double hrs)) continue;
                 res.Who.Add(new Comer { Id = e.Id, Name = e.Name ?? e.Id, Doing = Views.Doing(S, e), Strength = StrengthOf(e), Eta = hrs, Heading = heading });
-                res.Lords += Math.Max(1, e.ArmyParties);
+                res.Lords += LordsWith(e);
                 res.Men += MenOf(e);
             }
-            foreach (KeyValuePair<string, ViewParty> kv in _lastSeen)
+            foreach (KeyValuePair<string, ViewParty> kv in SeenLately())
             {
                 ViewParty v = kv.Value;
-                if (v.Relation != "enemy" || v.Kind != "lord" || InView(kv.Key) || Gone(kv.Key) || Hours - v.SeenHours > Safer.SeenHours) continue;
-                if (Party(kv.Key)?.Attached == true) continue;
-                // where he was then, as if he stood there still; under a name of his own, so that the clock keeps the two reckonings apart
-                Common.ClockParty then = SeenOf(v);
-                var still = new Common.ClockParty { Id = v.Id + "|stands", X = v.X, Y = v.Y, SeenHours = Hours, InView = true, Pace = then.Pace, AlonePace = then.AlonePace };
                 bool heading = at != null && v.Toward == at.Id;
-                if (!InTime(still, v.X, v.Y, heading, out double hrs)) continue;
+                if (!InTime(Standing(v), v.X, v.Y, heading, out double hrs)) continue;
                 res.Who.Add(new Comer { Id = kv.Key, Name = v.Name ?? kv.Key, Doing = v.Doing, Strength = v.Strength, Eta = hrs, Heading = heading, SeenAgo = Hours - v.SeenHours });
                 res.Lords += Math.Max(1, v.ArmyParties);
                 res.Men += v.ArmyMen > 0 ? v.ArmyMen : v.Men;
@@ -1189,14 +1200,84 @@ namespace BannerlordAgents.Tools
             return sum;
         }
 
+        /// <summary>The enemy lords and armies nobody of ours sees now who still count where they were last seen (orders.reach-seen): those seen within Safer.SeenHours, at war with us today.</summary>
+        private IEnumerable<KeyValuePair<string, ViewParty>> SeenLately() =>
+            _lastSeen.Where(kv => kv.Value.Kind == "lord" && (kv.Value.Faction == null ? kv.Value.Relation == "enemy" : HostileFaction(kv.Value.Faction)) && !InView(kv.Key) && !Gone(kv.Key)
+                                  && Hours - kv.Value.SeenHours <= Safer.SeenHours && Party(kv.Key).Attached != true);
+
+        /// <summary>One out of sight as the clock knows him where he was then, as if he stood there still; under a name of his own, so that the clock keeps the two reckonings apart.</summary>
+        private Common.ClockParty Standing(ViewParty v)
+        {
+            Common.ClockParty then = SeenOf(v);
+            return new Common.ClockParty { Id = v.Id + "|stands", X = v.X, Y = v.Y, SeenHours = Hours, InView = true, Pace = then.Pace, AlonePace = then.AlonePace };
+        }
+
         /// <summary>The nearest of them in words: how many, how strong, and the first of them with their hours and what they do.</summary>
         public string ReachText(string id, double hours, int most = 4)
         {
             Reach r = WithinADay(id, hours);
-            if (r.Who.Count == 0) return "nobody";
+            string defend = r.Defenders > 0 ? "; its defenders, apart from them, have strength " + Text.N((int)Math.Round(r.Defenders)) + " (" + Text.N(r.DefenderMen) + " men)" : "";
+            if (r.Who.Count == 0) return "nobody" + defend;
             return r.Lords + (r.Lords == 1 ? " enemy lord" : " enemy lords") + " with " + Text.N(r.Men) + " men, strength " + Text.N((int)Math.Round(r.Strength)) + ", the nearest " + string.Join("; ", r.Who.Take(most).Select(c =>
-                       c.Name + " (strength " + Text.N((int)Math.Round(c.Strength)) + ", " + (double.IsInfinity(c.Eta) ? "on the way" : "about " + Forecast.HoursText(c.Eta) + " away") + ", " + (c.Doing ?? "doing unknown")
-                       + (c.SeenAgo > 0 ? ", seen " + Math.Round(c.SeenAgo) + " hours ago" : "") + ")"));
+                       c.Name + " (strength " + Text.N((int)Math.Round(c.Strength)) + ", " + (double.IsInfinity(c.Eta) ? "on the way" : "about " + Forecast.HoursText(c.Eta) + " away") + ", " + Stands(c.Id) + (c.Doing ?? "doing unknown")
+                       + (c.SeenAgo > 0 ? ", seen " + Math.Round(c.SeenAgo) + " hours ago" : "") + ")")) + defend;
+        }
+
+        /// <summary>Where a party stands, or was last seen, by the holding nearest to it ("3 from Dale, "); nothing for one inside a holding, which its doing names.</summary>
+        private string Stands(string id)
+        {
+            float x, y;
+            if (Party(id) is PartyRow r && Visible(r)) { r = Lead(r) ?? r; if (r.InSettlement != null) return ""; x = r.X; y = r.Y; }
+            else if (_lastSeen.TryGetValue(id, out ViewParty v)) { x = v.X; y = v.Y; }
+            else return "";
+            SettlementRow near = Views.NearestSettlement(S, x, y, out float d);
+            return near == null ? "" : (d < 1f ? "at " : Math.Round(d) + " from ") + (near.Name ?? near.Id) + ", ";
+        }
+
+        private List<Host> _hosts;
+
+        /// <summary>The enemy hosts this realm sees (Dec 30, reports.host; Hosts.cs), the strongest first, all there are, near us or far. Once for this hour's view.</summary>
+        public List<Host> Hosts() => _hosts ?? (_hosts = HostBook.Known(this, BannerlordAgents.Hosts.Find(this)));
+
+        /// <summary>The strongest enemy host that could be at a place of ours (or at a lord of ours) within so many hours, at the pace of its strongest lord; null for none.</summary>
+        public Host HostNear(string place, double hours) => Hosts().FirstOrDefault(h => h.CanBeAt(place, hours));
+
+        /// <summary>
+        /// The enemy lords a host is made of: in sight or seen within Safer.SeenHours, at war with us, an army once with all its lords. Those inside a castle or town count, also where a siege shuts
+        /// them in, whom the rules for the field leave out of Enemies; those who besiege a place don't.
+        /// </summary>
+        internal List<HostLord> HostLords()
+        {
+            var list = new List<HostLord>();
+            var armies = new Dictionary<string, HostLord>(StringComparer.Ordinal);
+            foreach (string id in _sees.Keys)
+            {
+                if (!S.PartyById.TryGetValue(id, out PartyRow r) || r.Attached || r.Kind != "lord" || !HostileFaction(r.Faction) || r.Besieging != null) continue;
+                var l = new HostLord { Faction = r.Faction, Doing = Views.Doing(S, r), Entrance = r.Entrance, Inside = r.InSettlement, Shut = r.InSettlement != null && Besieged(Holding(r.InSettlement)),
+                                       X = r.X, Y = r.Y, Men = MenOf(r), Strength = StrengthOf(r), Clock = () => SeenOf(r) };
+                l.Ids.Add(r.Id);
+                if (r.ArmyParties > 1 || r.ArmyLeader == r.Id) { armies[r.Id] = l; l.Count = Math.Max(1, r.ArmyParties); }
+                list.Add(l);
+            }
+            // the lords marching in those armies; one who has been called and isn't there yet has a line of his own above, and the game counts him in the army's number all the same
+            if (armies.Count > 0)
+                foreach (PartyRow r in S.Parties)
+                {
+                    if (r.ArmyLeader == null || r.ArmyLeader == r.Id || !armies.TryGetValue(r.ArmyLeader, out HostLord army)) continue;
+                    if (r.Attached) army.Ids.Add(r.Id); else army.Count--;
+                }
+            foreach (HostLord army in armies.Values) army.Count = Math.Max(army.Ids.Count, army.Count);
+            foreach (KeyValuePair<string, ViewParty> kv in SeenLately())
+            {
+                ViewParty v = kv.Value;
+                if (v.Doing != null && v.Doing.StartsWith("besieging ", StringComparison.Ordinal)) continue;
+                SettlementRow at = v.Doing != null && v.Doing.StartsWith("inside ", StringComparison.Ordinal) ? Holding(v.Entrance) : null;
+                var l = new HostLord { Faction = v.Faction, Doing = v.Doing, Entrance = v.Entrance, Inside = at?.Id, Shut = at?.BesiegedBy == Realm, X = v.X, Y = v.Y,
+                                       Men = v.ArmyMen > 0 ? v.ArmyMen : v.Men, Strength = v.Strength, Count = Math.Max(1, v.ArmyParties), SeenAgo = Math.Max(0, Hours - v.SeenHours), Clock = () => Standing(v) };
+                l.Ids.Add(kv.Key);
+                list.Add(l);
+            }
+            return list;
         }
         // ontology:end safer-count
 
@@ -1986,14 +2067,17 @@ namespace BannerlordAgents.Tools
             StormCheckResult c = StormReckon(place, start);
             if (c == null) return null;
             var sb = new System.Text.StringBuilder("The storm's clock at " + name + ": ");
-            sb.Append(!prepKnown ? "when the camp's preparations will be done is not known; counted from now, "
+            // Dec 30 (besiege.held-said): where something still holds it, that comes first, and what follows is said under its condition
+            string held = Runner.StormRuleIn(this, place) is StormRule rule && rule.Hold ? Forecast.HoldText(rule) : null, ifNot = held == null ? "" : "were it not held, ", would = held == null ? "should" : "would";
+            if (held != null) sb.Append(held).Append(". ");
+            sb.Append(!prepKnown ? (held == null ? "when" : "When") + " the camp's preparations will be done is not known; " + ifNot + "counted from now, "
+                      : held != null ? (start <= 0.05 ? "The camp's preparations are done; " : "The camp's preparations are done in about " + Forecast.HoursText(start) + " (" + Text.When(Hours + start) + "); ") + ifNot
                       : start <= 0.05 ? "the camp may storm now; " : "the camp may storm in about " + Forecast.HoursText(start) + " (" + Text.When(Hours + start) + "), once its preparations are done, not before; ");
-            if (g.DefenderMen <= 0) return sb.Append("nobody defends it.").ToString();
+            if (g.DefenderMen <= 0) return sb.Append(held != null ? "a storm begun then would meet nobody." : "nobody defends it.").ToString();
             bool endless = c.Hours >= Common.GameBattle.StormHorizon - 0.01;
             sb.Append(endless ? "a storm begun then would not end within " + Common.GameBattle.HorizonWords(Common.GameBattle.StormHorizon) + "."
-                              : "a storm begun then, if nobody came, should last about " + Forecast.HoursText(c.Hours) + ", ending about " + Text.When(Hours + start + c.Hours) + ".");
+                              : "a storm begun then, if nobody came, " + would + " last about " + Forecast.HoursText(c.Hours) + ", ending about " + Text.When(Hours + start + c.Hours) + ".");
             // 0.31.3: the realms whose every lord could come before it ends, the place's and those that would fight beside its defenders
-            if (HeldStorm(place) is string held) sb.Append(' ').Append(held);
             string realms = (c.WholeRealm ? "every lord of " + c.Realm + " (its farthest castle or town " + c.Farthest + ", about " + Math.Round(c.RealmReach) + " hours off)" : null);
             string others = OthersText(c);
             if (others != null) realms = (realms != null ? realms + ", and " : "") + "every lord of " + others + ", realms whose lords would fight beside its defenders";

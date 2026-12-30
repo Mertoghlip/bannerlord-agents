@@ -306,7 +306,7 @@ namespace BannerlordAgents
             if (c.Held != null) sb.Append(HeldText(c));
             // ontology:end storm-held
             else if (c.Rule != null)
-                sb.Append("Your storm rule: " + c.Rule + "; by it the camp storms " + (double.IsNaN(c.RuleStormAt) ? "not within 10 days" : c.RuleStormAt <= c.Now + 0.2 ? "now" : "about " + Text.When(c.RuleStormAt)));
+                sb.Append("Your storm rule: " + c.Rule.Words() + "; by it the camp storms " + (double.IsNaN(c.RuleStormAt) ? "not within 10 days" : c.RuleStormAt <= c.Now + 0.2 ? "now" : "about " + Text.When(c.RuleStormAt)));
             else if (c.Within240 <= 0)
                 sb.Append(c.NeverByStrength ? "At this strength the besiegers would not storm within 10 days" : "No storm is likely within 10 days");
             else
@@ -331,17 +331,16 @@ namespace BannerlordAgents
         // ontology:begin storm-held
         /// <summary>
         /// A storm that is held (Dec 30, my own game at Nanduhirion: the guard held it for days while this line said "by it the camp storms now", and my lieutenant told me so): that it is
-        /// held, by what and why, what would end it, and when the order's own rule would be met, but no hour for the storm. One sentence, since the war room's answers on a battle there
+        /// held, by what and why, what would end it, and when the order's own rule would be met if it has one, but no hour for the storm. One sentence, since the war room's answers on a battle there
         /// repeat it as one, up to the bracket with the besiegers' strength (RouteTool.SiegeClockOf).
         /// </summary>
         private static string HeldText(SiegeClock c)
         {
             StormRule r = c.Held;
             string At(double hour) => hour <= c.Now + 0.2 ? "already" : "about " + Text.When(hour);
-            string met = c.Rule != null ? (double.IsNaN(c.RuleStormAt) ? "the rule itself isn't met within 10 days" : "the rule itself is met " + At(c.RuleStormAt))
-                       : c.Within240 <= 0 ? "the game's commander would hardly choose to storm within 10 days anyway"
-                       : "the game's commander, left to himself, could choose to storm " + (c.FirstChanceAt <= c.Now + 0.2 ? "already" : "from about " + Text.When(c.FirstChanceAt));
-            return "Your storm rule: " + r.Words() + "; but " + HoldText(r) + "; " + met;
+            // with storm 0 there is no rule of the order's own that could be met, and the game's commander is held like any other
+            string met = c.Rule == null ? "" : double.IsNaN(c.RuleStormAt) ? "; the rule itself isn't met within 10 days" : "; the rule itself is met " + At(c.RuleStormAt);
+            return "Your storm rule: " + r.Words() + "; but " + HoldText(r) + met;
         }
 
         /// <summary>By what a storm is held, why, and what would end it.</summary>

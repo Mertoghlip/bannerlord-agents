@@ -220,7 +220,9 @@ namespace BannerlordAgents.Tools
             // Dec 30 (safer orders): the enemies who could be there within so many hours, wherever they are now, and our side beside them
             ["reach_strength"] = 2, ["reach_men"] = 2, ["reach_count"] = 2, ["reach_side"] = 2, ["reach_text"] = 2,
             // and the order's lords who can't come any more, all that a relief of a siege can still bring, and the relief's state in one line
-            ["lords_can_come"] = 0, ["lost_text"] = 0, ["can_bring"] = 1, ["can_bring_odds"] = 1, ["relief_line"] = 1
+            ["lords_can_come"] = 0, ["lost_text"] = 0, ["can_bring"] = 1, ["can_bring_odds"] = 1, ["relief_line"] = 1,
+            // the days of food left beyond the way home, and whether the human player leads a siege camp
+            ["food_past_home"] = 0, ["my_camp"] = 1
         };
 
         /// <summary>The functions in words, with what they take, for the instructions' and the library's account of the language (0.13).</summary>
@@ -235,12 +237,14 @@ namespace BannerlordAgents.Tools
             ["reach_strength"] = "reach_strength(x, hours): the strength of the enemy lords and armies within reach of x, a castle, town, village or party: every one in view who could be there within that many hours by his own march, wherever he is now and whatever he does, also inside his own castles and towns, and those on their way there from farther off; one out of view counts for a day where he was last seen. Not counted: those inside x itself, and those who besiege, are shut in or fight elsewhere",
             ["reach_men"] = "reach_men(x, hours): their men", ["reach_count"] = "reach_count(x, hours): how many lords they are",
             ["reach_side"] = "reach_side(x, hours): your side held against them: your lords at x, and those whose order takes them there who could be there within the same hours",
-            ["reach_text"] = "reach_text(x, hours): the nearest of them in words, with their hours and where they stand",
             ["lords_can_come"] = "lords_can_come(): how many of the order's lords are at its place or can still come there. A lord can't come any more when he is dead or taken, leads no party, is shut in by a siege somewhere else, or has an order (or marches in an army) that takes him elsewhere",
             ["lost_text"] = "lost_text(): those of the order's lords who can't come any more, in words, each with why; none when all can",
             ["can_bring"] = "can_bring(h): the strength of all that your realm can still bring to break the siege of its castle or town h, however late: the lords whose order is to break it or to gather for that, wherever they stand, those who ride with them, and the garrison and lords inside when they would come out beside them; an army counts once",
             ["can_bring_odds"] = "can_bring_odds(h): the enemy's side in a battle at that siege camp, as a share of can_bring(h): above 1 all of them together would still be the weaker. The enemies are those who would be in the battle if it began now; none when h is not besieged",
             ["relief_line"] = "relief_line(h): how the relief of h stands, in one line: who waits to break that siege, both sides, what is missing, how long the food inside lasts, and who of yours and of the enemy could still come, and by when. Only for one of the lords whose relieve orders wait there, who speaks for them all; none for every other lord",
+            ["reach_text"] = "reach_text(x, hours): how many and how strong they are and the nearest of them in words, with their hours and where they stand, and apart from them the defenders of a place you besiege",
+            ["food_past_home"] = "food_past_home(): the days of his food left after his march to nearest_own_fort(), below 0 when it doesn't last the way: what he carries himself, and the grain on its way to him that arrives before that is gone; none when there is no such place",
+            ["my_camp"] = "my_camp(x): whether the human player leads the siege camp at x (for a party: at the place it besieges)",
             ["marched_anew"] = "marched_anew(h, r): marched_on(h, r), leaving out an enemy who counts there only from his own siege of h, under way or over; he counts again once he has headed for it anew for 2 hours",
             ["would_hold_against"] = "would_hold_against(h, p): whether the defenders of your or an ally's castle or town h, with this lord inside, would hold it against the enemy p with those who march in his army (once p besieges h: against the whole camp), by the game's own test for whether besiegers should assault; nobody else near counts (would_hold_within counts them). True for a place whose defenders your realm can't see",
             ["hours_aside"] = "hours_aside(): the hours since the order was given in which help, a shelter or a food trip kept him from it",

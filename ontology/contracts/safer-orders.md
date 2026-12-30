@@ -56,8 +56,8 @@ Each gets a line in `ToolDef.cs` and in `docs/TOOLS.md`. Existing functions keep
 ## Messages
 
 - Each goes out as an order's other messages do (`Brain.ToolNotice`), and carries beside its text: its kind (`Notice.News`, `Trigger.News`; null for every message from before), `Party` (our lord), `Place`, and `Reason`, one short word (null: none). In an order's file a rule names them beside its `poke`: `"news": "pulled_back", "reason": "near"`.
-- The kinds, with their reasons: `pulled_back` (`near`, `relief`), `gather_broken_off` (`near`), `relief_asks` (`waited`, `out_of_reach`), `not_begun` (`fight`, `raid`, `shelter`, `siege`, `army`, `food`, `help`, `no_way`, `nobody_came`, `unknown`), `storm_not_begun` (`guard`, `realms`, `rule`, `leader`), `storm_begun`, `lord_lost`, `went_home` (`stood`), `hungry_home`.
-- `WakeRules.Sort(trigger)`, then `WakeRules.SortSelf(trigger, null)` gives the lane by the kind: `WakeRules.Now` for `pulled_back` and `gather_broken_off`; `WakeRules.Wait` for `relief_asks`, `lord_lost`, `went_home` and `hungry_home`; `WakeRules.Digest` for the others.
+- The kinds, with their reasons: `pulled_back` (`near`, `relief`), `gather_broken_off` (`near`), `relief_asks` (`waited`, `out_of_reach`), `not_begun` (`fight`, `raid`, `shelter`, `siege`, `army`, `food`, `help`, `no_way`, `nobody_came`, `unknown`), `storm_not_begun` (`guard`, `realms`, `rule`, `leader`), `storm_begun`, `camp_attacked` (no reason; `Party` is the camp's leader; once for each battle in `Snapshot.Battles` at a place besieged by the realm, unless it is its own storm), `lord_lost`, `went_home` (`stood`), `hungry_home`.
+- `WakeRules.Sort(trigger)`, then `WakeRules.SortSelf(trigger, null)` gives the lane by the kind: `WakeRules.Now` for `pulled_back`, `gather_broken_off` and `camp_attacked`; `WakeRules.Wait` for `relief_asks`, `lord_lost`, `went_home` and `hungry_home`; `WakeRules.Digest` for the others.
 
 ## My lieutenant's starting numbers: `OrderStarts` (static, internal; it needs no game)
 
