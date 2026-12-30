@@ -265,12 +265,18 @@ namespace SmokeTest
 
             // ---------- the settings, changed for a moment ----------
 
-            /// <summary>The setting of that name, or, should it be called otherwise, a static number of the same value in one of the front's types or Settings with one of these words in its name. Null: there is none that can be set.</summary>
+            /// <summary>
+            /// The setting of that name, or, should it be called otherwise, a static number of the same value in one of this unit's types or Settings with one of these words in its name. Null: there is none
+            /// that can be set. Only these types are looked at: others beside them are built on the game's own, which aren't here.
+            /// </summary>
             private static MemberInfo Setting(string name, double value, params string[] words)
             {
-                Type[] all;
-                try { all = typeof(FrontRules).Assembly.GetTypes(); } catch (ReflectionTypeLoadException e) { all = e.Types.Where(t => t != null).ToArray(); }   // what is built on the game's own types can't be loaded here
-                return all.Where(t => t.Name.StartsWith("Front") || t == typeof(Settings)).SelectMany(t => t.GetMembers(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                IEnumerable<MemberInfo> Members(Type t)
+                {
+                    try { return t.GetMembers(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly); }
+                    catch (Exception e) when (e is System.IO.IOException || e is TypeLoadException || e is ReflectionTypeLoadException || e is BadImageFormatException) { return new MemberInfo[0]; }
+                }
+                return new[] { typeof(FrontRules), typeof(FrontCard), typeof(FrontBook), typeof(FrontWorld), typeof(FrontVerdict), typeof(Settings) }.SelectMany(Members)
                     .Where(m => m.Name == name || words.Any(w => m.Name.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0)).OrderByDescending(m => m.Name == name)
                     .Where(m => m is FieldInfo a ? !a.IsLiteral && !a.IsInitOnly : m is PropertyInfo b && b.CanRead && b.CanWrite)
                     .FirstOrDefault(m => Get(m) is IConvertible v && !(v is string) && !(v is bool) && Near(v.ToDouble(CultureInfo.InvariantCulture), value));
@@ -1034,6 +1040,20 @@ namespace SmokeTest
                 Land led = Front();
                 led.Armies.Add(new[] { "lord_b2", "lord_a1", "lord_a2" });
                 Barred("lieutenant.task-whom: nor is an army whose leader isn't the task's broken up through a lord who is", led, c, J("{'lord':'lord_a1','do':'disband'}"));
+                // who rides with a lord ends up under the leader of the army that one marches in
+                JObject[] with = { J("{'lord':'lord_a1','do':'follow','target':'lord_a2'}"), J("{'lord':'lord_a1','do':'join','target':'lord_a2'}"), J("{'lord':'lord_a1','do':'goto','at':'castle_N1','then':{'do':'join','target':'lord_a2'}}") };
+                foreach (var (who, leader) in new[] { ("a lord who isn't the task's", "lord_b2"), ("a lord of my clan I didn't name", "lord_c2"), ("me", Me) })
+                {
+                    Land strange = Front();
+                    strange.Armies.Add(new[] { leader, "lord_a2" });
+                    Barred("lieutenant.task-whom: following or joining a lord of the task who marches in the army of " + who + " isn't given: he would end up under that one", strange, c, with);
+                }
+                Land ours = Front();
+                ours.Armies.Add(new[] { "lord_a4", "lord_a2", "lord_b2" });
+                Through("lieutenant.task-whom: it is when the army's leader stands on the card, whoever else marches in it", ours, c, with);
+                ours = Front();
+                ours.Armies.Add(new[] { "lord_a2", "lord_b2" });
+                Through("lieutenant.task-whom: and when he leads it himself", ours, c, with);
                 Land blind = Front();
                 blind.NoArmies = true;
                 blind.Armies.Add(new[] { "lord_a1", "lord_a2", "lord_a4" });
@@ -1641,6 +1661,39 @@ namespace SmokeTest
                     b.Show(Card(change, l), 7);
                     Check(b.Showing != old, "contract 1: a card that differs in " + what + " has a new number (" + old + ", " + b.Showing + ")");
                 }
+                // once I ordered a lord on it away, the card with him is one I haven't seen since; without him it is the one that waits
+                FrontBook gone = Waiting(l);
+                int shown = gone.Showing;
+                gone.Leaves("lord_a1", "Faramir was called into my army");
+                gone.Show(Card(o => ((JArray)o["lords"]).RemoveAt(0), l), 7);
+                Check(gone.Showing == shown, "contract 1: shown again without the lord I ordered away it is still the card that waits: the same number (" + shown + ", " + gone.Showing + ")");
+                gone = Waiting(l);
+                shown = gone.Showing;
+                gone.Leaves("lord_a1", "Faramir was called into my army");
+                gone.Show(Card(null, l), 7);
+                Check(gone.Showing != shown, "lieutenant.task-never-over-mine: shown again with him it is a new one: my yes from before was to the card without him (" + shown + ", " + gone.Showing + ")");
+                no = gone.Begin(null, 9, true, 8, 1000, false);
+                Check(!string.IsNullOrWhiteSpace(no) && gone.Running == null && Facts(gone.Shown) == card, "lieutenant.task-never-over-mine: a yes from before that begins nothing, and the card goes on waiting (" + no + "; " + Facts(gone.Shown) + ")");
+                no = gone.Begin(null, 10, true, 9, 1010, true);
+                Check(no == null && Facts(gone.Running) == card, "lieutenant.task-never-over-mine: one from after it begins the task with him (" + (no ?? Facts(gone.Running)) + ")");
+                gone = Waiting(l);
+                shown = gone.Showing;
+                gone.Leaves("lord_b2", "Forlong was called into my army");
+                gone.Show(Card(null, l), 7);
+                Check(gone.Showing == shown, "contract 1: an order to a lord who isn't on it changes nothing: the same number (" + shown + ", " + gone.Showing + ")");
+                // a changed card that waits
+                run = Running(l);
+                run.Change(J("{'stay':1}"), 9, false, l.World);
+                shown = run.Showing;
+                run.Leaves("lord_a1", "Faramir was called into my army");
+                run.Change(J("{'stay':1}"), 10, false, l.World);
+                Check(run.Showing == shown, "contract 1: so with a change that waits: proposed again it is without him, the same number (" + shown + ", " + run.Showing + ")");
+                run.Change(J("{'stay':1,'lords':['lord_a1','lord_a2','lord_a3','lord_a4','lord_a5']}"), 11, false, l.World);
+                Check(run.Showing != shown, "lieutenant.task-never-over-mine: proposed with him it is a new one (" + shown + ", " + run.Showing + ")");
+                whole = Whole(run.Running);
+                Check(run.Begin(null, 12, true, 11, 1100, false) != null && Whole(run.Running) == whole, "lieutenant.task-never-over-mine: a yes from before that doesn't bring him back (" + Facts(run.Running) + ")");
+                no = run.Begin(null, 13, true, 12, 1110, true);
+                Check(no == null && run.Running.Stay == 1 && run.Running.Lords.Contains("lord_a1"), "lieutenant.task-never-over-mine: one from after it does (" + (no ?? Facts(run.Running)) + ")");
                 run = Running(l);
                 int before = run.Showing;
                 run.Change(J("{'stay':1}"), 9, false, l.World);
@@ -2307,6 +2360,9 @@ namespace SmokeTest
                         List<string> right = own ? _lords.Where(x => x != lord && Inside(L.Lords[x])).ToList() : _enemies.Concat(_parties).Where(x => Inside(Stands(x))).ToList();
                         string whom = right.Count > 0 && P(0.93) ? One(right) : One(_enemies.Concat(_parties).Concat(_realm).Concat(new[] { "lord_none", Me }));
                         if (whom == Me && verb == "join") Is(Must.Bar, "my army");
+                        // he marches in an army whose leader isn't the task's: whoever rides with him ends up under that one
+                        string[] his = own ? L.Armies.FirstOrDefault(a => a.Contains(whom)) : null;
+                        if (his != null && _lords.Contains(whom) && !_lords.Contains(his[0])) Is(verb == "reserve" ? Must.Open : Must.Bar, whom + ", who marches in the army of " + his[0]);
                         if (_lords.Contains(whom)) { if (!own || whom == lord || whom == _taken || !Inside(L.Lords[whom])) Is(Must.Open, "a lord of the task"); }
                         else if (_realm.Contains(whom) || whom == Me) Is(Must.Bar, whom + ", a lord of mine who isn't the task's");
                         else if (!Inside(Stands(whom))) Is(Must.Bar, whom + ", who isn't in the area");
@@ -2496,24 +2552,33 @@ namespace SmokeTest
                     HashSet<string> away = new HashSet<string>(), told = new HashSet<string>();
                     var did = new List<string>();
                     var numbers = new HashSet<int>();
+                    FrontCard waiting = null;
                     void Wrong(string how) => wrong.Add(how + " after: " + string.Join("; ", did.Skip(Math.Max(0, did.Count - 8))));
                     void Show(FrontCard c)
                     {
                         int before = b.Showing;
-                        // one lord ordered away: whether the card that waits is then still the one that was shown is open
-                        bool open = away.Count > 0, same = b.Shown != null && Facts(b.Shown) == Facts(c);
+                        // the card that waits is the one without those I ordered away since; one that Begin has shown by itself just now is the same again
+                        string f = Facts(c), now = b.Shown == null ? null : Facts(b.Shown), left0 = wait == null ? null : Turn(wait, new JObject { ["lords"] = new JArray(On(wait).Where(x => !away.Contains(x)).ToArray()) });
+                        bool same = now != null && (now == f && now != wait && now != left0 || (away.Count == 0 ? now == f : f == left0));
                         numbers.Add(before);
                         b.Show(c, chat);
-                        if (!open && (same ? b.Showing != before : !numbers.Add(b.Showing))) Wrong("Showing is " + b.Showing + " after " + before + " for " + (same ? "the same card" : "another card"));
+                        if ((same ? b.Showing != before : !numbers.Add(b.Showing))) Wrong("Showing is " + b.Showing + " after " + before + " for " + (same ? "the same card" : "another card"));
                         numbers.Add(b.Showing);
-                        wait = Facts(c); waits = chat; ofRunning = false; away.Clear(); did.Add("card shown in the answer to " + chat);
+                        wait = Facts(c); waits = chat; ofRunning = false; away.Clear(); waiting = c; did.Add("card shown in the answer to " + chat);
                     }
                     for (int step = 0; step < 30; step++)
                     {
                         chat += r.Next(1, 3);
                         hours += r.Next(1, 20);
                         int what = r.Next(12);
-                        if (what <= 1 || (what <= 3 && wait == null)) Show(Card(Some, l));
+                        if (what <= 1 && wait != null && !ofRunning && waiting != null && r.Next(2) == 0)
+                        {
+                            // the same card once more, with those I ordered away or without them
+                            JObject o = waiting.ToJson();
+                            if (r.Next(2) == 0) o["lords"] = new JArray(On(wait).Where(x => !away.Contains(x)).ToArray());
+                            if (o["lords"].Any()) Show(FrontCard.Read(o, l.World, out _));
+                        }
+                        else if (what <= 1 || (what <= 3 && wait == null)) Show(Card(Some, l));
                         else if (what <= 5)
                         {
                             bool typed = r.Next(4) > 0, seen = r.Next(6) > 0;
