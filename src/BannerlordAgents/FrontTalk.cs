@@ -117,6 +117,12 @@ namespace BannerlordAgents
         /// </summary>
         private static readonly Dictionary<string, double> Taken = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<int, Dictionary<string, MyHand>> Hands = new Dictionary<int, Dictionary<string, MyHand>>();
+        /// <summary>The lords I have ordered who have stood on no card since: who marches in the army of one stays in it.</summary>
+        private static readonly HashSet<string> MyLords = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>The order of the task each of its lords is on, with what is to come after it: as it went out, or the next one of it that has begun (NextFits). For a card that changes, over a save too.</summary>
+        private static readonly Dictionary<string, FrontOrder> OnNow = new Dictionary<string, FrontOrder>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>What it has read of since its last report to me, for the report the game's side makes when it says nothing itself.</summary>
+        private static readonly List<FrontNews> SinceReport = new List<FrontNews>();
         /// <summary>
         /// The message with whose answer the card that waits was shown last (-1: none), and how it stood with my own orders in that moment: whom I order from then until my yes, he isn't on it. The message
         /// alone doesn't say it: a late answer to an older one can show the card once more, with a lord on it whom I had ordered away before.
@@ -196,6 +202,9 @@ namespace BannerlordAgents
             Taken.Clear();
             Hands.Clear();
             InTheWindow.Clear();
+            MyLords.Clear();
+            OnNow.Clear();
+            SinceReport.Clear();
             OnTo.Clear();
             _proposals = 0;
             _cardAt = -1;
@@ -233,6 +242,7 @@ namespace BannerlordAgents
                 ForReport.Clear();
                 _proposals = 0;
                 _dueFor = double.NaN;
+                SinceReport.Clear();
                 _ask = "begin";
                 FrontReading.Follow(null);
                 _followed = null;
@@ -251,7 +261,8 @@ namespace BannerlordAgents
             if (now == null ? _followed == null : AsBefore(_followed, now)) return;
             foreach (string l in Came.Keys.Where(l => now == null || !FrontCard.In(now.Lords, l)).ToList()) Came.Remove(l);
             if (now != null) foreach (string l in now.Lords) if (!Came.ContainsKey(l)) Came[l] = now.Given;
-            if (now != null) foreach (string l in now.Lords) { After.Remove(l); OnTheWayHome.Remove(l); }   // on a card again: the end of another task sends him nowhere
+            if (now == null) OnNow.Clear();
+            if (now != null) foreach (string l in now.Lords) { MyLords.Remove(l); After.Remove(l); OnTheWayHome.Remove(l); }   // on a card again: the end of another task sends him nowhere
             FrontReading.Follow(now, _reading);
             _reading = null;
             _followed = now?.Copy();
@@ -474,8 +485,8 @@ namespace BannerlordAgents
                     case "begin" when !mine: case "agree" when !mine: case "refuse" when !mine:
                         Fault("nothing of \"" + what + "\" was done, for no words of mine asked for that answer", n, false);
                         break;
-                    case "begin": Begin(t["card"] as JObject, n, mine, mine && Typed(n, wrote.Value), wrote.Key); break;
-                    case "change": Change(t["card"] as JObject, n, mine, mine && Typed(n, wrote.Value)); break;
+                    case "begin": Begin(t["card"] as JObject, n, mine, mine && Typed(n, wrote.Value), wrote.Key, Str(t["lords"])); break;
+                    case "change": Change(t["card"] as JObject, n, mine, mine && Typed(n, wrote.Value), Str(t["lords"])); break;
                     case "take_back":
                         if (Book.Running == null) Fault("no task runs that could be taken back", n, mine);
                         else if (!mine) Fault("it isn't taken back, for only my words or the button on its card do that", n, false);
@@ -528,7 +539,7 @@ namespace BannerlordAgents
             Lieutenant.Keep("front_card", text, n, say: how);
         }
 
-        private static void Begin(JObject written, int n, bool mine, bool typed, int read)
+        private static void Begin(JObject written, int n, bool mine, bool typed, int read, string leave)
         {
             FrontWorld w = GameNow();
             FrontCard asked = null;
@@ -540,6 +551,7 @@ namespace BannerlordAgents
             if (NoInstructions() is string none) { Fault("it hasn't begun: " + none, n, false); return; }
             if (_on) MyOwnOrders();
             bool ran = _on;
+            List<string> had = Book.Running?.Lords ?? new List<string>();
             FrontCard shown = Book.Shown;
             bool seen = !InTheWindow.TryGetValue(n, out KeyValuePair<int, int> was) || was.Key == Book.Showing;   // the card that waits now stood there when I wrote
             // whom I ordered in the panel, or called to an army, since that card was shown: the book leaves him out of it
@@ -558,7 +570,7 @@ namespace BannerlordAgents
                 LieutenantWindow.Add("(" + TaskName + ": " + l + ".)", Aside, true);
                 Told.Add(new Said { Text = Text.When(Now) + ", " + TaskName + ": " + OfMyRuler(l) + "." });
             }
-            if (ran) { CardChanged(n); return; }   // a yes to the changed card of the task that runs already
+            if (ran) { CardChanged(n, had, leave); return; }   // a yes to the changed card of the task that runs already
             FrontCard c = Book.Running;
             LieutenantWindow.Add("(" + TaskName + " is in your lieutenant's hands now: " + FrontReports.Count(c.Lords.Count, "lord") + ". Click its line above to see its card, or to take it back.)", Aside, true);
             Lieutenant.Keep("front_card", string.Join("\n", c.Words(w)), n, say: "runs");
@@ -581,7 +593,7 @@ namespace BannerlordAgents
                 _cardHands.TryGetValue(lord, out MyHand was);
                 return HeroOf(lord) is Hero h && Try(() => HandOn(h), null) is MyHand now && (now.Called && was?.Called != true || now.Order != null && now.Order != was?.Order);
             }
-            return shown == null ? new List<string>() : shown.Lords.Where(l => !(_on && FrontCard.In(Book.Running.Lords, l)) && Since(l)).ToList();
+            return shown == null ? new List<string>() : shown.Lords.Where(l => !(_on && FrontCard.In(Book.Running.Lords, l)) && (Since(l) || LeaderOf(l) is string leader && Since(leader))).ToList();
         }
 
         /// <summary>They leave the card that waits: the book keeps that, over a save too, and tells me so when it begins without them.</summary>
@@ -602,7 +614,8 @@ namespace BannerlordAgents
             return "the instructions for a front's conversation are missing (" + Instructions + " in the lieutenant's folder; scripts\\setup-agent.ps1 puts it there)";
         }
 
-        private static void Change(JObject fields, int n, bool mine, bool typed)
+        /// <param name="leave">What those do whom the change takes off the card: "guard" (also when it isn't said), "keep" their orders, or "free".</param>
+        private static void Change(JObject fields, int n, bool mine, bool typed, string leave)
         {
             if (_on) MyOwnOrders();
             if (Book.Running == null && Book.Shown == null) { Fault("no task runs that could be changed", n, mine); return; }
@@ -621,17 +634,120 @@ namespace BannerlordAgents
             else if (!ReferenceEquals(before, Book.Running))   // the same one: it said so already
             {
                 StayMine(had, n);
-                if (_on) CardChanged(n);
+                if (_on) CardChanged(n, had, leave);
             }
         }
 
-        private static void CardChanged(int n)
+        private static void CardChanged(int n, List<string> had, string leave)
         {
             ShowCard(Book.Running, "The changed card of " + TaskName + ". It holds from now on:", n, "runs");
             Told.Add(new Said { Text = Text.When(Now) + ", the card of " + TaskName + " was changed on your ruler's word in message #" + n + "." });
             MyOwnOrders();
+            if (!_on) return;
+            UnderWay();
+            OffTheCard(had.Where(l => !FrontCard.In(Book.Running.Lords, l) && !MyLords.Contains(l)).ToList(), (leave ?? "").Trim().ToLowerInvariant());
             Pass("(The card has changed. It stands above as it is now.)");
             Frame();
+        }
+
+        /// <summary>
+        /// The orders of its lords that run or wait are judged by the changed card. One that doesn't fit ends, and its lord goes on guard like every lord whose order is over (orders.goes-on-guard); a next
+        /// one that doesn't fit won't begin (NextFits). What I agreed to goes on. I read which and why, and so does the task.
+        /// </summary>
+        private static void UnderWay()
+        {
+            FrontCard card = Book.Running;
+            var lines = new List<string>();
+            foreach (FrontOrder f in Given.Where(o => o.State == FrontOrder.Waits && !o.Agreed && o.Order != null && FrontCard.In(card.Lords, o.Lord)).ToList())
+                if (FrontRules.Judge(f.Order, card, GameNow(f)) is FrontVerdict v && !v.Allowed)
+                {
+                    Drop(f, "the changed card doesn't allow it: " + (v.Why ?? "").TrimEnd('.'));
+                    lines.Add(f.Words + " (" + (v.Why ?? "").TrimEnd('.') + "), which hadn't begun");
+                }
+            foreach (string l in card.Lords)
+            {
+                if (!OnNow.TryGetValue(l, out FrontOrder on) || on.Agreed || !(PartyOf(l) is MobileParty p) || !(Orders.HeldBy(p) is Orders.HandOrder held) || !Holds(held, on.Order)) continue;
+                var first = (JObject)on.Order.DeepClone();
+                first.Remove("then");
+                FrontVerdict v = FrontRules.Judge(first, card, GameNow());
+                if (!v.Allowed)
+                {
+                    string why = "the changed card of its task doesn't allow it, " + (v.Why ?? "").TrimEnd('.');
+                    int run = held.ToolId;
+                    OnNow.Remove(l);
+                    if (run > 0) Background.PostFirst("an order a front's changed card ends", () => Runner.MoveEnded(run, why, false)); else Orders.EndFor(p, why, "tool done");
+                    lines.Add(LineOf(first) + " (" + (v.Why ?? "").TrimEnd('.') + ")");
+                }
+                else if (on.Order["then"] != null && FrontRules.Judge(on.Order, card, GameNow()) is FrontVerdict whole && !whole.Allowed)
+                    lines.Add("what was to come after \"" + LineOf(first) + "\" (" + (whole.Why ?? "").TrimEnd('.') + ")");
+            }
+            if (lines.Count == 0) return;
+            string text = "by its changed card " + (lines.Count == 1 ? "this ends" : "these end") + ": " + string.Join("; ", lines) + ".";
+            LieutenantWindow.Add("(" + TaskName + ": " + text + ")", Aside, true);
+            Told.Add(new Said { Text = Text.When(Now) + ", " + TaskName + ": " + text });
+            Clock.Add(new FrontNews { Hours = Now, Kind = "order", Text = Upper(text) });
+        }
+
+        /// <summary>Is the order the game has him on still that one, and not the guard he went on by himself?</summary>
+        private static bool Holds(Orders.HandOrder held, JObject order)
+        {
+            string at = WhereTo(order);
+            return Is(held.Tool, (LieutenantWords.VerbOf(order) ?? "").Trim()) && (at.Length == 0 || held.Stops == null || held.Stops.Length == 0 || Is(held.Stops[0]?.StringId, at));
+        }
+
+        /// <summary>The lords a change of the card has taken off it don't keep the task's orders, unless I said so: like those of a task that is over (lieutenant.task-lords-after).</summary>
+        private static void OffTheCard(List<string> off, string how)
+        {
+            if (off.Count == 0) return;
+            if (how != "keep" && how != "free") how = "guard";
+            bool one = off.Count == 1;
+            string text = FrontReports.Named(off.Select(NameOf), off.Count) + (one ? " is" : " are") + " off its card. "
+                          + (how == "keep" ? (one ? "He keeps the order he has." : "They keep the orders they have.") : how == "free" ? (one ? "He goes" : "They go") + " free: the game's own AI leads " + (one ? "him." : "them.") : FrontReports.TakingBack(Stand(off)));
+            foreach (string l in off)
+            {
+                OnItsOrder.Remove(l);
+                OnNow.Remove(l);
+                ByMyHand.Remove(l);
+                if (how != "keep") After[l] = how;
+            }
+            LieutenantWindow.Add("(" + TaskName + ": " + text + ")", Aside, true);
+            Told.Add(new Said { Text = Text.When(Now) + ", " + TaskName + ": " + text });
+        }
+
+        /// <summary>
+        /// May the next order of one out of the task begin, at the hour it would (Orders.StartNext)? By the card as it is then, with its limit in it; not asked for what I agreed to. why: when it may not.
+        /// </summary>
+        internal static bool NextFits(string lord, JObject then, out string why)
+        {
+            why = null;
+            Follow();
+            if (!IsIts(lord) || then == null) return true;
+            bool agreed = OnNow.TryGetValue(lord, out FrontOrder on) && on.Agreed;
+            var next = (JObject)then.DeepClone();
+            if (string.IsNullOrWhiteSpace(Str(next["lord"]))) next["lord"] = lord;
+            if (!agreed)
+            {
+                var first = (JObject)next.DeepClone();
+                first.Remove("then");
+                FrontVerdict v = FrontRules.Judge(first, Book.Running, GameNow());
+                if (!v.Allowed)
+                {
+                    OnNow.Remove(lord);
+                    why = "the card of its task doesn't allow it: " + (v.Why ?? "").TrimEnd('.');
+                    return false;
+                }
+                if (v.Order != null) foreach (JProperty p in v.Order.Properties()) if (p.Name != "lord") then[p.Name] = next[p.Name] = p.Value.DeepClone();
+            }
+            OnNow[lord] = new FrontOrder { Lord = lord, Order = next, Agreed = agreed, State = FrontOrder.Taken, Hours = Now };
+            return true;
+        }
+
+        /// <summary>The game has taken an order of the task: this is what its lord is on now. A number of the order he holds, or lords added to his army, change nothing of that.</summary>
+        private static void IsOnNow(FrontOrder f)
+        {
+            string verb = (LieutenantWords.VerbOf(f.Order) ?? "").Trim().ToLowerInvariant();
+            if (verb != "adjust" && verb != "boost" && verb != "add" && verb != "release") OnNow[f.Lord] = f;
+            OnItsOrder.Add(f.Lord);
         }
 
         /// <summary>Words of mine for the task: they go to it at once, and a question that stood in the window is answered.</summary>
@@ -937,6 +1053,7 @@ namespace BannerlordAgents
             look.Answered = true;
             _beginning = false;
             Clock.Settled(look.News);
+            SinceReport.AddRange(look.News.Where(x => x.Kind != "quiet" && !SinceReport.Contains(x)));
             if (!NewerOut(n)) { Clock.Answered(); _reportDue = false; }   // else that one is still waited for
             Words.RemoveAll(w => w.In >= 0 && w.In <= n);
             MyOwnOrders();
@@ -973,7 +1090,7 @@ namespace BannerlordAgents
             bool yes = fresh.Any(o => o.State == FrontOrder.Asked);
             // a report that is due and isn't there is made here, out of the game's own news (lieutenant.task-reports)
             bool asksOnly = string.IsNullOrEmpty(say) && (asksNew || yes);
-            if (asksOnly) say = asksNew ? "it asks you: " + ask : "it asks for your yes."; else if (string.IsNullOrEmpty(say) && look.Due) say = FrontReports.Own(look.News, Leading(), Men());
+            if (asksOnly) say = asksNew ? "it asks you: " + ask : "it asks for your yes."; else if (string.IsNullOrEmpty(say) && look.Due) { say = FrontReports.Own(SinceReport, Leading(), Men()); detail = FrontReports.Rest(SinceReport); }
             if (!string.IsNullOrEmpty(say)) Reports(say, detail, fresh, asksNew ? ask : null, !asksOnly);
             else if (fresh.Count > 0) Did(FrontReports.With(fresh));
             LieutenantWindow.Refresh();
@@ -1099,6 +1216,7 @@ namespace BannerlordAgents
         /// </summary>
         private static void Give(FrontOrder f, AgentChannel.AgentOrder order, Look look, int term)
         {
+            if (f.State != FrontOrder.Waits) return;   // a changed card has ended it before its turn
             Follow();
             if (_on && term == _term) { MyOwnOrders(); Hear(); }
             if (!_on || term != _term) { Drop(f, "the task was over before its turn came"); return; }
@@ -1127,14 +1245,14 @@ namespace BannerlordAgents
             now.Received = order.Received;
             now.Siblings = order.Siblings;
             order = now;
-            if (GivenForTest != null) { f.State = FrontOrder.Taken; OnItsOrder.Add(f.Lord); GivenForTest(order); return; }
+            if (GivenForTest != null) { f.State = FrontOrder.Taken; IsOnNow(f); GivenForTest(order); return; }
             Orders.FromAgent(order, (status, reason) =>
             {
                 if (status == "refused") { Refuse(f, reason, false); return; }
                 f.State = FrontOrder.Taken;
                 f.Run = order.ToolRun;
                 if (status == "checked") f.Why = reason;
-                OnItsOrder.Add(f.Lord);
+                IsOnNow(f);
             }, refused => Clock.Add(new FrontNews { Hours = Now, Kind = "order", Lord = f.Lord, Text = f.Words + ": " + refused.TrimEnd('.') + "." }));
         }
 
@@ -1214,7 +1332,7 @@ namespace BannerlordAgents
             Lieutenant.Keep("front", whole, say: first);
             Told.Add(new Said { Text = Text.When(Now) + ", " + whole });
             _lastReport = Now;
-            if (stands) _lastSaid = say.Trim();
+            if (stands) { _lastSaid = say.Trim(); SinceReport.Clear(); }
             Diag.Count("front:reports");
         }
 
@@ -1248,19 +1366,41 @@ namespace BannerlordAgents
         {
             if (string.IsNullOrEmpty(lord)) return;
             Follow();
-            Taken[lord] = Taken.TryGetValue(lord, out double had) ? Math.Max(had, since) : since;
-            After.Remove(lord);
-            OnTheWayHome.Remove(lord);
-            // on the card that waits too, when I ordered him after it was shown to me: then it begins without him (FrontBook)
-            bool runs = _on && FrontCard.In(Book.Running.Lords, lord), waits = Book.Shown != null && FrontCard.In(Book.Shown.Lords, lord) && since > _cardAt;
-            if (!runs && !waits) return;
+            // all who march in the army he leads are mine with him, but for one whom later words of mine put on the card
+            List<string> all = new[] { lord }.Concat(WithHim(lord)).Where(l => Is(l, lord) || !(_on && FrontCard.In(Book.Running.Lords, l)) || since > CameWith(l)).ToList();
+            foreach (string l in all)
+            {
+                Taken[l] = Taken.TryGetValue(l, out double had) ? Math.Max(had, since) : since;
+                MyLords.Add(l);
+                After.Remove(l);
+                OnTheWayHome.Remove(l);
+            }
+            // off the card that waits too, when I ordered him after it was shown to me: then it begins without him (FrontBook)
+            List<string> runs = all.Where(l => _on && FrontCard.In(Book.Running.Lords, l)).ToList(), waits = all.Where(l => Book.Shown != null && FrontCard.In(Book.Shown.Lords, l) && since > _cardAt).ToList();
+            if (runs.Count + waits.Count == 0) return;
             Book.Name = NameOf;
-            Book.Leaves(lord, (how ?? "you ordered him yourself").Replace("the ruler ", "you "));   // PacLink says it of me as of another
-            if (!runs) return;
-            OnItsOrder.Remove(lord);
-            ByMyHand.Remove(lord);
-            Gone(lord);
+            how = (how ?? "you ordered him yourself").Replace("the ruler ", "you ");   // PacLink says it of me as of another
+            List<string> with = runs.Where(l => !Is(l, lord)).ToList();
+            foreach (string l in runs.Union(waits, StringComparer.OrdinalIgnoreCase)) Book.Leaves(l, Is(l, lord) ? how : "he marches in the army of " + NameOf(lord) + ", whom you ordered");
+            if (runs.Count == 0) return;
+            foreach (string l in runs)
+            {
+                OnItsOrder.Remove(l);
+                ByMyHand.Remove(l);
+                OnNow.Remove(l);
+            }
+            Book.News();   // one line for all of them in place of the book's one for each
+            string why = with.Count == runs.Count ? (with.Count == 1 ? "he marches" : "they march") + " in the army of " + NameOf(lord) + ", whom you ordered"
+                       : how + (with.Count == 0 ? "" : ", and " + FrontReports.Named(with.Select(NameOf), with.Count) + (with.Count == 1 ? " marches in his army and goes" : " march in his army and go") + " with him");
+            Gone(lord, new List<string> { FrontReports.Named(runs.Select(NameOf), runs.Count) + (runs.Count == 1 ? " has" : " have") + " left the task: " + why }, runs.Count);
         }
+
+        /// <summary>Who marches in the army this lord leads; nobody when he leads none.</summary>
+        private static List<string> WithHim(string lord)
+            => Try(() => ArmyOf(lord), null) is string[] army && army.Length > 1 && Is(army[0], lord) ? army.Skip(1).Where(l => !Is(l, Hero.MainHero?.StringId)).ToList() : new List<string>();
+
+        /// <summary>The leader of the army this lord marches in; null when he leads his own or is in none.</summary>
+        private static string LeaderOf(string lord) => Try(() => ArmyOf(lord), null) is string[] army && army.Length > 0 && !Is(army[0], lord) ? army[0] : null;
 
         /// <summary>
         /// An order of my lieutenant's answer to me was carried out: the lords it moves are mine now. Not one in an answer to the very words that put the lord on the card, or to older ones: the card
@@ -1383,6 +1523,12 @@ namespace BannerlordAgents
             if (_on && term == _term) MyOwnOrders();
             if (!_on || term != _term) { Drop(f, "the task was over before its turn came"); return; }
             if (on && !FrontCard.In(Book.Running.Lords, f.Lord)) { Drop(f, NameOf(f.Lord) + " is off the card since"); return; }
+            // my own order since my yes is the later word, also for one who is on no card
+            if (new[] { f.Lord }.Concat(FrontCard.Listed(f.Order["lords"]).Select(l => Try(() => IdOf(l), null) ?? l)).FirstOrDefault(l => MineSince(l, n)) is string mine)
+            {
+                Drop(f, "your ruler has ordered " + NameOf(mine) + " himself since that yes");
+                return;
+            }
             FrontVerdict v = FrontRules.Judge(f.Order, Book.Running, GameNow(f));
             f.Order = v.Order ?? f.Order;
             Note(f, v);
@@ -1502,14 +1648,17 @@ namespace BannerlordAgents
             FrontCard card = Book.Running;
             Kingdom realm = Realm();
             if (card == null || realm == null) return;
-            foreach (string id in card.Lords)   // a lord who goes leaves a new list behind, never this one shorter (FrontBook)
+            // whoever leads an army one of them marches in, too: my order to him takes them along. (A lord who goes leaves a new list behind, never this one shorter: FrontBook.)
+            foreach (string id in card.Lords.Concat(card.Lords.Select(LeaderOf).Where(l => l != null && !Is(l, Hero.MainHero?.StringId) && !FrontCard.In(card.Lords, l))).Distinct(StringComparer.OrdinalIgnoreCase).ToList())
             {
                 Hero h = HeroOf(id);
-                if (h == null) continue;
+                bool his = FrontCard.In(card.Lords, id);
+                if (h == null || his && !FrontCard.In(Book.Running.Lords, id)) continue;
                 try
                 {
                     if (!h.IsAlive || h.MapFaction != realm)
                     {
+                        if (!his) continue;
                         Book.Name = NameOf;
                         Book.Struck(id, h.IsAlive ? "he is no longer of our realm" : "he is dead");
                         OnItsOrder.Remove(id);
@@ -1532,14 +1681,14 @@ namespace BannerlordAgents
             }
         }
 
-        /// <summary>A lord is off the card: I read it, the task is told and fills the gap, and the next report says so. With the last one the task ends.</summary>
-        private static void Gone(string lord)
+        /// <summary>A lord is off the card, or several with him: I read it, the task is told and fills the gap, and the next report says so. With the last one the task ends.</summary>
+        private static void Gone(string lord, List<string> lines = null, int count = 1)
         {
-            foreach (string l in Book.News())
+            foreach (string l in lines ?? Book.News())
             {
                 LieutenantWindow.Add("(" + TaskName + ": " + l.TrimEnd('.') + ".)", Aside, true);
                 ForReport.Add(l);
-                Clock.Add(new FrontNews { Hours = Now, Kind = "lord", Lord = lord, Text = l.TrimEnd('.') + ". He is on your card no more: fill the gap, or tell your ruler that you can't." });
+                Clock.Add(new FrontNews { Hours = Now, Kind = "lord", Lord = lord, Text = l.TrimEnd('.') + ". " + (count == 1 ? "He is" : "They are") + " on your card no more: fill the gap, or tell your ruler that you can't." });
             }
             Follow();
             if (_on && Book.Running.Lords.Count == 0) Finish("no lord is left on its card", "guard", "it is over, for no lord is left on its card.", null);
@@ -1558,7 +1707,7 @@ namespace BannerlordAgents
         }
 
         /// <summary>The lords the task has to send home: not one I have called to an army or ordered by hand.</summary>
-        private static List<string> ToSendHome() => Book.Running.Lords.Where(l => !(ByMyHand.TryGetValue(l, out MyHand m) && (m.Called || m.Order != null))).ToList();
+        private static List<string> ToSendHome() => Book.Running.Lords.Where(l => !(ByMyHand.TryGetValue(l, out MyHand m) && (m.Called || m.Order != null)) && !(PartyOf(l) is MobileParty p && IsMine(l, p))).ToList();
 
         private static List<FrontReports.Standing> Stand(IEnumerable<string> lords)
         {
@@ -1636,7 +1785,13 @@ namespace BannerlordAgents
 
         /// <summary>Is he mine by now: with an order I gave him by hand, or in an army I called him to or lead myself? Then the end of a task sends him nowhere (lieutenant.task-mine-wins).</summary>
         private static bool IsMine(string lord, MobileParty p)
-            => p.Army != null && p.Army.LeaderParty != p && p.Army.LeaderParty == MobileParty.MainParty || HeroOf(lord) is Hero h && Try(() => HandOn(h), null) is MyHand hand && (hand.Called || hand.Order != null);
+        {
+            bool Held(string id) => HeroOf(id) is Hero h && Try(() => HandOn(h), null) is MyHand hand && (hand.Called || hand.Order != null);
+            if (Held(lord)) return true;
+            // or in the army of a lord who is mine
+            if (p.Army == null || p.Army.LeaderParty == p) return false;
+            return p.Army.LeaderParty == MobileParty.MainParty || LeaderOf(lord) is string leader && (MyLords.Contains(leader) || Held(leader));
+        }
 
         /// <summary>The castle or town of ours he reaches soonest that isn't besieged and would hold with him against the enemy who marches on it (helper's thread); null when none would.</summary>
         internal static string Walls(Tools.World w, PartyRow me)
@@ -1772,6 +1927,9 @@ namespace BannerlordAgents
         public static JObject KeepForSave()
         {
             Follow();
+            // what I ordered by hand in this very frame is noted now: after the load it would look as if it had been so before
+            if (_on) MyOwnOrders();
+            if (Book.Shown != null) Away(Book.Shown, _cardAt);
             // news found in the last hour that no frame has taken yet counts as told in the picture, so it has to be among the news kept
             JObject reading = _on ? FrontReading.KeepForSave() : null;
             if (_on) Hear();
@@ -1781,6 +1939,7 @@ namespace BannerlordAgents
             // what my lieutenant hasn't answered to yet: a report that came while it wrote stands before its answer in our conversation, so that alone doesn't show it (NotHeard)
             o["told"] = new JArray(Told.Select(t => t.Text));
             o["taken"] = JObject.FromObject(Taken);
+            if (MyLords.Count > 0) o["mine"] = new JArray(MyLords);
             if (Book.Shown != null && _cardAt >= 0)
             {
                 o["card_at"] = _cardAt;
@@ -1807,6 +1966,8 @@ namespace BannerlordAgents
             o["words"] = new JArray(Words.Select(w => w.Text));
             o["orders"] = new JArray(Given.Select(x => x.ToJson()));
             o["on_its_order"] = new JArray(OnItsOrder);
+            o["on_now"] = new JObject(OnNow.Select(x => new JProperty(x.Key, x.Value.ToJson())));
+            o["since_report"] = new JArray(SinceReport.Select(Row));
             o["for_report"] = new JArray(ForReport);
             return o;
         }
@@ -1847,6 +2008,7 @@ namespace BannerlordAgents
                     Told.Clear();
                     Told.AddRange(told.Select(t => new Said { Text = (string)t }));
                 }
+                MyLords.UnionWith(List("mine").Select(t => (string)t));
                 if (kept["taken"] is JObject taken) foreach (JProperty p in taken.Properties()) Taken[p.Name] = (double)p.Value;
                 if (Book.Shown != null)
                 {
@@ -1887,6 +2049,8 @@ namespace BannerlordAgents
                 _proposals = Math.Max(_proposals, Given.Select(o => o.Number).DefaultIfEmpty(0).Max());
                 foreach (FrontOrder f in Given.Where(o => o.State == FrontOrder.Asked && o.Number <= 0)) f.Number = ++_proposals;
                 OnItsOrder.UnionWith(List("on_its_order").Select(t => (string)t));
+                if (kept["on_now"] is JObject onNow) foreach (JProperty p in onNow.Properties()) if (p.Value is JObject x && x["order"] is JObject) OnNow[p.Name] = FrontOrder.Read(x);
+                SinceReport.AddRange(News("since_report"));
                 ForReport.AddRange(List("for_report").Select(t => (string)t));
                 LieutenantWindow.Add("(" + TaskName + " is in your lieutenant's hands, as in this save: " + FrontReports.Count(Book.Running.Lords.Count, "lord") + ".)", Aside, false);
                 if (waited.Count > 0)

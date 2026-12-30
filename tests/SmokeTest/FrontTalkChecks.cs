@@ -116,7 +116,7 @@ namespace SmokeTest
                 Bridge.CampaignId = Campaign1;
                 World();
                 Ready();
-                foreach (Action part in new Action[] { ShownAndBegun, NotOnAnOldYes, ByItsWatches, AnOrder, OnTheDoor, WithTheLimit, OverTheCard, NotAllAtOnce, WhatIOrder, CalledToMyArmy, InThePanel, TheLastLord, OneDies, TakenBackByTheButton, TakenBackInWords, AfterAFight, NoOrderAfterwards, ChangedMeanwhile, ChangedWhileItWaits, NotTwice, OneMessageForAnother, NoAnswer, Unreadable, Reports, AQuestion, ItEnds, Told, TheCardChanges, AChangeOfItsOwn, WithTheSave, ToldOverALoad, SavedWhileItWaits, DangerOverALoad, AnHour, OnTheWay, FromAnotherLoad, WithoutTheFile, InTheOrdersFile, TheWindow, NextOrders, OldSieges, WhatTheGameKnows, MineBesideAChange, MineBeforeTheAnswer, MineAfterwards, TakenBackWhileOneWaits, WaitingAtASave, AnsweredLater, FileWordsAreNoYes, RefusedAfterAReport, AnsweredMeanwhile, FileLost, MyYes, ADifferentOrder, AYesOutsideItsArea, AYesOverALoad, AYesTheGameRefuses, YesByNumber, NoYes, YesBothWays, YesToGold, YesToAnotherRealm, WithoutWhomIOrdered, AChangeWithoutWhomIOrdered, NobodyLeft, WaitingCardOverALoad, DoubledOverALoad, NotTheSameOrder, WrittenBeforeIt, NotABesiegedOne, WhatItReplaces, ANo, AfterTheFight, KeptForDanger, NotTakenAtTheSave, WithoutNumbers, ALateCard, OfAnotherGame, GoldIsNoOrder, OlderAndNewer, ToldNoMore, NoWordsOfMine, DueByItself, OnceMore, WhileItStandsStill, FirstLine, WithHim })
+                foreach (Action part in new Action[] { ShownAndBegun, NotOnAnOldYes, ByItsWatches, AnOrder, OnTheDoor, WithTheLimit, OverTheCard, NotAllAtOnce, WhatIOrder, CalledToMyArmy, InThePanel, TheLastLord, OneDies, TakenBackByTheButton, TakenBackInWords, AfterAFight, NoOrderAfterwards, ChangedMeanwhile, ChangedWhileItWaits, NotTwice, OneMessageForAnother, NoAnswer, Unreadable, Reports, AQuestion, ItEnds, Told, TheCardChanges, AChangeOfItsOwn, WithTheSave, ToldOverALoad, SavedWhileItWaits, DangerOverALoad, AnHour, OnTheWay, FromAnotherLoad, WithoutTheFile, InTheOrdersFile, TheWindow, NextOrders, OldSieges, WhatTheGameKnows, MineBesideAChange, MineBeforeTheAnswer, MineAfterwards, TakenBackWhileOneWaits, WaitingAtASave, AnsweredLater, FileWordsAreNoYes, RefusedAfterAReport, AnsweredMeanwhile, FileLost, MyYes, ADifferentOrder, AYesOutsideItsArea, AYesOverALoad, AYesTheGameRefuses, YesByNumber, NoYes, YesBothWays, YesToGold, YesToAnotherRealm, WithoutWhomIOrdered, AChangeWithoutWhomIOrdered, NobodyLeft, WaitingCardOverALoad, DoubledOverALoad, NotTheSameOrder, WrittenBeforeIt, NotABesiegedOne, WhatItReplaces, ANo, AfterTheFight, KeptForDanger, NotTakenAtTheSave, WithoutNumbers, ALateCard, OfAnotherGame, GoldIsNoOrder, OlderAndNewer, ToldNoMore, NoWordsOfMine, DueByItself, OnceMore, WhileItStandsStill, FirstLine, WithHim, HisArmyWithHim, TheWaitingCardToo, TheCardReachesOrders, OffByAChange, TheNextOne, MineAfterMyYes, InTheFrameOfASave, AllSinceTheLast })
                 {
                     FrontTalk.GivenForTest = null;
                     _given.Clear();
@@ -2041,6 +2041,229 @@ namespace SmokeTest
                 HandOver();
                 FrontTalk.MyOrder(AgentChannel.OrderFrom(JObject.Parse("{\"lord\": \"lord_dain\", \"do\": \"besiege\", \"at\": \"town_far\", \"lords\": [\"lord_beorn\"]}"), null, -1, "chat-900.json"), 900);
                 _check(OnCard() == "lord_girion", "lieutenant.task-mine-wins: a lord I order along with another leaves it too (" + OnCard() + ")");
+            }
+
+            // ---------- an army goes with its leader, and a changed card reaches the orders under way (Dec 30) ----------
+
+            /// <summary>These march in the army he leads.</summary>
+            private static void Army(Hero leader, params Hero[] with)
+            {
+                Army army = leader.PartyBelongedTo.Army;
+                Put(army, "_parties", new MBList<MobileParty>(new[] { leader }.Concat(with).Select(h => h.PartyBelongedTo)));
+                foreach (Hero h in with) Put(h.PartyBelongedTo, "_army", army);
+            }
+
+            private JObject Three()
+            {
+                Told("Take over the orc front.", Shows(Card(All3.Split(','))));
+                Told("Yes, do that.", Task("begin"));
+                return Asked();
+            }
+
+            private void HisArmyWithHim()
+            {
+                Take();
+                Its(Number(Three()), "\"say\": \"All quiet.\"");
+                Army(_girion, _dain);
+                _log.Clear();
+                FrontTalk.MyOrder(AgentChannel.OrderFrom(JObject.Parse(Goto("lord_girion")), null, -1, "chat-900.json"), 900);
+                string line = _log.FirstOrDefault(l => l.Contains("left the task")) ?? "";
+                _check(OnCard() == "lord_beorn" && _log.Count(l => l.Contains("left the task")) == 1 && line.Contains("lord_girion and lord_dain have left") && line.Contains("lord_dain marches in his army"), "lieutenant.task-mine-wins: whom I order takes along who marches in his army, told in one line (" + OnCard() + " | " + Log() + ")");
+                Hours(112007);
+                Frame();
+                JObject next = Asked();
+                _check(All1(next, "news").Contains("lord_dain") && All1(next, "news").Contains("They are on your card no more"), "and the front reads it (" + All1(next, "news") + ")");
+                // over a save, and one of the card who has joined such an army since: nobody takes him out of it
+                SaveAndLoad();
+                Army(_girion, _dain, _beorn);
+                Take();
+                Told("I take it back.", Task("take_back"));
+                Clock();
+                _check(_given.Count == 0, "lieutenant.task-lords-after: at its end nobody is sent home out of the army of a lord who is mine, over a save too (" + Given() + ")");
+                Alone(_girion); Alone(_dain); Alone(_beorn);
+                // in the panel, and he who leads isn't on the card at all
+                Load();
+                Panel(() =>
+                {
+                    Told("Take over the orc front.", Shows(Card("lord_beorn", "lord_dain")));
+                    Told("Yes, do that.", Task("begin"));
+                    Army(_girion, _dain);
+                    Frame();
+                    ByHand(_girion);
+                    Frame();
+                    _check(OnCard() == "lord_beorn", "so it is with an order in the panel to a leader who stands on no card (" + OnCard() + ")");
+                }, "lord_girion");
+            }
+
+            private void TheWaitingCardToo()
+            {
+                Told("Take over the orc front.", Shows(Card(All3.Split(','))));
+                Army(_girion, _dain);
+                FrontTalk.Mine("lord_girion", "a check");
+                SaveAndLoad();
+                Told("Yes, do that.", Task("begin"));
+                _check(OnCard() == "lord_beorn", "a card that only waits begins without him and his army, over a save too (" + OnCard() + ")");
+            }
+
+            private static JObject Elsewhere(string lords = null)
+            {
+                var card = new JObject { ["hold"] = new JArray(), ["places"] = new JArray("town_far") };
+                if (lords != null) card["lords"] = new JArray(lords.Split(','));
+                return card;
+            }
+
+            private void TheCardReachesOrders()
+            {
+                double around = FrontRules.Around;
+                try
+                {
+                    JObject chat = Three();
+                    Reads(Hour(112000, false));
+                    Its(Number(chat), Orders1(Defend("lord_girion")) + ", " + Asks(Defend("lord_dain")));
+                    Told("Yes to that.", Agree(1));
+                    Clock();
+                    Reads(Hour(112001, false));
+                    Its(Number(Report1()), Orders1(Defend("lord_beorn")));   // this one waits for the clock
+                    int ran = Orders.HeldBy(_girion.PartyBelongedTo)?.ToolId ?? 0, agreed = Orders.HeldBy(_dain.PartyBelongedTo)?.ToolId ?? 0;
+                    _log.Clear();
+                    FrontRules.Around = -1;   // nothing but the card's own places is in its area
+                    Told("The front lies at the town now.", Task("change", new JObject { ["card"] = Elsewhere() }));
+                    string line = _log.FirstOrDefault(l => l.Contains("by its changed card")) ?? "";
+                    JObject next = Asked();
+                    Clock();
+                    Reads(Hour(112002, false));
+                    Clock();
+                    string now = Orders.HeldBy(_girion.PartyBelongedTo)?.ToolText;
+                    _check(ran > 0 && line.Contains("lord_girion: defend castle_mine") && line.Contains("lord_beorn: defend castle_mine") && line.Contains("hadn't begun") && line.Contains("outside") && !line.Contains("lord_dain"), "lieutenant.task-changed: orders that run or wait and don't fit the changed card end, and I read which and why; one I agreed to goes on (" + Log() + ")");
+                    _check(All1(next, "news").Contains("by its changed card") || All1(next, "news").Contains("By its changed card"), "the front reads it (" + All1(next, "news") + ")");
+                    _check(Orders.HeldBy(_girion.PartyBelongedTo)?.ToolId != ran && Orders.HeldBy(_dain.PartyBelongedTo)?.ToolId == agreed && agreed > 0 && Orders.HeldBy(_beorn.PartyBelongedTo) == null, "in the game too: the first goes on guard by himself, the second never began (" + ran + " | " + now + ")");
+                }
+                finally { FrontRules.Around = around; }
+            }
+
+            private void OffByAChange()
+            {
+                foreach (string how in new[] { null, "keep", "free" })
+                {
+                    Load();
+                    _given.Clear();
+                    Take();
+                    JObject chat = Three();
+                    Its(Number(chat), Orders1(Goto("lord_beorn")));
+                    Clock();
+                    _given.Clear();
+                    _log.Clear();
+                    JObject change = new JObject { ["card"] = new JObject { ["lords"] = new JArray("lord_girion", "lord_dain") } };
+                    if (how != null) change["lords"] = how;
+                    Told("Beorn is needed no more.", Task("change", change));
+                    string line = _log.FirstOrDefault(l => l.Contains("off its card")) ?? "";
+                    SaveAndLoad();
+                    Take();
+                    Frame();
+                    Clock();
+                    string want = how == "keep" ? "nothing given" : how == "free" ? "front-over lord_beorn free " : "front-over lord_beorn defend castle_mine";
+                    _check(Given() == want && line.Contains("lord_beorn is off its card") && line.Contains(how == "keep" ? "keeps the order" : how == "free" ? "goes free" : "castle or town of ours"), "lieutenant.task-changed: whom a change takes off the card " + (how ?? "guards, when I say nothing else") + ", and I read so; over a save too (" + Given() + " | " + line + ")");
+                }
+            }
+
+            private void TheNextOne()
+            {
+                double around = FrontRules.Around;
+                try
+                {
+                    Take();
+                    JObject chat = Three();
+                    Its(Number(chat), Orders1(Then(Goto("lord_girion"), Defend("lord_girion"))) + ", " + Asks(Then(Goto("lord_dain"), Defend("lord_dain"))));
+                    Told("Yes to that.", Agree(1));
+                    Clock();
+                    SaveAndLoad();
+                    JObject next = JObject.Parse("{\"do\": \"defend\", \"at\": \"castle_mine\"}");
+                    bool before = FrontTalk.NextFits("lord_girion", (JObject)next.DeepClone(), out string why);
+                    FrontRules.Around = -1;
+                    Told("The front lies at the town now.", Task("change", new JObject { ["card"] = Elsewhere() }));
+                    bool fits = FrontTalk.NextFits("lord_girion", (JObject)next.DeepClone(), out why), agreed = FrontTalk.NextFits("lord_dain", (JObject)next.DeepClone(), out string _), other = FrontTalk.NextFits("lord_beorn", (JObject)next.DeepClone(), out string _);
+                    _check(before && !fits && (why ?? "").Contains("outside") && agreed && other, "contract: a next order begins only when the card allows it at that hour, but for one I agreed to; an order that is no front's isn't asked (" + before + ", " + fits + ": " + why + ", " + agreed + ", " + other + ")");
+                    // at the game's own door
+                    string refused = null;
+                    Its(Number(Asked()), "\"say\": null");
+                    FrontRules.Around = around;
+                    Told("Back to the castle.", Task("change", new JObject { ["card"] = new JObject { ["hold"] = new JArray("castle_mine"), ["places"] = new JArray() } }));
+                    Its(Number(Asked()), Orders1(Defend("lord_girion")));
+                    Clock();
+                    FrontRules.Around = -1;
+                    Told("The front lies at the town now.", Task("change", new JObject { ["card"] = Elsewhere() }));
+                    typeof(Orders).GetMethod("StartNext", All).Invoke(null, new object[] { _girion, Bridge.SeatOf("player_k"), "agent", -1, (JObject)next.DeepClone(), null, (Action<string>)(x => refused = x) });
+                    Quiet();
+                    _check((refused ?? "").Contains("the card of its task doesn't allow it"), "there it is refused like any other next order (" + refused + ")");
+                }
+                finally { FrontRules.Around = around; }
+            }
+
+            private void MineAfterMyYes()
+            {
+                Take();
+                JObject chat = HandOver();
+                Its(Number(chat), Asks(Goto("lord_dain")));   // he stands on no card
+                Told("Yes to that.", Agree(1));
+                FrontTalk.Mine("lord_dain", "you called him to your army");
+                Clock();
+                _check(_given.Count == 0 && All1(Report1(), "orders").Contains("has ordered lord_dain himself"), "lieutenant.task-never-over-mine: my order beats my older yes, also for a lord on no card (" + Given() + ")");
+            }
+
+            private void InTheFrameOfASave()
+            {
+                Panel(() =>
+                {
+                    HandOver();
+                    Frame();
+                    ByHand(_beorn);
+                    SaveAndLoad();   // no frame between
+                    Frame();
+                    _check(OnCard() == "lord_girion", "lieutenant.task-with-the-save: an order in the panel in the very frame of a save counts after the load (" + OnCard() + ")");
+                    Load();
+                    PacLink.Reset(null);
+                    PartyAIControls.SubModule.PartySettingsManager = new PartyAIControls.CampaignBehaviors.PartyAIClanPartySettingsManager();
+                    Told("Take over the orc front.", Shows(Card()));
+                    ByHand(_beorn);
+                    SaveAndLoad();
+                    Told("Yes, do that.", Task("begin"));
+                    _check(OnCard() == "lord_girion", "also for a card that only waits (" + OnCard() + ")");
+                }, "lord_beorn");
+            }
+
+            private void AllSinceTheLast()
+            {
+                double quiet = FrontClock.QuietHours;
+                try
+                {
+                    JObject chat = HandOver();
+                    Its(Number(chat), "\"say\": \"All quiet.\"");
+                    Hours(112010);
+                    FrontTalk.Clock.Add(News("food", "Dain's food runs low.", null, "lord_dain"));
+                    FrontTalk.Clock.Add(News("host", "An army gathers at the ford.", "castle_mine"));
+                    Frame();
+                    Its(Number(Asked()), "\"say\": \"An army gathers.\"");   // a report of its own covers both
+                    Hours(112020);
+                    FrontTalk.Clock.Add(News("food", "Beorn's food runs low.", null, "lord_beorn"));
+                    Frame();
+                    Its(Number(Asked()), "\"say\": null");
+                    SaveAndLoad();
+                    Reads(Hour(112020, false));
+                    FrontClock.QuietHours = 1000;
+                    Hours(112030);
+                    FrontTalk.Clock.Add(News("order", "Girion's order is over."));
+                    Frame();
+                    JObject between = Asked();
+                    if (between != null) Its(Number(between), "\"say\": null");
+                    Hours(112083);
+                    Frame();
+                    JObject due = Asked();
+                    _log.Clear();
+                    Its(Number(due), "\"say\": null");
+                    string report = Kept("front").Last();
+                    _check((bool?)due?["report_due"] == true && report.Contains("Beorn's food runs low.") && report.Contains("Girion's order is over.") && !report.Contains("Dain's food") && !report.Contains("nothing new"), "lieutenant.task-reports: the game's own report has all that happened since the last one, over looks between and a save, and nothing that one had (" + report + ")");
+                }
+                finally { FrontClock.QuietHours = quiet; }
             }
 
             /// <summary>The next order of one that came out of the task is answered in its receipts too.</summary>
