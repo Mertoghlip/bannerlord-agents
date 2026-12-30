@@ -898,6 +898,42 @@ namespace SmokeTest
                     Check(danger == "danger", "contract 2: after the second failure a new danger is asked by its own word; found " + Say(danger));
                 }
 
+                // the answer to an older look comes while a newer one is out
+                foreach (string end in new[] { "answered", "failed" })
+                {
+                    c = Running();
+                    FrontNews a1 = Piece(H + 1, true), a2 = Piece(H + 1), b1 = Piece(H + 1, true), b2 = Piece(H + 1);
+                    c.Add(a1);
+                    c.Add(a2);
+                    List<FrontNews> older = Look(c, H + 1, R.AddMinutes(1), false);
+                    c.Failed(R.AddMinutes(5));
+                    c.Add(b1);
+                    c.Add(b2);
+                    Look(c, H + 1, R.AddMinutes(5), false);
+                    c.Settled(older);
+                    string busy = c.Due(H + 1, R.AddMinutes(6)), left = Wrong(Taken(c), new[] { b1, b2 });
+                    bool waits = c.DangerWaits(R.AddMinutes(6)), over = c.Overdue(R.AddMinutes(5).AddSeconds(Waits - 1)) || !c.Overdue(R.AddMinutes(5).AddSeconds(Waits + 1));
+                    Check(busy == null && left == null && waits && !over, "contract 2: Settled, the answer to an older look: its news is settled, the clock goes on waiting for the newer one as long as before, and what only that one had stays; found due " + Say(busy)
+                          + ", a danger waits " + waits + And(left));
+                    if (end == "answered") c.Answered();
+                    else c.Failed(R.AddMinutes(9));
+                    string rest = Wrong(Look(c, H + 2, R.AddMinutes(10)), end == "answered" ? new FrontNews[0] : new[] { b1, b2 });
+                    Check(rest == null, "contract 2: Settled, then the newer look is " + end + ": " + (end == "answered" ? "nothing is left" : "only what the older answer hadn't settled comes again") + And(rest));
+                }
+                c = Running();
+                FrontNews late = Piece(H + 1, true), stands = Piece(H + 2);
+                c.Add(late);
+                List<FrontNews> first1 = Look(c, H + 1, R.AddMinutes(1), false);
+                c.Failed(R.AddMinutes(5));
+                Look(c, H + 1, R.AddMinutes(5), false);
+                c.Failed(R.AddMinutes(9));
+                c.Add(stands);
+                c.Settled(first1);
+                c.Settled(new List<FrontNews>());
+                c.Settled(first1);
+                string kept = Wrong(Look(c, H + 1 + Gathers, R.AddMinutes(10)), new[] { stands });
+                Check(kept == null, "contract 2: the answer to a look that was given up settles its news as well, a second time and with nothing in it it does nothing, and what came since stands" + And(kept));
+
                 // the number of a danger
                 c = new FrontClock();
                 var bad = new List<string>();
@@ -1322,7 +1358,8 @@ namespace SmokeTest
             {
                 public string Id, Name;
                 public bool Ours = true, Besieged, ByUs;
-                public double FoodDays = 40;
+                /// <summary>Besiegers: the strength of those who besiege it; 0 when it isn't known.</summary>
+                public double FoodDays = 40, Besiegers;
                 public Place Copy() => (Place)MemberwiseClone();
             }
             /// <summary>Enemy lords in sight who stand close to each other: it is their number and their strength together that make a host, not their men.</summary>
@@ -1406,7 +1443,7 @@ namespace SmokeTest
                     "Name", l.Name, "InBattle", l.InBattle, "Besieging", l.Besieging, "Leads", l.Leads, "Prisoner", l.Prisoner, "Men", l.Men, "Strength", l.Strength, "FoodDays", l.FoodDays, "Near", l.Near,
                     "Party", l.Party, "Attacked", !l.InBattle || l.Unknown ? null : (object)l.Attacked, "InArmy", l.InArmy
                 })));
-                FrontWakesUnitShapes.Rows(v, "Places", h.Places.Select(p => new KeyValuePair<string, object[]>(p.Id, new object[] { "Name", p.Name, "Ours", p.Ours, "Besieged", p.Besieged || p.ByUs, "BesiegedByUs", p.ByUs, "FoodDays", p.FoodDays, "?InArea", true })));
+                FrontWakesUnitShapes.Rows(v, "Places", h.Places.Select(p => new KeyValuePair<string, object[]>(p.Id, new object[] { "Name", p.Name, "Ours", p.Ours, "Besieged", p.Besieged || p.ByUs, "BesiegedByUs", p.ByUs, "FoodDays", p.FoodDays, "Besiegers", p.Besiegers, "?InArea", true })));
                 FrontWakesUnitShapes.Rows(v, "Hosts", h.Hosts.Select(x => new KeyValuePair<string, object[]>(null, new object[] { "Place", x.Place, "Lords", x.Lords, "Men", x.Men, "Strength", x.Strength })));
                 return v;
             }
@@ -1431,7 +1468,7 @@ namespace SmokeTest
                             l.FoodDays = 20;
                             if (l.Strength <= 0) l.Strength = l.Men = 400;
                         }
-                        foreach (Place p in h.Places) { p.Besieged = p.ByUs = false; p.FoodDays = 40; }
+                        foreach (Place p in h.Places) { p.Besieged = p.ByUs = false; p.FoodDays = 40; p.Besiegers = 0; }
                         h.Hosts.Clear();
                     }, -1)), new List<Trigger>(), card);
                 return Step(View(now), last, card, triggers);
@@ -1762,6 +1799,25 @@ namespace SmokeTest
                 OfHost("growth and shrinking", new double[] { 4000, 7000, 3000, 7900, 2500, 8000, 5000, 15999 }, 4000, 8000);
                 OfHost("broken up in between", new double[] { 4000, 0, 0, 3000, 5999, 0, 4000 }, 4000, 0, 3000, 0, 4000);
 
+                void OfSiege(string what, string id, double[] strengths, params double[] want)
+                {
+                    Place held = a.P(id);
+                    List<double> told = Dangers(strengths, Card(), (h, v) => { h.P(id).Besieged = v > 0; h.P(id).Besiegers = v; }, n => n.Danger && n.Kind == "siege" && About(n, held));
+                    Check(told.SequenceEqual(want), "lieutenant.task-told-again: the siege of " + held.Name + ", " + what + " (0: it was over): told as danger with besiegers of " + (want.Length == 0 ? "no strength" : string.Join(", ", want.Select(N))) + "; found "
+                          + (told.Count == 0 ? "nothing" : string.Join(", ", told.Select(N))));
+                }
+                OfSiege("which it holds, slow growth", Ash, new double[] { 2000, 2500, 3200, 3999, 4000, 5000, 7999, 8000, 8100 }, 2000, 4000, 8000);
+                OfSiege("which it holds, growth and shrinking", Ash, new double[] { 3000, 5900, 1000, 2100, 5999, 6000, 2000 }, 3000, 6000);
+                OfSiege("which it holds, over in between", Thar, new double[] { 3000, 0, 1000, 1900, 0, 0, 1000 }, 3000, 1000, 1000);
+                OfSiege("which only belongs to the front", Vil, new double[] { 1000, 2000, 9000 });
+
+                // besiegers whose strength isn't known
+                foreach (double[] known in new[] { new double[] { 0, 0, 0, 0, 0, 0, 0, 0 }, new double[] { 0, 0, 3000, 0, 3000, 0, 3000, 3000 }, new double[] { 3000, 0, 3000, 0, 3000, 0, 3000, 0 } })
+                {
+                    List<double> rang = Dangers(known, Card(), (h, v) => { h.P(Ash).Besieged = true; h.P(Ash).Besiegers = v; }, n => n.Danger && About(n, a.P(Ash)));
+                    Check(rang.Count >= 1 && rang.Count <= 2, "lieutenant.task-told-again: the siege of Ashurz for eight hours, with besiegers of " + string.Join(", ", known.Select(N)) + " (0: not known): it is told, but doesn't ring every hour; found " + rang.Count + " times");
+                }
+
                 // the other things that last: once, and again only after they were over
                 var saw = new List<string>();
                 Hour h2 = a;
@@ -1819,13 +1875,15 @@ namespace SmokeTest
                 Hour a = Camped();
                 FrontCard mine = Card();
                 Lord hal = a.L(Hal);
-                void Put(Hour h, double near, double host)
+                void Put(Hour h, double near, double host, double siege = 0)
                 {
                     h.L(Hal).Near = near;
+                    h.P(Ash).Besieged = siege > 0;
+                    h.P(Ash).Besiegers = siege;
                     h.Hosts.Clear();
                     if (host > 0) h.Hosts.Add(new Host { Place = Ash, Strength = host });
                 }
-                // one game up to a save: each pair is an hour, the enemies near Halbarad and the host at Ashurz
+                // one game up to a save: each is an hour, the enemies near Halbarad, the host at Ashurz and those who besiege it
                 Hour picture = null;   // the hour of the save: the first one after the load is held against it
                 JToken SaveAfter(params double[][] hours)
                 {
@@ -1834,7 +1892,7 @@ namespace SmokeTest
                     FrontView last = View(a);
                     foreach (double[] v in hours)
                     {
-                        h = h.Then(n => Put(n, v[0], v[1]));
+                        h = h.Then(n => Put(n, v[0], v[1], v[2]));
                         FrontView now = View(h);
                         Step(now, last, mine);
                         last = now;
@@ -1843,7 +1901,7 @@ namespace SmokeTest
                     return FrontWakesUnitReadings.Keep(mine);
                 }
                 bool otherGame = true;
-                // another game in between (or straight on), and then the hours after the load: the pieces told in each, "d" a danger of his, "h" a host
+                // another game in between (or straight on), and then the hours after the load: the pieces told in each, "d" a danger of his, "h" a host, "s" the siege as a danger
                 string AfterLoad(JToken kept, FrontCard card, Hour saved, params double[][] hours)
                 {
                     FrontCard other = Card();
@@ -1860,15 +1918,16 @@ namespace SmokeTest
                     var told = new List<string>();
                     foreach (double[] v in hours)
                     {
-                        h = h.Then(n => Put(n, v[0], v[1]));
+                        h = h.Then(n => Put(n, v[0], v[1], v[2]));
                         FrontView now = View(h);
                         List<FrontNews> got = Step(now, last, card);
-                        told.Add((got.Any(n => n.Danger && About(n, hal)) ? "d" : "") + (got.Any(n => n.Kind == "host" && About(n, a.P(Ash))) ? "h" : ""));
+                        told.Add((got.Any(n => n.Danger && About(n, hal)) ? "d" : "") + (got.Any(n => n.Kind == "host" && About(n, a.P(Ash))) ? "h" : "")
+                                 + (got.Any(n => n.Kind == "siege" && n.Danger && About(n, a.P(Ash))) ? "s" : ""));
                         last = now;
                     }
                     return string.Join(",", told);
                 }
-                double[] V(double near, double host) => new[] { near, host };
+                double[] V(double near, double host, double siege = 0) => new[] { near, host, siege };
                 JToken save = SaveAfter(V(320, 4000));
                 if (save == null || save.Type == JTokenType.Null)
                 {
@@ -1889,6 +1948,10 @@ namespace SmokeTest
                 save = SaveAfter(V(320, 4000), V(640, 8000), V(400, 5000));
                 found = AfterLoad(save, mine, picture, V(400, 5000), V(900, 9000), V(1279, 15999), V(1280, 16000));
                 Check(found == ",,,dh", "lieutenant.task-told-again: what counts is what was told last before the save (640 and 8,000), not the strength at the save; found \"" + found + "\"");
+
+                save = SaveAfter(V(0, 0, 2000), V(0, 0, 1500));
+                found = AfterLoad(save, mine, picture, V(0, 0, 1500), V(0, 0, 3999), V(0, 0, 4000));
+                Check(found == ",,s", "lieutenant.task-told-again: the siege of a place it holds, told with besiegers of 2,000 before the save: after the load told again at 4,000, not before; found \"" + found + "\"");
 
                 // I load the save after I have played on
                 save = SaveAfter(V(320, 4000));
@@ -2056,7 +2119,9 @@ namespace SmokeTest
                 Check(w.Any(n => n.Danger), "lieutenant.task-told-again: and the danger of that camp is told again when its enemies have doubled; found " + Told(w));
                 Hour hit = lies.Then(n => n.L(Hal).InBattle = n.L(Hal).Attacked = true);
                 w = New(hit.Then(n => { n.L(Him).Besieging = Nan; n.L(Him).InBattle = n.L(Him).Attacked = true; }), hit);
-                Note("lieutenant.task-told-again: a lord who joins a camp that is being attacked is a new danger: " + (w.Any(n => n.Danger) ? "yes" : "no"));
+                Check(w.All(n => !n.Danger), "lieutenant.task-told-again: nor is a lord who joins a camp while it is attacked, when that attack was told; found " + Told(w));
+                w = New(lies.Then(n => { n.L(Him).Besieging = Nan; foreach (string id in new[] { Hal, Him }) n.L(id).InBattle = n.L(id).Attacked = true; }), lies);
+                Check(w.Any(n => n.Danger && n.Kind == "battle"), "lieutenant.task-danger: if it is attacked in the very hour he joins, that is danger as always, with him in it; found " + Told(w));
 
                 // each lord by himself
                 Hour one = a.Then(n => n.L(Hal).Near = 350);
@@ -2242,6 +2307,7 @@ namespace SmokeTest
                     {
                         if (Now()) { p.Ours = !p.Ours; p.Besieged = p.ByUs = false; }
                         else if (Now()) { if (p.Besieged || p.ByUs) p.Besieged = p.ByUs = false; else if (p.Ours) p.Besieged = true; else p.ByUs = true; }
+                        p.Besiegers = !p.Besieged && !p.ByUs ? 0 : p.Besiegers <= 0 ? rnd.Next(500, 5000) : rnd.Next(4) > 0 ? p.Besiegers : Math.Max(100, Math.Round(p.Besiegers * (0.4 + 1.3 * rnd.NextDouble())));
                         if (Now()) p.FoodDays = rnd.Next(2) == 0 ? rnd.Next(0, 4) : rnd.Next(4, 60);
                     }
                     // who lies in one of our camps
@@ -2299,6 +2365,11 @@ namespace SmokeTest
                     bool was = o.Besieged || o.ByUs, isNow = p.Besieged || p.ByUs;
                     if (isNow && !was && !its.Any(n => n.Kind == "siege" && (n.Danger || !hold.Contains(p.Id) || !p.Besieged))) lacks.Add(at + "the siege of " + p.Name + (hold.Contains(p.Id) ? ", held," : "") + ": " + Told(its));
                     if ((was != isNow || p.Ours != o.Ours) && its.Count == 0) lacks.Add(at + "nothing on " + p.Name);
+                    string siege = "siege " + p.Id;
+                    bool theirs = hold.Contains(p.Id) && p.Besieged, rings = its.Any(n => n.Kind == "siege" && n.Danger), known = told.TryGetValue(siege, out double with);
+                    if (!theirs) told.Remove(siege);
+                    else if (rings != (!known || p.Besiegers >= Grown * with)) (rings ? toomuch : lacks).Add(at + "the siege of " + p.Name + ", held, besiegers " + N(p.Besiegers) + (known ? ", told last with " + N(with) : ", new") + ": " + (rings ? "told as danger" : "no danger"));
+                    if (theirs && (rings || !known || p.Besiegers >= Grown * with)) told[siege] = p.Besiegers;
                     int food = got.Count(n => n.Kind == "food" && n.Lord == null && About(n, p));
                     if (Hungry(p) && !Hungry(o) && food == 0) lacks.Add(at + "the food of " + p.Name + " (" + N(p.FoodDays) + " days, besieged) isn't told");
                     if (food > 1) toomuch.Add(at + "the food of " + p.Name + " told " + food + " times");
@@ -2333,7 +2404,7 @@ namespace SmokeTest
                         case "lord": changed = l != null && (l.Prisoner != lo.Prisoner || l.Leads != lo.Leads); break;
                         case "food": changed = l != null ? l.FoodDays <= 2 && (lo.FoodDays > 2 || !lo.Leads) : p != null && Hungry(p) && !Hungry(po); break;
                         case "limit": changed = l != null && (Past(l) || Past(lo)); break;   // whether it was due is looked at above
-                        case "siege": case "place": changed = p != null && (p.Besieged != po.Besieged || p.ByUs != po.ByUs || p.Ours != po.Ours); break;
+                        case "siege": case "place": changed = p != null && (hold.Contains(p.Id) && p.Besieged && n.Danger || p.Besieged != po.Besieged || p.ByUs != po.ByUs || p.Ours != po.Ours); break;
                         case "host": changed = p != null; break;   // looked at above
                         case "order": case "decision": changed = triggers.Any(t => l != null && Whose(t) == l && (t.Kind == "order_ended" || t.Text.StartsWith("Decide on"))); break;
                         default: changed = false; break;
