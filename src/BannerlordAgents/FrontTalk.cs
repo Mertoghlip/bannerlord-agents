@@ -31,8 +31,10 @@ namespace BannerlordAgents
 
         public static FrontBook Book { get; } = new FrontBook();
         public static FrontClock Clock { get; private set; } = new FrontClock();
-        /// <summary>Real time, for the wait for an answer and the answers an hour; a check sets its own.</summary>
-        public static Func<DateTime> Real = () => DateTime.UtcNow;
+        /// <summary>Real time, for the wait for an answer and the answers an hour; a check sets its own. The time it was at the start and what has run since: it doesn't jump when the laptop's clock is set anew.</summary>
+        public static Func<DateTime> Real = () => Began + Running.Elapsed;
+        private static readonly DateTime Began = DateTime.UtcNow;
+        private static readonly System.Diagnostics.Stopwatch Running = System.Diagnostics.Stopwatch.StartNew();
         /// <summary>For the checks: takes an order in place of the game.</summary>
         internal static Action<AgentChannel.AgentOrder> GivenForTest;
 
@@ -517,37 +519,21 @@ namespace BannerlordAgents
             bool ran = _on;
             FrontCard shown = Book.Shown;
             bool seen = !InTheWindow.TryGetValue(n, out KeyValuePair<int, int> was) || was.Key == Book.Showing;   // the card that waits now stood there when I wrote
-            List<string> whole = shown?.Lords, off = typed && seen ? OrderedSince(shown, n) : new List<string>();
-            if (off.Count > 0)
-            {
-                FrontCard rest = shown.Copy();
-                rest.Lords = whole.Where(l => !FrontCard.In(off, l)).ToList();
-                if (asked != null && !asked.Same(shown) && !asked.Same(rest)) off.Clear();   // another card: it is shown to me as it is
-                else if (rest.Lords.Count == 0)
-                {
-                    Fault((ran ? "its card isn't changed" : "it hasn't begun") + ": nobody is left on it, for " + Ordered(off), n, false);
-                    return;
-                }
-                else
-                {
-                    asked = null;
-                    shown.Lords = rest.Lords;
-                }
-            }
+            // whom I ordered in the panel, or called to an army, since that card was shown: the book leaves him out of it
+            Book.Name = NameOf;
+            if (typed && seen) foreach (string l in OrderedSince(shown, n)) Book.Leaves(l, "you ordered him yourself");
             string no = Book.Begin(asked, n, typed, read, Now, seen);
             Follow();
             if (no != null)
             {
-                if (shown != null) shown.Lords = whole;
                 Fault("it hasn't begun: " + no, n, false);
                 if (Book.Shown != null && !Book.Shown.Same(shown)) { _cardAt = n; ShowCard(Book.Shown, "Its card as it is now. It waits for your yes:", n, "shown"); }
                 return;
             }
-            if (off.Count > 0)
+            foreach (string l in Book.News())   // who isn't in it for that reason
             {
-                string text = FrontReports.Named(off.Select(NameOf), off.Count) + (off.Count == 1 ? " isn't" : " aren't") + " on its card, for " + Ordered(off) + ".";
-                LieutenantWindow.Add("(" + TaskName + ": " + text + ")", Aside, true);
-                Told.Add(new Said { Text = Text.When(Now) + ", " + TaskName + ": " + OfMyRuler(text) });
+                LieutenantWindow.Add("(" + TaskName + ": " + l + ".)", Aside, true);
+                Told.Add(new Said { Text = Text.When(Now) + ", " + TaskName + ": " + OfMyRuler(l) + "." });
             }
             if (ran) { CardChanged(n); return; }   // a yes to the changed card of the task that runs already
             FrontCard c = Book.Running;
@@ -561,7 +547,7 @@ namespace BannerlordAgents
 
         /// <summary>
         /// The lords of the card that waits whom I have ordered since it was shown to me: my yes to it is the later word for the card, and my order the later one for him, so it begins without him until I
-        /// say that he comes back. Not one who is on the running card: he stays there or has left it already. n: the message with my yes.
+        /// say that he comes back (FrontBook). Not one who is on the running card: he stays there or has left it already. n: the message with my yes.
         /// </summary>
         private static List<string> OrderedSince(FrontCard shown, int n)
         {
@@ -569,14 +555,8 @@ namespace BannerlordAgents
             return shown == null ? new List<string>() : shown.Lords.Where(l => !(_on && FrontCard.In(Book.Running.Lords, l)) && MineSince(l, at)).ToList();
         }
 
-        private static string Ordered(List<string> lords)
-        {
-            string him = lords.Count == 1 ? "him" : "them";
-            return "you ordered " + him + " yourself since it was shown to you. A word of yours brings " + him + " back";
-        }
-
         /// <summary>The same as my lieutenant reads it.</summary>
-        private static string OfMyRuler(string text) => text.Replace("you ordered him yourself", "your ruler ordered him").Replace("you ordered them yourself", "your ruler ordered them").Replace("shown to you", "shown to your ruler").Replace("A word of yours", "A word of your ruler's");
+        private static string OfMyRuler(string text) => text.Replace("you ordered him", "your ruler ordered him").Replace("you have ordered", "your ruler has ordered").Replace("a word of yours", "a word of your ruler's");
 
         /// <summary>Why no task can begin: its conversation has no instructions. Null when it has, or when this is no agent's own folder (a check).</summary>
         private static string NoInstructions()
@@ -1233,9 +1213,12 @@ namespace BannerlordAgents
             Taken[lord] = Taken.TryGetValue(lord, out double had) ? Math.Max(had, since) : since;
             After.Remove(lord);
             OnTheWayHome.Remove(lord);
-            if (!_on || !FrontCard.In(Book.Running.Lords, lord)) return;
+            // on the card that waits too, when I ordered him after it was shown to me: then it begins without him (FrontBook)
+            bool runs = _on && FrontCard.In(Book.Running.Lords, lord), waits = Book.Shown != null && FrontCard.In(Book.Shown.Lords, lord) && since > _cardAt;
+            if (!runs && !waits) return;
             Book.Name = NameOf;
             Book.Leaves(lord, (how ?? "you ordered him yourself").Replace("the ruler ", "you "));   // PacLink says it of me as of another
+            if (!runs) return;
             OnItsOrder.Remove(lord);
             ByMyHand.Remove(lord);
             Gone(lord);

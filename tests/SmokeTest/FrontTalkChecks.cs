@@ -48,6 +48,9 @@ namespace SmokeTest
         private static void FrontWords()
         {
             FrontNews News(string kind, string text, bool danger = false) => new FrontNews { Hours = 100, Kind = kind, Text = text, Danger = danger };
+            DateTime first = FrontTalk.Real();
+            System.Threading.Thread.Sleep(30);
+            Check((FrontTalk.Real() - first).TotalMilliseconds > 20 && Math.Abs((FrontTalk.Real() - DateTime.UtcNow).TotalMinutes) < 1 && FrontTalk.Real().Kind == DateTimeKind.Utc, "front: its clock of real time runs, from the time it was at the start");
             double waited = FrontClock.WaitsSeconds;
             try
             {
@@ -1547,8 +1550,8 @@ namespace SmokeTest
                 Told("Yes, do that.", Task("begin", new JObject { ["card"] = Card() }));
                 JObject chat = Asked();
                 _check(OnCard() == "lord_girion" && Lines(chat, "lords").Count == 1, "lieutenant.task-mine-wins: a lord I ordered since the card was shown isn't on it when it begins; one I ordered before is (" + OnCard() + ")");
-                _check(_log.Any(l => l.Contains("lord_beorn isn't on its card, for you ordered him yourself since it was shown to you. A word of yours brings him back"))
-                       && Notes().Contains("lord_beorn isn't on its card, for your ruler ordered him since it was shown to your ruler. A word of your ruler's brings him back"), "I read so, and how he comes back, and my lieutenant knows it (" + Log() + ")");
+                _check(_log.Any(l => l.Contains("lord_beorn isn't in the task, for you ordered him away after its card was shown; a word of yours brings him back"))
+                       && Notes().Contains("lord_beorn isn't in the task, for your ruler ordered him away after its card was shown; a word of your ruler's brings him back"), "I read so, and how he comes back, and my lieutenant knows it (" + Log() + ")");
                 Told("Beorn too.", With("lord_girion", "lord_beorn"));
                 _check(OnCard() == "lord_girion,lord_beorn", "my word brings him back (" + OnCard() + ")");
                 // by an order in my lieutenant's answer
@@ -1569,7 +1572,7 @@ namespace SmokeTest
                 FrontTalk.Mine("lord_dain", "you called him to your army");
                 _log.Clear();
                 Told("Yes.", Task("begin"));
-                _check(waits && OnCard() == "lord_girion,lord_beorn" && FrontTalk.Book.Running.Stay == 1 && _log.Any(l => l.Contains("lord_dain isn't on its card")), "a changed card that waited holds without the lord I ordered since it was proposed (" + waits + ", " + OnCard() + " | " + Log() + ")");
+                _check(waits && OnCard() == "lord_girion,lord_beorn" && FrontTalk.Book.Running.Stay == 1 && _log.Any(l => l.Contains("lord_dain isn't in the task")), "a changed card that waited holds without the lord I ordered since it was proposed (" + waits + ", " + OnCard() + " | " + Log() + ")");
             }
 
             private void NobodyLeft()
@@ -1579,7 +1582,7 @@ namespace SmokeTest
                 FrontTalk.Mine("lord_beorn", "you called him to your army");
                 _log.Clear();
                 Told("Yes, do that.", Task("begin"));
-                _check(FrontTalk.Book.Running == null && FrontTalk.Book.Shown?.Lords.Count == 2 && _log.Any(l => l.Contains("nobody is left on it") && l.Contains("brings them back")), "with nobody left it doesn't begin, and I read why (" + OnCard() + " | " + Log() + ")");
+                _check(FrontTalk.Book.Running == null && FrontTalk.Book.Shown?.Lords.Count == 2 && _log.Any(l => l.Contains("nobody is left to work on it")), "with nobody left it doesn't begin, and I read why (" + OnCard() + " | " + Log() + ")");
                 Told("Both come back to it.", With("lord_girion", "lord_beorn"));
                 Told("Yes, do that.", Task("begin"));
                 _check(OnCard() == "lord_girion,lord_beorn", "my word puts them on it again, and my yes begins it (" + OnCard() + " | " + Log() + ")");

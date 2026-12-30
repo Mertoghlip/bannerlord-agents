@@ -174,6 +174,39 @@ namespace SmokeTest
             Check(b.Begin(null, 5, true, 4, 6) == null && b.Running.Lords.Count == 3 && b.Running.Stay == 1, "front book: my yes to a change shown before he left doesn't bring him back");
             Check(!FrontRules.Judge(JObject.Parse("{\"do\": \"defend\", \"lord\": \"lord_1\", \"at\": \"town_R1\"}"), b.Running, w).Allowed, "front book: no order of the task reaches a lord who has left it");
 
+            // one I order away while a card waits: my yes brings the others only
+            foreach (bool written in new[] { false, true })
+                foreach (bool load in new[] { false, true })
+                {
+                    var away = new FrontBook { Name = w.Name };
+                    away.Show(card, 1);
+                    away.Leaves("lord_1", "you called him into your army");
+                    if (load) { JObject kept = JObject.Parse(away.KeepForSave().ToString()); away = new FrontBook { Name = w.Name }; away.AtLoad(kept); }
+                    int early = away.News().Count;
+                    string begun = away.Begin(written ? card : null, 3, true, 2, 5);
+                    List<string> told = away.News();
+                    Check(early == 0 && begun == null && away.Running.Lords.SequenceEqual(new[] { "lord_2", "lord_3", "lord_4", "lord_5" }) && away.Running.Stay == 2 && told.Count == 1 && told[0].Contains("Osven") && told[0].Contains("a word of yours")
+                          && away.Change(JObject.Parse("{\"lords\": [\"lord_1\", \"lord_2\"]}"), 4, true, w) == null && away.Running.Lords.Contains("lord_1"), "front book: a lord I ordered away after its card was shown doesn't come with my yes" + (written ? ", nor with the card written out again" : "") + (load ? ", over a load too" : "") + " (" + (begun ?? string.Join(" | ", told)) + ")");
+                }
+            var gone = new FrontBook { Name = w.Name };
+            gone.Show(FrontOf(FrontWritten.Replace("\"lord_1\", \"lord_2\", \"lord_3\", \"lord_4\", \"lord_5\"", "\"lord_1\"")), 1);
+            gone.Leaves("lord_1", null);
+            string nobody = gone.Begin(null, 3, true, 2, 5);
+            Check(nobody != null && nobody.Contains("nobody is left") && gone.Running == null, "front book: when I ordered all of them away, nothing begins (" + nobody + ")");
+            gone.Show(card, 1);
+            gone.Leaves("lord_1", null);
+            gone.Show(card, 4);
+            Check(gone.Begin(null, 5, true, 2, 5) != null && gone.Begin(null, 6, true, 4, 5) == null && gone.Running.Lords.Count == 5, "front book: the same card shown after I ordered him away: a yes to that one covers him, one written before doesn't");
+            gone.Change(JObject.Parse("{\"lords\": [\"lord_1\", \"lord_9\"], \"stay\": 1}"), 7, false, w);
+            gone.Leaves("lord_9", "you ordered him in the panel");
+            gone.Leaves("lord_1", null);
+            gone.News();
+            Check(gone.Begin(null, 8, true, 7, 6) != null && gone.Running.Lords.SequenceEqual(new[] { "lord_2", "lord_3", "lord_4", "lord_5" }) && gone.Running.Stay == 2, "front book: a change that would leave nobody doesn't hold");
+            gone.Change(JObject.Parse("{\"lords\": [\"lord_9\", \"lord_2\"], \"stay\": 1}"), 9, false, w);
+            gone.Leaves("lord_9", "you ordered him in the panel");
+            string last = gone.Begin(null, 10, true, 9, 6);
+            Check(last == null && gone.Running.Lords.Single() == "lord_2" && gone.Running.Stay == 1 && gone.News().Single().Contains("Elrohir"), "front book: nor does one whom a change would have brought in come with my yes once I ordered him away (" + last + ")");
+
             // the save
             b.Struck("lord_3", "he left your realm");
             b.Change(JObject.Parse("{\"goal\": \"another\"}"), 8, false, w);
@@ -432,6 +465,12 @@ namespace SmokeTest
             Check(FrontJudged("{\"do\": \"besiege\", \"lord\": \"lord_1\", \"at\": \"town_MM3\"}", old, FrontKnown()).Allowed && FrontJudged("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"castle_R2\"}", old, g).Why?.Contains("Imladris Gate") == true, "front ids: a card with names on it is judged by their ids");
             Check(FrontKeepsKnown("{\"do\": \"defend\", \"lord\": \"elrohir\", \"at\": \"town_R1\"}", "Elrohir", "card") && FrontKeepsKnown("{\"do\": \"goto\", \"lord\": \"lord_1\", \"at\": \"dale\"}", "Dale", "outside") && FrontKeepsKnown("{\"do\": \"goto\", \"lord\": \"lord_1\", \"at\": \"Minas Nowhere\"}", "Minas Nowhere")
                   && FrontKeepsKnown("{\"do\": \"defend\", \"lord\": \"ME\", \"at\": \"town_R1\"}", "your own party"), "front ids: names of others are known for who they are");
+            FrontWorld twins = FrontKnown(), left = FrontKnown();
+            twins.Id = x => x == "Osven" || x == "Hollin" ? null : FrontKnown().Id(x);   // two are called so, one of each on the card
+            left.IsLord = l => l != "lord_1" && FrontMade().IsLord(l);
+            Check(!FrontGives("{\"do\": \"hold\", \"lord\": \"Osven\"}", twins) && !FrontGives("{\"do\": \"goto\", \"lord\": \"lord_1\", \"at\": \"Hollin\"}", twins) && !FrontGives("{\"do\": \"gather\", \"lord\": \"lord_2\", \"at\": \"town_R1\", \"lords\": [\"Osven\"]}", twins) && FrontGives("{\"do\": \"goto\", \"lord\": \"lord_1\", \"at\": \"castle_R2\"}", twins),
+                  "front ids: a name that two have is nobody's, though one of them is of the task");
+            Check(!FrontGives("{\"do\": \"hold\", \"lord\": \"lord_1\"}", left) && !FrontGives("{\"do\": \"gather\", \"lord\": \"lord_2\", \"at\": \"town_R1\", \"lords\": [\"lord_1\"]}", left) && FrontGives("{\"do\": \"hold\", \"lord\": \"lord_2\"}", left), "front rules: a lord who has left my realm gets no order, though he still stands on the card");
             FrontVerdict foe = FrontJudgedKnown("{\"do\": \"engage\", \"lord\": \"lord_3\", \"target\": \"vugra\"}");
             Check(foe.Allowed && (string)foe.Order["target"] == "orc_near" && FrontJudgedKnown("{\"do\": \"goto\", \"lord\": \"lord_3\", \"at\": \"IMNAGATH\"}").Allowed, "front ids: an enemy too, and the castle he pulls back to (" + foe.Why + ")");
         }

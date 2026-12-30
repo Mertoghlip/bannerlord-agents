@@ -408,15 +408,18 @@ namespace BannerlordAgents
 
             // ---------- whom and what the words of an order mean ----------
 
-            /// <summary>The one of these ids that is meant: by itself, by the name I read, or by whatever else the game knows it by. Null when none is, or two have that name.</summary>
+            /// <summary>
+            /// The one of these ids that is meant: by itself, or by a name. The game knows all names (Id), and one that two have is nobody's, though only one of them is on the card; while it can't be
+            /// asked, the names on the card are compared. Null when none is meant.
+            /// </summary>
             private string Meant(IEnumerable<string> ids, string word)
             {
                 List<string> all = ids.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
                 if (all.FirstOrDefault(x => Same(x, word)) is string id) return id;
+                if (_w.Id != null) return _w.IdOf(word) is string known ? all.FirstOrDefault(x => Same(x, known)) : null;
                 string plain = Text.Plain(word);
                 List<string> named = all.Where(x => Text.Plain(_w.Called(x)) == plain).ToList();
-                if (named.Count > 0) return named.Count == 1 ? named[0] : null;
-                return _w.IdOf(word) is string known ? all.FirstOrDefault(x => Same(x, known)) : null;
+                return named.Count == 1 ? named[0] : null;
             }
 
             /// <summary>A lord on the card, by his id, his name or his party's id (the lord's with "_party" behind it). One of my own clan is there because I named him or said yes to it.</summary>
@@ -425,7 +428,7 @@ namespace BannerlordAgents
                 int party = word.IndexOf("_party", StringComparison.OrdinalIgnoreCase);
                 string id = Meant(_card.Lords, word) ?? (party > 0 ? Meant(_card.Lords, word.Substring(0, party)) : null), known = id ?? _w.IdOf(word) ?? word;
                 if (Same(known, _w.Player) || (_w.Player != null && Text.Plain(word) == Text.Plain(_w.Called(_w.Player)))) no = "your own party takes no part in a task";
-                else no = id != null ? null : _w.Called(known) + " isn't on the card of " + Task;
+                else no = id == null ? _w.Called(known) + " isn't on the card of " + Task : _w.IsLord(id) ? null : _w.Called(id) + " is no lord of your realm any more";
                 return id;
             }
 
@@ -474,7 +477,7 @@ namespace BannerlordAgents
                     return There(id, _w.LordAt(id) ?? _w.PartyAt(id));
                 }
                 // one of ours is no enemy, and one who isn't of the task has no business in its orders
-                string known = _w.IdOf(word), mine = Lord(word, out string not);
+                string known = _w.IdOf(word), mine = Lord(word, out string not);   // one who has left us stands on the card until he is struck off
                 if (mine != null) return not ?? _w.Called(mine) + " is a lord of yours, no enemy";
                 if (Same(known ?? word, _w.Player) || (known != null && _w.IsLord(known))) return not;
                 double[] At(string x) => x == null ? null : _w.PartyAt(x) ?? _w.LordAt(x) ?? _w.PlaceAt(x);   // a bandits' hideout is a place that is attacked
