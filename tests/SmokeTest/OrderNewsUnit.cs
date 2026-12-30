@@ -112,8 +112,20 @@ namespace SmokeTest
         /// <summary>What follows when an order is over and its lord has no next one.</summary>
         public static string Guards(string lord, string at = "Dale") => " " + lord + " goes on guard at " + at + " [town_S1] (a defend order with its usual numbers) until you give him another order.";
 
-        /// <summary>The riders to a fight at a camp of ours, which the news then says.</summary>
-        public static string RidesToCamp(string lord, string foe, string camp) => Rides(lord, foe).Replace(" 15 south-east of Erebor (", " at your siege camp at " + camp + " (");
+        /// <summary>A fight at a camp of ours, as the game's side words it (kind camp_attacked): lords who struck, the defenders who came out, a relief that turned the storm into a battle.</summary>
+        public static readonly Func<string, string>[] CampAttacked =
+        {
+            at => "Your siege camp at " + at + " is attacked: Bolga and 12 more struck. Theirs 19,156, yours 18,225. Nobody leaves this battle until it is over.",
+            at => "Your siege camp at " + at + " is attacked: the defenders of " + at + " have come out with Bolga and 12 more. Theirs 19,156, yours 18,225. Nobody leaves this battle until it is over.",
+            at => "Your siege camp at " + at + " is attacked: a relief has turned the storm into a battle outside the walls: Bolga and 12 more fight there. Theirs 19,156, yours 18,225. Nobody leaves this battle until it is over."
+        };
+        /// <summary>A recruiting round that ended, and why: as the game tells it while the order's own words stand in it, and as the order tells it itself.</summary>
+        public static string[] RoundEnded(string lord, string why) => new[]
+        {
+            "The order \"" + lord + " recruits\" ended: " + why + ".", "The order \"" + lord + " recruits from Dale onward, place by place, to 80% of the ranks and then the clan's own troop lines\" ended: " + why + ".",
+            "The order \"" + lord + " recruits from Dale onward, place by place, to 80% of the ranks and then the clan's own troop lines, then defend Dale\" ended: " + why + ", so its next order does not start.",
+            lord + "'s recruit order is over: " + why + "." + Guards(lord), lord + "'s recruit order is over: " + why + ". Its next order does not start." + Guards(lord)
+        };
         public static string Fallen(string at, string lord) => at + " has fallen, so " + lord + "'s guard of it is over." + Guards(lord);
         public static string NextRefused(string lord, string at) => lord + "'s next order was refused: " + at + " is no longer an enemy's.";
         public static string NotDone(string lord, string order) => lord + "'s " + order + " order could not be carried out." + Guards(lord);
@@ -194,9 +206,13 @@ namespace SmokeTest
             int told = shown.Where(g => g != null).Sum(g => g.Count);
             if (told > all) return "the lines stand for " + told + " of only " + all;
             if (told >= all - empty && without <= blank) return null;
-            // the last line counts the rest; where some of the news is a word that this line has too ("more"), it only seemed to show it
-            if (shown[shown.Count - 1] != null) told -= shown[shown.Count - 1].Count;
             string last = lines[lines.Count - 1];
+            if (shown[shown.Count - 1] != null)
+            {
+                // the last line counts the rest, and says that it stands in the conversation's file. Where some of the news is a word this line has too ("more"), it only seemed to show it
+                if (last.IndexOf("conversation", StringComparison.OrdinalIgnoreCase) < 0) return all - empty - told + " of " + all + " without a word";
+                told -= shown[shown.Count - 1].Count;
+            }
             return Enumerable.Range(0, empty + 1).Any(e => Accounts(last, all - e - told)) ? null : "the lines show " + told + " of " + all + ", and the last one doesn't count the other " + (all - told) + ": " + Short(last);
         }
 
@@ -337,7 +353,9 @@ namespace SmokeTest
             ("a lord of ours beaten", "order_ended", "The order \"Stein besiege Torndal\" ended: the lord's party is gone."),
             ("a lord of ours dead", "order_ended", "The order \"Stein besiege Torndal\" ended: the lord died."),
             ("an order that failed: a siege broken", "tool", "The siege of Torndal was broken." + NewsTexts.Guards("Stein")),
-            ("a fight at a camp of ours", "tool", NewsTexts.RidesToCamp("Elbereth", "Kargoth", "Nanduhirion")),
+            ("a fight at our camp, which is struck", "tool", NewsTexts.CampAttacked[0]("Nanduhirion")),
+            ("a fight at our camp, the defenders come out", "tool", NewsTexts.CampAttacked[1]("Nanduhirion")),
+            ("a fight at our camp, a relief turns the storm into a battle", "tool", NewsTexts.CampAttacked[2]("Nanduhirion")),
             ("a place of ours lost, which its lord guarded", "tool", NewsTexts.Fallen("Westoft", "Lek")),
             ("a place of ours lost, with a garrison lord's order", "tool", "Westoft is lost: it is no longer yours or an ally's, so Lek's garrison there is over." + NewsTexts.Guards("Lek")),
             ("an order that failed: what its lord was to do", "tool", NewsTexts.NotDone("Stein", "raid")),
@@ -347,10 +365,12 @@ namespace SmokeTest
                 + "enemy who could reach the battle in time, is 320% of ours. The order to relieve it is over." + NewsTexts.Guards("Lek")),
             ("an order that failed: an army that never formed", "tool", "Stein's army broke up before it formed." + NewsTexts.Guards("Stein")),
             ("an order that failed: the game refused the next one", "order_ended", NewsTexts.NextRefused("Stein", "Torndal")),
-            // what the entry's words mean here: a lord others must ride to help is attacked, and an order that ended undone has failed
+            // what the entry's words mean here: a lord others must ride to help is attacked, and an order that ended undone has failed, also for a reason nobody has listed; a recruiting round never has
             ("a lord of ours attacked, to whom others ride", "tool", NewsTexts.Rides("Elbereth", "Kargoth")),
             ("a lord of ours attacked, whom a rider leaves to it", "tool", NewsTexts.TurnsBack("Elbereth", "Kargoth")),
-            ("an order that failed: it ended before it was done", "order_ended", "The order \"Radbug recruits\" ended: volunteers are within reach, but he has too little gold.")
+            ("an order that failed: it ended undone, for a reason nobody has listed", "order_ended", "The order \"Stein besiege Torndal\" ended: the road was washed away."),
+            ("an order that failed for such a reason, a recruiting round to come after it", "order_ended", "The order \"Stein besiege Torndal, then recruit Dale\" ended: the road was washed away, so its next order does not start."),
+            ("an order that failed for such a reason, in its own words", "tool", "Stein's besiege order is over: the road was washed away. Its next order does not start." + NewsTexts.Guards("Stein"))
         };
 
         /// <summary>News of small matter: the kinds the entry's note names, orders that ended because they were done, and what only sounds grave.</summary>
@@ -377,6 +397,9 @@ namespace SmokeTest
             ("an order done: food handed over", "order_ended", NewsTexts.Supplied("Thorzag", "Dannenglor")),
             ("an order done: he arrived", "order_ended", "The order \"Bolg goto Orc Keep\" ended: arrived."),
             ("an order done: the ranks are full", "order_ended", "The order \"Radbug recruits\" ended: the ranks are full."),
+            ("an order I took back", "order_ended", "The order \"Stein besiege Torndal\" ended: released by you."),
+            ("an order replaced by another", "order_ended", "The order \"Stein besiege Torndal\" ended: replaced by a Party AI Controls order of the lieutenant's."),
+            ("a recruiting round that has gone on for as long as it may", "tool", "Radbug has recruited for 10 days, the longest his order allows, so it ends: 170 men, ranks at 71%." + NewsTexts.Guards("Radbug")),
             ("a lord who runs out of food, which the entry doesn't name", "tool", NewsTexts.Hungry("Nevig", "Pelan Erui")),
             ("a lord whose food runs low, which the entry doesn't name", "tool", "Stein's food runs low in Dale: it lasts 2 more days. He stays (stay_inside 1)."),
             ("a sale, with prisoners in it", "tool", "Stein cashed in: loot for 1,240 gold and 14 prisoners for 610 at Dale.")
@@ -401,6 +424,25 @@ namespace SmokeTest
         {
             foreach ((string why, string kind, string text) in SmallOnes)
                 _check(!OrderNews.Grave(new OrderNews.Line { Hours = Start, Kind = kind, Text = text, Party = "lord_x_party_1", Place = "town_x" }), "lieutenant.news-grave: not grave is " + why + " (" + NewsTexts.Short(text, 130) + ")");
+            // a recruiting round does what it can: no end of one is grave, whatever the reason, also one nobody has listed
+            foreach (string why in new[]
+            {
+                "the ranks are full (240 men), all of the clan's own troop lines", "volunteers are within reach, but he has too little gold",
+                "volunteers are within reach, but he has too little gold: 3,075, and the cheapest of them costs 96; the game keeps a lord from recruiting when paying would leave him below 3,000, ranks at 64%",
+                "volunteers are within reach, but his wages are at their cap: 1,240 a day of the 1,250 he may pay (the cap you set), ranks at 71%",
+                "volunteers are within reach, but his wages are at their cap: 1,240 a day of the 1,250 his clan lets him pay (the game sets that cap each day from the gold of his clan's leader), ranks at 71%",
+                "volunteers are within reach, but his clan's purse is too low: 0, and the game keeps its lords from recruiting below 50, ranks at 40%", "nothing left to recruit within reach, ranks at 88%",
+                "Dale can no longer give recruits", "three days at Dale, ranks at 71%", "the road was washed away"
+            })
+            {
+                List<string> grave = NewsTexts.RoundEnded("Radbug", why).Where(t => OrderNews.Grave(new OrderNews.Line { Hours = Start, Kind = t[0] == 'T' ? "order_ended" : "tool", Text = t, Party = "lord_r_party_1" })).ToList();
+                _check(grave.Count == 0, "lieutenant.news-grave: no end of a recruiting round is grave: \"" + NewsTexts.Short(why, 90) + "\" (" + (grave.Count == 0 ? "in all five wordings" : NewsTexts.Few(grave)) + ")");
+            }
+            // it ends as its place comes under siege: that is news of its own
+            var dale = new[] { L(Start, "The order \"" + H(1) + " recruits from " + T(1) + " onward, place by place, to 80% of the ranks and then the clan's own troop lines\" ended: " + T(1) + " can no longer give recruits.", H(1), null, "order_ended"), L(Start, NewsTexts.Besieged(T(1), H(2)), H(2), T(1)) };
+            List<OrderNews.Group> both = OrderNews.Together(dale);
+            List<string> seen = OrderNews.ForMe(dale);
+            _check(both.Count == 2 && both[0].Grave && both[0].Text.Contains("besieged") && !both[1].Grave && seen.Count == 1 && seen[0].Contains("besieged"), "lieutenant.news-grave: a round ends in the hour its place is besieged: the siege is grave and I see it, the round's end isn't (" + Seen(both) + ")");
             List<string> shown = OrderNews.ForMe(SmallOnes.Select(s => new OrderNews.Line { Hours = Start, Kind = s.kind, Text = s.text, Party = "lord_x_party_1" }));
             _check(shown != null && shown.Count == 0, "lieutenant.news-for-me: news of nothing but small matter shows me nothing (" + NewsTexts.Few(shown) + ")");
             bool odd;
@@ -438,6 +480,7 @@ namespace SmokeTest
             One("riders to one fight, one an hour off, one five hours", L(Start, NewsTexts.Rides(H(1), Z(1), there: "an hour"), H(1), T(1)), L(Start, NewsTexts.Rides(H(2), Z(1), there: "5 hours"), H(2), T(1)));
             One("riders to one fight whose own orders are for different places: the fight is the place that counts", L(Start, NewsTexts.Rides(H(1), Z(1)), H(1), T(1)), L(Start, NewsTexts.Rides(H(2), Z(1)), H(2), T(2)), L(Start + 1, NewsTexts.Rides(H(3), Z(1)), H(3)));
             One("the same of one place, its id missing beside one of them", L(Start, NewsTexts.Relief(T(1)), H(1), T(1)), L(Start + 1, NewsTexts.Relief(T(1), "20,300"), H(2)));
+            One("a camp attacked, which three of its lords tell", L(Start, NewsTexts.CampAttacked[0](T(1)), H(1), T(1)), L(Start, NewsTexts.CampAttacked[0](T(1)), H(2), T(1)), L(Start + 1, NewsTexts.CampAttacked[0](T(1)).Replace("12 more", "15 more"), H(3), T(1)));
             One("two lords taken at one place, both on their siege of it", L(Start, NewsTexts.Taken(H(1), T(1)), H(1), kind: "order_ended"), L(Start + 1, NewsTexts.Taken(H(2), T(1)), H(2), kind: "order_ended"));
             One("one lord's news, told again days later with other numbers", L(Start, NewsTexts.Stayed(H(1), T(1), "373"), H(1), T(1)), L(Start + 90, NewsTexts.Stayed(H(1), T(1), "41"), H(1), T(1)));
             One("a food store that lasts one more day, then two", L(Start, H(1) + "'s food runs low in " + T(1) + ": it lasts 2 more days. He stays (stay_inside 1).", H(1), T(1)), L(Start + 1, H(2) + "'s food runs low in " + T(1) + ": it lasts 1 more day. He stays (stay_inside 1).", H(2), T(1)));
@@ -524,6 +567,13 @@ namespace SmokeTest
             _check(again.Count == 12 && Enumerable.Range(100, 3).All(i => NewsTexts.Has(again.Text, H(i))) && said <= 4, "lieutenant.news-together: three lords with four pieces of news each are three names, not twelve, and the line stands for all twelve pieces (" + again.Count + ": " + again.Text + ")");
             again = OrderNews.Together(Enumerable.Range(0, 27).Select(i => Said(0, 100 + i % 9, Start + i))).First();
             _check(again.Count == 27 && NewsTexts.Says(again.Text, 3) && Enumerable.Range(100, 9).Count(i => NewsTexts.Has(again.Text, H(i))) == 6, "lieutenant.news-together: nine lords with three pieces each: six named and the other three counted, not the pieces (" + again.Count + ": " + again.Text + ")");
+            // a lord is known by his name in the text, also where a piece comes without his party
+            OrderNews.Line NoParty(OrderNews.Line l) { l.Party = null; return l; }
+            again = OrderNews.Together(Enumerable.Range(0, 5).Select(i => i % 2 == 0 ? NoParty(Said(0, 100, Start + i)) : Said(0, 100, Start + i))).First();
+            _check(again.Count == 5 && (again.Lords == null || again.Lords.Distinct().Count() <= 1) && !NewsTexts.Says(again.Text, 3) && !NewsTexts.Says(again.Text, 4), "lieutenant.news-names: one lord with five pieces, three of them without his party, is one lord, not four ("
+                   + string.Join(", ", again.Lords ?? new List<string>()) + ": " + again.Text + ")");
+            again = OrderNews.Together(Enumerable.Range(0, 19).Select(i => i % 5 == 3 ? NoParty(Said(0, 100 + i % 8, Start + i)) : Said(0, 100 + i % 8, Start + i))).First();
+            _check(again.Count == 19 && NewsTexts.Says(again.Text, 2) && Enumerable.Range(100, 8).Count(i => NewsTexts.Has(again.Text, H(i))) == 6, "lieutenant.news-names: eight lords with nineteen pieces, some without their party: six named, two counted (" + again.Text + ")");
             // names that are parts of others
             foreach (string[] four in new[] { new[] { "Val", "Valdis", "Lek", "Lekka" }, new[] { "Valdis", "Val", "Lekka", "Lek" } })
             {
@@ -556,7 +606,8 @@ namespace SmokeTest
         /// <summary>One piece of each grave kind in the entry's order, the gravest first; at a place of its own, or against an enemy of its own.</summary>
         private static readonly (string kind, int rank, Func<string, string, string, string> say, string how)[] Kinds =
         {
-            ("a relief", 1, (h, t, z) => NewsTexts.Relief(t), "tool"), ("a fight at our camp", 1, (h, t, z) => NewsTexts.RidesToCamp(h, z, t), "tool"), ("a storm held back", 2, (h, t, z) => NewsTexts.Holds(h, t), "tool"),
+            ("a relief", 1, (h, t, z) => NewsTexts.Relief(t), "tool"), ("a camp of ours struck", 1, (h, t, z) => NewsTexts.CampAttacked[0](t), "tool"), ("a camp of ours, the defenders out", 1, (h, t, z) => NewsTexts.CampAttacked[1](t), "tool"),
+            ("a camp of ours, the storm a battle", 1, (h, t, z) => NewsTexts.CampAttacked[2](t), "tool"), ("a storm held back", 2, (h, t, z) => NewsTexts.Holds(h, t), "tool"),
             ("a storm to decide on", 2, (h, t, z) => NewsTexts.Decide(t), "tool"), ("a place besieged", 3, (h, t, z) => NewsTexts.Besieged(t, h), "tool"), ("a place lost", 3, (h, t, z) => NewsTexts.Fallen(t, h), "tool"),
             ("a lost place its lord was to relieve", 3, (h, t, z) => t + " has fallen: it is no longer ours. " + h + "'s order to relieve it is over." + NewsTexts.Guards(h), "tool"),
             ("a lord attacked", 4, (h, t, z) => NewsTexts.Rides(h, z), "tool"), ("a lord taken", 4, (h, t, z) => NewsTexts.Taken(h, t), "order_ended"),
@@ -1019,6 +1070,8 @@ namespace SmokeTest
             Named("on the way, a load after a wake", LoadAfterWake);
             Named("on the way, another game", AnotherGame);
             Named("on the way, what a load leaves alone", LoadLeavesAlone);
+            Named("on the way, a camp of ours attacked", CampAttacked);
+            Named("on the way, news the game's side marks", MarkedKinds);
             Named("on the way, a watch's news over a load", WatchAndLoad);
             Named("on the way, a next order refused later", RefusedLater);
             Named("on the way, by chance", ByChance);
@@ -1536,7 +1589,8 @@ namespace SmokeTest
                 _check(Wrong(woken, others) == null, "lieutenant.news-none-lost: which holds the news of the other lords, all of it (" + (Wrong(woken, others) ?? "just that") + ")");
                 _check(Since(others) == null, "contract Lieutenant.NewsSince: and so does NewsSince (" + (Since(others) ?? "just that") + ")");
                 // what I see of it
-                List<string> ofWatch = window.Where(l => l.Contains("east_guard") || PlacesIn(l).Any(p => Enumerable.Range(0, 9).Select(NewsTexts.Place).Contains(p))).ToList(), ofOthers = window.Except(ofWatch).ToList();
+                // the line that counts the rest may stand for all watches together, without the name of one
+                List<string> ofWatch = window.Where(l => l.IndexOf("watch", StringComparison.OrdinalIgnoreCase) >= 0 || PlacesIn(l).Any(p => Enumerable.Range(0, 9).Select(NewsTexts.Place).Contains(p))).ToList(), ofOthers = window.Except(ofWatch).ToList();
                 _check(ofWatch.Count > 0 && ofWatch.Count <= 3, "lieutenant.news-watched: I see no more lines of a watch's order news at one time than of other grave news, three (" + ofWatch.Count + ": " + NewsTexts.Few(ofWatch, 9) + ")");
                 _check(ofWatch.Count > 0 && NewsTexts.Has(ofWatch[0], NewsTexts.Place(8)), "lieutenant.news-watched: and the gravest first there too (" + NewsTexts.Short(ofWatch.FirstOrDefault()) + ")");
                 left = Missing(ofWatch, Enumerable.Range(0, 9));
@@ -1588,6 +1642,72 @@ namespace SmokeTest
                 _check(woken == null, "lieutenant.news-no-new-right: grave news of lords no watch follows wakes nobody, watches or not (" + Seen(woken) + ")");
             }
             finally { InformationManager.DisplayMessageInternal -= hears; }
+        }
+
+        /// <summary>
+        /// A fight at a camp of ours, in the game's three wordings, among newer news of other kinds: it leads the message and what I see, also after a load. The game's side marks it
+        /// (Trigger.News = "camp_attacked", where there is such a field); without the mark its beginning tells it.
+        /// </summary>
+        private void CampAttacked()
+        {
+            FieldInfo mark = typeof(Trigger).GetField("News", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            string camp = NewsTexts.Place(700);
+            void Try(string how, string text, bool marked)
+            {
+                NewGame();
+                At(_now + 1);
+                var it = new Trigger { Hours = _now - 3, Kind = "tool", Text = text, Party = NewsTexts.Party(NewsTexts.Lord(700)), Place = NewsTexts.Id(camp) };
+                if (marked) mark.SetValue(it, "camp_attacked");
+                List<Trigger> hour = Make(0, 12).Select(Told).Concat(new[] { it, Told(NewsTexts.Line(_now, NewsTexts.Holds(NewsTexts.Lord(701), NewsTexts.Place(701)), NewsTexts.Lord(701), NewsTexts.Place(701))) }).ToList();
+                int had = Window().Count;
+                Background.Ask(() => { Lieutenant.Heard(hour); return true; }, 60000, out bool _);
+                Quiet();
+                List<string> window = Window().Skip(had).ToList();
+                JObject woken = Letter(), chat = Write("How do we stand?");
+                bool leads = News(chat).Count > 0 && NewsTexts.Has(News(chat)[0], camp), seen = window.Count > 0 && window.Count <= 3 && NewsTexts.Has(window[0], camp);
+                Load(Save());
+                JObject after = Write("And now?");
+                bool again = News(after).Count > 0 && NewsTexts.Has(News(after)[0], camp);
+                _check(leads, "lieutenant.news-grave: a camp of ours attacked, " + how + ": the first line of the message, before a storm held and places besieged, which are newer (" + NewsTexts.Short(News(chat).FirstOrDefault()) + ")");
+                _check(seen, "lieutenant.news-for-me: " + how + ": the first line of what I see (" + NewsTexts.Few(window, 3) + ")");
+                // words nobody knows are known by the mark alone, and nothing says that a save keeps it
+                if (text.StartsWith("Your siege camp", StringComparison.Ordinal)) _check(again, "lieutenant.news-answered: " + how + ": and not answered, it leads the first message after a load too (" + NewsTexts.Short(News(after).FirstOrDefault()) + ")");
+                _check(woken == null, "lieutenant.news-no-new-right: " + how + ": order news alone wakes nobody (" + Seen(woken) + ")");
+            }
+            string[] wordings = { "struck", "the defenders come out", "the storm turned into a battle" };
+            for (int i = 0; i < 3; i++)
+            {
+                Try(wordings[i] + ", told by its beginning", NewsTexts.CampAttacked[i](camp), false);
+                if (mark != null) Try(wordings[i] + ", marked", NewsTexts.CampAttacked[i](camp), true);
+            }
+            if (mark != null) Try("marked, in words nobody knows", "Before the walls of " + camp + " our men fight for their lives.", true);
+        }
+
+        /// <summary>
+        /// Which of the other kinds the game's side marks (Trigger.News) are grave: a siege or a gathering given up by its limit, a relief that asks, a storm that hasn't begun, a lord who left a
+        /// camp for hunger. An order that hasn't begun and an army that went home after standing ready aren't. Told in words that say nothing of it, so the mark alone decides; where there is no such
+        /// field, there is nothing to ask.
+        /// </summary>
+        private void MarkedKinds()
+        {
+            FieldInfo mark = typeof(Trigger).GetField("News", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if (mark == null) return;
+            foreach ((string kind, bool grave) in new[] { ("pulled_back", true), ("gather_broken_off", true), ("relief_asks", true), ("storm_not_begun", true), ("hungry_home", true), ("not_begun", false), ("went_home", false) })
+            {
+                NewGame();
+                At(_now + 1);
+                string place = NewsTexts.Place(710);
+                var it = new Trigger { Hours = _now - 3, Kind = "tool", Text = "Word from " + NewsTexts.Lord(710) + " at " + place + ".", Party = NewsTexts.Party(NewsTexts.Lord(710)), Place = NewsTexts.Id(place) };
+                mark.SetValue(it, kind);
+                List<Trigger> hour = Enumerable.Range(0, 4).Select(i => Told(Wait(i, _now))).Concat(new[] { it }).ToList();
+                int had = Window().Count;
+                Background.Ask(() => { Lieutenant.Heard(hour); return true; }, 60000, out bool _);
+                Quiet();
+                List<string> window = Window().Skip(had).ToList(), lines = News(Write("How do we stand?"));
+                bool seen = window.Any(l => NewsTexts.Has(l, place)), leads = lines.Count > 0 && NewsTexts.Has(lines[0], place), there = lines.Any(l => NewsTexts.Has(l, place));
+                _check(there && (grave ? seen && leads : !seen && !leads), "lieutenant.news-grave: marked " + kind + " it is " + (grave ? "grave: I see it, and it leads four newer small things in the message" : "not grave: I don't see it, and it stands behind four newer small things") + " ("
+                       + (seen ? "seen" : "not seen") + ", " + (leads ? "first" : there ? "not first" : "not there at all") + " of " + lines.Count + ")");
+            }
         }
 
         /// <summary>A watch's order news that wasn't answered comes back with the save that has it: once, as the watch's news or as order news.</summary>
