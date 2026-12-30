@@ -68,6 +68,9 @@ namespace SmokeTest
                 throw new MissingMemberException("there is no " + t.Name + "." + name);
             }
 
+            /// <summary>The book of where each enemy out of sight was last seen, where there is one yet.</summary>
+            public static void Sights(string what, params object[] with) { if (typeof(World).Assembly.GetType("BannerlordAgents.SightBook") != null) Call("SightBook", what, with); }
+
             public static bool Has(object on, string name) => (on as Type ?? on.GetType()) is Type t && (t.GetProperty(name, All) != null || t.GetField(name, All) != null);
             public static double Num(object on, string name) { object v = Get(on, name); return v == null ? double.NaN : Convert.ToDouble(v, CultureInfo.InvariantCulture); }
             public static string Str(object on, string name) => Get(on, name) as string;
@@ -371,6 +374,8 @@ namespace SmokeTest
                 Snapshot s = Shot();
                 foreach (KeyValuePair<string, Sighting> kv in s.WatchedSees)
                     if (s.PartyById[kv.Key] is PartyRow p && !p.Attached) Seen[p.Id] = Views.Party(s, p, kv.Value, s.HostileToWatched.Contains(p.Faction) ? "enemy" : "neutral", null, Realm);
+                // the book of those out of sight, as the game writes it every hour
+                SaferNames.Sights("Note", new World(s, Realm, s.WatchedSees, new Dictionary<string, ViewParty>(Seen)));
                 Hour += hours;
                 foreach (string id in Seen.Where(x => Hour - x.Value.SeenHours > 72).Select(x => x.Key).ToList()) Seen.Remove(id);
             }
@@ -443,6 +448,8 @@ namespace SmokeTest
                     Part("how far, by the hour", HowFarByTheHour);
                     Part("seen earlier", SeenEarlier);
                     Part("never seen", NeverSeen);
+                    Part("last seen in an army", LastSeenInAnArmy);
+                    Part("sightings, a save", SightingsSaved);
                     Part("defenders", Defenders);
                     Part("our side", OurSide);
                     Part("nobody of ours", NobodyOfOurs);
@@ -506,12 +513,20 @@ namespace SmokeTest
             }
 
             /// <summary>A freshly loaded game with an agent for the orcs and one for Dol Guldur.</summary>
-            private void Load(string wake = null) => Brain.Reset("smoketest-safer-count", double.NaN, new List<AgentConfig> { Config("orcs", wake), Config("dg", wake) }, null);
+            private void Load(string wake = null)
+            {
+                Brain.Reset("smoketest-safer-count", double.NaN, new List<AgentConfig> { Config("orcs", wake), Config("dg", wake) }, null);
+                SaferNames.Sights("Reset");
+            }
 
             /// <summary>Midnight of a day long after everything that was.</summary>
             private double NextDay() => _hour += 24 * 20;
 
-            private SaferLand Land(double at = 6) => new SaferLand(NextDay() + at);
+            private SaferLand Land(double at = 6)
+            {
+                SaferNames.Sights("Reset");   // another land: nothing of the one before was seen in it
+                return new SaferLand(NextDay() + at);
+            }
 
             private static string N(double d) => double.IsNaN(d) ? "none" : d.ToString("#,0.##", CultureInfo.InvariantCulture);
             private static bool Near(double a, double b, double give = 0.51) => Math.Abs(a - b) <= give;
@@ -1094,6 +1109,216 @@ namespace SmokeTest
                 Check(counted == new string('1', 24) + "00", "orders.reach-seen: by the realm's own memory, out of sight for 1 to 26 hours, he counts for 24 (" + counted + ")");
             }
 
+            /// <summary>Whom my side last saw in an army is with it, until it sees him without it; whom it saw alone is alone, until it sees him in one. What they did unseen it doesn't know.</summary>
+            private void LastSeenInAnArmy()
+            {
+                void Hide(SaferLand l, params PartyRow[] who) { foreach (PartyRow p in who) l.Hidden.Add(p.Id); }
+                void Leaves(PartyRow p) { p.Attached = false; p.ArmyLeader = null; }
+                bool Is(SaferReach r, int lords, double strength, params PartyRow[] who) => r.Lords == lords && Near(r.Strength, strength, 1) && r.Who.Select(c => c.Id).OrderBy(x => x).SequenceEqual(who.Select(p => p.Id).OrderBy(x => x));
+                void Shrinks(PartyRow leader, PartyRow by) { leader.ArmyParties--; leader.ArmyMen -= by.Men; leader.ArmyStrength -= by.Strength; }
+
+                SaferLand l = Dale_(out PartyRow steady, out PartyRow he);
+                List<PartyRow> men = l.Army(he, 411, 389);
+                l.Pass(3);
+                Hide(l, men.Concat(new[] { he }).ToArray());
+                Leaves(men[0]);
+                Shrinks(he, men[0]);
+                l.Off(men[0], 60, 200);
+                SaferReach r = Reach(l);
+                Check(Is(r, 4, 1800, steady, he), "orders.reach-seen: an army of three out of sight for three hours; one of them has left it since and nobody saw it: he counts with it (" + r + ")");
+                // seen by himself, 12 hours off on the other side
+                l.Hidden.Remove(men[0].Id);
+                l.Off(men[0], 12, 200);
+                r = Reach(l);
+                Check(Is(r, 4, 1800, steady, he, men[0]) && Near(r.Who.First(c => c.Id == he.Id).Strength, 1089, 1), "orders.reach-seen: now he is seen without it: he counts where he is, and no longer with it (" + r + ")");
+                l.Pass(2);
+                Hide(l, men[0]);
+                r = Reach(l);
+                Check(Is(r, 4, 1800, steady, he, men[0]) && Near(r.Who.First(c => c.Id == he.Id).Strength, 1089, 1), "orders.reach-seen: and when he is out of sight again it stays so: once, where he was seen alone (" + r + ")");
+
+                // alone first, then in an army, then out of sight with it
+                l = Dale_(out steady, out he);
+                PartyRow joins = l.Off(l.Enemy("joins", "Imrahil", 411), 12, 200);
+                l.Pass(3);
+                joins.Attached = true;
+                joins.ArmyLeader = he.ArmyLeader = he.Id;
+                joins.X = he.X;
+                joins.Y = he.Y;
+                he.ArmyParties = 2;
+                he.ArmyMen = he.Men + joins.Men;
+                he.ArmyStrength = he.Strength + joins.Strength;
+                l.Pass(3);
+                Hide(l, he, joins);
+                r = Reach(l);
+                Check(Is(r, 3, 1411, steady, he), "orders.reach-seen: a lord seen alone, then in an army, and both out of sight since: he counts with it and nowhere else (" + r + ")");
+
+                // alone, and joined unseen
+                l = Dale_(out steady, out he);
+                joins = l.Off(l.Enemy("joins", "Imrahil", 411), 12, 200);
+                l.Pass(3);
+                Hide(l, he, joins);
+                joins.Attached = true;
+                joins.ArmyLeader = he.ArmyLeader = he.Id;
+                joins.X = he.X;
+                joins.Y = he.Y;
+                he.ArmyParties = 2;
+                he.ArmyMen = he.Men + joins.Men;
+                he.ArmyStrength = he.Strength + joins.Strength;
+                r = Reach(l);
+                Check(Is(r, 3, 1411, steady, he, joins) && Near(r.Who.First(c => c.Id == he.Id).Strength, 700, 1), "orders.reach-seen: two lords seen each by himself, who have become an army since, and nobody saw it: each still counts where he was seen (" + r + ")");
+
+                // the hosts by the same
+                l = Land();
+                PartyRow lead = l.Enemy("a", "Theoden", 500, 1300, 1200);
+                List<PartyRow> with = l.Army(lead, 400, 300, 200, 250);
+                l.Pass(4);
+                Hide(l, with.Concat(new[] { lead }).ToArray());
+                foreach (PartyRow p in with.Take(2)) { Leaves(p); Shrinks(lead, p); p.X += 300; }
+                List<SaferHost> h = Hosts(l);
+                Check(Are(h, with.Concat(new[] { lead }).ToList()), "reports.host: an army of five out of sight for four hours, two of whom have left it unseen: it is a host with each of the five (" + Say(h) + ")");
+                l.Hidden.Remove(with[0].Id);
+                h = Hosts(l);
+                Check(h.Count == 0, "reports.host: one of them is seen elsewhere: the four left are none (" + Say(h) + ")");
+            }
+
+            /// <summary>orders.sightings-kept: where each enemy out of sight was last seen goes with the save, for the enemies within reach and the hosts, and for nothing else.</summary>
+            private void SightingsSaved()
+            {
+                SaferNames.Of("SightBook");
+                CultureInfo culture = System.Threading.Thread.CurrentThread.CurrentCulture;
+                foreach (string language in new[] { "", "tr-TR", "de-DE" })
+                {
+                    Load();
+                    NoBook();
+                    SaferLand l = Dale_(out PartyRow steady, out PartyRow he);
+                    he.Speed = 5.5f;   // by his own pace, which goes with the save
+                    he.ArmyLeader = he.Id;
+                    List<PartyRow> men = l.Army(he, 411, 389);
+                    PartyRow bound = l.Heads(l.Off(l.Enemy("bound", "Imrahil", 444), 50, 0), Dale), old = l.Off(l.Enemy("old", "Denethor", 555), 9, 200), siege = l.Off(l.Enemy("siege", "Erkenbrand", 666), 12, 120), far = l.Off(l.Enemy("far", "Hirluin", 222), 30, 45);
+                    l.Fort("other", "Rhudaur", "dwarves", siege.X, siege.Y);
+                    l.Camp("other", siege);
+                    List<PartyRow> host = Ring(l, "h", 6, 400, SaferLand.DaleX + 60, SaferLand.DaleY - 70, 2);
+                    Decide(l);
+                    l.Hidden.Add(old.Id);
+                    Hours(l, 3);
+                    foreach (PartyRow p in l.Parties.Where(p => p != steady && p.Faction != "orcs")) l.Hidden.Add(p.Id);
+                    he.X = he.Y = bound.X = bound.Y = 100;   // wherever they are by now
+                    Is(he, 5000);
+                    Hours(l, 21);   // he was seen 21 hours ago now, and Denethor 24
+                    World Now() => Runner.WorldFor(Brain.Latest);
+                    string All(World w) => string.Join(" | ", new double[] { 0, 9, 24, 72 }.Select(x => SaferReach.Of(w, Dale, x).ToString())) + " || " + string.Join(" | ", SaferHost.Of(w).Select(x => x + " " + x.Set + " " + x.Place + " " + x.Doing + " " + x.Men + " " + N(x.OurPlaceHours))) + " || " + string.Join(" / ", Lines(w));
+                    World then = Now();
+                    string before = All(then);
+                    bool sound = SaferReach.Of(then, Dale).Who.Any(c => c.Id == he.Id && c.SeenAgo == 21) && SaferReach.Of(then, Dale).Who.Any(c => c.Id == old.Id && c.SeenAgo == 24) && SaferHost.Of(then).Count == 1 && !SaferReach.Of(then, Dale).Who.Any(c => c.Id == siege.Id);
+                    string sights, hosts;
+                    try
+                    {
+                        if (language.Length > 0) System.Threading.Thread.CurrentThread.CurrentCulture = new CultureInfo(language);
+                        sights = Kept("SightBook");
+                        hosts = Kept("HostBook");
+                        Load();
+                        NoBook();
+                        Bring("SightBook", sights);
+                        Bring("HostBook", hosts);
+                    }
+                    finally { System.Threading.Thread.CurrentThread.CurrentCulture = culture; }
+                    World loaded = l.Look();
+                    string of = language.Length == 0 ? "" : " under the Windows language " + language;
+                    var blank = new World(loaded.S, "orcs", loaded.S.WatchedSees, new Dictionary<string, ViewParty>());
+                    string after = All(blank);
+                    Check(sound && before == after, "orders.sightings-kept: saved and loaded" + of + ": every number and every line of those within reach and of the hosts is what it was before" + (before == after ? sound ? "" : " (the land isn't as this check needs it: " + before + ")" : " (before: " + before + " ---- after: " + after + ")"));
+                    if (language.Length > 0) continue;
+
+                    // the hours go on
+                    Hours(l, 1);
+                    SaferReach r = SaferReach.Of(Now(), Dale);
+                    Check(r.Who.Any(c => c.Id == he.Id && Near(c.SeenAgo, 22, 0.01)) && !r.Who.Any(c => c.Id == old.Id), "orders.sightings-kept: an hour after the load he was seen 22 hours ago, and Denethor, 25 hours ago, counts no more (" + r + ")");
+                    Hours(l, 2);
+                    r = SaferReach.Of(Now(), Dale);
+                    Hours(l, 1);
+                    SaferReach later = SaferReach.Of(Now(), Dale);
+                    Check(r.Who.Any(c => c.Id == he.Id) && Just(later, steady), "orders.sightings-kept: he counts until 24 hours are over, load or no load, and then no more (" + r + " / " + later + ")");
+                    // one too old isn't kept: whoever is out of sight for longer than he counts
+                    string kept = Kept("SightBook");
+                    Check(kept != null && !kept.Contains(old.Id) && !kept.Contains(he.Id), "orders.sightings-kept: one who counts no more isn't in the save (" + (kept ?? "nothing") + ")");
+                    // for nothing else
+                    Load();
+                    NoBook();
+                    Bring("SightBook", sights);
+                    l.Hour -= 4;
+                    Hours(l, 1);
+                    int id = Give(l, l.Parties.First(p => p.Id == "p_me"), "besiege", Dale);
+                    double reach = Expr.Number(Asked(id, Now(), "reach_strength(at, 24)")), could = Expr.Number(Asked(id, Now(), "could_reach(at, 24)")), coming = Expr.Number(Asked(id, Now(), "relief_coming(at, 60)"));
+                    Check(reach > 1700 && Near(could, 300, 1) && Near(coming, 300, 1) && !Brain.Get("orcs").LastSeen.ContainsKey(he.Id), "orders.sightings-kept: the older questions and lists begin after a load with what is in sight, as before: could_reach " + N(could) + ", relief_coming " + N(coming) + ", while reach_strength is " + N(reach));
+
+                    // another game's save, and one without any
+                    foreach (string other in new[] { "{\"orcs\": []}", null, "{}", "{\"orcs\": 5}", "{\"orcs\": [7, null, {}]}" })
+                    {
+                        Hours(l, 1);
+                        Load();
+                        Bring("SightBook", other);
+                        r = SaferReach.Of(new World(loaded.S, "orcs", loaded.S.WatchedSees, new Dictionary<string, ViewParty>()), Dale);
+                        Check(Just(r, steady), "orders.sightings-kept: a save " + (other == null ? "from before, without the book," : "with " + other + " for it") + " brings nothing, and nothing of the game that was left (" + r + ")");
+                    }
+                }
+                System.Threading.Thread.CurrentThread.CurrentCulture = culture;
+
+                // each realm its own: Faramir seen by mine, Halbarad by Dol Guldur
+                {
+                    Load();
+                    SaferLand mine = Dale_(out PartyRow steady, out PartyRow he, camp: false), its = new SaferLand(mine.Hour) { Realm = "dg" };
+                    its.Parties.AddRange(mine.Parties);
+                    mine.Hidden.Add(steady.Id);
+                    its.Hidden.Add(he.Id);
+                    mine.Pass(5);
+                    its.Pass(5);
+                    mine.Hidden.Add(he.Id);
+                    its.Hidden.Add(steady.Id);
+                    mine.Seen.Clear();
+                    its.Seen.Clear();
+                    string kept = Kept("SightBook");
+                    foreach (bool load in new[] { false, true })
+                    {
+                        if (load) { Load(); Bring("SightBook", kept); }
+                        SaferReach m = Reach(mine), d = Reach(its);
+                        Check(Just(m, he) && Just(d, steady), "orders.sightings-kept: each realm has its own: mine knows of Faramir, Dol Guldur of Halbarad" + (load ? ", after a load too" : "") + " (" + m + " / " + d + ")");
+                    }
+                }
+
+                // a limit met for two looks by one who was seen once goes on after a load
+                {
+                    int id = Camped(out SaferLand l, out PartyRow me, 2000, ("pull_back", 0.75));
+                    PartyRow foe = Comes(l, 2400);
+                    Hours(l, 1);
+                    l.Hidden.Add(foe.Id);
+                    Hours(l, 1);
+                    SaferPull p = SaferPull.Of(me.Id);
+                    bool on = Besieges(id), kept = Again(id);
+                    Hours(l, 1);
+                    Check(on && kept && p?.Hours == 2 && !Besieges(id), "orders.sightings-kept: a limit met for two looks, the enemy out of sight since the first: saved and loaded, the third look meets it, and he lifts the siege (" + Show(p) + (kept ? "" : ", not carried on") + ")");
+                }
+                // a host out of sight isn't new after a load
+                {
+                    Load();
+                    NoBook();
+                    SaferLand l = Land();
+                    List<PartyRow> g = Ring(l, "a", 6, 500, 1100, 1000);
+                    l.Ours("me", "Grishnakh", 100, 1100, 1040);
+                    Decide(l);
+                    Hours(l, 8);
+                    foreach (PartyRow p in g) l.Hidden.Add(p.Id);
+                    Hours(l, 5);
+                    SaferHost was = SaferHost.Of(Runner.WorldFor(Brain.Latest)).SingleOrDefault();
+                    string sights = Kept("SightBook"), hosts = Kept("HostBook");
+                    Load();
+                    Bring("SightBook", sights);
+                    Bring("HostBook", hosts);
+                    Hours(l, 1);
+                    SaferHost now = SaferHost.Of(Runner.WorldFor(Brain.Latest)).SingleOrDefault();
+                    Check(was != null && now != null && now.Id == was.Id && now.Set == was.Set && Near(now.Before, 3000, 1) && Near(now.HoursBefore, 14, 0.01), "orders.sightings-kept: a host out of sight for five hours is the same one after a load, not new and not gone (" + was + " / " + now + ")");
+                }
+            }
+
             private void NeverSeen()
             {
                 SaferLand l = Dale_(out PartyRow steady, out PartyRow he);
@@ -1163,7 +1388,8 @@ namespace SmokeTest
                 Brain.Decide(l.Shot());
             }
 
-            private void Hours(SaferLand l, int n, Action each = null) { for (; n > 0; n--) { l.Pass(); each?.Invoke(); Decide(l); } }
+            /// <summary>So many hours go by as in the game: what the realm keeps in mind of them is the game's own doing.</summary>
+            private void Hours(SaferLand l, int n, Action each = null) { for (; n > 0; n--) { l.Hour++; each?.Invoke(); Decide(l); } }
 
             private int Give(SaferLand l, PartyRow lord, string tool, string at, params (string Name, double Value)[] settings) => Give(l, lord, tool, at, null, settings);
 
@@ -1212,6 +1438,21 @@ namespace SmokeTest
                     l.Camp("at_him", l.Put("sieger", "Haldir", "elves", 500, p.X, p.Y));
                 });
                 Case("Radbug's order to besiege Dale is over", 1000, 24, (l, p) => Runner.Ended(Give(l, p, "besiege", Dale), "test over"));
+                Case("Radbug's order is this siege, but he lifted it and is on his way home, six hours off", 1000, 24, (l, p) =>
+                {
+                    int run = Give(l, p, "besiege", Dale);
+                    ToolInstance t = Runner.All().First(x => x.Id == run);
+                    l.Off(p, 6, 200);
+                    t.State = "withdraw";
+                });
+                Case("Radbug's order is this siege, but he left the camp to help in another fight, six hours off", 1000, 24, (l, p) =>
+                {
+                    int run = Give(l, p, "besiege", Dale);
+                    ToolInstance t = Runner.All().First(x => x.Id == run);
+                    l.Off(p, 6, 200);
+                    t.ReliefOf = "another fight";
+                    t.FromCamp = Dale;
+                });
                 Case("Grishnakh leads an army of 1,911 in the camp", 1911, 24, (l, p) =>
                 {
                     PartyRow me = l.Parties.First(x => x.Id == "p_me");
@@ -1296,7 +1537,7 @@ namespace SmokeTest
                         made.Add(c);
                         return c;
                     }
-                    foreach (int ago in new[] { 1 + rnd.Next(22), 25 + rnd.Next(40) }.OrderByDescending(x => x))
+                    foreach (int ago in new[] { 25 + rnd.Next(40), 1 + rnd.Next(22) })
                     {
                         // all of one batch are seen now, and never again
                         var batch = new List<Counted>();
@@ -1309,9 +1550,11 @@ namespace SmokeTest
                             c.Never = ago > 24;
                             batch.Add(c);
                         }
+                        double now = l.Hour;
+                        l.Hour = now - ago;
                         l.Pass(0);
-                        foreach (Counted c in batch) l.Hidden.Add(c.Row.Id);
-                        foreach (Counted c in batch) { l.Seen[c.Row.Id].SeenHours = l.Hour - ago; foreach (PartyRow m in l.Parties.Where(m => m.ArmyLeader == c.Row.Id)) l.Hidden.Add(m.Id); }
+                        l.Hour = now;
+                        foreach (Counted c in batch) { l.Hidden.Add(c.Row.Id); foreach (PartyRow m in l.Parties.Where(m => m.ArmyLeader == c.Row.Id)) l.Hidden.Add(m.Id); }
                     }
                     for (int i = 0, n = rnd.Next(13); i < n; i++)
                     {
@@ -1544,15 +1787,15 @@ namespace SmokeTest
                 id = Camped(out l, out me, 1000, ("pull_back", 1.2));
                 l.Inside[Dale] = (900, 630, 0, 0);
                 PartyRow stands = Comes(l, 1500, 10), comes = Comes(l, 700, 9, "relief", "Imrahil", 0);
-                l.Heads(comes, Dale);
                 var turns = new List<string>();
                 on = true;
                 for (int i = 0; i < 3; i++)
                 {
                     on &= Besieges(id);
-                    l.Parties.Remove(stands);
-                    l.Parties.Remove(comes);
-                    l.Parties.Add(i % 2 == 0 ? stands : comes);
+                    bool first = i % 2 == 0;   // the other one is far off meanwhile, in sight all the time
+                    l.Off(stands, first ? 10 : 50, 90);
+                    l.Off(comes, first ? 50 : 9, 0);
+                    if (first) { comes.Doing = "Hold"; comes.TargetSettlement = null; } else l.Heads(comes, Dale);
                     Hours(l, 1);
                     turns.Add(Show(SaferPull.Of(me.Id)));
                 }
@@ -1569,6 +1812,9 @@ namespace SmokeTest
                 Check(on && !(odds > 0.1) && p?.Hours == 2 && Near(p.Share, 1.5, 0.02) && !Besieges(id), "besiege.pull-back-relief: whichever count gets there first: 1.5 within reach and nothing by the older one lifts it as well (by the older one " + N(odds) + "; " + Show(p) + ")");
             }
 
+            private static string Kept(string book) => (SaferNames.Call(book, "KeepForSave") as JObject)?.ToString();
+            private static void Bring(string book, string kept) => SaferNames.Call(book, "AtLoad", kept == null ? null : JObject.Parse(kept));
+
             /// <summary>The game is saved, left and loaded again with that order in force.</summary>
             private bool Again(int id, Action<JObject> changed = null)
             {
@@ -1576,7 +1822,10 @@ namespace SmokeTest
                 if (saved == null) return false;
                 saved = JObject.Parse(saved.ToString());
                 changed?.Invoke(saved);
+                string sights = Kept("SightBook"), hosts = Kept("HostBook");
                 Load();
+                Bring("SightBook", sights);
+                Bring("HostBook", hosts);
                 return Runner.Resume(saved, null) == null && Goes(id);
             }
 
@@ -1613,8 +1862,12 @@ namespace SmokeTest
                     id = Camped(out l, out me, 1000, ("pull_back", 0.75));
                     kept = Again(id, j =>
                     {
+                        // the order as the older module wrote it, cut down to what a siege needs: a save keeps the definition it was given with
+                        j["def"]["json"] = "{\"tool\":\"besiege\",\"kind\":\"tool\",\"about\":\"x\",\"at\":\"enemy_fort\",\"lords\":true,\"settings\":{\"withdraw_on_relief\":[0,0,10,\"x\"]},\"init\":{\"camp_at\":\"-1\"},\"start\":\"siege\",\"states\":{\"siege\":{\"about\":\"x\",\"do\":\"besiege at\","
+                                           + "\"when\":[{\"if\":\"ours(at)\",\"go\":\"over\"},{\"if\":\"besieging and camp_at < 0\",\"go\":\"siege\",\"set\":{\"camp_at\":\"now\"}}]},\"over\":{\"about\":\"x\",\"end\":\"free\"}}}";
+                        j["state"] = "siege";
                         foreach (string part in new[] { "settings", "order.settings", "memory" })
-                            if (j.SelectToken(part) is JObject o) foreach (JProperty x in o.Properties().Where(x => x.Name == "pull_back" || x.Name == "near_hours").ToList()) x.Remove();
+                            if (j.SelectToken(part) is JObject o) foreach (JProperty x in o.Properties().Where(x => x.Name.StartsWith("pull_") || x.Name == "near_hours" || x.Name == "food_home").ToList()) x.Remove();
                     });
                     Comes(l, 9000);
                     Hours(l, 6);
@@ -2122,12 +2375,12 @@ namespace SmokeTest
                 // two become one, and one becomes two
                 NoBook();
                 l = Land(0);
-                List<PartyRow> big = Ring(l, "a", 7, 500, 1300, 1200), small = Ring(l, "b", 5, 700, 1500, 1200);
+                List<PartyRow> big = Ring(l, "a", 7, 500, 1300, 1200), small = Ring(l, "b", 5, 800, 1500, 1200);
                 for (int h = 0; h < 60; h++) { Note(l); l.Hour++; }
                 foreach (PartyRow p in small) p.X = 1300;
                 Note(l);
                 SaferHost both = Hosts(l).SingleOrDefault();
-                Check(both != null && Near(both.Strength, 7000, 1) && Near(both.Before, 3500, 1) && both.HoursBefore >= 42 && both.HoursBefore <= 48, "reports.host-grew: two hosts became one of twelve lords: the host of that hour is the one that had most of them, 3,500 strong (" + both + ")");
+                Check(both != null && Near(both.Strength, 7500, 1) && Near(both.Before, 3500, 1) && both.HoursBefore >= 42 && both.HoursBefore <= 48, "reports.host-grew: two hosts became one of twelve lords: the host of that hour is the one that had most of them, 3,500 strong, though the other was stronger (" + both + ")");
                 foreach (PartyRow p in small) p.Strength = 720;
                 for (int h = 0; h < 60; h++) { l.Hour++; Note(l); }
                 foreach (PartyRow p in small) p.X = 1500;
@@ -2207,7 +2460,7 @@ namespace SmokeTest
                 SaferHost before = Hosts(l).SingleOrDefault();
                 Check(kept != null && KeptBook() is JObject later && JObject.Parse(kept) is JObject, "contract Counting: the book is kept as an object for the save");
 
-                void Loaded(string book) { Load(); NoBook(); LoadBook(book == null ? null : JObject.Parse(book)); l.Hour = saved; }
+                void Loaded(string book) { Load(); LoadBook(book == null ? null : JObject.Parse(book)); l.Hour = saved; }
                 bool All(int hours, double each, out string wrong)
                 {
                     wrong = null;
@@ -2320,6 +2573,7 @@ namespace SmokeTest
                 Files.FlushAll();
                 JObject saved = JObject.Parse(File.ReadAllText(file));
                 Check(saved["hosts"] is JObject, "contract Counting: a save's orders file has the field hosts (" + (saved["hosts"]?.Type.ToString() ?? "none") + ")");
+                Check(saved["sightings"] is JObject, "contract Counting: and the field sightings (" + (saved["sightings"]?.Type.ToString() ?? "none") + ")");
                 Load();
                 NoBook();
                 LoadBook(saved["hosts"] as JObject);
@@ -2353,6 +2607,10 @@ namespace SmokeTest
                 SaferLand l = me.Land(0);
                 List<PartyRow> g = Ring(l, "a", 6, 700, 1300, 1200);
                 for (int i = 0; i < 30; i++) { Note(l); l.Hour++; }
+                PartyRow gone = l.Off(l.Enemy("gone", "Faramir", 700), 10, 90);
+                l.Pass(5);
+                l.Hidden.Add(gone.Id);
+                l.Seen.Clear();
                 double at = l.Hour;
                 CarryOn.Write(CarryOn.FileFor(Paths.Data(Bridge.CampaignId), "SAFER"), "SAFER", at, "load", new List<JObject>(), new List<JObject>());
                 CarryOn.Write(CarryOn.FileFor(Paths.Data(Bridge.CampaignId), "BARE"), "BARE", at, "load", new List<JObject>(), new List<JObject>());
@@ -2360,18 +2618,23 @@ namespace SmokeTest
                 Files.FlushAll();
                 JObject o = JObject.Parse(File.ReadAllText(bare));
                 o.Remove("hosts");
+                o.Remove("sightings");
                 File.WriteAllText(bare, o.ToString());
                 foreach (PartyRow p in g) Is(p, 900);
-                for (int i = 0; i < 12; i++) { Note(l); l.Hour++; }
+                for (int i = 0; i < 4; i++) { Note(l); l.Hour++; }
                 foreach (var (save, due) in new[] { ("SAFER", 4200.0), ("BARE", double.NaN) })
                 {
                     me.Load();
                     CarryOn.AtLoad(save, at);
                     Background.Ask(() => true, 20000, out _);   // what the load left to the helper
                     l.Hour = at;
+                    SaferReach r = Reach(l);
+                    lines.Add((save == "SAFER" ? r.Lords == 1 && Near(r.Who[0].SeenAgo, 5, 0.01) : r.Lords == 0) ? "+orders.sightings-kept: " + (save == "SAFER" ? "the save is loaded as the game does it: Faramir, last seen five hours before it, is known again" : "a save that knows no sightings: nobody out of sight is known")
+                              + " (" + r + ")" : "-orders.sightings-kept: loaded as the game does it, the save " + save + " has Faramir where he was last seen, or not, as it knew it (" + r + ")");
+                    lines.Add((Brain.Get("orcs").LastSeen.Count == 0 ? "+" : "-") + "orders.sightings-kept: and what the older rules go by begins empty, as before (" + save + ": " + string.Join(", ", Brain.Get("orcs").LastSeen.Keys) + ")");
                     Note(l);
                     SaferHost h = Hosts(l).SingleOrDefault();
-                    lines.Add((h != null && (double.IsNaN(due) ? double.IsNaN(h.Before) : Near(h.Before, due, 1) && Near(h.HoursBefore, 30, 0.01)) ? "+" : "-") + "reports.host-kept: "
+                    lines.Add((h != null && (double.IsNaN(due) ? double.IsNaN(h.Before) : Near(h.Before, due, 1) && Near(h.HoursBefore, 35, 0.01)) ? "+" : "-") + "reports.host-kept: "
                               + (save == "SAFER" ? "the save is loaded as the game does it: the hosts from before are back" : "a save whose file knows no hosts is loaded the same way: nothing from before is known, nor from the game that was left") + " (" + h + ")");
                 }
                 return lines;
@@ -2439,6 +2702,7 @@ namespace SmokeTest
                     Note(l);
                     World w = l.Look();
                     List<string> lines = Lines(w);
+                    if (named) Check(lines.All(x => !Regex.IsMatch(x, "NaN|Infinity|∞")), "reports.host-grew: in the first hour, when nothing from before is known, the line has no number that is none (" + string.Join(" / ", lines) + ")");
                     Check(SaferHost.Of(w).Count == 1 && lines.Count == (named ? 1 : 0), "reports.host-march: " + what + (named ? " is named" : " isn't named, though it is there") + " (" + lines.Count + " lines: " + string.Join(" / ", lines) + ")");
                 }
                 void Off(SaferLand l, List<PartyRow> g, double hours, double angle, double x, double y) { foreach (PartyRow p in g) l.Off(p, hours, angle, x, y); }
@@ -2674,7 +2938,7 @@ namespace SmokeTest
                 PartyRow me = l.Ours("me", "Grishnakh", 1000, SaferLand.DaleX - 2, SaferLand.DaleY);
                 l.Inside[Dale] = (10, 7, 0, 0);
                 l.Camp(Dale, me);
-                void Hour() { Diag.Hours = l.Hour; Brain.OnHour(l.Shot()); l.Pass(); }
+                void Hour() { Diag.Hours = l.Hour; Brain.OnHour(l.Shot()); l.Hour++; }
                 Hour();
                 int id = Give(l, me, "besiege", Dale, ("pull_back", 0.75));
                 for (int i = 0; i < 14; i++) Hour();   // until its first message has gone unanswered long enough not to hold back another
