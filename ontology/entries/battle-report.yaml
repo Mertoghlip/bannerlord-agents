@@ -52,31 +52,32 @@
   version: 0.44.0
 - id: battle-report.together
   kind: rule
-  says: The report goes out as soon as the commander's words are there, both parts together. When they aren't there a set time after the battle's end, code's part goes alone.
-  uses: [battle-report.words-wait, battle-report.two-parts]
-  because: [battle-report.look-back-takes]
-  note: Settled by the battle agent's chat on Dec 30, 2026, with the command center.
+  says: "The report goes at the realm's next hour on the map after the battle, and nothing holds it back. If the commander's words are there by then, both parts go together. Else code's part goes alone."
+  uses: [battle-report.two-parts]
+  because: [battle-report.look-back-takes, battle-report.hours-fly]
+  note: "Settled anew by the command center on Dec 30, 2026, on the campaign agents' reading: before that code's part waited a minute and a half for the words, which is half a day or more on the map."
 - id: battle-report.words-wait
   kind: setting
-  says: How long after a battle's end its report goes out without the commander's words.
-  value: 90
-  min: 0
-  max: 600
-  unit: seconds
-  note: By the clock on the wall.
+  says: How long the commander's words on a battle that wasn't won may lie before they wake the realm's agent by themselves.
+  value: 6
+  min: 1
+  max: 48
+  unit: hours
+  note: Hours of the map, from when they came.
+- id: battle-report.hours-fly
+  kind: fact
+  says: While I travel, a minute and a half on the clock is 13 hours of the map or more, and two days in fast-forward.
+  known_from: read
+  where: Campaign.TickMapTime; at the pace my game is set to
+  version: 1.4.8
 - id: battle-report.words-later
   kind: rule
-  says: Words that come after code's part has gone go along with the next message to the realm's agent. They never wake it.
-  uses: [battle-report.together]
-  note: Settled by the battle agent's chat on Dec 30, 2026, with the command center.
-- id: battle-report.message-first
-  kind: rule
-  says: When a message goes to the realm's agent for another reason before the report is due, code's part goes along with it, so that the agent never answers without knowing of the battle.
-  uses: [battle-report.together]
-  note: "Settled by the battle agent's chat on Dec 30, 2026: the news lines the report replaces would have been in that message. With the map in fast-forward many hours pass in the time the report waits."
+  says: "Words that come after code's part has gone go along with the next message. For a battle that wasn't won they wake the realm's agent themselves when no message has gone within a set time. For a won one they never do."
+  uses: [battle-report.together, battle-report.words-wait]
+  note: "Settled anew by the command center on Dec 30, 2026: the reasons are what my words asked for."
 - id: battle-report.wakes
   kind: rule
-  says: A battle that is lost, broken off or without a winner wakes the realm's agent, once. The report on a won one stands in its next message.
+  says: A battle that is lost, broken off or without a winner wakes the realm's agent with its report. The report on a won one stands in its next message.
   uses: [battle-report.ending, battle-report.goes-up, wakes.listed]
   because: [battle-word.talk]
   note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center. Until now a battle won at a heavy price woke it at once too; that ends for battles its commander reports on."
