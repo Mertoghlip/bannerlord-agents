@@ -159,7 +159,7 @@ namespace SmokeTest
             private Action<Snapshot> _more;
             private SiegeRow _siege;            // our siege of Dale
             private string _camp;               // who leads the enemy's siege camp at Orc Castle (null: no siege there)
-            private double _hour = 640000, _from, _fixed = double.NaN, _westX = WestX, _garrison, _militia, _orcGarrison, _food = -1;
+            private double _hour = 640000, _from, _fixed = double.NaN, _westX = WestX, _garrison, _garrisonMen, _militia, _orcGarrison, _food = -1;
             private bool _peace, _seen;
             private int _id = 41000, _id0 = 41000, _read, _loadAt = -1, _loads;
             private PartyRow _me;
@@ -196,6 +196,7 @@ namespace SmokeTest
                 s.Campaign = "smoketest-safer";
                 Add(s, Fort(Dale, "Dale", "town", "player_k", DaleX, DaleY, _garrison));
                 s.SettlementById[Dale].Militia = (int)_militia;
+                if (_garrisonMen > 0) s.SettlementById[Dale].Garrison = (int)_garrisonMen;
                 s.SettlementById[Dale].MilitiaStrength = (float)_militia;
                 Add(s, Fort(West, "West Keep", "castle", "orcs", _westX, DaleY, 500));
                 Add(s, Fort(Far, "Far Keep", "castle", "orcs", _westX - 25, DaleY, 2000));
@@ -259,11 +260,14 @@ namespace SmokeTest
                 _released.Clear();
                 _words.Clear();
                 _trace.Clear();
+                _heldHours.Clear();
                 _more = null;
                 _siege = null;
                 _camp = null;
                 _westX = WestX;
                 _garrison = 10;
+                _garrisonMen = 0;
+                _atCamp = null;
                 _militia = 0;
                 _orcGarrison = 600;
                 _food = -1;
@@ -287,11 +291,17 @@ namespace SmokeTest
 
             private void Look()
             {
+                bool held = AnyHeld;
                 Diag.Hours = _hour;
                 Brain.Decide(Picture());
                 _seen = true;
                 Hear();
+                if (held || AnyHeld) _heldHours.Add((int)(_hour - _from));
             }
+
+            /// <summary>The hours of this world in which a storm of ours is held: what is told of the siege then also says by what and why (besiege.held-said), which the older code didn't.</summary>
+            private readonly HashSet<int> _heldHours = new HashSet<int>();
+            private bool AnyHeld => _storm.Values.Any(x => x?.Hold == true);
 
             /// <summary>What the orders have told since the last time.</summary>
             private void Hear()
@@ -471,27 +481,42 @@ namespace SmokeTest
                 _siege.WallSections = new List<float> { down ? 0 : 1, down ? 0 : 1 };
             }
 
+            private BattleRow _atCamp;
+
             /// <summary>
             /// A battle is fought at our camp before Dale from this hour on (storm, sally, outside), or is over (null), as the hour's picture shows it: a relief that strikes the camp fights there itself, and that
-            /// battle outside the walls names no castle or town.
+            /// battle outside the walls names no castle or town. One that joins a storm turns that very battle into one outside the walls.
             /// </summary>
             private void Fight(string kind, params PartyRow[] relief)
             {
-                foreach (string id in _battles.Where(b => b.Key == "camp battle").SelectMany(b => b.Attackers.Parties.Concat(b.Defenders.Parties)).ToList()) if (_parties.FirstOrDefault(p => p.Id == id) is PartyRow was) was.InBattle = false;
-                _battles.RemoveAll(b => b.Key == "camp battle");
+                if (_atCamp != null) foreach (string id in _atCamp.Attackers.Parties.Concat(_atCamp.Defenders.Parties).ToList()) if (_parties.FirstOrDefault(p => p.Id == id) is PartyRow was) was.InBattle = false;
+                bool turned = kind == "outside" && _atCamp?.Kind == "siege";
+                BattleRow storm = _atCamp;
+                _battles.Remove(_atCamp);
+                _atCamp = null;
                 _siege.CampBattle = kind;
                 _siege.Storming = kind == "storm";
-                List<PartyRow> ours = _parties.Where(p => p.Besieging == Dale).ToList();
+                List<PartyRow> ours = _parties.Where(p => p.Besieging == Dale).ToList(), inside = _parties.Where(p => p.InSettlement == Dale).ToList();
                 foreach (PartyRow p in ours.Concat(relief)) p.InBattle = kind != null;
                 if (kind == null) return;
-                BattleSideRow Side(string leader, string faction, double men, IEnumerable<PartyRow> who) => new BattleSideRow { Leader = leader, Faction = faction, Healthy = (int)men, StartHealthy = (int)men, Parties = who.Select(p => p.Id).ToList() };
-                BattleSideRow camp = Side(_siege.Besieger, "orcs", ours.Sum(p => p.Men), ours), walls = Side(Dale, "player_k", _garrison + _militia, new PartyRow[0]), them = Side(relief.FirstOrDefault()?.Id, "player_k", relief.Sum(p => p.Men), relief);
-                walls.SettlementLed = true;
-                _battles.Add(new BattleRow
+                BattleSideRow Side(string leader, string faction, double men, double strength, IEnumerable<PartyRow> who) => new BattleSideRow
                 {
-                    Key = "camp battle", Kind = kind == "storm" ? "siege" : kind == "sally" ? "sally" : "siege_outside", Settlement = kind == "outside" ? null : Dale, Town = true, X = 397, Y = DaleY, StartHours = _hour,
-                    Attackers = kind == "storm" ? camp : kind == "sally" ? walls : them, Defenders = kind == "storm" ? walls : camp
-                });
+                    Leader = leader, Faction = faction, Healthy = (int)men, StartHealthy = (int)men, Power = (float)(strength / Math.Max(1, men)), Parties = who.Select(p => p.Id).ToList()
+                };
+                double walled = _garrisonMen > 0 ? _garrisonMen : _garrison;
+                BattleSideRow camp = Side(_siege.Besieger, ours[0].Faction, ours.Sum(p => p.Men), ours.Sum(p => p.Strength), ours);
+                BattleSideRow walls = Side(Dale, "player_k", walled + inside.Sum(p => p.Men), _garrison + inside.Sum(p => p.Strength), inside), them = Side(relief.FirstOrDefault()?.Id, "player_k", relief.Sum(p => p.Men), relief.Sum(p => p.Strength), relief);
+                walls.SettlementLed = true;
+                if (turned) them = Side(Dale, "player_k", walls.Healthy + them.Healthy, walls.Healthy * (double)walls.Power + them.Healthy * (double)them.Power, inside.Concat(relief));
+                bool weAttack = kind == "storm" || turned;
+                BattleSideRow attack = weAttack ? camp : kind == "sally" ? walls : them;
+                _atCamp = new BattleRow
+                {
+                    Kind = kind == "storm" ? "siege" : kind == "sally" ? "sally" : "siege_outside", Settlement = kind == "outside" ? null : Dale, Town = kind != "outside", X = 397, Y = DaleY, StartHours = turned ? storm.StartHours : _hour,
+                    Attackers = attack, Defenders = weAttack ? (kind == "storm" ? walls : them) : camp
+                };
+                _atCamp.Key = turned ? storm.Key : attack.Leader + "@" + _hour.ToString("0.00", CultureInfo.InvariantCulture);
+                _battles.Add(_atCamp);
             }
 
             /// <summary>A storm begun now, run ahead as the realm itself does it.</summary>
@@ -505,7 +530,7 @@ namespace SmokeTest
             private static List<SaferWord> Of(IEnumerable<SaferWord> all, string news, string reason = null) => all.Where(w => w.News == news && (reason == null || w.Reason == reason)).ToList();
             private static List<SaferWord> New(IEnumerable<SaferWord> all) => all.Where(w => w.News != null).ToList();
             /// <summary>What another unit of these rules tells of (an order or a storm that hasn't begun, a lord who can't come) isn't counted here.</summary>
-            private static List<SaferWord> Mine(IEnumerable<SaferWord> all) => New(all).Where(w => w.News != "not_begun" && w.News != "storm_not_begun" && w.News != "storm_begun" && w.News != "lord_lost").ToList();
+            private static List<SaferWord> Mine(IEnumerable<SaferWord> all) => New(all).Where(w => w.News != "not_begun" && w.News != "storm_not_begun" && w.News != "storm_begun" && w.News != "lord_lost" && w.News != "camp_attacked").ToList();
             private static string Say(IEnumerable<SaferWord> told) => told.Any() ? "told: " + string.Join(" / ", told.Select(w => (w.News != null ? "[" + w.News + " " + (w.Reason ?? "-") + ", " + w.Party + ", " + w.Place + "] " : "") + w.Text)) : "told nothing";
             private static bool Names(string text, params string[] names) => names.All(n => text.IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0);
             private static bool Once(List<SaferWord> told, string news, string reason, string party, string place) =>
@@ -628,6 +653,7 @@ namespace SmokeTest
                 Part("besiege, storms instead", SiegeStorms);
                 Part("besiege, a battle at the camp", SiegeBattle);
                 Part("besiege, my camp", SiegeMine);
+                Part("besiege, the camp is attacked", CampAttacked);
                 Part("besiege, hunger", SiegeHungry);
                 Part("besiege, grain on its way", SiegeGrain);
                 Part("besiege, what is told", SiegeTold);
@@ -760,6 +786,16 @@ namespace SmokeTest
                     Check(first == 0 && below == 0 && again == 0, "orders.limit-met: the limit is reached for two hours, then for one hour the 1,500 " + how + ", then for two hours again: that is never three hours running, and he stays (left at " + first + ", " + below + ", " + again + "; " + Did(id) + ")");
                     Check(third == 1, "orders.limit-met: and at the third hour since it began anew he lifts the siege (" + Did(id) + ")");
                 }
+                // each look counts as one, also after a jump of several hours
+                Fresh();
+                int jumps = Camped(null, ("pull_back", 1));
+                Stands(Enemy("one", "Halbarad", 1500), 10);
+                int j1 = Lifts(jumps, 1);
+                _hour += 7;
+                int j2 = Lifts(jumps, 1);
+                _hour += 5;
+                int j3 = Lifts(jumps, 1);
+                Check(j1 + j2 == 0 && j3 == 1, "orders.limit-met: three looks with seven and five hours jumped over between them: he lifts the siege at the third look, not before (" + j1 + ", " + j2 + ", " + j3 + "; " + Did(jumps) + ")");
                 // two hours at a time, again and again
                 Fresh();
                 int run = Camped(null, ("pull_back", 1));
@@ -787,7 +823,7 @@ namespace SmokeTest
                 foreach (double standing in new[] { 10d, -20 })
                 {
                     var did = new List<string>[2];
-                    int[] news = new int[2];
+                    int[] news = new int[2], warned = new int[2];
                     int lifts = 0, id = 0;
                     for (int i = 0; i < 2; i++)
                     {
@@ -796,12 +832,24 @@ namespace SmokeTest
                         if (standing < 0) Heads(foe, Dale);
                         id = i == 0 ? Besiege() : Besiege(("pull_back", 0.5));
                         did[i] = Lays(id, 40);
-                        news[i] = Of(Said(), "pulled_back").Count;
+                        List<SaferWord> way = Said();
+                        news[i] = Of(way, "pulled_back").Count;
+                        warned[i] = way.Count(w => w.News == null);
                         if (i == 1) lifts = Lifts(id, 6);
                     }
                     string who = standing > 0 ? "5,000 who stand ten hours from Dale" : "5,000 on their way to Dale";
                     Check(did[0].SequenceEqual(did[1]) && did[1].Any(d => d == "besiege " + Dale) && news[1] == 0, "besiege.pulls-back: with pull_back 0.5 and " + who + " he rides there and lays the siege just as without the option, and nothing is told of pulling back (with: " + string.Join("; ", did[1].Distinct()) + "; without: " + string.Join("; ", did[0].Distinct()) + "; " + news[1] + " told)");
-                    Check(lifts >= 1 && lifts <= 4 && Withdraws(id, West), "besiege.pulls-back: once that camp stands the limit counts, and he lifts the siege after its three hours at the latest (at look " + lifts + "; " + Did(id) + ")");
+                    if (standing < 0) Check(warned[0] == 1 && warned[1] == 0, "besiege.warned: on his way to a place a relief is coming to, the agent is warned of an order without any bar, and not of one with pull_back, which has one (" + warned[0] + " and " + warned[1] + " told)");
+                    Check(lifts >= 3 && lifts <= 4 && Withdraws(id, West), "besiege.pulls-back: the hours count from when that camp stands, and he lifts the siege after three of them (at look " + lifts + "; " + Did(id) + ")");
+                }
+                // how strong those within reach are stands in the answer to the order
+                foreach (bool named in new[] { true, false })
+                {
+                    Fresh();
+                    Stands(Enemy("one", "Halbarad", 1730), 10);
+                    int id = named ? Besiege(("pull_back", 2)) : Besiege();
+                    string note = Runner.TakeReceiptNote(id) ?? "";
+                    Check(named ? Has(note, 1730) || Has(note, 173) || Has(note, 1.73, 0.011) : note == "", "besiege.pulls-back: 1,730 stand within a day of Dale: the answer to an order " + (named ? "with pull_back says how strong they are" : "without it says what it said before, nothing") + " (" + (note == "" ? "nothing" : note) + ")");
                 }
                 // at the walls, and no camp yet
                 Fresh();
@@ -842,7 +890,7 @@ namespace SmokeTest
                 bool at0 = !Besieges(run), at1 = Lifts(run, 1) == 1 || at0;
                 int then = at1 ? 0 : Lifts(run, 5);
                 Check(!at0 && !at1, "besiege.not-too-early: the camp has just been set up with less than half of our side in it and his limit is reached: he doesn't lift the siege in its first hour (" + Did(run) + ")");
-                Check(then >= 1 && then <= 5, "besiege.not-too-early: he does once it has stood two hours and the limit is met (" + then + " looks later; " + Did(run) + ")");
+                Check(then >= 3 && then <= 4, "besiege.not-too-early: once it has stood two hours the limit counts, and he does after three hours more (" + then + " looks later; " + Did(run) + ")");
             }
 
             private void SiegeBothCounts()
@@ -1167,6 +1215,30 @@ namespace SmokeTest
                     }
                     else Check(safe && n == 3, "besiege.storms-instead: his limit is met, but " + what + ": no storm comes first, and he pulls back at the third look (" + (safe ? "" : "the storm isn't safe; ") + "at look " + n + "; " + Did(id) + ")");
                 }
+                // whatever keeps the camp from storming now: the game's commander decides, whole realms could come first, the preparations aren't done, its leader has no order
+                foreach (string what in new[] { "the storm is left to the game's commander", "every lord of Dale's realm could be there before a storm's end, and the agent hasn't decided", "the preparations take another day", "the camp's leader has no siege order" })
+                {
+                    Fresh();
+                    int id = what.Contains("leader") ? InShagrats(out _, null, ("pull_back", 0.8)) : Camped(null, what.Contains("commander") ? S(("pull_back", 0.8), ("storm", 0)) : S(("pull_back", 0.8)));
+                    Ready();
+                    if (what.Contains("realm")) for (int d = 60; Ahead().Hours < 10 && d < 900; d += 20) Ready(d);   // long enough for a lord from Esgaroth, and over before the enemies within reach come
+                    bool far = Safely(what.Contains("leader") ? 3700 : 900);
+                    if (what.Contains("preparations")) { _siege.Prep = 0; _siege.PrepRate = 1 / 24f; }
+                    if (what.Contains("realm")) { _holder[Fornost] = "orcs"; far = Ahead().WholeRealm && Ahead().Clear(0.25); }
+                    int n = Lifts(id, 5);
+                    Check(far && n == 3, "besiege.storms-instead: the walls are down and the guard finds a storm safe, but " + what + ": the camp doesn't storm now, so he pulls back at the third look (" + (far ? "" : "not the case that was meant; ") + "at look " + n + "; " + Did(id) + ")");
+                }
+                // hunger goes on counting beside it
+                Fresh();
+                int hungry = Camped(null, ("pull_back", 0.8), ("food_home", 1));
+                Ready();
+                bool fine = Safely(900);
+                Said();
+                int waits = Lifts(hungry, 4);
+                Food(_me, 0);
+                int leaves = Lifts(hungry, 1);
+                List<SaferWord> says = Mine(Said());
+                Check(fine && waits == 0 && leaves == 1 && says.Count == 1 && says[0].News == "hungry_home", "besiege.storms-instead: the camp is to storm instead, and then his food is gone: he goes home for hunger at once (left at " + waits + ", " + leaves + "; " + Say(says) + ")");
                 // the guard finds it unsafe
                 Fresh();
                 int run = Camped(null, ("pull_back", 0.8));
@@ -1265,7 +1337,7 @@ namespace SmokeTest
                     Fight(null, foe1);
                     At(foe1, 404, 404);
                     int after = Lifts(id, 5);
-                    Check(after >= 1 && after <= 4 && Mine(Said()).Count == 1, "besiege.pulls-back: that battle is over and the relief still stands there: the limit counts again, and he pulls back, after three hours at the latest (at look " + after + "; " + Did(id) + ")");
+                    Check(after >= 3 && after <= 4 && Mine(Said()).Count == 1, "besiege.pulls-back: that battle is over and the relief still stands there: the hours before it and in it don't count, and he pulls back after three more (at look " + after + "; " + Did(id) + ")");
                 }
                 // the limit alone, after a storm that was fought instead
                 Fresh();
@@ -1279,7 +1351,7 @@ namespace SmokeTest
                 WallsDown(false);
                 int at = Lifts(run, 6);
                 Check(safe && early == 0 && fought == 0, "besiege.storms-instead: the storm begins within the six hours and is fought for twelve: nobody leaves it (left at " + early + ", " + fought + "; " + Did(run) + ")");
-                Check(at >= 1 && at <= 4, "besiege.pulls-back: it is lost, the walls are up again and the enemies still there: the limit counts again, and he pulls back after three hours at the latest (at look " + at + "; " + Did(run) + ")");
+                Check(at >= 3 && at <= 4, "besiege.pulls-back: it is lost, the walls are up again and the enemies still there: the hours in the battle don't count, and he pulls back after three more (at look " + at + "; " + Did(run) + ")");
                 // reached only while the battle was fought
                 Fresh();
                 run = Camped(null, ("pull_back", 0.8));
@@ -1325,9 +1397,21 @@ namespace SmokeTest
                     int n = Lifts(id, 5);
                     Hours(3);
                     told = Mine(Said());
-                    Check(n >= 1 && n <= (food == 0 ? 2 : 4), "besiege.my-camp: I am gone from the camp: from the next hour on " + (food == 0 ? "his food" : "his limit") + " counts again, and he leaves (at look " + n + "; " + Did(id) + ")");
+                    Check(n >= (food == 0 ? 1 : 3) && n <= (food == 0 ? 2 : 4), "besiege.my-camp: I am gone from the camp: from the next hour on " + (food == 0 ? "his food" : "his limit") + " counts again, and he leaves (at look " + n + "; " + Did(id) + ")");
                     Check(told.Count(w => w.Party == Me) == 1 && !Besieges(other), "besiege.my-camp: the agent is told of it once, and Radbug, whose numbers are the same, leaves too (" + Say(told) + "; Radbug: " + Did(other) + ")");
                 }
+                // the older bar is a number somebody named before there was any of this: it acts there as it did
+                Fresh();
+                PartyRow leads = Ours("shagrat", "Shagrat", 3000, 396, DaleY);
+                ILead(leads);
+                Look();
+                int old = Besiege(("withdraw_on_relief", 1), ("pull_back", 0.05));
+                Until(() => Besieges(old), 3);
+                Camp(leads, _me);
+                Hours(3);
+                Heads(Stands(Enemy("one", "Halbarad", 6000), 10), Dale);
+                int went = Lifts(old, 3);
+                Check(went == 1 && New(Said()).All(w => w.News != "pulled_back"), "besiege.withdraws: in a camp I lead an order's withdraw_on_relief goes on acting as before, at once (at look " + went + "; " + Did(old) + ")");
                 // I come back in time
                 Fresh();
                 PartyRow i = Ours("shagrat", "Shagrat", 3000, 396, DaleY);
@@ -1362,6 +1446,143 @@ namespace SmokeTest
                 Stands(Enemy("one", "Halbarad", 3000), 10);
                 gone = Lifts(run, 5);
                 Check(gone == 3, "besiege.my-camp: I am far away, and the camp is Grishnakh's: his limit counts (at look " + gone + "; " + Did(run) + ")");
+            }
+
+            // ---------- a battle at our camp is told ----------
+
+            private static List<SaferWord> Attacks(IEnumerable<SaferWord> all) => all.Where(w => w.News == "camp_attacked").ToList();
+
+            /// <summary>Grishnakh's camp of 820 men, 1,000 strong, with Radbug's 380 men, 430 strong; Bard's 190, 240 strong, inside with a garrison of 700, 910 strong.</summary>
+            private int Attackable(out PartyRow radbug, bool orders = true, string leadsFor = "orcs")
+            {
+                Fresh();
+                _me.Faction = leadsFor;
+                _me.Men = 820;
+                radbug = Lord("radbug", "Radbug", leadsFor, 430, 396, DaleY);
+                radbug.Men = 380;
+                Put(radbug);
+                _garrison = 910;
+                _garrisonMen = 700;
+                PartyRow bard = Enemy("in", "Bard", 240, DaleX, DaleY);
+                bard.Men = 190;
+                At(bard, DaleX, DaleY, Dale);
+                Look();
+                int id = orders ? Besiege() : 0;
+                if (orders) { Also(radbug); Until(() => Besieges(id), 3); }
+                Camp(_me, radbug);
+                Hours(3);
+                Said();
+                return id;
+            }
+
+            private PartyRow Striker(string id, string name, int men, double strength) { PartyRow p = Enemy(id, name, strength, 399, 401); p.Men = men; return p; }
+
+            private void Attacked(string what, List<SaferWord> told, string[] who, double[] ours, double[] theirs, string leader = Me)
+            {
+                string say = " (" + Say(told) + ")", text = told.Count == 1 ? told[0].Text : "";
+                Check(Once(told, "camp_attacked", null, leader, Dale), "besiege.camp-attacked: " + what + ": the agent is told at once and once, as camp_attacked without a reason, of the camp's leader at Dale" + say);
+                Check(who.Any(n => Names(text, n)), "besiege.camp-attacked: " + what + ": who attacks" + say);
+                Check(Has(text, ours[0]) && Has(text, theirs[0]), "besiege.camp-attacked: " + what + ": the men of both sides, " + N(ours[0]) + " and " + N(theirs[0]) + say);
+                Check(Has(text, ours[1], 2) && Has(text, theirs[1], 2), "besiege.camp-attacked: " + what + ": and their strength, " + N(ours[1]) + " and " + N(theirs[1]) + say);
+            }
+
+            private void CampAttacked()
+            {
+                double[] us = { 1200, 1430 };
+                // enemies strike the camp
+                int id = Attackable(out PartyRow radbug);
+                PartyRow foe = Striker("one", "Halbarad", 1310, 1560);
+                Fight("outside", foe);
+                Hours(1);
+                Attacked("Halbarad strikes the camp", Attacks(Said()), new[] { "Halbarad" }, us, new[] { 1310d, 1560 });
+                Hours(6);
+                PartyRow two = Striker("two", "Elladan", 300, 350);
+                _atCamp.Attackers.Parties.Add(two.Id);
+                _atCamp.Attackers.Healthy += 300;
+                two.InBattle = true;
+                Hours(20);
+                Check(Attacks(Said()).Count == 0, "besiege.camp-attacked: that battle goes on for a day, and Elladan joins it: it isn't told again");
+                // over, and another one
+                two.InBattle = false;
+                Fight(null, foe);
+                At(foe, 440, 400);
+                At(two, 440, 401);
+                Hours(3);
+                Check(Attacks(Said()).Count == 0, "besiege.camp-attacked: it is over: nothing is told of an attack");
+                At(foe, 399, 401);
+                Fight("outside", foe);
+                Hours(1);
+                Attacked("Halbarad strikes the camp a second time", Attacks(Said()), new[] { "Halbarad" }, us, new[] { 1310d, 1560 });
+                // the defenders come out
+                Attackable(out radbug);
+                Fight("sally");
+                Hours(1);
+                List<SaferWord> told = Attacks(Said());
+                Attacked("the defenders of Dale come out", told, new[] { "Bard", "defender", "garrison", "sall", "inside" }, us, new[] { 890d, 1150 });
+                Hours(8);
+                Check(Attacks(Said()).Count == 0, "besiege.camp-attacked: and not again while it is fought");
+                // our own storm, and a relief that turns it
+                Attackable(out radbug);
+                Ready(700);
+                Fight("storm");
+                Hours(5);
+                Check(Attacks(Said()).Count == 0, "besiege.camp-attacked: our own storm is fought for five hours: nothing is told of an attack");
+                foe = Striker("one", "Halbarad", 1310, 1560);
+                Fight("outside", foe);
+                Hours(1);
+                told = Attacks(Said());
+                Attacked("Halbarad joins our storm, which becomes a battle outside the walls", told, new[] { "Halbarad" }, us, new[] { 2200d, 2710 });
+                Hours(8);
+                Check(Attacks(Said()).Count == 0, "besiege.camp-attacked: and not again while it is fought");
+                // a camp I lead, and one whose lords hold no order
+                Attackable(out radbug);
+                ILead(_me);
+                Fight("outside", Striker("one", "Halbarad", 1310, 1560));
+                Hours(1);
+                Attacked("Halbarad strikes a camp I lead", Attacks(Said()), new[] { "Halbarad" }, us, new[] { 1310d, 1560 });
+                Attackable(out radbug, orders: false);
+                Fight("outside", Striker("one", "Halbarad", 1310, 1560));
+                Hours(1);
+                Check(Attacks(Said()).Count == 1, "besiege.camp-attacked: Halbarad strikes a camp of ours whose lords hold no order: told all the same");
+                // somebody else's camp, and a battle that isn't at the camp
+                Attackable(out radbug, orders: false, leadsFor: "dg");
+                Fight("outside", Striker("one", "Halbarad", 1310, 1560));
+                Hours(4);
+                Check(Attacks(Said()).Count == 0, "besiege.camp-attacked: Halbarad strikes Dol Guldur's camp, an ally's: nothing is told of it as ours");
+                Besieged(1113);
+                PartyRow at = _parties[0], other = _parties[1];
+                At(_me, 102, 102);
+                foreach (PartyRow p in new[] { _me, at, other }) p.InBattle = true;
+                _battles.Add(new BattleRow
+                {
+                    Key = Me + "@" + _hour, Kind = "siege_outside", X = 101, Y = 102, StartHours = _hour, Attackers = new BattleSideRow { Leader = Me, Faction = "orcs", Healthy = 1113, Parties = { Me } }, Defenders = new BattleSideRow { Leader = at.Id, Faction = "player_k", Healthy = 1013, Parties = { at.Id, other.Id } }
+                });
+                Relieve(_me);
+                Hours(4);
+                Check(Attacks(Said()).Count == 0, "besiege.camp-attacked: we strike the enemy's camp before Orc Castle: that is no attack on a camp of ours");
+                Attackable(out radbug);
+                PartyRow muzgash = Ours("muzgash", "Muzgash", 500, 440, 440);
+                foe = Enemy("one", "Halbarad", 900, 441, 440);
+                muzgash.InBattle = foe.InBattle = true;
+                _battles.Add(new BattleRow
+                {
+                    Key = foe.Id + "@" + _hour, Kind = "field", X = 440, Y = 440, StartHours = _hour, Attackers = new BattleSideRow { Leader = foe.Id, Faction = "player_k", Healthy = 900, Parties = { foe.Id } }, Defenders = new BattleSideRow { Leader = muzgash.Id, Faction = "orcs", Healthy = 500, Parties = { muzgash.Id } }
+                });
+                Hours(4);
+                Check(Attacks(Said()).Count == 0, "besiege.camp-attacked: Halbarad fights Muzgash in the field, far from the camp: nothing is told of an attack on it");
+                // a save and a load in the middle, the storm's too
+                foreach (bool storm in new[] { false, true })
+                {
+                    Attackable(out radbug);
+                    if (storm) { Ready(700); Fight("storm"); Hours(2); }
+                    foe = Striker("one", "Halbarad", 1310, 1560);
+                    Fight("outside", foe);
+                    Hours(2);
+                    int before = Attacks(Said()).Count;
+                    for (int k = 0; k < 3; k++) { SaveAndLoad(); Hours(2); }
+                    int later = Attacks(Said()).Count;
+                    Check(before == 1 && later == 0, "besiege.camp-attacked: " + (storm ? "a relief has turned our storm" : "the camp has been struck") + ", and while it is fought the game is saved and loaded three times: told once in all (" + before + ", then " + later + ")");
+                }
             }
 
             // ---------- besiege: hunger ----------
@@ -1692,7 +1913,7 @@ namespace SmokeTest
                     if (holds)
                     {
                         Check(waited && !Strikes(id) && Goes(id), "relieve.held-by-limit: our side has 2,020, twice the camp, but " + who + " within a day are at least " + set + " of it: he doesn't set out (" + Did(id) + ")");
-                        Check(told.Count == 1 && Share(told[0].Text, reach, 2020), "relieve.held-by-limit: the agent is told once, with the " + N(reach) + " against our 2,020 (" + Say(told) + ")");
+                        Check(told.Count == 1 && told[0].News == null && told[0].Party == Me && Share(told[0].Text, reach, 2020), "relieve.held-by-limit: the agent is told once, with the " + N(reach) + " against our 2,020 (" + Say(told) + ")");
                         if (t == null) continue;
                         Off(t, 60, OrcX, OrcY, 0, 1);
                         Hours(1);
@@ -1777,13 +1998,13 @@ namespace SmokeTest
             }
 
             /// <summary>The facts of the line a waiting relief asks with, one by one (relieve.asks).</summary>
-            private void AsksLine(string entry, SaferWord w, double theirs, double[] sides, double days, params (string Name, double Hours)[] comers)
+            private void AsksLine(string entry, SaferWord w, double theirs, double[] sides, bool missing, double days, params (string Name, double Hours)[] comers)
             {
                 string text = w?.Text ?? "", say = " (" + (w == null ? "told nothing" : text) + ")";
                 double ours = sides.FirstOrDefault(o => Has(text, o) && (Has(text, theirs - o) || Has(text, 100 * o / theirs) || Has(text, 100 * theirs / o) || Has(text, 100 * (theirs - o) / theirs) || Has(text, o / theirs, 0.011) || Has(text, theirs / o, 0.011)));
                 Check(Has(text, theirs), entry + ": it names their side, " + N(theirs) + say);
-                Check(sides.Any(o => Has(text, o)), entry + ": and ours, " + N(sides[0]) + say);
-                Check(ours > 0, entry + ": and what is missing, as a strength or a share, such as " + N(theirs - sides[0]) + say);
+                Check(sides.Any(o => Has(text, o)), entry + ": and ours, all its lords together, " + N(sides[0]) + say);
+                if (missing) Check(ours > 0, entry + ": and what is missing, as a strength or a share, such as " + N(theirs - sides[0]) + say);
                 Check(Has(text, days, 1), entry + ": and how long the food inside lasts, about " + N(days) + " days" + say);
                 foreach ((string name, double hours) in comers)
                     Check(Names(text, name) && When(text, hours, _hour, Math.Max(2.5, hours * 0.08)), entry + ": and that " + name + " could still come, in about " + N(Math.Round(hours)) + " hours" + say);
@@ -1807,7 +2028,7 @@ namespace SmokeTest
                             Check(w.Reason == "waited" && w.Place == Orc && ids.Any(id => Run(id)?.Order.Party == w.Party), "contract Messages: it is asked as relief_asks, waited, of one of those lords at Orc Castle (" + Say(new[] { w }) + ")");
                             Check(Names(w.Text, "Grishnakh", "Radbug", "Gorbag"), "relieve.asks: one line for all the lords who wait to break that siege: Grishnakh, Radbug and Gorbag (" + w.Text + ")");
                             World now = Now();
-                            AsksLine("relieve.asks", w, 1013, new[] { 724d, 413, 800, 311, 1524 }, 6, ("Gorbag", now.HoursFor(now.Party("p_gorbag"), Orc)), ("Halbarad", now.HoursFor(now.Party("p_late"), Orc)));
+                            AsksLine("relieve.asks", w, 1013, new[] { 1524d, 1874 }, false, 6, ("Gorbag", now.HoursFor(now.Party("p_gorbag"), Orc)), ("Halbarad", now.HoursFor(now.Party("p_late"), Orc)));
                         }
                     }
                     string looks = string.Join(", ", asked.Select(a => a.Look));
@@ -1875,7 +2096,19 @@ namespace SmokeTest
                 int more = Of(Said(), "relief_asks", "out_of_reach").Count;
                 Check(at0 == 0 && told.Count == 1 && told[0].Reason == "out_of_reach" && told[0].Party == Me && told[0].Place == Orc, "relieve.out-of-reach: all that can still come are Grishnakh's 413 against 1,013: the agent is asked at once, not in the very hour of the order but by the second look after it, as relief_asks, out_of_reach (" + at0 + " in the first hour; " + Say(told) + ")");
                 Check(told.Count == 1 && more == 0, "relieve.out-of-reach: and not again while nothing changes, for fourteen hours (" + more + " more)");
-                AsksLine("relieve.out-of-reach", told.FirstOrDefault(), 1013, new[] { 413d }, 6);
+                AsksLine("relieve.out-of-reach", told.FirstOrDefault(), 1013, new[] { 413d }, true, 6);
+                // two lords in one line: both together, and what they lack
+                g = Besieged(413, 1013, 150, 200);
+                _food = 120;
+                PartyRow beside = Ours("beside", "Shagrat", 311, 126, 101);
+                Look();
+                Relieve(g);
+                Relieve(beside);
+                Said();
+                Hours(3);
+                told = Of(Said(), "relief_asks");
+                Check(told.Count == 1 && Names(told[0].Text, "Grishnakh", "Shagrat"), "relieve.out-of-reach: two lords who fall short together: one line names both (" + Say(told) + ")");
+                AsksLine("relieve.asks", told.FirstOrDefault(), 1013, new[] { 724d }, true, 6);
                 // somebody comes: within reach. Then he is gone: out of it again
                 PartyRow radbug = Ours("radbug", "Radbug", 900, 200, 100);
                 Off(radbug, 30, OrcX, OrcY, 1, 0);
@@ -1923,6 +2156,11 @@ namespace SmokeTest
                     told = Of(Said(), "relief_asks");
                     Check((told.Count > 0) == asked && told.Count <= 1 && told.All(w => w.Reason == "out_of_reach"), "orders.can-bring: Grishnakh's 413 against 1,013, and " + what + ": " + (asked ? "all together fall short, and the agent is asked once" : "all together are enough, and nobody is asked") + " (" + Say(told) + "; " + Did(id) + ")");
                 }
+                // ask_hours 0: never, neither for waiting nor for this
+                g = Besieged(413, 1013, 150, 200);
+                id = Relieve(g, ("ask_hours", 0));
+                Hours(20);
+                Check(Of(Said(), "relief_asks").Count == 0, "relieve.ask-hours: with ask_hours 0 the agent isn't asked either when all that can still come falls short (" + Did(id) + ")");
                 // no siege, no question
                 g = Besieged(413, 1013, 150, 200);
                 _camp = null;
@@ -2076,6 +2314,14 @@ namespace SmokeTest
                 bool anew = Goes(far) && !Told("gather_broken_off");
                 Hours(1);
                 Check(on && two && anew && Told("gather_broken_off"), "gather.pull-back: he comes within the day for two hours and turns away, then comes again: the hours are counted from each time he could be there, and at the third running it is given up (" + (two ? "" : "too early the first time; ") + (anew ? "" : "the first two hours were kept; ") + Did(far) + "; " + Say(Mine(Said())) + ")");
+                // the army has gathered and stands ready: the gathering is over, and so is its limit
+                int ready = Gathering(3, null, ("pull_back", 0.8));
+                Hours(2);
+                Attach(_b);
+                Hours(1);
+                South(Enemy("one", "Elladan", 9000), 10);
+                Hours(12);
+                Check(OnGuard(ready) == null && Mine(Said()).Count == 0, "gather.pull-back: the army has gathered and stands ready, and then 9,000 come within reach: its limit no longer counts (" + Did(ready) + ")");
                 // three hours running
                 int run = Gathering(15, Siege, ("pull_back", 0.8));
                 PartyRow foes = South(Enemy("one", "Elladan", 2000), 10);
@@ -2389,7 +2635,14 @@ namespace SmokeTest
                     go();
                     words.AddRange(Said());
                 }
-                foreach (var (news, lane) in new[] { ("pulled_back", WakeRules.Now), ("gather_broken_off", WakeRules.Now), ("relief_asks", WakeRules.Wait), ("went_home", WakeRules.Wait), ("hungry_home", WakeRules.Wait) })
+                foreach (string kind in new[] { "outside", "sally" })
+                {
+                    Attackable(out _);
+                    if (kind == "sally") Fight(kind); else Fight(kind, Striker("one", "Halbarad", 1310, 1560));
+                    Hours(1);
+                    words.AddRange(Said());
+                }
+                foreach (var (news, lane) in new[] { ("pulled_back", WakeRules.Now), ("gather_broken_off", WakeRules.Now), ("relief_asks", WakeRules.Wait), ("went_home", WakeRules.Wait), ("hungry_home", WakeRules.Wait), ("camp_attacked", WakeRules.Now) })
                 {
                     List<SaferWord> of = words.Where(w => w.News == news).ToList();
                     var got = new List<string>();
@@ -2402,7 +2655,7 @@ namespace SmokeTest
                         WakeRules.SortSelf(t, null);
                         got.Add(t.Lane);
                     }
-                    Check(got.Count > 0 && got.All(l => l == lane), "contract Messages: " + news + ", with the very words my orders use, " + (lane == WakeRules.Now ? "wakes a realm's agent at once" : "waits for the agent like other news that isn't urgent") + " (" + (got.Count == 0 ? "never told" : string.Join(", ", got.Distinct())) + ")");
+                    Check(got.Count > 0 && got.All(l => l == lane), "contract Messages: " + news + ", with the very words the agent is told, " + (lane == WakeRules.Now ? "wakes a realm's agent at once" : "waits for the agent like other news that isn't urgent") + " (" + (got.Count == 0 ? "never told" : string.Join(", ", got.Distinct())) + ")");
                 }
                 // the lines from before are sorted as they were
                 foreach (var (text, lane) in new[] { ("Grishnakh lifts the siege of Dale by your bar.", WakeRules.Now), ("A relief is coming to Dale: 3 enemy lords.", WakeRules.Now), ("Grishnakh's food runs low in the siege camp at Dale.", WakeRules.Wait), ("Grishnakh's army has formed at Orc Castle.", WakeRules.Digest) })
@@ -2464,6 +2717,7 @@ namespace SmokeTest
             private sealed class WorldRun
             {
                 public List<string> Trace;
+                public HashSet<int> Held;
                 public readonly List<string> Lines = new List<string>();   // what the orders in force say of themselves, each time it changes
                 public List<JObject> Records;
                 public bool Weak;                     // the enemies are never many times ours
@@ -2504,6 +2758,7 @@ namespace SmokeTest
                 foreach (ToolInstance t in Runner.All()) run.Ends[(t.Id - _id0).ToString()] = t.Finished ? End(t.Id) : "goes on";
                 foreach (KeyValuePair<string, string> e in run.Ends.OrderBy(e => e.Key)) Note("order " + e.Key + " " + e.Value);
                 run.Trace = _trace.ToList();
+                run.Held = new HashSet<int>(_heldHours);
                 _rules = false;
                 return run;
             }
@@ -2720,13 +2975,22 @@ namespace SmokeTest
 
             /// <summary>What one of the lines says when nothing of the new kinds is in it: these are told beside what was told before, never instead of it.</summary>
             private static List<string> Old(IEnumerable<string> trace) => trace.Where(l => !Regex.IsMatch(l, @"^\d+ tells (?!of )")).ToList();
+            private static bool Ending(string line) => Regex.IsMatch(line, @"^\d+ order ");
             private static bool IsWord(string line) => Regex.IsMatch(line, @"^\d+ tells of ");
             /// <summary>The line without its wording: its hour and whom it is about.</summary>
             private static string Bare(string line) => IsWord(line) ? line.Substring(0, line.IndexOf(": ", StringComparison.Ordinal)) : line;
 
-            private static string Differs(List<string> now, List<string> was)
+            private static int HourOf(string line) => int.Parse(line.Substring(0, line.IndexOf(' ')));
+            /// <summary>A line's first sentence.</summary>
+            private static string First(string line) { int end = line.IndexOf(". ", StringComparison.Ordinal); return end < 0 ? line : line.Substring(0, end); }
+            /// <summary>What was told in an hour with a held storm, by its first sentence alone; everything else as it stands.</summary>
+            private static List<string> ButHeld(IEnumerable<string> trace, HashSet<int> held) => trace.Select(l => IsWord(l) && held.Contains(HourOf(l)) ? First(l) : l).ToList();
+
+            /// <summary>The first line that isn't as it was, in full, though the lines may have been held against each other without their wording.</summary>
+            private static string Differs(List<string> now, List<string> was, bool bare = false)
             {
-                int d = Enumerable.Range(0, Math.Max(now.Count, was.Count)).First(k => k >= now.Count || k >= was.Count || now[k] != was[k]);
+                string On(string l) => bare ? Bare(l) : l;
+                int d = Enumerable.Range(0, Math.Max(now.Count, was.Count)).First(k => k >= now.Count || k >= was.Count || On(now[k]) != On(was[k]));
                 return "after " + (d == 0 ? "nothing" : "\"" + was[d - 1] + "\"") + " it is \"" + (d < now.Count ? now[d] : "nothing more") + "\" where it was \"" + (d < was.Count ? was[d] : "nothing more") + "\"";
             }
 
@@ -2739,14 +3003,15 @@ namespace SmokeTest
                 foreach (int order in new[] { 0, 1, 2 })
                 {
                     string name = Orders3[order];
-                    int moves = 0, words = 0, lines = 0, zeros = 0, never = 0, tried = 0, told = 0, asked = 0, fresh = 0;
+                    int moves = 0, words = 0, lines = 0, zeros = 0, never = 0, tried = 0, told = 0, held = 0, fresh = 0;
+                    var notes = new Dictionary<string, int>();
                     string firstMove = null, firstWord = null, firstLine = null, firstZero = null, firstNever = null, firstFresh = null;
                     for (int i = 0; i < Worlds(order); i++)
                     {
                         List<string> was = Lines(Packed["runs"][name + " " + i]);
                         WorldRun run = Live(order, i, Kind.Plain);
                         List<string> now = Old(run.Trace);
-                        if (!now.Select(Bare).SequenceEqual(was.Select(Bare))) { moves++; firstMove = firstMove ?? "world " + i + ", " + Differs(now.Select(Bare).ToList(), was.Select(Bare).ToList()); }
+                        if (!now.Select(Bare).SequenceEqual(was.Select(Bare))) { moves++; firstMove = firstMove ?? "world " + i + ", " + Differs(now, was, true); }
                         else
                         {
                             // a relief's own option for asking counts without being set, so only its numbers are held here, whatever else its messages say now
@@ -2754,7 +3019,9 @@ namespace SmokeTest
                             {
                                 if (!IsWord(was[k])) continue;
                                 told++;
-                                if (order == 1 ? Numbers(was[k]).Distinct().All(n => Has(now[k], n, 0.01)) : was[k] == now[k]) continue;
+                                bool hold = order == 0 && run.Held.Contains(HourOf(was[k]));
+                                if (hold) held++;
+                                if (hold ? First(was[k]) == First(now[k]) : order == 1 ? Numbers(was[k]).Distinct().All(n => Has(now[k], n, 0.01)) : was[k] == now[k]) continue;
                                 words++;
                                 firstWord = firstWord ?? "world " + i + ": \"" + now[k] + "\" where it was \"" + was[k] + "\"";
                             }
@@ -2763,23 +3030,29 @@ namespace SmokeTest
                         }
                         foreach (string l in run.Trace.Except(now))
                         {
-                            if (Regex.IsMatch(l, " tells relief_asks ")) { asked++; if (order == 1) continue; }
-                            if (Regex.IsMatch(l, " tells (not_begun|storm_not_begun|storm_begun|lord_lost) ")) continue;   // another unit's
+                            if (order == 1 && l.Contains(" tells relief_asks ")) continue;   // a relief's usual 24 hours hold without the option
+                            string kind = Regex.Match(l, @"^\d+ tells (\w+) ").Groups[1].Value;
+                            if (kind == "camp_attacked") continue;   // told of every camp of ours
+                            // these hold for every order, with or without the new options: allowed, and said
+                            if (kind == "not_begun" || kind == "storm_not_begun" || kind == "storm_begun" || kind == "lord_lost") { notes[kind] = (notes.TryGetValue(kind, out int many) ? many : 0) + 1; continue; }
                             fresh++;
                             firstFresh = firstFresh ?? "world " + i + ": " + l;
                         }
-                        List<string> bare = was.Select(Bare).ToList(), zero = Old(Live(order, i, Kind.Zeros).Trace).Select(Bare).ToList();
-                        if (!zero.SequenceEqual(bare)) { zeros++; firstZero = firstZero ?? "world " + i + ", " + Differs(zero, bare); }
-                        if (!run.Weak) continue;
+                        List<string> bare = was.Select(Bare).ToList(), zero = Old(Live(order, i, Kind.Zeros).Trace);
+                        if (!zero.Select(Bare).SequenceEqual(bare)) { zeros++; firstZero = firstZero ?? "world " + i + ", " + Differs(zero, was, true); }
+                        if (!run.Weak || was.Any(l => l.Contains(" is already coming to "))) continue;   // the older code warned here of a missing bar, which an order with a limit has
                         tried++;
-                        List<string> not = Old(Live(order, i, Kind.NeverMet).Trace).Select(Bare).ToList();
-                        if (!not.SequenceEqual(bare)) { never++; firstNever = firstNever ?? "world " + i + ", " + Differs(not, bare); }
+                        List<string> not = Old(Live(order, i, Kind.NeverMet).Trace), then = was;
+                        // with stand_hours an army's order may go on while it stands ready, so how it ends isn't held here
+                        if (order == 2) { not = not.Where(l => !Ending(l)).ToList(); then = was.Where(l => !Ending(l)).ToList(); }
+                        if (!not.Select(Bare).SequenceEqual(then.Select(Bare))) { never++; firstNever = firstNever ?? "world " + i + ", " + Differs(not, then, true); }
                     }
                     string of = Worlds(order) + " made-up worlds of " + WorldHours + " hours";
                     Check(moves == 0, "contract The options: without any of the new ones " + name + " does in " + of + " what it did before: the same moves, storm rules, endings and next orders in the same hours, and as many messages of the same lords: " + moves + " differ" + (firstMove == null ? "" : "; " + firstMove));
-                    Check(words == 0, "contract The options: and its " + told + " messages " + (order == 1 ? "give the same numbers" : "say it word for word") + ": " + words + " differ" + (firstWord == null ? "" : "; " + firstWord));
+                    Check(words == 0, "contract The options: and its " + told + " messages " + (order == 1 ? "give the same numbers" : "say it word for word") + (held > 0 ? " (of " + held + " told while a storm was held, which may now say so, the first sentence)" : "") + ": " + words + " differ" + (firstWord == null ? "" : "; " + firstWord));
                     if (order != 1) Check(lines == 0, "contract The options: and its line among the orders in force is the same in every hour: in " + lines + " worlds it isn't" + (firstLine == null ? "" : "; " + firstLine));
                     Check(fresh == 0, "contract The options: and nothing is told of a limit, of hunger or of standing ready (" + fresh + ")" + (firstFresh == null ? "" : "; " + firstFresh));
+                    if (notes.Count > 0) Console.WriteLine("  note: " + name + " without any new option also told " + string.Join(", ", notes.Select(n => n.Value + " times " + n.Key)) + ", which holds for every order");
                     Check(zeros == 0, "contract The options: with each new option set to 0, whatever near_hours says, " + name + " does the same: " + zeros + " worlds differ" + (firstZero == null ? "" : "; " + firstZero));
                     Check(tried > 5 && never == 0, "contract The options: beside a limit nobody reaches the older options of " + name + " go on meaning what they did, in " + tried + " worlds: " + never + " differ" + (firstNever == null ? "" : "; " + firstNever));
                 }
@@ -2802,9 +3075,13 @@ namespace SmokeTest
                         orders += records.Count;
                         int from = LoadHour(i);
                         bool After(string l) => int.Parse(l.Substring(0, l.IndexOf(' '))) >= from;
-                        List<string> was = Lines(Packed["runs"][name + " " + i + " carried over"]).Where(After).ToList(), all = Live(order, i, Kind.CarriedOver, records).Trace.Where(After).ToList(), now = Old(all);
+                        List<string> was = Lines(Packed["runs"][name + " " + i + " carried over"]).Where(After).ToList(), all, now;
+                        WorldRun run = Live(order, i, Kind.CarriedOver, records);
+                        all = run.Trace.Where(After).ToList();
+                        now = ButHeld(Old(all), run.Held);
+                        was = ButHeld(was, run.Held);
                         if (!now.SequenceEqual(was)) { wrong++; first = first ?? "world " + i + ", " + Differs(now, was); }
-                        foreach (string l in all.Except(now)) { fresh++; firstFresh = firstFresh ?? "world " + i + ": " + l; }
+                        foreach (string l in all.Except(Old(all)).Where(l => !l.Contains(" tells camp_attacked "))) { fresh++; firstFresh = firstFresh ?? "world " + i + ": " + l; }
                     }
                     Check(orders > 5 && wrong == 0, "orders.older-version: " + orders + " " + name + " orders from " + runs + " saves of the older code go on as they were given, move for move and word for word, over another save too: " + wrong + " worlds differ" + (first == null ? "" : "; " + first));
                     Check(fresh == 0, "orders.older-version: and nothing new is told of them, neither a question nor a limit (" + fresh + ")" + (firstFresh == null ? "" : "; " + firstFresh));
