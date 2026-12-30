@@ -1,0 +1,59 @@
+# Contract: a front in my lieutenant's hands (handed-over)
+
+For the lieutenant.task* entries and lieutenant.hands-over. Names and shapes only. What must happen is in the entries and their notes. The wording of every line is free; the facts an entry names must be in it. In the code a task is called `Front`, because `Task` is a word of the language.
+
+Four parts that can be built and checked apart: the card and its limits, what wakes it, the talk in the game, the war room's conversation.
+
+## 1. The card and its limits: `FrontCard`, `FrontBook`, `FrontRules` (they need no game)
+
+`FrontCard`: `Name`, `Goal`, `EndsWhen` (texts); `Hold`, `Take`, `Places` (ids of castles, towns and villages: held, may be taken, and others that belong to it); `Lords` (lord ids); `ClanLords` (`bool`: lords of my own clan may be on it); `PullBack` (`double`), `Stay` (`int`, a number for every place of `Hold`), `ReportDays` (`double`); `Given` (`int`, the message of mine whose answer began it or changed it last), `Since` (`double`, hours of the game).
+
+- `FrontCard.Read(JObject o, FrontWorld w, out List<string> faults)`: a card as an answer writes it. `faults` are what can't stand, each with the name it is about; a card with faults isn't shown as one that can begin.
+- `card.ToJson()`, `card.Words(FrontWorld w)` (the lines I read, a `List<string>`), `card.Same(FrontCard other)`.
+- As an answer writes it: `{"name": "orc front", "goal": "...", "hold": ["town_R1"], "take": ["town_MM3"], "places": [], "lords": ["lord_E3_4"], "clan_lords": false, "pull_back": 0.75, "stay": 3, "report_days": 3, "ends_when": "..."}`. What is left out has the setting's value.
+
+`FrontWorld`: what these parts must know of the game, filled by the game or by a check: `Player` (my hero id), `ClanLords` (a set of ids), `Func<string, bool>` `IsLord` (leads or led a party, of my realm), `LeadsNow`, `IsPlace`, `Ours`; `Func<string, double[]>` `PlaceAt`, `LordAt`, `PartyAt` (x and y, or null); `Func<string, string>` `Name`; `Func<string, bool>` `HostNear` (an enemy host within a day's march of that place); `Func<string, int>` `Guarding` (how many of the task's lords guard that place now); `Func<string, string>` `GuardOf` (the place that lord guards, or null).
+
+`FrontBook`: `Running` (a `FrontCard`, or null), `Shown` (the card that waits for my yes, or null), and
+
+- `Show(FrontCard card, int chat)`;
+- `Begin(FrontCard asked, int chat, bool typed, int read, double hours)`, a `string`: null when it has begun, else why not. `asked` null stands for the card shown; `typed`: I typed the words of message `chat`; `read`: the last answer I had when I wrote them;
+- `Change(JObject fields, int chat, bool typed, FrontWorld w)`, a `string`: null when it holds, else why not (it is `Shown` then);
+- `End(string why)`; `Leaves(string lord, string why)`; `Struck(string lord, string why)`; `News()`, the lines on lords who left or were struck off since it was last asked;
+- `KeepForSave()`, a `JObject`; `AtLoad(JObject kept)`; `Clear()`.
+
+`FrontRules.Judge(JObject order, FrontCard card, FrontWorld w)`, a `FrontVerdict`: `Allowed` (`bool`), `Why` (a `string`, when not), `Order` (the order as it is given, with the card's limit in it). It looks at the whole order, `then` and every lord, place, target and list in it.
+
+The limit goes into `pull_back` of besiege, relieve and gather (contract `safer-orders.md`), and into `give_up_odds` of engage; a smaller number is the stricter one.
+
+## 2. What wakes it: `FrontNews`, `FrontWakes`, `FrontClock`, `FrontPace`
+
+- `FrontNews { double Hours, string Kind, string Text, string Lord, string Place, bool Danger }`. `Kind`: `battle`, `siege`, `place`, `host`, `lord`, `food`, `order`, `decision`, `limit`, `quiet`.
+- `FrontWakes.Of(FrontView now, FrontView before, IEnumerable<Trigger> triggers, FrontCard card)`, a list of `FrontNews`: what is new for that task between two hours. `FrontView`: `Hours`, `Lords` (id, `Name`, `InBattle`, `Besieging`, `Leads`, `Prisoner`, `Men`, `Strength`, `FoodDays`, `Near`, the strength of the enemies within a day's march), `Places` (id, `Name`, `Ours`, `Besieged`, `BesiegedByUs`), `Hosts` (`Place`, `Lords`, `Men`, `Strength`).
+- `FrontClock`: `Add(FrontNews n)`; `Due(double hours, DateTime real)`, a `string` (why it looks now) or null; `Take()`, the news of this look, the danger first; `Looked(double hours, DateTime real)`; `Answered()`; `Failed(DateTime real)`; `Left(DateTime real)`, how many answers are left in the hour; `UsedUp(DateTime real)`, `bool`, true once for each time they run out. It reads no clock of its own.
+- `FrontPace.Next(FrontPace.State s, CampaignTimeControlMode mode, bool dangerWaits, int danger)`: the mode the game is to have now (null: leave it), `s` remembering what I had and for which danger I sped it up again. `danger` is a number that is new for each danger.
+
+## 3. The talk in the game: `FrontTalk` (static, internal; the game's thread unless said)
+
+- Folder: `front` inside the lieutenant's own channel folder: `front\chat.json` out, `front\orders\chat-N.json` in, `front\receipts.log`. Its messages have numbers of their own, from 1 on for each campaign.
+- **My lieutenant's answer** may have `task`: `{"do": "card", "card": {...}}` shows a card; `{"do": "begin"}`, with or without `card`; `{"do": "change", "card": {only what changes}}`; `{"do": "take_back", "lords": "guard" | "keep" | "free"}`; `{"do": "tell", "words": "..."}`, words of mine for the task.
+- **The task's answer** (`front\orders\chat-N.json`): `chat`, `say` (the first line for me, or null: nothing to report), `detail`, `orders`, `propose`, `ask` (a question for me, or null), `ended` (null, or why it ends), `failed`. `orders` are as in every answer. They go to the game through `Orders.FromAgent` with `Front` = true and `Of` = the message of mine that gave the task (`FrontCard.Given`).
+- `FrontTalk.Frame()`: the look of one frame on the game's thread. It asks the clock whether the task is due, sees that an answer is overdue and notices my own orders. It doesn't ask for the map screen. `FrontTalk.Real`, a static `Func<DateTime>`: real time, for the wait for an answer and the answers an hour. An hour of the game comes through `Brain.OnHour(snapshot)`, news also through `FrontTalk.Clock.Add`.
+- `FrontTalk.Sent(int n)`, `FrontTalk.ReadAnswer(string path, string realm, out string trouble)`, `FrontTalk.Book` (the `FrontBook`), `FrontTalk.Clock`, `FrontTalk.Reset()` (a load begins), `FrontTalk.KeepForSave()`, `FrontTalk.AtLoad(JObject)`: as with the lieutenant's own. In a save's orders file: the field `front`.
+- `front\chat.json`: `number`, `kind` (`begin`, `news`, `danger`, `quiet`, `words`, `again`), `date`, `hours`, `campaign`, `load_id`, `loaded_at`, `save_history`, `card` (the card as JSON), `card_words`, `news`, `words` (mine since the last look), `lords`, `area`, `orders` (what became of those it gave before), `proposals`, `report_due` (`bool`), `answers_left`. `front\report.txt`: the realm's report of that hour.
+- Kept in the save's conversation (`chat.jsonl`): `k` = `front` (what it told me; `say`, `t`), `front_card`, `front_ended`.
+- `FrontTalk.Line()`, the line in my lieutenant's window (null: no task runs); `FrontTalk.TakeBack(string lords)`; the window's data: `LieutenantVM.HasFront`, `FrontText`, `FrontCardShown`, `FrontCardText`, `ExecuteFront()` (a click on the line), `ExecuteTakeBack()`.
+- Told to me: `LieutenantWindow.Add` and `InformationManager.DisplayMessageInternal`.
+- An order of mine for one of its lords: through my lieutenant (`Lieutenant.Carry`), `PacLink.ByHand(Hero)`, `Orders.CalledByRuler(MobileParty)`; a check calls `FrontTalk.Mine(string lord, string how)`.
+
+## 4. The war room's conversation: `FrontRoom`
+
+- It runs in the lieutenant's war room beside the other conversation, on a thread of its own, with the same settings (`warroom.txt`), its own memory folder `memory-front\<campaign>` and its own `chat.json` and `orders` in `front`.
+- Its instructions: `agent/lieutenant-front.template.md`, in the lieutenant's folder `warroom-front.md`. Without that file no task can begin, and my lieutenant is told why.
+- The lieutenant's own instructions gain a part on tasks: when to show a card, what stands on it, and how `task` is written.
+- The answer the lieutenant's room writes for the game carries `task` as the agent wrote it.
+- For checks without Claude: `Claude.Fake`, as in the other rooms; the prompt says which conversation it is in its first line.
+
+## For the checks
+
+Parts 1 and 2 need no game. Part 3 needs the game's own types, bare, in a domain of its own, as in [ruler-gold](ruler-gold.md): the order `{"do": "defend", "lord": "...", "at": "..."}` is the simplest one that goes through, and `receipts.log` in `front` has one line for each. Part 4 is checked in the war room's self-test.
