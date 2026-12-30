@@ -928,6 +928,7 @@ namespace SmokeTest
                 None("one who is no lord of this gathering is taken", () => { int id = Musters("gather"); Ours("other", "Shagrat", 560, 640); return id; }, () => Losses()[0].Falls(_parties.First(p => p.Id == "p_other")));
                 // the meeting place itself is besieged, with the leader and one of his lords inside
                 None("the meeting place is besieged, and he is shut in there with one of the lords", () => { int id = Musters("gather"); _me.InSettlement = East; _a.X = 700; _a.Y = 600; _a.InSettlement = East; return id; }, () => { Shut(_a, East); });
+                None("he is inside the meeting place, a lord he waits for rides in, and in that very hour the siege of it begins", () => { int id = Musters("gather"); _me.InSettlement = East; return id; }, () => Shut(_a, East));
                 // the lords a guard or a harasser names ride with him
                 foreach (string tool in new[] { "defend", "harass" })
                     None("a lord who rides with a " + (tool == "defend" ? "guard" : "harasser") + " is taken", () =>
