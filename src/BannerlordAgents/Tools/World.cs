@@ -1080,6 +1080,126 @@ namespace BannerlordAgents.Tools
             return list.OrderBy(c => double.IsNaN(c.Road) ? c.Distance : c.Road).ToList();
         }
 
+        // ontology:begin safer-count
+        /// <summary>The enemies within reach of a place or a party (Dec 30, orders.within-reach), and our side held against them (orders.reach-ours).</summary>
+        public sealed class Reach
+        {
+            public int Lords, Men;
+            public double Strength;
+            /// <summary>The nearest in hours first; an army once.</summary>
+            public readonly List<Comer> Who = new List<Comer>();
+            public double Ours;
+            /// <summary>Theirs as a share of ours (0 with nobody in reach; infinite with nobody of ours there).</summary>
+            public double Share => Strength <= 0 ? 0 : Ours > 0 ? Strength / Ours : double.PositiveInfinity;
+            /// <summary>The garrison, the militia and the lords inside a place we besiege, who are not among them.</summary>
+            public double Defenders;
+            public int DefenderMen;
+        }
+
+        private readonly Dictionary<string, Reach> _reach = new Dictionary<string, Reach>(StringComparer.Ordinal);
+
+        public Reach WithinADay(PartyRow party, double hours = double.NaN) => WithinADay(party?.Id, hours);
+
+        /// <summary>
+        /// Everybody who could be at a place, or at a party, within so many hours (Safer.ReachHours when none are named): each at his own march by the clock, to the gate or to our nearest
+        /// lord camped there, whichever is sooner, wherever he stands now; and those on their way there from farther off. ReliefComing sees only who is close by or heading there: at
+        /// Nanduhirion 40 lords gathered 40 map units away for two weeks, and no limit ever counted one of them. One out of sight counts for Safer.SeenHours where he was last seen, as if he
+        /// had stood still since: marched on at us he would have called off sieges that were won (Dale, Summer 1091). Once an hour for each question.
+        /// </summary>
+        public Reach WithinADay(string id, double hours = double.NaN)
+        {
+            if (double.IsNaN(hours)) hours = Safer.ReachHours;
+            string key = (id ?? "") + "|" + hours.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (_reach.TryGetValue(key, out Reach kept)) return kept;
+            var res = new Reach();
+            _reach[key] = res;
+            SettlementRow at = Holding(id);
+            PartyRow who = at == null ? Party(id) : null;
+            if (who != null) who = Lead(who) ?? who;
+            if (at == null && who == null) return res;
+            float px = at == null ? who.X : at.Gx != 0 || at.Gy != 0 ? at.Gx : at.X, py = at == null ? who.Y : at.Gx != 0 || at.Gy != 0 ? at.Gy : at.Y;
+            List<PartyRow> camp = at == null ? new List<PartyRow>() : CampLords(at.Id);
+            bool InTime(Common.ClockParty sp, float fromX, float fromY, bool heading, out double hrs)
+            {
+                hrs = double.PositiveInfinity;
+                PartyRow near = camp.Count == 0 ? null : camp.OrderBy(c => (c.X - fromX) * (c.X - fromX) + (c.Y - fromY) * (c.Y - fromY)).First();
+                if (heading || MightReach(sp, px, py, hours))
+                {
+                    Common.MarchTime m = at != null ? MarchTo(sp, at) : MarchTo(sp, px, py);
+                    if (m.Reached) hrs = m.Hours;
+                }
+                if (near != null && (heading || MightReach(sp, near.X, near.Y, hours)))
+                {
+                    Common.MarchTime m = MarchTo(sp, near.X, near.Y);
+                    if (m.Reached) hrs = Math.Min(hrs, m.Hours);
+                }
+                return heading || hrs <= hours;
+            }
+            foreach (PartyRow e in _enemies)
+            {
+                if (at != null && e.InSettlement == at.Id) continue;   // its defenders, named beside them
+                bool here = at != null ? e.Besieging == at.Id : e.TargetParty == who.Id;
+                if (e.Besieging != null && !here) continue;
+                if (e.InBattle && !here && !(BattleOf(e.Id) is BattleRow b && (at != null ? b.Settlement == at.Id : b.Attackers.Parties.Contains(who.Id) || b.Defenders.Parties.Contains(who.Id)))) continue;
+                bool heading = here || (at != null && Views.Toward(e) == at.Id);
+                if (!InTime(SeenOf(e), e.X, e.Y, heading, out double hrs)) continue;
+                res.Who.Add(new Comer { Id = e.Id, Name = e.Name ?? e.Id, Doing = Views.Doing(S, e), Strength = StrengthOf(e), Eta = hrs, Heading = heading });
+                res.Lords += Math.Max(1, e.ArmyParties);
+                res.Men += MenOf(e);
+            }
+            foreach (KeyValuePair<string, ViewParty> kv in _lastSeen)
+            {
+                ViewParty v = kv.Value;
+                if (v.Relation != "enemy" || v.Kind != "lord" || InView(kv.Key) || Gone(kv.Key) || Hours - v.SeenHours > Safer.SeenHours) continue;
+                if (Party(kv.Key)?.Attached == true) continue;
+                // where he was then, as if he stood there still; under a name of his own, so that the clock keeps the two reckonings apart
+                Common.ClockParty then = SeenOf(v);
+                var still = new Common.ClockParty { Id = v.Id + "|stands", X = v.X, Y = v.Y, SeenHours = Hours, InView = true, Pace = then.Pace, AlonePace = then.AlonePace };
+                bool heading = at != null && v.Toward == at.Id;
+                if (!InTime(still, v.X, v.Y, heading, out double hrs)) continue;
+                res.Who.Add(new Comer { Id = kv.Key, Name = v.Name ?? kv.Key, Doing = v.Doing, Strength = v.Strength, Eta = hrs, Heading = heading, SeenAgo = Hours - v.SeenHours });
+                res.Lords += Math.Max(1, v.ArmyParties);
+                res.Men += v.ArmyMen > 0 ? v.ArmyMen : v.Men;
+            }
+            res.Who.Sort((a, b) => a.Eta.CompareTo(b.Eta));
+            res.Strength = res.Who.Sum(c => c.Strength);
+            res.Ours = OursAt(at, who, px, py, hours);
+            if (at != null && Siege(at.Id) is SiegeRow g && g.BesiegerFaction == Realm) { res.Defenders = g.Defenders; res.DefenderMen = g.DefenderMen; }
+            return res;
+        }
+
+        /// <summary>Our lords at a place (or with a lord of ours), and those whose order takes them there who could be there within the hours; an army once (orders.reach-ours).</summary>
+        private double OursAt(SettlementRow at, PartyRow who, float px, float py, double hours)
+        {
+            const double close = 6;   // as near as the orders count a lord as being at a siege or a gathering
+            HashSet<string> bound = Runner.BoundFor(this, at?.Id, who?.Id);
+            var counted = new HashSet<string>(StringComparer.Ordinal);
+            double sum = 0;
+            foreach (PartyRow r in S.Parties)
+            {
+                if (!Own(r) || r.Kind != "lord" || r.Attached || !counted.Add(r.Id)) continue;
+                bool there = r.Id == who?.Id || (at != null && (r.Besieging == at.Id || r.InSettlement == at.Id)) || (r.X - px) * (r.X - px) + (r.Y - py) * (r.Y - py) <= close * close;
+                if (!there)
+                {
+                    if (!bound.Contains(r.Id) || r.InBattle || r.Besieging != null || (r.InSettlement != null && Besieged(Holding(r.InSettlement)))) continue;
+                    if (!CanReachWithin(SeenOf(r), px, py, hours, out _)) continue;
+                }
+                sum += StrengthOf(r);
+            }
+            return sum;
+        }
+
+        /// <summary>The nearest of them in words: how many, how strong, and the first of them with their hours and what they do.</summary>
+        public string ReachText(string id, double hours, int most = 4)
+        {
+            Reach r = WithinADay(id, hours);
+            if (r.Who.Count == 0) return "nobody";
+            return r.Lords + (r.Lords == 1 ? " enemy lord" : " enemy lords") + " with " + Text.N(r.Men) + " men, strength " + Text.N((int)Math.Round(r.Strength)) + ", the nearest " + string.Join("; ", r.Who.Take(most).Select(c =>
+                       c.Name + " (strength " + Text.N((int)Math.Round(c.Strength)) + ", " + (double.IsInfinity(c.Eta) ? "on the way" : "about " + Forecast.HoursText(c.Eta) + " away") + ", " + (c.Doing ?? "doing unknown")
+                       + (c.SeenAgo > 0 ? ", seen " + Math.Round(c.SeenAgo) + " hours ago" : "") + ")"));
+        }
+        // ontology:end safer-count
+
         /// <summary>The coming relief in words, nearest first: "Daeron, strength 855, 3.5 (4.3 by road) away, defending Hollin Gate; ... and 12 more (strength 4,100)".</summary>
         public string ReliefText(string place, double r, int most = 6)
         {

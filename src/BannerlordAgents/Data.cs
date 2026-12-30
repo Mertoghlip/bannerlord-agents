@@ -449,6 +449,8 @@ namespace BannerlordAgents
         public string Run = RunTags.Id;
         /// <summary>A letter its writer marked to wake its reader now (0.15).</summary>
         public bool Urgent;
+        /// <summary>An order's news of a sort of its own (Dec 30, safer orders: WakeRules.NewsLanes), and in one word why; null for all else.</summary>
+        public string News, Reason;
         /// <summary>
         /// The big quiet news in it for each realm it matters to (0.25.0, item 13): by realm, the plain line for that realm's "since your last answer" (a lord of its
         /// taken, a holding of its lost or taken by it, a battle of its with more than 500 of its men lost); null when none.
@@ -676,5 +678,7 @@ namespace BannerlordAgents
         /// <summary>The wake rule's sorting of it (0.15, WakeRules): its finer kind, its lane, the rule that gave it, and the facts it was read from.</summary>
         public string Sub, Lane, Rule;
         public LineFacts Facts;
+        /// <summary>As its notice has them (Notice.News, Notice.Reason).</summary>
+        public string News, Reason;
     }
 }

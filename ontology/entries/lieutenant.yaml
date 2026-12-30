@@ -579,3 +579,49 @@
   kind: rule
   says: The conversation of a task runs on the same model as my lieutenant on the map, with the same effort.
   uses: [lieutenant.task-own-talk]
+- id: lieutenant.old-sieges
+  kind: rule
+  says: At the first load with these rules my lieutenant is told with my next words which sieges of ours under way have no limit for pulling back, so that it can offer me to order them anew.
+  uses: [orders.older-version, lieutenant.told-of-load, lieutenant.only-on-word]
+  note: An order from before goes on as it was given, without a limit, an end or a way home, and nothing new is told of it. Given again it goes by the new rules (besiege.given-again).
+- id: lieutenant.limit-start
+  kind: setting
+  says: The limit for pulling back that my lieutenant's siege orders start with, as a share of our side at the siege.
+  value: 0.75
+  min: 0
+  max: 10
+  unit: of our side
+  uses: [besiege.pull-back]
+  because: [decision.same-for-all]
+  note: From the plan I read on Dec 30, 2026 and my word to build it.
+- id: lieutenant.food-start
+  kind: setting
+  says: How many days beyond the way home my lieutenant's siege orders start with as the food a lord must still have to stay.
+  value: 1
+  min: 0
+  max: 5
+  unit: days
+  uses: [besiege.food-home]
+  because: [decision.same-for-all]
+- id: lieutenant.stand-start
+  kind: setting
+  says: How long an army my lieutenant has gathered without naming what comes next stands ready before it goes home.
+  value: 48
+  min: 0
+  max: 240
+  unit: hours
+  uses: [gather.stand-hours]
+  because: [decision.same-for-all]
+- id: lieutenant.starts-unnamed
+  kind: rule
+  says: The starting limit holds only for a siege order that names no number at all for withdrawing or pulling back. A zero it names is a number too, and then the camp stays. Food and standing ready go each by its own number.
+  uses: [lieutenant.limit-start, lieutenant.food-start, lieutenant.stand-start, besiege.withdraw-at, besiege.pull-back]
+- id: lieutenant.starts-whose
+  kind: rule
+  says: These starting numbers hold for every such order out of an answer of my lieutenant's, also as a next order. No other agent's orders have them, not even those of the one that leads my realm in test runs.
+  uses: [lieutenant.starts-unnamed]
+  because: [decision.same-for-all]
+- id: lieutenant.starts-said
+  kind: rule
+  says: The answer to such an order, the proposal of one and its line among the orders in force say which numbers it started with, and that a zero switches them off.
+  uses: [lieutenant.starts-unnamed, lieutenant.proposal-whole]
