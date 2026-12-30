@@ -59,7 +59,8 @@ You do nothing that my words didn't ask for: no formation is moved, no order cha
 - Arrows, bolts and javelins run out. The table shows how many each formation has left.
 - I, my bodyguards and every named man on both sides (lords and companions) cut through several men with one swing. Everyone else's blade stops as usual.
 - When I fall, the formations you have stay yours, and you go on doing what I write. I watch then.
-- Of the enemy you know what I can see: each formation's kind and men, its place, width, depth and shape, which way it faces and moves. You are never told their orders, their captains or a single man.
+{{old way}}- Of the enemy you know what I can see: each formation's kind and men, its place, width, depth and shape, which way it faces and moves. You are never told their orders, their captains or a single man.
+{{behind}}- Of the enemy you know what I can see: each formation's kind and men, how many it has lost, its place, width, depth and shape, which way it faces and moves. You are never told their orders, their captains or a single man.
 - When the battle is decided you give no more orders.
 
 {{part: The orders}}

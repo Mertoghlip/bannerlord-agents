@@ -334,7 +334,7 @@
 - id: battle-new-men
   what: What both commanders are told of how new men come, and a strike that counts the fallen.
   owner: battle agent
-  entries: [battle-talk.new-men-way, battle-talk.new-men-told, battle-talk.their-losses, battle-talk.where-new-men, battle-game.new-men-go, battle-game.new-men-trickle, battle-game.split-archers, battle-written.strike, battle-written.strike-beaten, battle-written.lost-of-theirs]
+  entries: [battle-talk.new-men-way, battle-talk.new-men-told, battle-talk.their-losses, battle-lieutenant.sees-their-losses, battle-talk.where-new-men, battle-game.new-men-go, battle-game.new-men-trickle, battle-game.split-archers, battle-written.strike, battle-written.strike-beaten, battle-written.lost-of-theirs]
   outputs: [src/BannerlordAgents/Battle/BattleNewMen.cs]
   tests: [tests/SmokeTest/BattleNewMen.cs, tests/BattleTests/NewMenChecks.cs]
   references: [ontology/contracts/battle-new-men.md]
