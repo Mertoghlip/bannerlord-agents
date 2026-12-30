@@ -1950,6 +1950,27 @@ namespace SmokeTest
                 bool one = Strikes(run);
                 Hours(3);
                 Check(!one && !Strikes(run), "relieve.held-by-limit: he grows strong enough in the very hour Theoden comes back within reach: that one look is enough to hold him (" + Did(run) + ")");
+                // told in the hour in which only the limit holds him, not while he is too weak anyway, and never again
+                g = Besieged(1113);
+                host = North(Enemy("theoden", "Theoden", 1400), 14);
+                run = Relieve(g, ("strike_at", 4), ("pull_back", 1));
+                Said();
+                Hours(5);
+                List<SaferWord> weak = Other(Said());
+                Adjust(run, ("strike_at", 1));
+                Hours(4);
+                List<SaferWord> strong = Other(Said());
+                Adjust(run, ("strike_at", 4));
+                North(host, 60);
+                Hours(2);
+                North(host, 14);
+                Hours(2);
+                Adjust(run, ("strike_at", 1));
+                Hours(4);
+                List<SaferWord> later = Other(Said());
+                Check(weak.Count == 0, "relieve.held-by-limit: too weak by his own bar and his limit reached: nothing is told of the limit (" + Say(weak) + ")");
+                Check(strong.Count == 1 && Share(strong[0].Text, 2413, 2020), "relieve.held-by-limit: strong enough by his own bar, and only the limit holds him: told once (" + Say(strong) + ")");
+                Check(later.Count == 0 && !Strikes(run), "relieve.held-by-limit: the share falls while he is too weak and rises again, and then only the limit holds him once more: it isn't told a second time (" + Say(later) + "; " + Did(run) + ")");
                 // until his time is up
                 g = Besieged(1113);
                 North(Enemy("theoden", "Theoden", 1400), 14);
@@ -2690,13 +2711,14 @@ namespace SmokeTest
                 Off(radbug, 30, OrcX, OrcY, 1, 0);
                 Look();
                 id = Relieve(g);
-                Relieve(radbug);
+                int strongest = Relieve(radbug);
                 Hours(1);
                 double can = Num(Ask("can_bring(at)", id, Now())), odds = Num(Ask("can_bring_odds(at)", id, Now()));
                 Check(Math.Abs(can - 1663) < 2 || Math.Abs(can - 1313) < 2, "orders.can-bring: can_bring(at) counts Grishnakh's 413 and Radbug's 900, however far he is (" + can + ")");
                 Check(Math.Abs(odds * can - 1013) < 15, "contract What an order can ask: can_bring_odds(at) is their side's 1,013 as a share of it (" + odds + ")");
-                string line = Ask("relief_line(at)", id, Now()) as string;
-                Check(line != null && Has(line, 1013) && Names(line, "Radbug"), "contract What an order can ask: relief_line(at) is the line of relieve.asks (" + (line ?? "nothing") + ")");
+                string line = Ask("relief_line(at)", strongest, Now()) as string, others = Ask("relief_line(at)", id, Now()) as string;
+                Check(line != null && Has(line, 1013) && Names(line, "Grishnakh", "Radbug"), "contract What an order can ask: relief_line(at) is the line of relieve.asks for the lord who speaks for the whole relief, Radbug, its strongest (" + (line ?? "nothing") + ")");
+                Check(line != null && (others == null || others == "none"), "contract What an order can ask: and none for the others, or each of them would ask (" + (others ?? "nothing") + ")");
             }
 
             // ---------- what the orders did before these options ----------
@@ -2975,6 +2997,7 @@ namespace SmokeTest
 
             /// <summary>What one of the lines says when nothing of the new kinds is in it: these are told beside what was told before, never instead of it.</summary>
             private static List<string> Old(IEnumerable<string> trace) => trace.Where(l => !Regex.IsMatch(l, @"^\d+ tells (?!of )")).ToList();
+            private static bool Stays(string line) => Regex.IsMatch(line, @"^\d+ \d+: hold\b");
             private static bool Ending(string line) => Regex.IsMatch(line, @"^\d+ order ");
             private static bool IsWord(string line) => Regex.IsMatch(line, @"^\d+ tells of ");
             /// <summary>The line without its wording: its hour and whom it is about.</summary>
@@ -3043,8 +3066,8 @@ namespace SmokeTest
                         if (!run.Weak || was.Any(l => l.Contains(" is already coming to "))) continue;   // the older code warned here of a missing bar, which an order with a limit has
                         tried++;
                         List<string> not = Old(Live(order, i, Kind.NeverMet).Trace), then = was;
-                        // with stand_hours an army's order may go on while it stands ready, so how it ends isn't held here
-                        if (order == 2) { not = not.Where(l => !Ending(l)).ToList(); then = was.Where(l => !Ending(l)).ToList(); }
+                        // with stand_hours an army's order may go on while it stands ready, so neither how it ends is held here nor whether he is told to hold or stays by the meeting place
+                        if (order == 2) { not = not.Where(l => !Ending(l) && !Stays(l)).ToList(); then = was.Where(l => !Ending(l) && !Stays(l)).ToList(); }
                         if (!not.Select(Bare).SequenceEqual(then.Select(Bare))) { never++; firstNever = firstNever ?? "world " + i + ", " + Differs(not, then, true); }
                     }
                     string of = Worlds(order) + " made-up worlds of " + WorldHours + " hours";
