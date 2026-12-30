@@ -1101,6 +1101,13 @@ namespace BannerlordAgents.Tools
         public Reach WithinADay(PartyRow party, double hours = double.NaN) => WithinADay(party?.Id, hours);
 
         /// <summary>
+        /// Is a battle fought at the siege of a place: a storm or a sally, which name the place, or one outside the walls, which the game gives no place at all: there a lord who besieges it is
+        /// among the fighters (at Nanduhirion the count of who could come fell to nobody the hour the relief struck).
+        /// </summary>
+        internal static bool AtSiegeOf(Snapshot s, BattleRow b, string place)
+            => b != null && place != null && (b.Settlement == place || b.Attackers.Parties.Concat(b.Defenders.Parties).Any(id => s.PartyById.TryGetValue(id, out PartyRow r) && r.Besieging == place));
+
+        /// <summary>
         /// Everybody who could be at a place, or at a party, within so many hours (Safer.ReachHours when none are named): each at his own march by the clock, to the gate or to our nearest
         /// lord camped there, whichever is sooner, wherever he stands now; and those on their way there from farther off. ReliefComing sees only who is close by or heading there: at
         /// Nanduhirion 40 lords gathered 40 map units away for two weeks, and no limit ever counted one of them. One out of sight counts for Safer.SeenHours where he was last seen, as if he
@@ -1140,7 +1147,7 @@ namespace BannerlordAgents.Tools
                 if (at != null && e.InSettlement == at.Id) continue;   // its defenders, named beside them
                 bool here = at != null ? e.Besieging == at.Id : e.TargetParty == who.Id;
                 if (e.Besieging != null && !here) continue;
-                if (e.InBattle && !here && !(BattleOf(e.Id) is BattleRow b && (at != null ? b.Settlement == at.Id : b.Attackers.Parties.Contains(who.Id) || b.Defenders.Parties.Contains(who.Id)))) continue;
+                if (e.InBattle && !here && !(BattleOf(e.Id) is BattleRow b && (at != null ? AtSiegeOf(S, b, at.Id) : b.Attackers.Parties.Contains(who.Id) || b.Defenders.Parties.Contains(who.Id)))) continue;
                 bool heading = here || (at != null && Views.Toward(e) == at.Id);
                 if (!InTime(SeenOf(e), e.X, e.Y, heading, out double hrs)) continue;
                 res.Who.Add(new Comer { Id = e.Id, Name = e.Name ?? e.Id, Doing = Views.Doing(S, e), Strength = StrengthOf(e), Eta = hrs, Heading = heading });
