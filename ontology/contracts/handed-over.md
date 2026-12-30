@@ -12,19 +12,29 @@ Four parts that can be built and checked apart: the card and its limits, what wa
 - `card.ToJson()`, `card.Words(FrontWorld w)` (the lines I read, a `List<string>`), `card.Same(FrontCard other)`.
 - As an answer writes it: `{"name": "orc front", "goal": "...", "hold": ["town_R1"], "take": ["town_MM3"], "places": [], "lords": ["lord_E3_4"], "clan_lords": false, "pull_back": 0.75, "stay": 3, "report_days": 3, "ends_when": "..."}`. What is left out has the setting's value.
 
-`FrontWorld`: what these parts must know of the game, filled by the game or by a check: `Player` (my hero id), `ClanLords` (a set of ids), `Func<string, bool>` `IsLord` (leads or led a party, of my realm), `LeadsNow`, `IsPlace`, `Ours`; `Func<string, double[]>` `PlaceAt`, `LordAt`, `PartyAt` (x and y, or null); `Func<string, string>` `Name`; `Func<string, bool>` `HostNear` (an enemy host within a day's march of that place); `Func<string, int>` `Guarding` (how many of the task's lords guard that place now); `Func<string, string>` `GuardOf` (the place that lord guards, or null).
+`FrontWorld`: what these parts must know of the game, filled by the game or by a check: `Player` (my hero id), `ClanLords` (a set of ids), `Func<string, bool>` `IsLord` (leads or led a party, of my realm), `LeadsNow`, `IsPlace`, `Ours`; `Func<string, double[]>` `PlaceAt`, `LordAt`, `PartyAt` (x and y, or null); `Func<string, string>` `Name`; `Func<string, bool>` `HostNear` (an enemy host within a day's march of that place); `Func<string, int>` `Guarding` (how many of the task's lords guard that place now); `Func<string, string>` `GuardOf` (the place that lord guards, or null). And
+
+- `Func<string, string>` `Id`: the id of a place or lord however it was written; null when there is none or two have that name; not set, a word stands for itself;
+- `Func<string, string[]>` `ArmyOf`: the ids of the lords in the army that lord leads or marches in, its leader first; null when he is in none; not set, no army is disbanded.
+
+`Guarding` and `GuardOf` include the orders given just before in the same answer: `garrison` at a place counts as guarding it, a guard order whose `then` leads away doesn't.
 
 `FrontBook`: `Running` (a `FrontCard`, or null), `Shown` (the card that waits for my yes, or null), and
 
+- `Show` and `Begin` know no `FrontWorld`: whoever calls them never does it with a card that has faults.
 - `Show(FrontCard card, int chat)`;
 - `Begin(FrontCard asked, int chat, bool typed, int read, double hours)`, a `string`: null when it has begun, else why not. `asked` null stands for the card shown; `typed`: I typed the words of message `chat`; `read`: the last answer I had when I wrote them;
-- `Change(JObject fields, int chat, bool typed, FrontWorld w)`, a `string`: null when it holds, else why not (it is `Shown` then);
+- `Change(JObject fields, int chat, bool typed, FrontWorld w)`, a `string`: null when it holds, else why not (it is `Shown` then); in `fields`, null leaves a field as it was, `[]` empties a list;
 - `End(string why)`; `Leaves(string lord, string why)`; `Struck(string lord, string why)`; `News()`, the lines on lords who left or were struck off since it was last asked;
 - `KeepForSave()`, a `JObject`; `AtLoad(JObject kept)`; `Clear()`.
 
 `FrontRules.Judge(JObject order, FrontCard card, FrontWorld w)`, a `FrontVerdict`: `Allowed` (`bool`), `Why` (a `string`, when not), `Order` (the order as it is given, with the card's limit in it). It looks at the whole order, `then` and every lord, place, target and list in it.
 
 The limit goes into `pull_back` of besiege, relieve and gather (contract `safer-orders.md`), and into `give_up_odds` of engage; a smaller number is the stricter one.
+
+`FrontRules.InArea(FrontCard card, FrontWorld w, double[] at)`, a `bool`; `at` is x and y.
+
+Settings, `internal static`, for a check to set: `FrontRules.Around`, `FrontCard.UsualPullBack`, `FrontCard.UsualReportDays` (`double`), `FrontCard.UsualStay` (`int`).
 
 ## 2. What wakes it: `FrontNews`, `FrontWakes`, `FrontClock`, `FrontPace`
 

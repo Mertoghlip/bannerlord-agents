@@ -35,6 +35,20 @@ namespace SmokeTest
             };
         }
 
+        /// <summary>The same world as the game fills it: a place or lord however it was written, and who marches in whose army. lord_1 leads lord_2 and lord_9, who isn't of the task; lord_3 leads lord_4; lord_c marches in mine.</summary>
+        private static FrontWorld FrontKnown()
+        {
+            FrontWorld w = FrontMade();
+            w.Id = word =>
+            {
+                List<string> all = FrontPlaces.Keys.Concat(FrontNames.Keys).Distinct().Where(id => string.Equals(id, word, StringComparison.OrdinalIgnoreCase) || (FrontNames.TryGetValue(id, out string n) && Text.Plain(n) == Text.Plain(word))).ToList();
+                return all.Count == 1 ? all[0] : null;
+            };
+            var armies = new[] { new[] { "lord_1", "lord_2", "lord_9" }, new[] { "lord_3", "lord_4" }, new[] { "me", "lord_c" } };
+            w.ArmyOf = l => armies.FirstOrDefault(a => a.Contains(l));
+            return w;
+        }
+
         private const string FrontWritten = "{\"name\": \"orc front\", \"goal\": \"hold the pass and take Nanduhirion\", \"hold\": [\"town_R1\", \"castle_R2\"], \"take\": [\"town_MM3\"], \"places\": [], "
                                             + "\"lords\": [\"lord_1\", \"lord_2\", \"lord_3\", \"lord_4\", \"lord_5\"], \"clan_lords\": false, \"pull_back\": 0.8, \"stay\": 2, \"report_days\": 2, \"ends_when\": \"Nanduhirion is ours\"}";
 
@@ -44,11 +58,17 @@ namespace SmokeTest
         private static void FrontCardChecks()
         {
             FrontCardReadChecks();
+            FrontCardIdChecks();
+            FrontCardSettingsChecks();
             FrontBookChecks();
             FrontRulesWhomWhere();
             FrontRulesVerbs();
             FrontRulesLimit();
             FrontRulesGuards();
+            FrontRulesIds();
+            FrontRulesFields();
+            FrontRulesNumbers();
+            FrontRulesArmies();
         }
 
         private static void FrontCardReadChecks()
@@ -64,8 +84,13 @@ namespace SmokeTest
             string Faults(string change) { JObject o = JObject.Parse(FrontWritten); foreach (JProperty p in JObject.Parse(change).Properties()) o[p.Name] = p.Value; FrontCard.Read(o, w, out List<string> f); return string.Join("; ", f); }
             Check(Faults("{\"hold\": [\"town_X\"]}").Contains("town_X") && Faults("{\"hold\": [\"castle_ORC\"]}").Contains("Sirannon") && Faults("{\"lords\": [\"lord_77\"]}").Contains("lord_77") && Faults("{\"lords\": [\"me\"]}").Contains("your own party"),
                   "front card: a place or lord that doesn't exist, a place held that isn't ours, and my own party can't stand on it");
-            Check(Faults("{\"lords\": [\"lord_c\"]}").Contains("Ioreth") && Faults("{\"lords\": [\"lord_c\"], \"clan_lords\": true}") == "" && Faults("{\"lords\": [\"lord_5\"]}") == "",
-                  "front card: a lord of my own clan needs the card's word for it; one who leads no party now may stand on it");
+            Check(Faults("{\"lords\": [\"lord_c\"]}") == "" && Faults("{\"lords\": [\"lord_c\"], \"clan_lords\": true}") == "" && Faults("{\"lords\": [\"lord_5\"]}") == "",
+                  "front card: a lord of my own clan may stand on it by name, whatever it says of my clan's lords; one who leads no party now too");
+            string Lines(string change) { JObject o = JObject.Parse(FrontWritten); foreach (JProperty p in JObject.Parse(change).Properties()) o[p.Name] = p.Value; return string.Join("\n", FrontCard.Read(o, w, out _).Words(w)); }
+            Check(Lines("{\"lords\": [\"lord_1\", \"lord_c\"]}").Contains("Osven and Ioreth (of your own clan)") && Lines("{\"lords\": [\"lord_1\", \"lord_c\"]}").Contains("own clan: no others") && Lines("{\"clan_lords\": true}").Contains("own clan: may be used")
+                  && !Lines("{\"clan_lords\": true}").Contains("(of your own clan)"), "front card: its lines name a lord of my own clan as one, and say whether others of them may be used");
+            Check(new[] { "name", "goal" }.All(k => Faults("{\"" + k + "\": null}").Contains(k)) && FrontCard.Read(JObject.Parse(FrontWritten.Replace("Nanduhirion is ours", " ")), w, out faults).Words(w).Last() == "Ends: " + FrontCard.EndsUsual && faults.Count == 0,
+                  "front card: without a name or a goal there is no card; without an end it has the usual one");
             Check(Faults("{\"stay\": 2.5}").Contains("\"stay\"") && Faults("{\"stay\": 21}").Contains("20") && Faults("{\"pull_back\": 75}").Contains("\"pull_back\"") && Faults("{\"report_days\": \"often\"}").Contains("often") && Faults("{\"stay\": 0}") == ""
                   && Faults("{\"lords\": [], \"hold\": [], \"take\": [], \"goal\": \"\"}").Split(';').Length == 3, "front card: a number outside its setting's limits is named, not bent into them; without a goal, a place or a lord there is no card");
             FrontCard.Read(null, null, out faults);
@@ -113,7 +138,17 @@ namespace SmokeTest
             lost.IsLord = l => l != "lord_2";
             Check(b.Change(JObject.Parse("{\"report_days\": 6}"), 7, true, lost) == null && b.Running.ReportDays == 6 && b.Change(JObject.Parse("{\"take\": [], \"hold\": [\"castle_R2\", \"castle_ORC\"]}"), 8, true, FrontMade())?.Contains("Sirannon") == true,
                   "front book: a place lost since is no reason to refuse another change; a place to be held from now on is weighed");
-            Check(b.Change(JObject.Parse("{\"clan_lords\": true, \"lords\": [\"lord_1\", \"lord_c\"]}"), 9, true, w) == null && b.Change(JObject.Parse("{\"clan_lords\": false}"), 10, true, w)?.Contains("Ioreth") == true, "front book: my clan's lords no longer to be used: one still on the card is named");
+            Check(b.Change(JObject.Parse("{\"clan_lords\": true, \"lords\": [\"lord_1\", \"lord_c\"]}"), 9, true, w) == null && b.Change(JObject.Parse("{\"clan_lords\": false}"), 10, true, w) == null && b.Running.Lords.Contains("lord_c") && !b.Running.ClanLords,
+                  "front book: my clan's lords no longer to be used: one I named stays on the card");
+            // a field that is null stays as it was; an empty list empties it
+            JObject cardWas = b.Running.ToJson();
+            string nothing = b.Change(JObject.Parse("{\"name\": null, \"hold\": null, \"lords\": null, \"stay\": null}"), 11, true, w);
+            Check(nothing != null && JToken.DeepEquals(b.Running.ToJson(), cardWas), "front book: a change in which every field is null names nothing to change (" + nothing + ")");
+            cardWas["stay"] = 1;
+            Check(b.Change(JObject.Parse("{\"name\": null, \"goal\": null, \"hold\": null, \"take\": null, \"places\": null, \"lords\": null, \"clan_lords\": null, \"pull_back\": null, \"stay\": 1, \"report_days\": null, \"ends_when\": null}"), 12, true, w) == null
+                  && JToken.DeepEquals(b.Running.ToJson(), cardWas), "front book: fields that are null stay as they were, lists and texts too");
+            Check(b.Change(JObject.Parse("{\"take\": [], \"ends_when\": \"\"}"), 13, true, w) == null && b.Running.Take.Count == 0 && b.Running.Hold.Count == 2 && b.Running.EndsWhen == FrontCard.EndsUsual && b.Change(JObject.Parse("{\"lords\": []}"), 14, true, w)?.Contains("no lord") == true,
+                  "front book: an empty list empties it, as far as a card may stand without it");
 
             // lords who leave
             b = new FrontBook { Name = w.Name };
@@ -154,6 +189,49 @@ namespace SmokeTest
             Check(held && l2.Running == null && l2.Shown == null, "front book: a save with missing, strange or later fields is read as far as it goes");
         }
 
+        /// <summary>Every place and lord on a card has its id, however it was written: whoever watches a task compares ids letter by letter.</summary>
+        private static void FrontCardIdChecks()
+        {
+            FrontWorld w = FrontKnown();
+            FrontCard c = FrontCard.Read(JObject.Parse("{\"name\": \"x\", \"goal\": \"y\", \"hold\": [\"Imladris gate\", \"CASTLE_R2\", \"town_R1\"], \"take\": \"nanduhirion\", \"places\": [\"hollin\", \"Caradhras\"], \"lords\": [\"Gorli\", \"LORD_1\", \"Osven\", \"Ioreth\"]}"), w, out List<string> faults);
+            Check(faults.Count == 0 && c.Hold.SequenceEqual(new[] { "town_R1", "castle_R2" }) && c.Take.Single() == "town_MM3" && c.Places.Single() == "castle_CA" && c.Lords.SequenceEqual(new[] { "lord_3", "lord_1", "lord_c" }),
+                  "front card: names and other letters stand on it as ids, each once (" + c.ToJson().ToString(Newtonsoft.Json.Formatting.None) + "; " + string.Join("; ", faults) + ")");
+            FrontCard.Read(JObject.Parse(FrontWritten.Replace("\"castle_R2\"", "\"Minas Nowhere\"").Replace("\"lord_3\"", "\"Nobody\"").Replace("\"lord_4\"", "\"mert\"").Replace("\"lord_5\"", "\"Vugra\"")), w, out faults);
+            Check(faults.Count == 4 && faults.Any(f => f.Contains("Minas Nowhere")) && faults.Any(f => f.Contains("Nobody")) && faults.Any(f => f.Contains("your own party")) && faults.Any(f => f.Contains("orc_near") || f.Contains("Vugra")),
+                  "front card: what has no id is a fault, and so are my own party by its name and a lord who isn't ours (" + string.Join("; ", faults) + ")");
+            var b = new FrontBook();
+            b.Show(FrontCard.Read(JObject.Parse(FrontWritten), w, out _), 1);
+            b.Begin(null, 2, true, 1, 5);
+            FrontWorld lost = FrontKnown();   // the Gate has fallen, and nobody knows lord_2 any more
+            lost.Ours = p => p != "town_R1" && FrontMade().Ours(p);
+            Func<string, string> knows = lost.Id;
+            lost.Id = x => x == "lord_2" ? null : knows(x);
+            string held = b.Change(JObject.Parse("{\"hold\": [\"Imladris Gate\", \"hollin\"], \"places\": [\"caradhras\"], \"lords\": [\"Lord_1\", \"lord_2\", \"halbarad\"]}"), 3, true, lost);
+            Check(held == null && b.Running.Hold.SequenceEqual(new[] { "town_R1", "castle_R2" }) && b.Running.Places.Single() == "castle_CA" && b.Running.Lords.SequenceEqual(new[] { "lord_1", "lord_2", "lord_4" }),
+                  "front book: a change has ids too; a place that has fallen and a lord who is gone are no reason to refuse it (" + held + ")");
+        }
+
+        /// <summary>The numbers of my settings can be set by a check, and all go by them.</summary>
+        private static void FrontCardSettingsChecks()
+        {
+            double around = FrontRules.Around, back = FrontCard.UsualPullBack, days = FrontCard.UsualReportDays, near = FrontRules.NearHours;
+            int stay = FrontCard.UsualStay, most = FrontBook.Most;
+            string plain = "{\"name\": \"x\", \"goal\": \"y\", \"hold\": [\"town_R1\"], \"take\": [\"town_MM3\"], \"lords\": [\"lord_1\"]}", caradhras = "{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"castle_CA\"}", siege = "{\"do\": \"besiege\", \"lord\": \"lord_1\", \"at\": \"town_MM3\", \"near_hours\": 1}";
+            try
+            {
+                FrontRules.Around = 40; FrontCard.UsualPullBack = 0.6; FrontCard.UsualReportDays = 5; FrontCard.UsualStay = 7; FrontRules.NearHours = 30; FrontBook.Most = 2;
+                FrontCard c = FrontOf(plain);
+                var b = new FrontBook();
+                b.Show(c, 1);
+                bool first = b.Begin(null, 2, true, 1, 1) == null;
+                b.Show(FrontOf(plain.Replace("\"x\"", "\"z\"")), 3);
+                JObject o = FrontJudged(siege, c).Order;
+                Check(!FrontJudged(caradhras, c).Allowed && c.PullBack == 0.6 && c.ReportDays == 5 && c.Stay == 7 && (double)o["near_hours"] == 30 && (double)o["pull_back"] == 0.6 && first && b.Begin(null, 4, true, 3, 1) == null, "front settings: a check sets the area, the usual limit, the lords who stay, the days between reports and how many tasks run");
+            }
+            finally { FrontRules.Around = around; FrontCard.UsualPullBack = back; FrontCard.UsualReportDays = days; FrontCard.UsualStay = stay; FrontRules.NearHours = near; FrontBook.Most = most; }
+            Check(FrontJudged(caradhras, FrontOf(plain)).Allowed && FrontOf(plain).Stay == 3 && FrontOf(plain).PullBack == 0.75 && FrontOf(plain).ReportDays == 3, "front settings: put back, they are as my rules have them");
+        }
+
         private static FrontVerdict FrontJudged(string order, FrontCard card = null, FrontWorld w = null, FrontSent sent = null) => FrontRules.Judge(JObject.Parse(order), card ?? FrontOf(FrontWritten), w ?? FrontMade(), sent);
 
         private static bool FrontGives(string order, FrontWorld w = null) => FrontJudged(order, null, w).Allowed;
@@ -173,12 +251,12 @@ namespace SmokeTest
                   && FrontKeeps("{\"do\": \"defend\", \"lord\": \"lord_5\", \"at\": \"town_R1\"}", "Beleg", "no party") && FrontKeeps("{\"do\": \"defend\", \"at\": \"town_R1\"}", "no lord"), "front rules: only lords on the card, never my own party, and only one who leads a party");
             FrontCard clans = FrontOf(FrontWritten.Replace("\"lord_5\"", "\"lord_c\""));
             bool without = FrontRules.Judge(JObject.Parse("{\"do\": \"defend\", \"lord\": \"lord_c\", \"at\": \"town_R1\"}"), clans, FrontMade()).Allowed;
-            clans.ClanLords = true;
-            Check(!without && FrontRules.Judge(JObject.Parse("{\"do\": \"defend\", \"lord\": \"lord_c\", \"at\": \"town_R1\"}"), clans, FrontMade()).Allowed, "front rules: a lord of my own clan only when the card says so");
+            FrontCard others = FrontOf(FrontWritten.Replace("\"clan_lords\": false", "\"clan_lords\": true"));
+            Check(without && !FrontRules.Judge(JObject.Parse("{\"do\": \"defend\", \"lord\": \"lord_c\", \"at\": \"town_R1\"}"), others, FrontMade()).Allowed, "front rules: a lord of my own clan by his name on the card, and by nothing else");
 
             // names, brackets, a party's id, and "at" and "target" for one another
             FrontVerdict named = FrontJudged("{\"order\": \"Defend\", \"lord\": \"gorli\", \"place\": \"[Imladris gate]\", \"lords\": \"Osven, [lord_2]\"}");
-            Check(named.Allowed && (string)named.Order["lord"] == "lord_3" && (string)named.Order["place"] == "town_R1" && named.Order["lords"].Select(x => (string)x).SequenceEqual(new[] { "lord_1", "lord_2" }),
+            Check(named.Allowed && (string)named.Order["lord"] == "lord_3" && (string)named.Order["at"] == "town_R1" && named.Order["place"] == null && (string)named.Order["do"] == "defend" && named.Order["order"] == null && named.Order["lords"].Select(x => (string)x).SequenceEqual(new[] { "lord_1", "lord_2" }),
                   "front rules: names stand for ids, also in a list written as one string, and the order goes out with the ids (" + named.Why + ")");
             Check(FrontGives("{\"do\": \"follow\", \"lord\": \"lord_1\", \"target\": \"lord_2_party_1\"}") && FrontGives("{\"do\": \"goto\", \"lord\": \"lord_1\", \"target\": \"castle_R2\"}") && FrontKeeps("{\"do\": \"goto\", \"lord\": \"lord_1\", \"target\": \"town_FAR\"}", "Dale", "outside")
                   && FrontGives("{\"do\": \"engage\", \"lord\": \"lord_1\", \"at\": \"orc_near\"}") && FrontKeeps("{\"do\": \"engage\", \"lord\": \"lord_1\", \"at\": \"orc_far\"}", "Kisha", "outside"), "front rules: a place under \"target\" and an enemy under \"at\" are looked at as such");
@@ -226,29 +304,25 @@ namespace SmokeTest
                 if (!FrontRules.Judge(o, FrontOf(FrontWritten), FrontMade()).Allowed) not.Add(d.Name);
             }
             Check(not.Count == 0, "front rules: every move, guard, attack, recruiting, food and army order of the library may be given inside the card (" + string.Join(", ", not) + ")");
-            string[] army = { "add", "release", "disband", "boost", "adjust", "then" };
-            var given = ToolDef.Reserved.Except(army, StringComparer.OrdinalIgnoreCase).Concat(new[] { "gift", "grain", "wages", "my_army", "party_ai", "projects", "garrison_plan", "garrison_template", "garrison_defaults", "garrison_party", "free", "release", "declare_war", "dance" })
+            string[] army = { "add", "release", "disband", "free", "boost", "adjust", "then" };
+            var given = ToolDef.Reserved.Except(army, StringComparer.OrdinalIgnoreCase).Concat(new[] { "gift", "grain", "wages", "my_army", "party_ai", "projects", "garrison_plan", "garrison_template", "garrison_defaults", "garrison_party", "declare_war", "dance" })
                                          .Where(v => FrontGives("{\"do\": \"" + v + "\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"amount\": 1}")).ToList();
-            Check(given.Count == 0, "front rules: gold, grain, wages, my army, garrisons, buildings, the panel, letting a lord go and what nobody knows are never given (" + string.Join(", ", given) + ")");
-            Check(FrontGives("{\"do\": \"add\", \"lord\": \"lord_1\", \"lords\": [\"lord_2\"]}") && FrontKeeps("{\"do\": \"add\", \"lord\": \"lord_1\", \"lords\": [\"lord_9\"]}", "Elrohir") && FrontGives("{\"do\": \"release\", \"lord\": \"lord_1\", \"lords\": \"lord_2\"}") && FrontGives("{\"do\": \"disband\", \"lord\": \"lord_1\"}")
+            Check(given.Count == 0, "front rules: gold, grain, wages, my army, garrisons, buildings, the panel and what nobody knows are never given (" + string.Join(", ", given) + ")");
+            Check(FrontGives("{\"do\": \"add\", \"lord\": \"lord_1\", \"lords\": [\"lord_2\"]}") && FrontKeeps("{\"do\": \"add\", \"lord\": \"lord_1\", \"lords\": [\"lord_9\"]}", "Elrohir") && FrontGives("{\"do\": \"release\", \"lord\": \"lord_1\", \"lords\": \"lord_2\"}")
+                  && FrontGives("{\"do\": \"free\", \"lord\": \"lord_1\"}") && FrontKeeps("{\"do\": \"free\", \"lord\": \"lord_9\"}", "Elrohir") && FrontGives("{\"do\": \"release\", \"lord\": \"lord_1\"}") && FrontGives("{\"do\": \"boost\", \"lord\": \"lord_1\", \"cohesion\": 20}")
                   && FrontGives("{\"do\": \"gather\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"lords\": [\"lord_2\"], \"then\": {\"do\": \"besiege\", \"at\": \"town_MM3\"}}") && FrontKeeps("{\"do\": \"gather\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"lords\": [\"me\"]}", "your own party"),
-                  "front rules: an army under a lord of the task, out of lords of the task");
+                  "front rules: an army under a lord of the task, out of lords of the task; one of them may be let go");
             Check(FrontKeeps("{\"do\": \"besiege\", \"lord\": \"lord_1\", \"at\": \"castle_ORC\"}", "Sirannon", "taken") && FrontKeeps("{\"do\": \"hold\", \"lord\": \"lord_1\", \"then\": {\"do\": \"besiege\", \"at\": \"castle_ORC\"}}", "Sirannon", "taken") && FrontKeeps("{\"do\": \"besiege\", \"lord\": \"lord_1\"}", "which place")
                   && FrontGives("{\"do\": \"besiege\", \"lord\": \"lord_1\", \"at\": \"nanduhirion\"}"), "front rules: a siege only of what the card says may be taken");
-            Check(FrontKeeps("{\"do\": \"raid\", \"lord\": \"lord_1\", \"at\": \"castle_ORC\", \"settings\": {\"reach_hours\": 20}}", "others"), "front rules: a raid that goes on to villages nobody named isn't given");
+            Check(FrontGives("{\"do\": \"raid\", \"lord\": \"lord_1\", \"at\": \"castle_ORC\", \"settings\": {\"reach_hours\": 20}}") && FrontGives("{\"do\": \"screen\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"reach_hours\": 20}"), "front rules: a reach in hours isn't judged");
 
-            // orders my lieutenant wrote itself
-            ToolDef Own(string name, string takes, string settings, string does) => ToolDef.FromJson("{\"tool\": \"" + name + "\", \"about\": \"x\", \"takes\": {" + takes + "}, \"settings\": {" + settings + "}, \"start\": \"a\", \"states\": {\"a\": {\"about\": \"x\", \"do\": \"" + does
-                                                   + "\", \"when\": [{\"if\": \"hours_running > 40\", \"go\": \"b\", \"poke\": \"over\"}]}, \"b\": {\"about\": \"x\", \"end\": \"free\"}}}", name, "player_k");
-            var mine = new[] { Own("watch_loop", "\"at\": \"own_holding: x\", \"lords\": true", "", "defend at"), Own("my_siege", "\"at\": \"enemy_fort: x\"", "\"pull_back\": [1, 0.3, 3, \"x\"]", "besiege at"), Own("blind_siege", "\"at\": \"enemy_fort: x\"", "", "besiege at") }.ToDictionary(d => d.Name);
-            Check(mine.Values.All(d => d.Valid && d.Own), "front rules: the made-up orders are sound (" + string.Join("; ", mine.Values.SelectMany(d => d.Problems)) + ")");
+            // orders my lieutenant wrote itself: by their name, and by the fingerprint the war room gives them
+            ToolDef own = ToolDef.FromJson("{\"tool\": \"watch_loop\", \"about\": \"x\", \"takes\": {\"at\": \"own_holding: x\"}, \"start\": \"a\", \"states\": {\"a\": {\"about\": \"x\", \"do\": \"defend at\", \"when\": [{\"if\": \"hours_running > 40\", \"go\": \"b\", \"poke\": \"over\"}]}, \"b\": {\"about\": \"x\", \"end\": \"free\"}}}", "watch_loop", "player_k");
             FrontWorld w = FrontMade();
-            w.OwnOrder = n => mine.TryGetValue(n, out ToolDef d) ? d : null;
-            FrontVerdict sieged = FrontJudged("{\"do\": \"my_siege\", \"lord\": \"lord_1\", \"at\": \"town_MM3\"}", null, w), none = FrontJudged("{\"do\": \"blind_siege\", \"lord\": \"lord_1\", \"at\": \"town_MM3\"}", null, w);
-            Check(FrontGives("{\"do\": \"watch_loop\", \"lord\": \"lord_1\", \"at\": \"town_R1\"}", w) && !FrontGives("{\"do\": \"watch_loop\", \"lord\": \"lord_1\", \"at\": \"town_R1\"}") && !FrontGives("{\"do\": \"watch_loop\", \"lord\": \"lord_1\", \"at\": \"town_FAR\"}", w)
-                  && !FrontGives("{\"do\": \"watch_loop\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"lords\": [\"lord_9\"]}", w), "front rules: an order my lieutenant wrote itself goes by the same lords and places; one nobody knows isn't given");
-            Check(sieged.Allowed && (double)sieged.Order["pull_back"] == 0.8 && !FrontGives("{\"do\": \"my_siege\", \"lord\": \"lord_1\", \"at\": \"castle_ORC\"}", w) && !none.Allowed && none.Why.Contains("pulling back") && none.Order["pull_back"] == null,
-                  "front rules: one that besieges needs the card's word for the place and a limit it can carry (" + sieged.Why + " | " + none.Why + ")");
+            w.OwnOrder = n => n == "watch_loop" ? own : null;
+            string loop = "{\"do\": \"watch_loop\", \"lord\": \"lord_1\", \"at\": \"town_R1\"}", hashed = "{\"do\": \"defend\", \"tool_hash\": \"ab12\", \"lord\": \"lord_1\", \"at\": \"town_R1\"}";
+            Check(own.Valid && !FrontGives(loop) && !FrontGives(loop, w) && FrontJudged(loop, null, w).Why.Contains("wrote itself") && FrontKeeps(hashed, "wrote itself") && FrontKeeps("{\"do\": \"hold\", \"lord\": \"lord_1\", \"then\": " + hashed + "}", "next", "wrote itself"),
+                  "front rules: no order my lieutenant wrote itself is given, whatever name it goes by");
         }
 
         private static void FrontRulesLimit()
@@ -265,8 +339,8 @@ namespace SmokeTest
             JObject S(string more) => Judged("besiege", more);
             Check(Of(S(", \"settings\": {\"pull_back\": 0.4}")) == 0.4 && Of(S(", \"settings\": {\"pull_back\": 1.4, \"storm\": 2}")) == 0.8 && Of(S(", \"settings\": {\"Pull_Back\": 1.4}"), "Pull_Back") == 0.8 && Of(S(", \"pull_back\": -1")) == 0.8
                   && Of(S(", \"pull_back\": \"never\"")) == 0.8 && S(", \"pull_back\": \"0.6\"")["pull_back"].Type == JTokenType.Float && Of(S(", \"pull_back\": 3, \"settings\": {\"pull_back\": 0.4}")) == 0.8
-                  && AgentChannel.OrderFrom(S(", \"settings\": {\"near_hours\": 6, \"food_home\": 2, \"PULL_BACK\": 9}"), null, -1, "x").Settings is Dictionary<string, double> set && set["near_hours"] == 6 && set["food_home"] == 2 && set["pull_back"] == 0.8 && set.Count == 3,
-                  "front limit: also under \"settings\", in other letters, in quotes or as a word; the other options are free");
+                  && AgentChannel.OrderFrom(S(", \"settings\": {\"near_hours\": 6, \"food_home\": 2, \"PULL_BACK\": 9}"), null, -1, "x").Settings is Dictionary<string, double> set && set["near_hours"] == 24 && set["food_home"] == 2 && set["pull_back"] == 0.8 && set.Count == 3,
+                  "front limit: also under \"settings\", in other letters, in quotes or as a word; the other options are free, but for how far ahead it looks");
             JObject two = FrontJudged("{\"do\": \"goto\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"then\": {\"do\": \"besiege\", \"at\": \"town_MM3\", \"pull_back\": 3, \"then\": {\"do\": \"engage\", \"target\": \"orc_near\"}}}").Order;
             JObject proposed = FrontJudged("{\"do\": \"besiege\", \"lord\": \"lord_1\", \"at\": \"castle_ORC\"}").Order;
             Check(Of(two) == null && Of(two["then"]) == 0.8 && Of(two["then"]["then"], "give_up_odds") == 0.8 && Of(proposed) == 0.8 && Of(FrontJudged("{\"do\": \"defend\", \"lord\": \"lord_1\", \"at\": \"town_R1\"}").Order) == null, "front limit: in the next orders too, and in one that is only proposed; none where nobody attacks");
@@ -307,6 +381,119 @@ namespace SmokeTest
                   "front guards: who is called into an army is led away too, and marches on with it; who is only waited for isn't");
             c.Stay = 0;
             Check(Goes(Away("lord_1")), "front guards: a card that keeps nobody there lets them all go");
+        }
+
+        // ---------- ways round the card, each found by a reader or by trying ----------
+
+        private static FrontVerdict FrontJudgedKnown(string order, FrontCard card = null) => FrontJudged(order, card, FrontKnown());
+
+        /// <summary>Not given in the world the game fills, and the reason holds these words.</summary>
+        private static bool FrontKeepsKnown(string order, params string[] words)
+        {
+            FrontVerdict v = FrontJudgedKnown(order);
+            bool ok = !v.Allowed && words.All(x => v.Why.Contains(x));
+            if (!ok) Console.WriteLine("    " + order + " -> " + (v.Allowed ? "allowed" : v.Why));
+            return ok;
+        }
+
+        /// <summary>What the door reads of an order.</summary>
+        private static AgentChannel.AgentOrder FrontRead(JObject o) => AgentChannel.OrderFrom(o, null, -1, "x");
+
+        private static void FrontRulesIds()
+        {
+            FrontVerdict v = FrontJudgedKnown("{\"do\": \"defend\", \"lord\": \"OSVEN\", \"at\": \"TOWN_r1\", \"places\": [\"Imladris gate\", \"VILLAGE_r1_1\"], \"lords\": [\"gorli\"], \"then\": {\"do\": \"patrol\", \"lord\": \"Halbarad\", \"at\": \"caradhras\"}}");
+            var next = v.Order["then"] as JObject;
+            Check(v.Allowed && (string)v.Order["lord"] == "lord_1" && (string)v.Order["at"] == "town_R1" && v.Order["places"].Select(x => (string)x).SequenceEqual(new[] { "town_R1", "village_R1_1" }) && (string)v.Order["lords"][0] == "lord_3"
+                  && (string)next["lord"] == "lord_4" && (string)next["at"] == "castle_CA", "front ids: an order goes out with ids, however it was written, its next ones too (" + v.Why + ")");
+            // a card that still has names on it
+            var old = new FrontCard { Name = "x", Hold = { "Imladris Gate" }, Take = { "NANDUHIRION" }, Lords = { "Osven" } };
+            FrontWorld g = FrontKnown();
+            g.HostNear = p => p == "town_R1"; g.GuardOf = l => l == "lord_1" ? "town_R1" : null; g.Guarding = p => 1;
+            Check(FrontJudged("{\"do\": \"besiege\", \"lord\": \"lord_1\", \"at\": \"town_MM3\"}", old, FrontKnown()).Allowed && FrontJudged("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"castle_R2\"}", old, g).Why?.Contains("Imladris Gate") == true, "front ids: a card with names on it is judged by their ids");
+            Check(FrontKeepsKnown("{\"do\": \"defend\", \"lord\": \"elrohir\", \"at\": \"town_R1\"}", "Elrohir", "card") && FrontKeepsKnown("{\"do\": \"goto\", \"lord\": \"lord_1\", \"at\": \"dale\"}", "Dale", "outside") && FrontKeepsKnown("{\"do\": \"goto\", \"lord\": \"lord_1\", \"at\": \"Minas Nowhere\"}", "Minas Nowhere")
+                  && FrontKeepsKnown("{\"do\": \"defend\", \"lord\": \"ME\", \"at\": \"town_R1\"}", "your own party"), "front ids: names of others are known for who they are");
+            FrontVerdict foe = FrontJudgedKnown("{\"do\": \"engage\", \"lord\": \"lord_3\", \"target\": \"vugra\"}");
+            Check(foe.Allowed && (string)foe.Order["target"] == "orc_near" && FrontJudgedKnown("{\"do\": \"goto\", \"lord\": \"lord_3\", \"at\": \"IMNAGATH\"}").Allowed, "front ids: an enemy too, and the castle he pulls back to (" + foe.Why + ")");
+        }
+
+        private static void FrontRulesFields()
+        {
+            // the door reads "at", else "place", and an "at" that is null or an empty list hides the place
+            string[] ways = { "\"at\": null, \"place\": \"town_R1\"", "\"at\": [], \"place\": \"town_R1\"", "\"at\": \"\", \"place\": [\"town_R1\"]", "\"target\": \"town_R1\"", "\"at\": \"town_R1\", \"place\": \"Imladris Gate\", \"target\": \"TOWN_R1\"", "\"at\": [\"town_R1\", \"imladris gate\"]" };
+            var not = new List<string>();
+            foreach (string way in ways)
+                foreach (bool after in new[] { false, true })
+                {
+                    string one = "\"do\": \"defend\", " + way;
+                    FrontVerdict v = FrontJudgedKnown(after ? "{\"do\": \"hold\", \"lord\": \"lord_1\", \"then\": {" + one + "}}" : "{\"lord\": \"lord_1\", " + one + "}");
+                    JObject o = after ? (JObject)v.Order["then"] : v.Order;
+                    AgentChannel.AgentOrder a = FrontRead(o);
+                    if (!v.Allowed || a.At != "town_R1" || a.Target != null || o["place"] != null || o["target"] != null) not.Add(way + " -> " + v.Why + " " + o.ToString(Newtonsoft.Json.Formatting.None));
+                }
+            Check(not.Count == 0, "front fields: the place that was judged goes out once, where the door looks first (" + string.Join(" | ", not) + ")");
+            JObject party = FrontJudgedKnown("{\"do\": \"engage\", \"lord\": \"lord_3\", \"at\": \"orc_near\", \"place\": null}").Order;
+            AgentChannel.AgentOrder held = FrontRead(FrontJudgedKnown("{\"lord\": [\"lord_3\"], \"verb\": \" Hold \", \"at\": \"town_R1\"}").Order);
+            Check(FrontRead(party).Target == "orc_near" && party["at"] == null && held.Do == "hold" && held.At == null && held.Lord == "lord_3", "front fields: an enemy goes out as the target; what an order has no use for is left out; a lord in a list and a verb with blanks as one word");
+            Check(FrontKeepsKnown("{\"do\": \"defend\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"place\": \"castle_R2\"}", "Imladris Gate", "Hollin") && FrontKeepsKnown("{\"do\": \"besiege\", \"lord\": \"lord_1\", \"at\": \"town_MM3\", \"target\": \"castle_ORC\"}", "Nanduhirion", "Sirannon")
+                  && FrontKeepsKnown("{\"do\": \"goto\", \"lord\": \"lord_1\", \"at\": [\"town_R1\", \"castle_R2\"]}", "both") && FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"then\": {\"do\": \"goto\", \"at\": \"town_R1\", \"target\": \"p120_100\"}}", "next", "both"), "front fields: two that name different places keep the order back");
+            Check(FrontKeepsKnown("{\"do\": \"hold\", \"lord\": [\"lord_1\", \"lord_2\"]}", "several") && FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"lord_1, lord_2\"}", "card") && FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"\", \"lords\": [\"lord_1\"]}", "no lord") && FrontKeepsKnown("{\"do\": \"hold\", \"lord\": {\"id\": \"lord_1\"}}", "card")
+                  && FrontKeepsKnown("{\"do\": \"defend\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"lords\": {\"a\": \"lord_9\"}}", "card") && FrontKeepsKnown("{\"do\": \"goto\", \"lord\": \"lord_1\", \"at\": {\"id\": \"town_R1\"}}", "nobody knows"), "front fields: a list or an object where one word belongs names nobody");
+            Check(FrontKeepsKnown("{\"do\": \"GIFT \", \"lord\": \"lord_1\"}", "gold") && FrontKeepsKnown("{\"do\": \"[grain]\", \"lord\": \"lord_1\"}", "grain") && FrontKeepsKnown("{\"do\": null, \"order\": \"defend\", \"lord\": \"lord_1\"}", "what to do") && FrontKeepsKnown("{\"do\": [\"defend\"], \"lord\": \"lord_1\"}", "what to do"),
+                  "front fields: an order's name in capitals, with blanks or in a list");
+            // fields nobody knows, at the top, among the numbers and further in
+            Check(FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"near\": \"Dale\"}", "Dale", "outside") && FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"At\": [\"town_FAR\"]}", "Dale") && FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"with\": \"lord_2, lord_9\"}", "Elrohir")
+                  && FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"settings\": {\"to\": \"town_FAR\"}}", "Dale") && FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"Then\": {\"do\": \"goto\", \"at\": \"town_FAR\"}}", "Dale") && FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"chase\": \"orc_far\"}", "Kisha")
+                  && FrontJudgedKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"near\": \"Hollin\", \"with\": \"lord_4\", \"note\": \"wait there, then we see\", \"why\": \"Dale is lost\", \"days\": \"5\"}").Allowed, "front fields: a place or lord that isn't the task's keeps an order back under any name; a remark doesn't");
+            // next orders in lists, and lists in lists
+            Check(FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"then\": [[{\"do\": \"goto\", \"at\": \"town_FAR\"}]]}", "Dale") && FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"then\": [{\"do\": \"hold\", \"then\": [{\"do\": \"hold\"}, {\"do\": \"gift\"}]}]}", "gold")
+                  && (double)FrontJudgedKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"then\": [[{\"do\": \"besiege\", \"at\": \"town_MM3\"}]]}").Order["then"][0][0]["pull_back"] == 0.8, "front fields: next orders in a list, or a list in a list, are looked at like any other");
+            // back to the nearest place of ours: nearest to the lord who is ordered, not to where the order before ends
+            Check(FrontKeepsKnown("{\"do\": \"goto\", \"lord\": \"lord_3\", \"at\": \"castle_HOME\", \"then\": {\"do\": \"goto\", \"lord\": \"lord_1\", \"at\": \"castle_HOME\"}}", "next", "Imnagath"), "front fields: another lord's next order doesn't start where the first one ended");
+        }
+
+        private static void FrontRulesNumbers()
+        {
+            double? Of(JToken o, string name) => FrontRead((JObject)o).Settings.TryGetValue(name, out double d) ? d : (double?)null;
+            string At(string verb) => verb == "adjust" ? "" : "\"at\": \"" + (verb == "besiege" ? "town_MM3" : verb == "raid" || verb == "harass" ? "castle_ORC" : verb == "engage" || verb == "hunt" ? "orc_near" : "town_R1") + "\", ";
+            JObject One(string verb, string more) => FrontJudgedKnown("{\"do\": \"" + verb + "\", \"lord\": \"lord_3\", " + At(verb) + more + "}").Order;
+            bool Up(string verb, string name, double usual) => new[] { "0", "-3", "\"0\"", "NaN", "-Infinity" }.All(v => new[] { "\"" + name + "\": " + v, "\"settings\": {\"" + name.ToUpperInvariant() + "\": " + v + "}" }.All(m => (Of(One(verb, m), name) ?? usual) == usual))
+                                                               && Of(One(verb, "\"" + name + "\": 40"), name) == 40 && Of(One("hold", "\"then\": {\"do\": \"" + verb + "\", " + At(verb) + "\"" + name + "\": 0}")["then"], name) == usual;
+            Check(new[] { "besiege", "relieve", "gather", "adjust" }.All(v => Up(v, "near_hours", 24)) && new[] { "raid", "adjust" }.All(v => Up(v, "avoid_hours", 3)) && new[] { "engage", "hunt", "adjust" }.All(v => Up(v, "join_hours", 8)),
+                  "front numbers: how far ahead a limit looks is never less than by itself, in next orders and in new numbers too; more stays");
+            Check(Of(One("harass", "\"withdraw_hours\": 96"), "withdraw_hours") == 12 && Of(One("adjust", "\"withdraw_hours\": \"96\""), "withdraw_hours") == 12 && Of(One("harass", "\"withdraw_hours\": 4"), "withdraw_hours") == 4, "front numbers: nor must the enemies be so strong for longer than by itself");
+            // they are the library's own
+            double Usual(string order, string name) => Library.Get(order).Settings.TryGetValue(name, out SettingDef s) ? s.Default : double.NaN;
+            Check(Usual("raid", "avoid_hours") == FrontRules.AvoidHours && Usual("harass", "withdraw_hours") == FrontRules.WithdrawHours && Library.JoinHours.Default == FrontRules.JoinHours && new[] { "besiege", "relieve", "gather" }.All(o => double.IsNaN(Usual(o, "near_hours")) || Usual(o, "near_hours") == FrontRules.NearHours),
+                  "front numbers: they are the values these options have in the library");
+            Check(FrontJudgedKnown("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"radius\": 45}").Allowed && FrontKeepsKnown("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"radius\": 46}", "46", "45") && FrontKeepsKnown("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"settings\": {\"Radius\": \"80\"}}", "80")
+                  && FrontKeepsKnown("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"radius\": 0}", "nothing holds him") && FrontKeepsKnown("{\"do\": \"patrol\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"radius\": -5}", "nothing holds him") && FrontKeepsKnown("{\"do\": \"adjust\", \"lord\": \"lord_1\", \"radius\": 60}", "60")
+                  && FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"then\": {\"do\": \"patrol\", \"at\": \"town_R1\", \"radius\": 60}}", "next", "60"), "front numbers: no patrol wider than the area, and none that the game may range as it likes (0)");
+            Check(FrontKeepsKnown("{\"do\": \"recruit\", \"lord\": \"lord_1\", \"at\": \"town_R1\", \"garrison_floor\": 500}", "garrisons") && FrontKeepsKnown("{\"do\": \"adjust\", \"lord\": \"lord_1\", \"settings\": {\"garrison_floor\": \"1\"}}", "garrisons") && FrontJudgedKnown("{\"do\": \"recruit\", \"lord\": \"lord_1\", \"at\": \"town_R1\"}").Allowed,
+                  "front numbers: nobody takes men out of a garrison");
+            // the last one written counts, as at the door
+            JObject twice = One("besiege", "\"pull_back\": 0.5, \"Pull_Back\": 0.6, \"settings\": {\"pull_back\": 9, \"near_hours\": 30, \"NEAR_HOURS\": 2}");
+            Check(Of(twice, "pull_back") == 0.6 && Of(twice, "near_hours") == 24 && Of(One("besiege", "\"pull_back\": NaN"), "pull_back") == 0.8 && Of(One("engage", "\"give_up_odds\": Infinity"), "give_up_odds") == 0.8, "front numbers: written twice, or as what is no number, a limit still holds");
+        }
+
+        private static void FrontRulesArmies()
+        {
+            const string first = "{\"do\": \"disband\", \"lord\": \"lord_1\"}", third = "{\"do\": \"disband\", \"lord\": \"lord_3\"}";
+            Check(!FrontGives(third) && FrontJudgedKnown(third).Allowed && FrontKeepsKnown(first, "Elrohir", "card") && FrontKeepsKnown("{\"do\": \"hold\", \"lord\": \"lord_1\", \"then\": " + first + "}", "next", "Elrohir") && FrontKeepsKnown("{\"do\": \"disband\", \"lord\": \"lord_5\"}", "no party"),
+                  "front armies: one is disbanded only when all in it are on the card, and never while nobody knows who is");
+            FrontCard clans = FrontOf(FrontWritten.Replace("\"lord_5\"", "\"lord_c\""));
+            Check(FrontJudgedKnown("{\"do\": \"disband\", \"lord\": \"lord_c\"}", clans).Why.Contains("your own party") && FrontJudgedKnown("{\"do\": \"besiege\", \"lord\": \"lord_1\", \"at\": \"town_MM3\"}").Allowed, "front armies: never one that I march in; its leader may be ordered whoever marches with him");
+            // whom he follows, joins or backs: lord_2 marches in the army of lord_1, lord_3 is outside the area, nobody knows where lord_5 is
+            FrontCard two = FrontOf(FrontWritten.Replace("\"lord_1\", ", ""));
+            bool Goes(string verb, string whom, FrontCard c) => FrontJudgedKnown("{\"do\": \"" + verb + "\", \"lord\": \"lord_4\", \"target\": \"" + whom + "\"}", c).Allowed;
+            Check(new[] { "follow", "join", "reserve" }.All(v => Goes(v, "lord_1", null) && Goes(v, "lord_2", null) && !Goes(v, "lord_9", null) && !Goes(v, "lord_2", two) && !Goes(v, "lord_c", clans) && !Goes(v, "lord_3", null) && !Goes(v, "lord_5", null)),
+                  "front armies: he follows, joins and backs only lords of the task who are in its area, and none who marches in an army of another or in mine");
+            // an army that leaves takes its guards along
+            FrontWorld g = FrontKnown();
+            var guards = new HashSet<string> { "lord_3", "lord_4", "lord_2" };
+            g.HostNear = p => p == "town_R1"; g.GuardOf = l => guards.Contains(l) ? "town_R1" : null; g.Guarding = p => p == "town_R1" ? guards.Count : 0;
+            bool Lets(string order) => FrontJudged(order, null, g).Allowed;
+            Check(!Lets("{\"do\": \"patrol\", \"lord\": \"lord_3\", \"at\": \"castle_CA\"}") && Lets("{\"do\": \"patrol\", \"lord\": \"lord_4\", \"at\": \"castle_CA\"}") && Lets("{\"do\": \"defend\", \"lord\": \"lord_3\", \"at\": \"town_R1\"}") && !Lets("{\"do\": \"free\", \"lord\": \"lord_3\"}") && !Lets("{\"do\": \"release\", \"lord\": \"lord_3\"}")
+                  && !Lets("{\"do\": \"release\", \"lord\": \"lord_1\", \"lords\": [\"lord_2\", \"lord_4\"]}") && Lets("{\"do\": \"release\", \"lord\": \"lord_1\", \"lords\": [\"lord_2\"]}"), "front guards: who leads an army away from a place takes its guards along, and one who is let go guards it no longer");
         }
     }
 }

@@ -11,8 +11,8 @@ namespace BannerlordAgents
     /// </summary>
     internal sealed class FrontBook
     {
-        /// <summary>lieutenant.task-most.</summary>
-        public const int Most = 1;
+        /// <summary>lieutenant.task-most. A check may set it.</summary>
+        internal static int Most = 1;
 
         private sealed class Gone
         {
