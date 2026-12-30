@@ -661,20 +661,21 @@ namespace SmokeTest
                 Hours(20);
                 List<Said> later = Of(Heard(), NotBegun);
                 Check(Run(id)?.Shelter == null && later.Count == 1, "orders.begin-told: the enemy is gone and he has come out, and still he doesn't set out: now it is told, once (" + Show(later) + ")");
-                // a guard and a harasser shelter by their own orders' rules, and the agent was told so
-                foreach (string tool in new[] { "defend", "harass" })
+                // by their own orders' rules a guard and a harasser shelter without a word (guard.tells, harass.tells), but a guard tells of a siege of his castle and what he does about it: what counts is
+                // whether the agent was told of what keeps him there, not whose rule sent him in
+                foreach (var (what, tool, besieged) in new[] { ("a guard whose castle is besieged by too strong a camp, and the agent was told of that siege", "defend", true), ("a guard with too strong a host near him", "defend", false), ("a harasser with too strong an enemy near him", "harass", false) })
                 {
-                    Fresh(tool == "defend" ? 600 : 560, 600);
-                    PartyRow strong = Enemy("host", "Theoden", tool == "defend" ? 701 : 565, 602, 6000);
-                    if (tool == "defend") { strong.Besieging = East; strong.Doing = "BesiegeSettlement"; _besieged[East] = strong.Id; }
-                    ToolOrder guard = Order(_me, tool, tool == "defend" ? East : Dale);
-                    guard.Places.Add(tool == "defend" ? East : Town);
-                    id = Give(guard);
+                    Fresh(besieged ? 600 : 560, 600);
+                    PartyRow strong = Enemy("host", "Theoden", besieged ? 701 : 565, 602, 6000);
+                    if (besieged) { strong.Besieging = East; strong.Doing = "BesiegeSettlement"; _besieged[East] = strong.Id; }
+                    ToolOrder o = Order(_me, tool, tool == "defend" ? East : Dale);
+                    o.Places.Add(tool == "defend" ? East : Town);
+                    id = Give(o);
                     Hours(20);
-                    List<Said> all = Heard(), again = Of(all, NotBegun);
-                    bool hides = _moves.Any(m => m.Key == id && m.Value.Verb == "enter" && m.Value.Place != East) && all.Any(m => m.News == null);
-                    Check(hides && again.Count == 0, "orders.begin-told: a " + (tool == "defend" ? "guard whose castle is besieged by too strong a camp" : "harasser with too strong an enemy near him") + " goes into shelter elsewhere by his order's own rule, and the agent was told so: that his order hasn't begun isn't said beside it ("
-                          + (hides ? "" : "he doesn't shelter; ") + Show(again.Count > 0 ? again : all) + ")");
+                    List<Said> all = Heard(), told = Of(all, NotBegun);
+                    bool hides = _moves.Any(m => m.Key == id && m.Value.Verb == "enter" && m.Value.Place != East), ofIt = all.Any(m => m.News == null && m.Hour <= 5);
+                    Check(hides && ofIt == besieged && (besieged ? told.Count == 0 : Due(told) && told[0].Reason == "shelter"), "orders.begin-told: " + what + ", goes into shelter elsewhere by his order's own rule: "
+                          + (besieged ? "that his order hasn't begun isn't said beside it" : "of that nobody was told, so it is told now, once, that the shelter holds him") + " (" + (hides ? "" : "he doesn't shelter; ") + (ofIt == besieged ? "" : besieged ? "no word of the siege; " : "told of something before; ") + Show(told.Count > 0 ? told : all) + ")");
                 }
                 // he rides to help, and was told so; held in a raid the game began, and told so: at most the reason itself is given
                 Fresh();
