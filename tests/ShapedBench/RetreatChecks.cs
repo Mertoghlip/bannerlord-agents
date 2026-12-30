@@ -36,7 +36,7 @@ namespace ShapedBench
         }
 
         /// <summary>The battle with the agent's part in it, and the game's own switch for the reserve.</summary>
-        private sealed class Part
+        internal sealed class Part
         {
             internal readonly MadeBattle B = new MadeBattle(true);
             internal readonly BattleAgent Agent;
