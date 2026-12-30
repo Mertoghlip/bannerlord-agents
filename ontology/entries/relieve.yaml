@@ -97,3 +97,36 @@
   kind: rule
   says: The order's description tells the agent how a relief's battle works, before it orders one.
   uses: [game.relief-battle, game.defenders-come-out, game.relief-joins-storm]
+- id: relieve.pull-back
+  kind: setting
+  says: "The strength of the enemies within reach of the besieged place, its siege camp among them, as a share of our side's, at which a relief doesn't set out (0: it isn't looked at)."
+  value: 0
+  min: 0
+  max: 10
+  unit: of our side
+  uses: [orders.limit-met, relieve.our-side]
+  because: [decision.same-for-all]
+  note: The order's option pull_back. Our side is counted as for the strike.
+- id: relieve.held-by-limit
+  kind: rule
+  says: While his limit for pulling back is met, a relieving lord doesn't set out, however strong our side is by his other bar. The agent is told once, with the numbers. He waits on until his time is up.
+  uses: [relieve.pull-back, relieve.strike-at, relieve.wait-hours]
+  note: "From the first look on: the hours running that orders.limit-met asks for are for giving up what has begun. Once he has set out he doesn't turn back (relieve.no-turning-back). I approved that rule myself, so it stays."
+- id: relieve.ask-hours
+  kind: setting
+  says: "How long a relief waits for enough strength before the agent is asked what to do, and how long until it is asked again (0: never)."
+  value: 24
+  min: 0
+  max: 240
+  unit: hours
+  note: The order's option ask_hours. It only tells, so it holds for every agent.
+- id: relieve.asks
+  kind: rule
+  says: When a relief has waited that long, the agent is asked in one line for all its lords. It names both sides, what is missing, how long the food inside lasts, and who of ours and of theirs could still come, and by when.
+  uses: [relieve.ask-hours, relieve.our-side, relieve.their-side, orders.can-bring]
+  note: "All its lords are those whose orders wait to break the same siege; one of them speaks for all. The answer is another order, or a changed number of this one, such as a lower bar for striking or a longer wait. He strikes by that bar and goes home when his whole time is up, as before (relieve.gives-up, relieve.afterwards)."
+- id: relieve.out-of-reach
+  kind: rule
+  says: When all that a relief can still bring falls short of the odds its order asks for, the agent is asked at once, with the same line, and is told that waiting won't be enough.
+  uses: [orders.can-bring, relieve.their-side, relieve.strike-at, relieve.asks]
+  note: "Looked at from the second hour on, so that lords ordered in the same answer are counted. Said again only after it had come within reach in between. At Nanduhirion on Summer 16, 1090 all together had 0.63 of the enemy's strength and needed 0.8. Nobody was told for 66 hours."
