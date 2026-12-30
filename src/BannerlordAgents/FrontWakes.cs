@@ -146,7 +146,8 @@ namespace BannerlordAgents
             {
                 List<FrontView.Lord> g = all.Where(l => l.InBattle).ToList();
                 if (g.Count == 0) continue;
-                List<FrontView.Lord> earlier = Earlier(before, g[0]).Where(l => l.InBattle).ToList();
+                // a battle that was over and another one begun within the hour is a new one, though the same lords fight it
+                List<FrontView.Lord> earlier = Earlier(before, g[0]).Where(l => l.InBattle && (l.Battle == null || g.Any(x => x.Battle == null || x.Battle == l.Battle))).ToList();
                 FrontView.Lord one = g[0];
                 bool camp = one.Besieging != null || one.Army != null, together = camp || all.Count == 1;
                 string side = ": strength " + N(camp ? one.Strength : g.Sum(l => l.Strength)) + ".";

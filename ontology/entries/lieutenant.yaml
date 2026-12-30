@@ -480,6 +480,7 @@
   kind: rule
   says: Danger wakes a task at once. All other news waits until a set time has passed since its last look and then comes together. If nothing came for a set time, it looks once by itself.
   uses: [lieutenant.task-danger, lieutenant.task-news, lieutenant.task-gathers-news, lieutenant.task-quiet]
+  note: "A task has one conversation: a danger that comes while an answer is being written waits for that answer, no longer than a task waits for any, and is asked right after it."
 - id: lieutenant.task-quiet
   kind: setting
   says: After how long without a look a task looks at its front by itself.
@@ -523,11 +524,11 @@
 - id: lieutenant.task-waits
   kind: setting
   says: How long a task waits for an answer before it asks once more.
-  value: 90
+  value: 180
   min: 20
   max: 600
   unit: seconds of real time
-  note: The plan said a minute. Nine of ten answers to my own words came within 65 seconds, so a minute would ask twice too often.
+  note: "The plan said a minute. On old hours of my game the first look of a conversation took 12 to 80 seconds (Dec 30, 2026), and to ask anew throws away an answer that is almost there. A call that failed says so at once, so this only catches a war room that no longer runs."
 - id: lieutenant.task-no-answer
   kind: rule
   says: If no answer comes in time or it can't be read, the task is asked once more. If that fails too, one line in the message log tells me, its lords go on by their orders, and it is asked again with its next news.
