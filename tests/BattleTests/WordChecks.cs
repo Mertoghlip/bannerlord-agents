@@ -450,6 +450,9 @@ namespace BattleTests
             Check(!one.Contains(WordHead) && !one.Contains("Take the bridge.") && !one.Contains("PASSED"), "battle-word.not-for-me: and reads none, even if one stood in his wake");
         }
 
+        /// <summary>What both sets of instructions say of the commander and the word (contract battle-word, 8).</summary>
+        private const string TheLine = "- When a lord of yours leads the army he meets in person, another agent, its commander, leads on the field. It reads your plan pages and your word for the battle, in any answer: `\"battle_word\": [{\"for\": \"lord_A\", \"say\": \"Take the bridge.\", \"losses_men\": 3000, \"losses_percent\": 40, \"until\": 48}]`. `for` is a lord, a castle, town, village or spot (battles within 6) or \"realm\"; a lord's word goes before a place's, that before the realm's. Once one of the losses is reached it is to retreat if it can; `\"at_all_costs\": true` forbids that. It can retreat only as the attacker, not beside men of a besieged place: who ran on its order or never came in stays yours, and your orders against him rest some hours or until given anew (not by `adjust`). A word stands for `until` hours, else until you change it or send `\"end\": true`; a fight goes by the one in force at its start (plan/battle-words). Its report wakes you unless you won (intelligence/commander-reports).";
+
         private static void RealmsRead()
         {
             string dir = AppContext.BaseDirectory;
@@ -462,6 +465,7 @@ namespace BattleTests
                 string[] mine = text.Split('\n').Where(l => l.Contains("\"battle_word\"")).ToArray();
                 Check(mine.Length == 1 && mine[0].StartsWith("- When a lord of yours leads the army he meets in person,"), "battle-word.instructions: " + f + ": one line on the commander and the word (" + mine.Length + ")");
                 if (mine.Length != 1) continue;
+                Check(mine[0].TrimEnd() == TheLine, "battle-word.instructions: " + f + ": word for word the contract's line (" + (mine[0].TrimEnd() == TheLine ? "as it should be" : "it is another") + ")");
                 line ??= mine[0];
                 Check(mine[0] == line, "battle-word.instructions: " + f + ": in the same words as the others");
                 int at = text.IndexOf(mine[0], StringComparison.Ordinal), head = text.LastIndexOf("\n## ", at, StringComparison.Ordinal);
