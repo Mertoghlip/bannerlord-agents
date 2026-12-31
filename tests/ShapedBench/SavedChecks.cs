@@ -31,7 +31,7 @@ namespace ShapedBench
         internal static void All()
         {
             object before = Game();
-            try { Made(); Shared(); Dead(); Faults(); Late(); NotMade(); AtVillage(); Anew(); }
+            try { Made(); Shared(); Dead(); DeadAndBeaten(); KeepsAway(); Faults(); Late(); NotMade(); AtVillage(); Anew(); }
             finally { Here(before); }
         }
 
@@ -107,6 +107,7 @@ namespace ShapedBench
             internal readonly PartyBase Me = Party(null);
             internal readonly BattleFullRetreat Retreat = new BattleFullRetreat();
             internal string Told;
+            internal double Rest;
 
             internal Fight(MapEvent.BattleTypes type = MapEvent.BattleTypes.FieldBattle)
             {
@@ -156,7 +157,7 @@ namespace ShapedBench
                 return p;
             }
 
-            internal string Leave(string why = null, bool storm = false, bool decided = true) => Told = BattleRetreatMap.End("20261230-230000", why, storm, Retreat, decided ? new MissionResult(BattleState.DefenderVictory, true, false, false) : null);
+            internal string Leave(string why = null, bool storm = false, bool decided = true) => Told = BattleRetreatMap.End("20261230-230000", why, storm, Retreat, decided ? new MissionResult(BattleState.DefenderVictory, true, false, false) : null, Rest);
 
             /// <summary>The game hands out the results: it tells everybody, then catches whom it may.</summary>
             internal void Results()
@@ -224,6 +225,62 @@ namespace ShapedBench
                 + "Grasha is dead, and somebody else leads that party now. The army breaks up, for its leader is dead.", f.Told);
             f.Results();
             Check.That("only those knocked down are caught, and the dead stay for the game to bury", f.Mine == 3 && alone.MemberRoster.TotalManCount == 97 && alone.LeaderHero == grisha && led.MemberRoster.TotalManCount == 56, Fight.Is(alone) + ", " + Fight.Is(led));
+        }
+
+        /// <summary>The game works out as a campaign begins how long an hour is; without it no hour can be told. Gives what it was before.</summary>
+        private static object Hour(object ticks)
+        {
+            FieldInfo hour = typeof(CampaignTime).GetField("TimeTicksPerHour", Any);
+            object had = hour.GetValue(null);
+            hour.SetValue(null, ticks);
+            return had;
+        }
+
+        /// <summary>A dead lord is caught by nobody, also where his whole party is beaten; and a hero who died beside him takes nothing over.</summary>
+        private static void DeadAndBeaten()
+        {
+            var f = new Fight();
+            Hero grisha = Lord("Grisha", 1), grasha = Lord("Grasha", 1), son = Lord("Ufta", 100);
+            foreach (Hero h in new[] { grisha, grasha, son }) Set(h, "DeathMark", TaleWorlds.CampaignSystem.Actions.KillCharacterAction.KillCharacterActionDetail.DiedInBattle);
+            PartyBase beaten = f.Enemy(grisha, 0, 3, 2), led = f.Enemy(grasha, 50, 1, 4);
+            led.MemberRoster.AddToCounts(son.CharacterObject, 1);
+            f.Leave();
+            Check.That("where the lord and the other hero are both dead nobody takes the party over", f.Told?.Contains("The party of Grasha breaks up") == true && !f.Told.Contains("somebody else leads"), f.Told);
+            f.Results();
+            Check.That("a dead lord whose party is beaten is caught by nobody, and stays for the game to bury", f.Mine == 6 && !PlayerEncounter.Current.RosterToReceiveLootPrisoners.Contains(grisha.CharacterObject)
+                && beaten.MemberRoster.Contains(grisha.CharacterObject) && beaten.LeaderHero == grisha, f.Mine + " mine, " + Fight.Is(beaten));
+        }
+
+        /// <summary>Who is left keeps away from me for the hours that were set; a party of which nothing is left has no such hours (contract retreat-rest).</summary>
+        private static void KeepsAway()
+        {
+            object had = Hour(new DefaultCampaignTimeModel().TimeTicksPerMillisecond * 3600000L);
+            RetreatRest.Reset();
+            try
+            {
+                var f = new Fight { Rest = 12 };
+                Clan Of_(string name) { var c = Bare<Clan>(); c.StringId = name; return c; }
+                Clan theirs = Of_("orcs");
+                Set(f.Me.MobileParty, "_actualClan", Of_("gondor"));
+                MobileParty Of(string name, int fit)
+                {
+                    MobileParty p = f.Enemy(Lord(name, 100), fit, 5, 0).MobileParty;
+                    if (fit == 0) p.Party.MemberRoster.AddToCounts(p.LeaderHero.CharacterObject, -1);
+                    Set(p, "Ai", Bare<MobilePartyAi>());
+                    Set(p.Ai, "_mobileParty", p);
+                    Set(p, "IsActive", true);
+                    Set(p, "_actualClan", theirs);
+                    return p;
+                }
+                MobileParty left = Of("Zaya", 30), gone = Of("Temun", 0);
+                double now = CampaignTime.Now.ToHours;
+                f.Leave();
+                bool before = RetreatRest.Of(left.StringId, now) != null;
+                f.Results();
+                Check.That("once the results are handed out, and not before, who is left keeps away from me for twelve hours", !before && RetreatRest.Of(left.StringId, now)?.Until == now + 12 && left.Ai.DoNotAttackMainPartyUntil.IsFuture, RetreatRest.Of(left.StringId, now)?.Until);
+                Check.That("a party of which nothing is left isn't noted", RetreatRest.Of(gone.StringId, now) == null);
+            }
+            finally { RetreatRest.Reset(); Hour(had); }
         }
 
         private static void Faults()
@@ -313,9 +370,7 @@ namespace ShapedBench
             void Word(params MobileParty[] l) { foreach (MobileParty p in l) typeof(MobilePartyAi).GetProperty("DoNotAttackMainPartyUntil").GetSetMethod(true).Invoke(p.Ai, new object[] { CampaignTime.HoursFromNow(12) }); }
             MobileParty led = Lord_("Zaya"), along = Lord_("Temun"), other = Lord_("Rhia");
             ((MBList<MobileParty>)typeof(MobileParty).GetField("_attachedParties", Any).GetValue(led)).Add(along);
-            FieldInfo hour = typeof(CampaignTime).GetField("TimeTicksPerHour", Any);
-            object had = hour.GetValue(null);
-            hour.SetValue(null, new DefaultCampaignTimeModel().TimeTicksPerMillisecond * 3600000L);   // the game works this out as a campaign begins; without it no hour can be told
+            object had = Hour(new DefaultCampaignTimeModel().TimeTicksPerMillisecond * 3600000L);
             double now = CampaignTime.Now.ToHours;
             RetreatRest.Reset();
             try
@@ -333,11 +388,13 @@ namespace ShapedBench
                 home.Target = null;
                 Give(home);
                 Check.That("so does a new one that doesn't lead him at me", Keeps(led) && Keeps(along));
-                Give(Order(6));
+                // the order's own start does it, whatever else it needs of a whole campaign
+                try { typeof(Orders).GetMethod("Apply", Any).Invoke(null, new object[] { Order(6) }); }
+                catch (TargetInvocationException) { }
                 Check.That("a new order that leads him at me takes it back, for him and those who march with him, and for nobody else", !Keeps(led) && !Keeps(along) && Keeps(other));
                 Check.That("and the hour it is set to is over, so that a save made now keeps it over", led.Ai.DoNotAttackMainPartyUntil.ToHours <= now + 1e-6, led.Ai.DoNotAttackMainPartyUntil.ToHours);
             }
-            finally { RetreatRest.Reset(); hour.SetValue(null, had); }
+            finally { RetreatRest.Reset(); Hour(had); }
         }
 
         private static void NotMade()
