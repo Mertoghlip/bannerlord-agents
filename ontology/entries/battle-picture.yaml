@@ -163,6 +163,11 @@
   says: In a siege it also shows the walls with their towers, gates, breaches, ladders, siege towers, the ram, engines and archers' places, each as it stands at that moment.
   uses: [battle-picture.ground-picture]
   because: [battle-picture.wall-from-ground, battle-picture.states-from-game]
+- id: battle-picture.zone-while-placing
+  kind: rule
+  says: An army's zone is drawn only in the picture of a message before the fight, and only where its men can be set down. Once the fight has begun, or where nobody is set down, no picture shows one, neither the agent's nor my lieutenant's.
+  uses: [battle-picture.ground-picture, battle-placing.zone, battle-placing.none-told]
+  note: "Found by the lieutenant's chat on Dec 31, 2026: the zone was drawn all through the fight. Ticket B31."
 - id: battle-picture.armies-show
   kind: rule
   says: It shows every formation of both armies where it stands, with its name, its men, the way it faces and the way it moves.
