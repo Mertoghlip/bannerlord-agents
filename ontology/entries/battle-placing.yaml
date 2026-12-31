@@ -127,6 +127,25 @@
   uses: [battle-placing.waits]
   because: [battle-placing.under-the-picture]
   note: Agreed by me on Dec 26, 2026, in the command center's chat. Not seen in the game yet.
+- id: battle-placing.none-told
+  kind: rule
+  says: "Where I place nobody, the message that shows the agent the field tells it so: nobody is set down here, and the fight begins from where its men stand once it has answered. No zone and no \"place\" is offered to it there."
+  uses: [battle-placing.time-stands-still, battle-placing.zone, battle-talk.whole-picture]
+  because: [battle-game.no-deployment]
+  note: "Dec 31, 2026: in ten battles since Dec 27 it was told that its places are carried out before the fight, and none was. Settled by the battle agent's chat with the command center, ticket B31."
+- id: battle-placing.order-first
+  kind: rule
+  says: When an answer that can set nobody down has both a place and an order for a formation, the order counts and the place falls away.
+  uses: [battle-placing.no-jumping, battle-placing.time-stands-still]
+- id: battle-placing.unused-told
+  kind: rule
+  says: Each place that wasn't used to set men down is named to the agent with its next message, and what became of it. It became a march, or it was left out for an order in the same answer, or because placing is switched off.
+  uses: [battle-placing.order-first, battle-placing.no-jumping, battle-words.told]
+- id: battle-placing.as-i-can
+  kind: rule
+  says: Where I can't place my men, the agent's aren't set down either, although the loading waits for its answer.
+  uses: [battle-placing.none-told]
+  because: [battle-game.no-deployment]
 - id: battle-placing.search
   kind: setting
   says: How far from the place it named the agent's formation may be set down when it doesn't fit there.
