@@ -5117,3 +5117,58 @@ avmesh.bin`):
 - **What sets the agent apart most:** when a relief attacked the kingdom's own siege camp, the game's AI won 3 of 30 battles in controls 1 to 4 and 3 of 48 in 5 to 10. The agent won 93 of 104.
 - **Ontology:** `series.control` no longer promises the same map settings, and `series.control-paces` is new: controls at different paces are shown apart, as those on older tools are (`series.control-groups`). Whether any may be counted together is still mine to say.
 - **Outside the repository:** the start and pause scripts of the control runs and the counting for the doc on the twenty runs. New fault 95.
+
+### 00:38 (Dec 31, Turkey time) · Module 0.45.0, war room 0.37.0: an attacking enemy attacks or retreats, and its two agents talk · commits 98164350 to 0cf11807
+
+- **Why:** in my first battle at the bridge the enemy's commander came with 11,772 men against my 3,692, attacked once, was beaten back, and then only waited for me to come. It had been told that a battle in the open is fought to the end, and nothing on what being the attacker means. My words: as the aggressor it should either attack and try to take the field, or retreat. And it and its realm's agent should be able to talk, so that the realm learns why the bridge wasn't taken.
+- **As the attacker it attacks or it retreats:**
+  - it is told what being the attacker means: the other side needn't come, and waiting takes no field. What a retreat costs is told as plainly as what it saves;
+  - when for three minutes no attack was under way with a quarter of its men, and I have lost less than 2 in 100 of mine, it is asked for one of the two. It may wait twice, three minutes each, if it says what for. A mere march nearer counts as a wait;
+  - if it does neither, it is asked once more a minute later, and then the game's AI takes the army and attacks, until the commander attacks or retreats. Code never gives the order itself;
+  - the same holds in storms, and for a garrison that comes out, which has no retreat.
+- **A retreat in the open leaves the army on the map** (until now it was gone, also the men who ran):
+  - this changes my rule of Dec 28 for the attacker. Whoever defends in the open still fights to the end, and so does a garrison that comes out, also beside an army that relieves it;
+  - the game has such a retreat in the battles it works out itself. I note it before the results are reckoned, without a patch. Whoever ran on the order or never came in stays with his lord. Ordinary men who were knocked down are my prisoners. A lord who was knocked down stays with his party while it has a healthy man;
+  - I get renown, influence and loot as after any victory. If the note can't be set, the battle ends as one that was lost, and the log says why.
+- **That army then keeps away from me for 12 hours of the map:**
+  - no older order leads its lords at me, at a camp of mine or into a fight against me. A new order of their realm counts at once, when it answers a message sent after the retreat. It then also takes back the game's own word that the lord leaves me alone, else he would ride up and only talk. A raid of the village I stand at rests like an attack;
+  - these hours count for no limit of the order, and stand beside the save. Afterwards the order weighs its odds anew before it moves.
+- **The realm's agent gives its commander a word** (`battle_word` in any answer):
+  - for the whole realm, one lord or one place: free text, losses at which to retreat, or "at all costs". Of several that fit, the leading lord's counts, then the place's, then the realm's. A battle in the open counts as at a place when it is fought within 6 of it, else none could ever hold at a bridge;
+  - when the losses are reached the commander is told so, and decides. If it goes against the word it says why. "At all costs" bars the retreat;
+  - the words stand beside each save.
+- **After the battle the realm's agent gets a report:** what the game counted, what became of its word, and from the commander's look back why it went so and what it would take next time. It goes at the next hour of the map; a battle that wasn't won wakes the agent. After a load it hears nothing of a battle that was undone, and hears again what it was told after that save.
+- **The commander reads its realm's real plan.** Until now it got an empty form of 102 bytes, in all three realms (KNOWN-FAULTS 96): an agent that works from files writes its plan on pages, and the form was all that stood in the old place.
+- **How new men come** is told as it is in the battle at hand, to the enemy's commander and to my lieutenant (the new way itself is in the entry on reinforcements). `losses(x)` is new in written orders and in what my lieutenant shall tell me: how many men a formation has lost. The ready order "strike" goes by it, since a formation that is filled up one by one never sinks to half its men. Both see what each formation of the other side has lost.
+- **Nothing of what the two agents say reaches me:** not on the screen, not through my lieutenant. The fog check's alarm showed me lines of a rival's plan on Dec 30 (KNOWN-FAULTS 26); on the screen it now only says that a report was flagged. `battle.ps1 review` leaves these parts out, `-All` shows them.
+- **Settings** in `battle.txt`: `battle_attack`, `battle_attack_idle`, `battle_attack_losses`, `battle_attack_wait`, `battle_attack_waits`, `battle_retreat_open`, `battle_retreat_rest`. With `battle_attack` and `battle_retreat_open` off, both parts are as before.
+- **Checked:**
+  - the battle room's own test (483) and the bench (1,532) without a failure. In one earlier run of the bench, with much else running, one check failed that passed in every other run ("a second time: the army is to be handed over in the next frame"); I take it for a time limit on a busy machine, not proven. The bench runs the game's own classes: its formations and orders, its rosters, and its own catching of the beaten;
+  - the rest after a retreat: 233 single cases. The last 14, four scenes of a raid, came late: a raid that was held back was never sent again when I rode off before the next hour. Another chat's reading found it; it is put right in 0cf11807;
+  - the order code with nobody at rest: 1,200 random worlds of 48 hours, old against new, byte for byte the same; 400 others by a second reader. With lords at rest: 700 worlds, not one move at me;
+  - five moments of recorded battles asked anew: it no longer stands and waits;
+  - the whole test on exactly the installed state (0cf11807): 27,688 passed, 2 failed, the two known ones on where archers wait on some castle walls (battle-shaped.wait-reach). The battle room with the blind checks 3,234, the war room 1,336, the hours of rest 167, all without a failure.
+- **Only a real battle can show:**
+  - that the game goes straight from the field to the loot, also when the last straggler falls;
+  - where the army is set down, whether it stays away, and what it does in the hours after;
+  - that a lord with a new order after his retreat really fights me when he reaches me;
+  - prisoner, captured-lord and loot screens, and a save made during them;
+  - a retreat from a village, from my siege camp, with two armies, or with the leader dead;
+  - that the first message holds the realm's plan and word, and that the report arrives with the commander's words;
+  - how often it retreats now, and whether the three minutes and the two waits are right.
+- **Outside the repository:** the commander's notes on its battles were put right for all this, in both places the next battle may read them (`C:\BannerlordArchive\battle-agent-notes\memory-0.45`; the old ones stay beside them).
+- **Rules:** the commit 3eb23b5d names three rules that don't exist. Meant are battle-report.word-kept, battle-report.words-cut, battle-word.at-once, battle-word.stands, battle-word.not-for-me and battle-attack.leads-again.
+- **For me to look over:** three cards on the battle agent's page "Decisions" (what is asked of an attacker, what a retreat in the open leaves, how the two agents talk).
+- **Built and installed** in my own game on Dec 31, 00:38, with the reinforcements: BannerlordAgents.dll 40831c83ac9626e3, WarRoom.dll 915630a997a7872b, BattleRoom.dll a74d5664f6d80b0a. The build before it lies in `C:\BannerlordArchive\build-0.44.0-main-folder`. The series and the control runs stay on 0.31.4.
+
+### 00:38 (Dec 31, Turkey time) · Reinforcements in battle: each new man takes the place of one who fell, behind his own formation (TFAOMFixes f17de82) · my own game
+- **Why:** my words: new men should come in stacks that keep the numbers as steady as possible, always at the back of the formation each belongs to, every one in the place of a man who fell. Until now the game counted only the men missing on a whole side. At Westoft my archers lost 173 men and got 25, my riders lost 283 and got 383, and an attacker's new men walked 400 to 650 m. The plan with before and after from my recordings: the doc of Dec 30, whose version 1 I chose, both sides alike.
+- **In the open, at a siege camp and in a sally:** a man who falls leaves an open place in his formation, and the best waiting man of his kind takes it, about 15 m behind its last rank, wherever it stands. A stack comes at 20 open places or after 10 seconds, at most 40 men, at most 20 a second for each side, two in one picture. With fewer than 40 men standing on a side the next come at once.
+- **In a storm,** as I wanted it instead of the plan's proposal: the defenders' men come behind their formation wherever it stands, also in a last stand deep in the castle, and never outside the ground they still hold. The attackers' always come at the siege camp outside the walls. When no defender stands inside any more, the next come at the castle's own place.
+- **Nobody** replaces my bodyguards or the generals' guards. A formation on a retreat gets nobody, and after a full retreat or once the battle is decided nobody comes. A kind whose last formation is gone forms up anew from ten men on, and in my army that formation is mine again and does what the one beside it does.
+- **Both commanders are told** (the entry on 0.45.0).
+- **Settings:** `new_men.txt` beside the other files of TFAOMFixes: `way=old` brings the old way back, `enemy=8` the enemy's old pace, `storm_defenders=castle` the castle's own places; each from the next battle on. Every stack is written to `%LOCALAPPDATA%\TFAOMFixes\new_men_<date>_<time>.csv`.
+- **Checked:** 130 checks with the game's real code and the real Choose Your Troops, which stays as it is; a class without game types (`OpenPlaces.cs`) by a blind tester, 80 random battles of 240,000 steps without a place lost or counted twice; three looks by readers, who found six faults, all mended. On the walking maps of all 70 siege scenes: a ring of 20 to 60 men with enemies all round gets 99 of 100 stacks whole, a line on a wall walk 100 of 100. The attackers' camp lies outside the walls on all 95 maps and wall levels. 722 references into the game, none missing.
+- **Reckoned, not played:** steady numbers mostly help the enemy in big open battles. On four recorded ones it would have had 75 to 79% of its men on the field on average in place of 41 to 55%, and I might have lost about one and a half times as many.
+- **Only a real battle can show:** the engine's own walking ground, a breached wall, sallies with siege engines, banner bearers, how long a stack really takes, and four castles without marks for the camp.
+- **Ontology:** `mods.new-men-*`, `mods.open-place`, `mods.gap-from-behind`, `mods.sides-wait`. In my own mod set only; the series keeps the old way.
