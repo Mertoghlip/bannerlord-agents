@@ -196,7 +196,7 @@ namespace SmokeTest
             {
                 TheirsReady();
                 RetreatReady();
-                foreach (Action part in new Action[] { ToldThatNobodyIs, ToldNothingWhereMenAre, EachPlaceNamed, NoMarchWhenOff, TooLateForPlaces, ToACrossing, MyLieutenantToACrossing })
+                foreach (Action part in new Action[] { ToldThatNobodyIs, ToldNothingWhereMenAre, EachPlaceNamed, NoMarchWhenOff, TooLateForPlaces, ToACrossing, MyLieutenantToACrossing, WhatHasChanged })
                     try { _kindSaid = null; part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                     finally { _kindSaid = null; _least = null; _placesNobody = false; _moreOptions = new string[0]; _roomThere = false; RetreatKeys.Down.Clear(); }
@@ -379,6 +379,60 @@ namespace SmokeTest
                 w = Next(k, Long);
                 _check(Lasts(w).Contains("infantry: not set down at crossing 1, near end, " + Nobody1 + "; it marches there instead") && Nearest(f, Near2), "contract battle-loading: the place stands in the line as the answer had it, a name too (" + All0(Lasts(w)) + "; " + AtCrossing(f) + ")");
             }
+
+            /// <summary>The whole way, from my words to the file the battle room reads: what has changed on the game's own field since the last message it answered, and nothing of an enemy who was hidden from me.</summary>
+            private void WhatHasChanged()
+            {
+                foreach (bool hides in new[] { false, true })
+                {
+                    string where = hides ? "I attack and place my men first" : "the fight is on";
+                    _roomThere = true;
+                    Army(!hides);
+                    if (hides) AskPlacing();
+                    var talk = new LieutenantBattleTalk(_lieutenant, "The war stands well.");
+                    talk.Open();
+                    JObject Words(string words, int ms = 6000)
+                    {
+                        int had = Files1().Count;
+                        talk.Says(words);
+                        var since = System.Diagnostics.Stopwatch.StartNew();
+                        while (Files1().Count == had && since.ElapsedMilliseconds < ms) { Alive(); Frames(1); talk.Tick(0.02); Thread.Sleep(5); }
+                        return Files1().LastOrDefault();
+                    }
+                    void Reads(JObject wake)
+                    {
+                        string to = Path.Combine(_lieutenantFolder, "answer-" + ((int)wake["n"]).ToString("000", CultureInfo.InvariantCulture) + ".json");
+                        File.WriteAllText(to + ".tmp", "{\"n\": " + wake["n"] + ", \"ok\": true, \"seconds\": 2.0, \"answer\": {\"say\": \"Good.\"}}");
+                        File.Move(to + ".tmp", to);
+                        for (int i = 0; i < 150; i++) { Alive(); Frames(1); talk.Tick(0.02); Thread.Sleep(5); }
+                    }
+                    JObject one = Words("How do they stand?");
+                    if (one == null) { _check(false, "battle-lieutenant.told-changes: " + where + ": my words go out at all"); continue; }
+                    bool hidden = ((one["moment"]?["theirs"] as JArray)?.Count ?? 0) == 0;
+                    _check(Lines1(one).Length == 0 && hidden == hides, "contract, its battle room: " + where + ": the first words bring no changes (" + All0(Lines1(one)) + "; of theirs " + (hidden ? "nothing" : "all") + ")");
+                    Reads(one);
+                    if (hides) { Quietly(() => { Set(_m, "_missionMode", MissionMode.Battle); Set(_m, "IsDeploymentFinished", true); }); Frames(10); }
+                    KillingBlow arrow = default(KillingBlow);
+                    arrow.IsMissile = true; arrow.IsValid = true; arrow.WeaponClass = (int)WeaponClass.Arrow;
+                    Agent foe = _theirs.ActiveAgents.First();
+                    arrow.OwnerId = foe.Index;
+                    foreach (Agent a in MenOf(F(I)).Take(7).ToArray()) Dies(a, arrow, by: foe);
+                    Frames(5);
+                    JObject two = Words("And now?");
+                    string[] got = Lines1(two);
+                    _check(got.Any(l => l.Contains(N(I)) && l.Contains("7") && l.Contains("arrows")), "battle-lieutenant.told-changes: " + where + ": seven of my infantry have fallen to arrows since: it is told with my next words (" + All0(got) + ")");
+                    _check((((two?["moment"]?["theirs"] as JArray)?.Count ?? 0) > 0) && !got.Any(l => l.Contains("their ")), (hides ? "battle-lieutenant.hidden-not-new: " : "battle-lieutenant.told-changes: ") + where + ": of theirs, who stand as they stood, nothing is said (" + All0(got) + ")");
+                    // those words get no answer: the next ones tell it once more
+                    JObject three = Words("Well?");
+                    _check(Lines1(three).Any(l => l.Contains(N(I)) && l.Contains("7")), "battle-lieutenant.told-changes: " + where + ": those words got no answer: the next ones tell the same (" + All0(Lines1(three)) + ")");
+                    Reads(three ?? two);
+                    JObject four = Words("Good");
+                    _check(four != null && !Lines1(four).Any(l => l.Contains("7 ")), "battle-lieutenant.told-changes: " + where + ": and once answered it isn't told again (" + All0(Lines1(four)) + ")");
+                    talk.Close();
+                }
+            }
+            private List<JObject> Files1() => Directory.GetFiles(_lieutenantFolder, "wake-*.json").OrderBy(f => f, StringComparer.Ordinal).Select(f => JObject.Parse(Whole(f))).Where(w => (string)w["kind"] == "words").ToList();
+            private static string[] Lines1(JObject wake) => (wake?["changes"] as JArray)?.Select(x => (string)x).ToArray() ?? new string[0];
 
             private void MyLieutenantToACrossing()
             {

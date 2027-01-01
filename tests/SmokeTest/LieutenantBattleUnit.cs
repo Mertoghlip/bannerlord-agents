@@ -251,7 +251,9 @@ namespace SmokeTest
             public BattleAbout About => Use(new BattleAbout { Kind = "field battle", Side = "attacker", Realm = "Gondor" });
             public BattleFrameOfReference Frame => Use(IsThere ? new BattleFrameOfReference { X = 100, Y = 200, Ax = 0, Ay = 1 } : null);
             public BannerlordAgents.Battle.BattleGround Ground => Use(IsThere ? new BannerlordAgents.Battle.BattleGround { Scene = "made_up" } : null);
-            public BattleMoment Moment(bool full) => Use(new BattleMoment { T = Clock, Own = new List<BattleFormation>(), Theirs = new List<BattleFormation>() });
+            /// <summary>The field as it stands, when it has one.</summary>
+            public Func<BattleMoment> Field;
+            public BattleMoment Moment(bool full) => Use(Field?.Invoke() ?? new BattleMoment { T = Clock, Own = new List<BattleFormation>(), Theirs = new List<BattleFormation>() });
             public List<string> Given => Use(new List<string> { "archers" });
             public List<string> Became = new List<string>();
             public List<string> Since() { List<string> l = Became; Became = new List<string>(); return Use(l); }
@@ -285,7 +287,8 @@ namespace SmokeTest
             public Action[] Parts => new Action[]
             {
                 Opens, SentAndAnswered, WordsAtTheirTime, TooOld, TwiceWritten, OlderAnswerAlone, OverHandBetween, OldWordsStay, NoneComes, LateAfterNone, ProgramGone, Failed, NothingUnasked, ToldLines, Waits, MarksAndNotes, WarWords, WithoutSay, RefusedSaid,
-                EmptyWords, AfterTheEnd, WhatBecame, NoMoreAnswers, UnsentAtTheEnd, Written, LooksFrom, Reports, StrangeAnswers, MyNumbersInLines, InTheChat, OutOfShown
+                EmptyWords, AfterTheEnd, WhatBecame, NoMoreAnswers, UnsentAtTheEnd, Written, LooksFrom, Reports, StrangeAnswers, MyNumbersInLines, InTheChat, OutOfShown,
+                ChangesTold, ChangesUnanswered, ChangesLate, ChangesHidden, ChangesByChance
             };
 
             private static LieutenantBattleTalk New(Side s, string war = "The war stands well.") { var t = new LieutenantBattleTalk(s, war); t.Open(); return t; }
@@ -674,6 +677,218 @@ namespace SmokeTest
                 Pass(s, t, 1);
                 _check(s.Wrongs.Count == 2 && s.Wrongs[1].right, "battle-lieutenant.was-wrong: and what was exactly right too");
                 _check(t.Notes != null && t.Notes.SequenceEqual(new[] { "He wants archers on high ground.", "No charge without his word." }), "battle-lieutenant.likes: how I like my battles fought is noted from what I say (" + (t.Notes == null ? "nothing" : string.Join(" / ", t.Notes)) + ")");
+            }
+
+            // ---------- what has changed since the last message it answered ----------
+
+            /// <summary>A field of my own: who stands where with how many men. Each look at it is a picture of its own.</summary>
+            private sealed class Battlefield
+            {
+                private sealed class Unit { public string Name; public bool Mine; public int Men, Had, Arrows, Hand; public double Ahead, Beside; }
+                private readonly List<Unit> _all = new List<Unit>();
+                private readonly Side _s;
+                /// <summary>The game hides theirs from me while I place my men.</summary>
+                public bool Hidden;
+                public Battlefield(Side s)
+                {
+                    _s = s; s.Field = Look;
+                    Comes("infantry", 300, 0, 0); Comes("archers", 80, -20, 40); Comes("cavalry", 60, 0, 120);
+                    Comes("their infantry", 400, 220, 0); Comes("their archers", 120, 240, 30);
+                }
+                private Unit U(string name) => _all.First(u => u.Name == name);
+                public void Comes(string name, int men, double ahead, double beside) => _all.Add(new Unit { Name = name, Mine = !name.StartsWith("their "), Men = men, Had = men, Ahead = ahead, Beside = beside });
+                public void Fall(string name, int arrows, int hand) { Unit u = U(name); u.Arrows += arrows; u.Hand += hand; u.Men -= arrows + hand; }
+                public void Goes(string name, double ahead, double beside) { U(name).Ahead = ahead; U(name).Beside = beside; }
+                public void Gone(string name) => _all.Remove(U(name));
+                public bool There(string name) => _all.Any(u => u.Name == name);
+                public string[] Names(bool mine) => _all.Where(u => u.Mine == mine).Select(u => u.Name).ToArray();
+                private BattleMoment Look() => new BattleMoment { T = _s.Clock, Own = _all.Where(u => u.Mine).Select(Block).ToList(), Theirs = Hidden ? new List<BattleFormation>() : _all.Where(u => !u.Mine).Select(Block).ToList() };
+                private static BattleFormation Block(Unit u)
+                {
+                    var f = new BattleFormation
+                    {
+                        Name = u.Name, Kind = u.Name.Contains("archers") ? "archers" : u.Name.Contains("cavalry") ? "cavalry" : "infantry", Men = u.Men, At = new[] { u.Ahead, u.Beside }, Map = new[] { 500 + u.Ahead, 500 - u.Beside }, Facing = new[] { u.Mine ? 1.0 : -1, 0 }, Heading = new[] { u.Mine ? 1.0 : -1, 0 },
+                        Width = 40, Depth = 6, Speed = 0, Shape = "line", Contact = new List<string>()
+                    };
+                    if (!u.Mine) return f;
+                    f.Had = u.Had; f.Fallen = u.Arrows + u.Hand; f.Fled = 0; f.Morale = 60; f.Running = 0; f.Felled = new BattleFelled { Arrows = u.Arrows, Hand = u.Hand };
+                    return f;
+                }
+            }
+
+            private static List<string> Changed(LieutenantWake w) => (Newtonsoft.Json.Linq.JObject.FromObject(w)["changes"] as Newtonsoft.Json.Linq.JArray)?.Select(x => (string)x).ToList() ?? new List<string>();
+            /// <summary>What should stand there: the reckoning of battle-talk between the two pictures that went out.</summary>
+            private static List<string> Between(LieutenantWake before, LieutenantWake now) => before == null ? new List<string>() : BattleDesk.Changes(before.Moment, now.Moment) ?? new List<string>();
+            private static string Say1(List<string> l) => l.Count == 0 ? "nothing" : string.Join(" / ", l);
+            private static void Answers(Side s, LieutenantBattleTalk t, double after = 1) { Pass(s, t, after); s.Says(s.LastN, "{'say': 'Good.'}"); Pass(s, t, 0.5); }
+
+            private void ChangesTold()
+            {
+                var s = new Side { Clock = 100 };
+                var g = new Battlefield(s);
+                LieutenantBattleTalk t = New(s);
+                Say(t, "How do they stand?");
+                LieutenantWake one = s.Words.Last();
+                _check(Changed(one).Count == 0, "contract, its battle room: the first words of a battle bring no changes (" + Say1(Changed(one)) + ")");
+                g.Fall("infantry", 30, 10);   // while it writes
+                Pass(s, t, 5);
+                g.Goes("archers", 60, 40);
+                s.Says(s.LastN, "{'say': 'Well.'}");
+                Pass(s, t, 1);
+                g.Gone("their archers"); g.Comes("their cavalry", 90, 150, -60);
+                Pass(s, t, 5);
+                Say(t, "And now?");
+                LieutenantWake two = s.Words.Last();
+                List<string> want = Between(one, two), got = Changed(two);
+                _check(want.Count >= 4 && got.SequenceEqual(want), "battle-lieutenant.told-changes: with my next words it is told all that has changed since the last ones it answered, also while it wrote: who was lost and to what, who moved, who is gone and who is new (" + Say1(got) + (got.SequenceEqual(want) ? "" : "; it should be: " + Say1(want)) + ")");
+                _check(got.Any(l => l.Contains("infantry") && l.Contains("40")) && got.Any(l => l.Contains("their cavalry")) && got.Any(l => l.Contains("their archers")), "battle-lieutenant.told-changes: in the words the enemy's agent is told them (" + Say1(got) + ")");
+                Answers(s, t);
+                Say(t, "Good");
+                _check(Changed(s.Words.Last()).Count == 0, "battle-lieutenant.told-changes: nothing has changed since: nothing is said, and nothing twice (" + Say1(Changed(s.Words.Last())) + ")");
+                // a conversation that begins anew has no last message
+                LieutenantBattleTalk anew = New(s);
+                Say(anew, "How do they stand?");
+                _check(Changed(s.Words.Last()).Count == 0, "battle-lieutenant.told-changes: a talk that begins anew brings only how the field stands (" + Say1(Changed(s.Words.Last())) + ")");
+            }
+
+            /// <summary>Words that got no answer don't count as told.</summary>
+            private void ChangesUnanswered()
+            {
+                foreach (string how in new[] { "its answer broke off", "none came in time", "newer words overtook them" })
+                {
+                    var s = new Side { Clock = 100 };
+                    var g = new Battlefield(s);
+                    LieutenantBattleTalk t = New(s);
+                    Say(t, "How do they stand?");
+                    LieutenantWake one = s.Words.Last();
+                    Answers(s, t);
+                    g.Fall("infantry", 30, 0);
+                    Say(t, "Archers to the hill");
+                    g.Goes("cavalry", 80, 120);
+                    if (how.StartsWith("its")) { s.Fails(s.LastN, "it broke off"); Pass(s, t, 1); } else if (how.StartsWith("none")) Pass(s, t, 900); else Pass(s, t, 2);
+                    g.Fall("archers", 0, 12);
+                    Say(t, "And now?");
+                    LieutenantWake last = s.Words.Last();
+                    List<string> want = Between(one, last), got = Changed(last);
+                    _check(s.Words.Count == 3 && want.Count >= 3 && got.SequenceEqual(want), "battle-lieutenant.told-changes: " + how + ": the next message goes back to the last one it answered, and tells all since then (" + Say1(got) + (got.SequenceEqual(want) ? "" : "; it should be: " + Say1(want)) + ")");
+                }
+                // never one answered
+                var n = new Side { Clock = 100 };
+                var f = new Battlefield(n);
+                LieutenantBattleTalk u = New(n);
+                Say(u, "How do they stand?");
+                n.Fails(n.LastN, "it broke off");
+                Pass(n, u, 1);
+                f.Fall("infantry", 30, 0);
+                Say(u, "And now?");
+                _check(n.Words.Count == 2 && Changed(n.Words.Last()).Count == 0, "contract, its battle room: as long as it has answered none there is nothing to go back to (" + Say1(Changed(n.Words.Last())) + ")");
+            }
+
+            /// <summary>An answer that came too late to be carried out was still an answer: it has read that message.</summary>
+            private void ChangesLate()
+            {
+                var s = new Side { Clock = 100 };
+                var g = new Battlefield(s);
+                LieutenantBattleTalk t = New(s);
+                Say(t, "How do they stand?");
+                Answers(s, t);
+                g.Fall("infantry", 30, 0);
+                Say(t, "Archers to the hill");
+                LieutenantWake two = s.Words.Last();
+                s.Says(s.LastN, "{'say': 'To the hill.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': [10, 80]}]}");
+                s.Clock += 75;   // the frame in which it comes: more than a minute later
+                t.Tick(0.1);
+                int taken = s.Taken.Count(x => x.answer.Leads);
+                g.Goes("cavalry", 80, 120);
+                Say(t, "And now?");
+                LieutenantWake last = s.Words.Last();
+                List<string> want = Between(two, last), got = Changed(last);
+                _check(taken == 0 && want.Count == 1 && got.SequenceEqual(want), "contract, its battle room: an answer too late to be carried out counts: what stood in its message isn't told again (" + Say1(got) + "; it should be: " + Say1(want) + ")");
+            }
+
+            /// <summary>Enemies I couldn't see while I placed my men aren't new when I first see them.</summary>
+            private void ChangesHidden()
+            {
+                foreach (string between in new[] { "", "a message that got no answer, before the fight", "a message that got no answer, in the fight" })
+                {
+                    var s = new Side { Clock = 100, Fights = false };
+                    var g = new Battlefield(s) { Hidden = true };
+                    LieutenantBattleTalk t = New(s);
+                    Say(t, "Archers to the left");
+                    LieutenantWake one = s.Words.Last();
+                    Answers(s, t);
+                    if (between.Contains("before")) { Say(t, "And the cavalry?"); s.Fails(s.LastN, "it broke off"); Pass(s, t, 1); }
+                    s.Fights = true; g.Hidden = false;
+                    Pass(s, t, 2);
+                    if (between.Contains("in the fight")) { Say(t, "And the cavalry?"); s.Fails(s.LastN, "it broke off"); Pass(s, t, 1); }
+                    g.Goes("archers", 30, 90);
+                    Say(t, "What do you see?");
+                    LieutenantWake first = s.Words.Last();
+                    List<string> got = Changed(first);
+                    _check(one.Moment.Theirs.Count == 0 && first.Moment.Theirs.Count == 2 && got.Count == 1 && got[0].Contains("archers") && !got.Any(l => l.Contains("their ")), "battle-lieutenant.hidden-not-new: I attack, and theirs were hidden from me while I placed my men" + (between.Length == 0 ? "" : "; then " + between) + ": when they are first seen nothing is said of them as new, and what has changed on my side is told (" + Say1(got) + ")");
+                    Answers(s, t);
+                    g.Fall("their infantry", 50, 0); g.Comes("their cavalry", 90, 150, -60);
+                    Say(t, "And now?");
+                    List<string> want = Between(first, s.Words.Last());
+                    got = Changed(s.Words.Last());
+                    _check(want.Count == 2 && got.SequenceEqual(want), "battle-lieutenant.hidden-not-new: from then on they are told like any other, and one that comes later is new (" + Say1(got) + ")");
+                }
+                // I defend: I saw them all the time, so one that comes as the fight begins is new
+                var d = new Side { Clock = 100, Fights = false };
+                var h = new Battlefield(d);
+                LieutenantBattleTalk u = New(d);
+                Say(u, "Archers to the left");
+                LieutenantWake w = d.Words.Last();
+                Answers(d, u);
+                d.Fights = true;
+                h.Comes("their cavalry", 90, 150, -60);
+                Say(u, "What do you see?");
+                _check(Changed(d.Words.Last()).Any(l => l.Contains("their cavalry")) && Changed(d.Words.Last()).SequenceEqual(Between(w, d.Words.Last())), "battle-lieutenant.hidden-not-new: where nothing was hidden, a formation of theirs that comes as the fight begins is told as new (" + Say1(Changed(d.Words.Last())) + ")");
+            }
+
+            private void ChangesByChance()
+            {
+                var rnd = new Random(460);
+                int wrong = 0, lines = 0, messages = 0, plays = 150;
+                string first = null;
+                for (int i = 0; i < plays && wrong < 5; i++)
+                {
+                    bool hides = rnd.Next(2) == 0;
+                    var s = new Side { Clock = 100, Fights = !hides };
+                    var g = new Battlefield(s) { Hidden = hides };
+                    LieutenantBattleTalk t = New(s);
+                    LieutenantWake answered = null;
+                    var log = new List<string>();
+                    for (int k = 0; k < 9; k++)
+                    {
+                        if (k == 3 && hides) { s.Fights = true; g.Hidden = false; log.Add("the fight begins"); }
+                        for (int e = rnd.Next(3); e > 0; e--)
+                        {
+                            string[] mine = g.Names(true), theirs = g.Names(false);
+                            string who = rnd.Next(2) == 0 && mine.Length > 0 ? mine[rnd.Next(mine.Length)] : theirs.Length > 0 ? theirs[rnd.Next(theirs.Length)] : mine[0];
+                            switch (rnd.Next(4)) { case 0: g.Fall(who, rnd.Next(4), rnd.Next(4)); break; case 1: g.Goes(who, rnd.Next(-60, 200), rnd.Next(-150, 150)); break; case 2: if (!g.There("their wing " + k)) g.Comes("their wing " + k, 60, 180, 40 * k); break; default: if (who.StartsWith("their ") && theirs.Length > 1) g.Gone(who); break; }
+                        }
+                        Pass(s, t, 1 + rnd.Next(4));
+                        Say(t, "Words " + k);
+                        LieutenantWake now = s.Words.Last();
+                        messages++;
+                        // theirs as first seen are as if they had stood there before
+                        List<string> want;
+                        if (answered == null) want = new List<string>();
+                        else if (hides && answered.Moment.Theirs.Count == 0 && answered.Fight != true) want = BattleDesk.Changes(new BattleMoment { T = answered.Moment.T, Own = answered.Moment.Own, Theirs = now.Moment.Theirs }, now.Moment) ?? new List<string>();
+                        else want = Between(answered, now);
+                        List<string> got = Changed(now);
+                        lines += got.Count;
+                        if (!got.SequenceEqual(want)) { wrong++; first = first ?? "play " + i + ", words " + k + ", after " + (log.Count == 0 ? "nothing" : string.Join(", ", log)) + ": " + Say1(got) + "; it should be: " + Say1(want); }
+                        switch (rnd.Next(4))
+                        {
+                            case 0: s.Fails(s.LastN, "it broke off"); Pass(s, t, 1); log.Add(k + " failed"); break;
+                            case 1: log.Add(k + " overtaken"); break;
+                            default: Answers(s, t, 2); answered = now; log.Add(k + " answered"); break;
+                        }
+                    }
+                }
+                _check(wrong == 0 && lines > 300, "battle-lieutenant.told-changes: " + plays + " battles by chance, " + messages + " messages, answered or not, with " + lines + " lines of changes: each tells what has changed since the last one it answered (" + wrong + " otherwise" + (first == null ? "" : ", first: " + first) + ")");
             }
 
             private void WarWords()

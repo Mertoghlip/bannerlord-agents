@@ -46,6 +46,7 @@ namespace BattleTests
                 Program.Part("battle-lieutenant.one-set: the enemy's agent as before", EnemyAsBefore);
                 Program.Part("battle-lieutenant.one-set: the enemy's answers as before", EnemyAnswers);
                 Program.Part("contract: what a wake brings to the lieutenant", WhatItIsTold);
+                Program.Part("battle-lieutenant.told-changes: what has changed, in words", ChangesInWords);
                 Program.Part("contract: what it is taught", WhatItIsTaught);
                 Program.Part("contract: when the field can be looked at", WhenItCanLook);
                 Program.Part("battle-lieutenant.one-set: a conversation begun anew", BegunAnew);
@@ -358,6 +359,30 @@ namespace BattleTests
             Check(hidden.Contains("MINESAID2") && hidden.Contains("archers") && !hidden.Contains("their infantry"), "contract: while the game hides the enemy from me my words are answered all the same, and it names no formation of theirs");
             string allied = Told(w => w["moment"]["allies"] = new JArray(Row("MINEALLIES", 4, 60, -40, 40, true)));
             Check(allied.Contains("MINEALLIES"), "contract: others on my side are shown to it");
+        }
+
+        /// <summary>The lines on what has changed stand under a heading of their own, and only there; a conversation that begins anew is told only how the field stands.</summary>
+        private static void ChangesInWords()
+        {
+            const string Heading = "WHAT HAS CHANGED ON THE FIELD SINCE THE LAST MESSAGE YOU ANSWERED";
+            FirstBattleChecks.In(_root);
+            using var t = new FirstBattleChecks.Talking("lieutenant");
+            string One(JObject w, params string[] lines) { w["changes"] = new JArray(lines.Cast<object>().ToArray()); return t.Ask(w); }
+            string a = "infantry: 40 fell, by arrows and javelins 30, by weapons in the hand 10", b = "their cavalry is new: 90 men at [150, -60]";
+            string first = One(FirstBattleChecks.Mine(1, FirstBattleChecks.Ground(null))), second = One(FirstBattleChecks.Mine(2, null), a, b), third = One(FirstBattleChecks.Mine(3, null));
+            Check(!first.Contains("WHAT HAS CHANGED"), "contract, its battle room: with the first words nothing stands there, not even the heading (" + Short(first) + ")");
+            string part = FirstBattleChecks.Part(second, Heading);
+            Check(part != null && part.Split('\n').Select(l => l.Trim().TrimStart('-').Trim()).SequenceEqual(new[] { a, b }), "battle-lieutenant.told-changes: with the next ones what has changed stands under its heading, line by line (" + (part ?? "no such heading") + ")");
+            Check(second.Split(new[] { b }, StringSplitOptions.None).Length == 2, "battle-lieutenant.told-changes: and only there");
+            Check(!third.Contains("WHAT HAS CHANGED"), "contract, its battle room: nothing has changed: no heading");
+            // the conversation grows too long and begins anew
+            t.Tokens = 190000;
+            One(FirstBattleChecks.Mine(4, null), a);
+            t.Tokens = 5000;
+            string anew = One(FirstBattleChecks.Mine(5, null), b);
+            Check(!anew.Contains("WHAT HAS CHANGED") && !anew.Contains(b), "battle-lieutenant.told-changes: a conversation that begins anew in the middle of a battle is told only how the field stands (" + Short(FirstBattleChecks.Line(anew, null, "CHANGED") ?? "no word of it") + ")");
+            string after = One(FirstBattleChecks.Mine(6, null), b);
+            Check(FirstBattleChecks.Part(after, Heading)?.Contains(b) == true, "battle-lieutenant.told-changes: and from its second message on what has changed");
         }
 
         private static void WhatItIsTaught()
