@@ -42,8 +42,8 @@ namespace BannerlordAgents.Battle
 
         /// <summary>wordsAt: T when the words it answers went out.</summary>
         MySideTaken Take(BattleAnswer a, double wordsAt);
-        /// <summary>These spots are marked on the field; none: the marks go.</summary>
-        void Mark(List<string> spots);
+        /// <summary>These spots, crossings and ends of crossings are marked on the field; none: the marks go. Gives back the names nobody knows; when it knows none of them, what is marked stays.</summary>
+        List<string> Mark(List<string> names);
         /// <summary>What is marked on the field now, by its answer or by my own keys, a line each with place and numbers.</summary>
         List<string> Marks { get; }
         /// <summary>Keeps the moment with all that belongs to it. Gives the note's name, null when it couldn't.</summary>

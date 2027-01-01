@@ -256,7 +256,7 @@ namespace BannerlordAgents.Battle
         private bool _wasRetreat, _retreatOver;
         private bool _keptOut;
 
-        /// <summary>Is its whole army on a retreat by now? What changed is said in the log and the recording.</summary>
+        /// <summary>Is its whole army on a retreat by now? What changed is said in the log and the recording, and on my screen while the battle is open.</summary>
         private void LookAtRetreat()
         {
             if (_hands == null) return;
@@ -266,7 +266,11 @@ namespace BannerlordAgents.Battle
             _wasRetreat = r.Stands;
             Note(r.Stands ? "the enemy's whole army retreats (" + BattleText.N(r.Since) + " s); " + (r.ToCome < 0 ? "its men still to come stay out" : r.ToCome + " of its men are still to come and stay out")
                 : "its retreat was called off (" + BattleText.N(Mission.CurrentTime) + " s): " + (Mission.MissionEnded ? "the battle is decided, so no new men come" : "new men come again"));
+            // on my screen only what I can see for myself: nothing of men still to come, nor why (battle-retreat.on-my-screen)
+            if (_result == null && !Mission.MissionEnded) Ui.Say(r.Stands ? RetreatsNow : RetreatsNoMore, Colors.Yellow);
         }
+
+        internal const string RetreatsNow = "The enemy's whole army retreats.", RetreatsNoMore = "The enemy's army no longer retreats.";
 
         private void Note(string line)
         {
@@ -435,6 +439,7 @@ namespace BannerlordAgents.Battle
             if (_lead.Decided) { RetreatOn(); return; }
             _field?.NewFrame();
             if (_failedToAttack) { _failedToAttack = false; GiveBack(_lead.Back(Neither, false)); }
+            if (_spots != null && _channel != null && _channel.Take(out List<BattleCrossing> crossings)) foreach (BattleCrossing c in crossings) _spots.Keep(c, _ground);
             // before the answers: orders that are taken back in the same moment are given to nobody
             if (_channel?.TakeStopped() is BattleStop stop) { foreach (BattleReply last in _channel.CameWith) { Against(last); Heard(last); } _stop = stop; GiveBack(_lead.Back("no further answer comes in this battle, " + stop.Why, true)); return; }
             Replies();
@@ -543,11 +548,12 @@ namespace BannerlordAgents.Battle
             }
             _shown = _field.Moment(true, false, _hands.Doing);
             _planWake = ++_n;
+            _setsDown = _opt.Place && Placing && _hold;
             LookForWord();
             Send(_channel, new BattleWake
             {
-                N = _planWake, Battle = _channel.Battle, Kind = "field", T = _shown.T, Asks = "plan", About = _about, Frame = _field.Frame, Ground = _ground, Moment = _shown,
-                Why = { "the field is loaded and both armies stand on it" + (Placing && _hold ? "; the loading waits for your places and your plan" : "; the fight begins with your answer or before it") }, Word = _word?.New()
+                N = _planWake, Battle = _channel.Battle, Kind = "field", T = _shown.T, Asks = "plan", About = _about, Frame = _field.Frame, Ground = _ground, Moment = _shown, SetsDown = _setsDown ? (bool?)null : false,
+                Why = { "the field is loaded and both armies stand on it; " + (_setsDown ? "the loading waits for your places and your plan" : "nobody is set down in this battle, and " + (_hold ? "the fight begins once you have answered" : "nothing waits for your answer")) }, Word = _word?.New()
             });
             _hands.AllTold();
             if (_channel != null) _channel.Showed = name => _hands.AllTold(name);
@@ -628,19 +634,32 @@ namespace BannerlordAgents.Battle
             if (_trial == null) Ui.Say("The agent commands the enemy army.", Colors.Yellow);   // the trial says itself what it does
         }
 
-        /// <summary>Places that came too late to set men down become marches, for the formations that got no order in the same answer. With placing switched off they are left out.</summary>
+        /// <summary>Men could be set down in answer to the wake that showed the field.</summary>
+        private bool _setsDown;
+
+        /// <summary>
+        /// Places that set nobody down become marches, for the formations that got no order in the same answer: for the others the order counts (battle-placing.order-first). With placing switched
+        /// off they are left out. The agent is told of each (battle-placing.unused-told).
+        /// </summary>
         private void Marches(BattleAnswer a)
         {
             NoPlaces(a);
+            string why = _setsDown ? "the fight had begun" : "nobody is set down in this battle";
             foreach (BattlePlacing p in a.Place)
-                if (!a.Orders.Any(o => BattleText.Same(o.Formation, p.Formation)))
-                    a.Orders.Add(new BattleOrder { Formation = p.Formation, Do = "go", At = p.At, Face = p.Face, Width = p.Width, Fit = p.Fit, Shape = p.Shape });
+            {
+                bool ordered = a.Orders.Any(o => BattleText.Same(o.Formation, p.Formation));
+                if (!ordered) a.Orders.Add(new BattleOrder { Formation = p.Formation, Do = "go", At = p.At, Face = p.Face, Width = p.Width, Fit = p.Fit, Shape = p.Shape });
+                NotSetDown(p, why + (ordered ? "; its order counts" : "; it marches there instead"));
+            }
+            a.Place = new List<BattlePlacing>();
         }
+
+        private void NotSetDown(BattlePlacing p, string why) => _hands?.Tell((p.Formation ?? p.Machine) + ": not set down at " + p.At + ", " + why);
 
         private void NoPlaces(BattleAnswer a)
         {
             if (_opt.Place || a.Place.Count == 0) return;
-            _hands?.Tell("placing is switched off: your places were left out");
+            foreach (BattlePlacing p in a.Place) NotSetDown(p, "placing is switched off");
             a.Place = new List<BattlePlacing>();
         }
 

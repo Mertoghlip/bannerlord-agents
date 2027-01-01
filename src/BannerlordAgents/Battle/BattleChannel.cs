@@ -162,6 +162,10 @@ namespace BannerlordAgents.Battle
 
         internal bool Take(out BattleReply r) => _replies.TryDequeue(out r);
         internal bool Take(out BattleAsk a) => _asks.TryDequeue(out a);
+        /// <summary>The crossings of this field, once, as soon as the battle room has measured them: before any answer that could name one.</summary>
+        internal bool Take(out List<BattleCrossing> l) => _crossings.TryDequeue(out l);
+        private readonly ConcurrentQueue<List<BattleCrossing>> _crossings = new ConcurrentQueue<List<BattleCrossing>>();
+        private bool _crossed;
 
         /// <summary>What is still queued is written, then the thread ends.</summary>
         internal void Close() => _closing = true;
@@ -208,6 +212,12 @@ namespace BannerlordAgents.Battle
 
         private void Read()
         {
+            // before the answers, which can name them
+            if (!_crossed && File.Exists(Path.Combine(Folder, BattleCrossings.File)))
+            {
+                _crossings.Enqueue(BattleCrossings.Read(File.ReadAllText(Path.Combine(Folder, BattleCrossings.File))));
+                _crossed = true;
+            }
             var came = new List<BattleReply>();
             if (_open.Count > 0)
                 foreach (int n in new List<int>(_open))

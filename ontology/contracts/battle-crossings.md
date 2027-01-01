@@ -89,5 +89,5 @@ internal static class BattleCrossings
 ```
 
 - `BattleChannel.Take(out List<BattleCrossing> l)`: once, as soon as the file is there. Both the enemy's commander's part and my lieutenant's take it before any answer.
-- Each gives three places for orders, beside the spots and like them: its name (the middle; the way from near to far; as wide as its narrowest when the order names no width), and its two ends (no width of their own; they look along the crossing, away from it at the far end, toward it at the near end).
+- Each gives three places for orders, beside the spots and like them: its name (the middle; as wide as its narrowest where the order says `"width": "fit"`), and its two ends (no width of their own). Without a facing the men look the way from near to far at all three.
 - `BattleMarkBook.Keep(IEnumerable<MyMark>)`: the same three as marks with `Lines`, shown only when `Show` names them. `Show(names)` gives back the names it doesn't know; when it knows none of the names given, what is marked stays as it is. `Mark(...)` of my side passes them on. An empty list takes all marks away, as before. `SpotsMost` holds for spots and crossings together.
