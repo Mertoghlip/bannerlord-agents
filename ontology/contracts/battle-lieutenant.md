@@ -53,7 +53,7 @@ namespace BannerlordAgents.Battle
 
         MySideTaken Take(BattleAnswer a, double wordsAt);
                                                // wordsAt: T when the words it answers went out
-        void Mark(List<string> spots);         // these spots are marked on the field; empty: the marks go
+        List<string> Mark(List<string> names); // these spots, crossings and ends of crossings are marked on the field; empty: the marks go. Gives the names it doesn't know; when it knows none of them, the marks stay
         List<string> Marks { get; }           // what is marked now, by an answer or by my keys, a line each with place and numbers
         string Wrong(string words, string spot, bool right);
                                                // keeps the moment with all that belongs to it; right: "that was exactly right". Gives the note's name, null when it couldn't
@@ -68,7 +68,7 @@ namespace BannerlordAgents.Battle
 
     internal sealed class MyTold
     {
-        public string Kind;      // refused (at its turn, after Take) | broken (what I ordered has broken down, or an error of ours has ended it) | asked (what I wanted to be told of) | hand (I took a formation back) | stopped
+        public string Kind;      // refused (at its turn, after Take) | broken (what I ordered has broken down, or an error of ours has ended it) | asked (what I wanted to be told of) | hand (I took a formation back) | instead (a place that came too late has become a march) | stopped
         public string Text;      // one line, in words for me
         public string Formation; // null when it is about none
     }
@@ -79,7 +79,7 @@ namespace BannerlordAgents.Battle
 
 Questions the agent asks while it writes (looks, spots) are answered by the tools straight from the files. The talk has nothing to do with them.
 
-**While the game hides the enemy.** While I place my men as the attacker, the game hides the defenders from me. "While I place my men" means: the mission has a `DeploymentMissionController`, and `IsDeploymentFinished` is false; where nobody is placed at all the game never says that it is over. Until the fight begins `Moment(...).Theirs` is empty then, no question can name a formation of theirs, nothing of them is marked, and the keys for spots say why they do nothing. The talk says nothing about them either; only that they stand somewhere ahead, which the frame gives away, is no secret.
+**While the game hides the enemy.** While I place my men as the attacker, the game hides the defenders from me. "While I place my men" means: the mission has a `DeploymentMissionController`, and `IsDeploymentFinished` is false. Every land battle of a campaign opens with such a controller; where I place nobody it says in the same step in which the armies are set up that it is over, so there `Fight` is true as soon as `There` is. Until the fight begins `Moment(...).Theirs` is empty then, no question can name a formation of theirs, nothing of them is marked, and the keys for spots say why they do nothing. The talk says nothing about them either; only that they stand somewhere ahead, which the frame gives away, is no secret.
 
 ## 3. What the tools call (the talk builds it)
 
@@ -137,6 +137,7 @@ The lieutenant's battle room is the same program with a folder of its own: `Batt
 | `fight` | words | whether the fight has begun |
 | `given` | words | the names of the formations given to it |
 | `level` | both | `talk` or `orders` |
+| `changes` | words | what has changed on the field since the last message it answered, a line each, in the words of `BattleDesk.Changes` ([battle-talk](battle-talk.md)); empty with the first words of a battle. Words of mine that got no answer, or were overtaken by newer ones, don't count as told: the next message goes back to the last one that was answered. An answer that came too late to be carried out counts. Enemies hidden from me until the fight began make no line when they are first seen |
 
 **An answer** is what battle-talk has (`men`, `place`, `orders`, `write`; no `engines`), and:
 
@@ -147,7 +148,7 @@ The lieutenant's battle room is the same program with a folder of its own: `Batt
 | `guards` | the tools | `true`: my words named my guards, so their formation may be ordered in this answer |
 | `tell` | the tools | `[{"when": "distance('their cavalry', 'archers') < 120", "say": "their riders are close to the archers"}]`: said once when it comes true |
 | `keep` | the tools and the battle room | names of written orders I told it to remember. Only these stay after the battle. In `BattleAnswer.Keep`; a name that no written order has (none of ours, none made in this battle or remembered before, none in `write`) comes back in `Refused` |
-| `mark` | the talk, through `Mark` | names of spots; `[]` takes the marks away; left out: the marks stay |
+| `mark` | the talk, through `Mark` | names of spots, of crossings and of their ends ([battle-crossings](battle-crossings.md)); `[]` takes the marks away; left out: the marks stay. Names `Mark` gives back are told to me at once (`Not marked: there is no place called "crossing 7" here.`) and to it with my next words, under `last` |
 | `wrong` | the talk, through `Wrong` | `{"words": "...", "spot": "spot 2", "right": false}` |
 | `note` | the talk | how I like my battles fought, a list, from what I said |
 | `war` | the talk | what I said about the war, word for word, for the campaign's conversation |
@@ -220,7 +221,7 @@ internal sealed class BattleMyMen
     bool Stands(string name, int ticket);                      // asked again when an order's turn comes: nothing has come between. A ticket never given out stands for nobody
     void Gone(string name); void Done(string name, int ticket);   // an order that was to be given once has been given. Each of these has a ticket of its own
     void Stop(string why, double t); void Decided();
-    bool Fight;                                                // set when the fight begins: no `place` from then on
+    bool Fight;                                                // set when the fight begins: nobody is set down from then on
     List<string> Given { get; } List<string> Since(); List<MyTold> Told();   // both empty themselves
     List<string> Fell();                                       // I fell: these are taken back from the game's AI, no other
 }
@@ -228,6 +229,7 @@ internal sealed class MyPart                                   // what may be ca
 {
     List<BattleOrder> Orders; List<BattleMove> Men; List<BattlePlacing> Place; List<BattleTell> Tell;
     List<string> Refused; Dictionary<string, int> Tickets;     // by formation
+    HashSet<BattleOrder> Late;                                 // of Orders: those that were a place and came after the fight had begun
     HashSet<string> Once;                                      // these formations are ordered once and are mine again right after
     List<KeyValuePair<string, string>> Write;                  // the answer's written orders, at level `orders`: the game's part keeps them on its shelf before any order of the answer is looked at
     List<string> Back;                                         // formations that were given and are given back by this answer: the game's part lets go of what it still holds for them
@@ -240,7 +242,9 @@ internal sealed class MyPart                                   // what may be ca
 4. The formation that was once my guards' stays that to the battle's end, also after my fall. My guards: `take` never takes them. With `guards: true` an order that names them is given once; then they are mine again. A written order, a `then` and a move of men into or out of them are refused even so. No other formation gets their name.
 5. `give_back` makes void whatever still waits for that formation from earlier answers. With an order for it in the same answer: that order is given once, then it is mine. `take` and `give_back` together: mine.
 6. Below `orders`, orders, places, men, `take` and `write` give nothing and come back in `Refused`; `tell` works, for it moves nobody. After the battle is decided nothing works.
-7. `place` only before the fight. Orders may come before it too; they are given when it begins, unless my hand has come between.
+7. A formation is set down only before the fight. When `Fight` is true a `place` for a formation comes out as an order in `Orders`: `go` to the same place with its `face`, `width` and `shape`, before the answer's own orders, and stands in `Late`. All that holds for an order holds for it (my hand since `wordsAt`, my guards, `give_back`). With an order for the same formation in the answer it comes back in `Refused` instead: `archers: placed at spot 2: left out, the fight has begun, and the order for it in the same answer counts`. An engine's `place` is refused then, as before. Orders may come before the fight too; they are given when it begins, unless my hand has come between.
+
+   When such a march is given, I and the lieutenant are told once (`MyTold`, kind `instead`): `archers: the fight had begun, so they march there instead of being set down`. When it can't be given, the line of any order that couldn't be given says so, and this one doesn't come.
 8. When I fall, the formations it has are taken back from the game's AI, and what they were ordered stands. New words of mine may still give it others.
 9. What is given back, for whatever reason, keeps what it was told last; only a written order ends with the men standing where they are. Nothing here ever switches the game's AI on, changes how they shoot or ride, or touches a formation it wasn't given.
 10. `Stop` at `t` counts like my hand on every formation, also those never given: words up to `t` move nobody.
@@ -271,6 +275,8 @@ A `call` in a written order on my side is told to me at that moment (kind `asked
 ## 11. The battle room for either side
 
 `Role` (`src/BannerlordAgents.BattleRoom/Role.cs`) says whom a room serves; the rest of the room is the same for both. `LieutenantRole` is the lieutenant's; the talk overrides in a part of its own (`LieutenantRole.cs`): `Fresh()` (its settings' defaults), `Instructions(language)`, `Compose(battle, n, wake, extra)` (a wake in words), `Opening(memory)`, `NotNow(kind, battle)` (why the field can't be looked at), `Read(answer)`, `Overtakes(kind)` (a newer wake stops this answer). It has no session after a battle.
+
+Of a message in words: `WHAT HAS CHANGED ON THE FIELD SINCE THE LAST MESSAGE YOU ANSWERED` has the lines of `changes`, and is left out when there are none and in the first message of a conversation that begins in the middle of a battle.
 
 `Role.For(name)` gives the role, `role.Root()` its folder (below `BANNERLORD_AGENTS_ROOT` when that is set), `new Room(root, settings, gameWatch, echo, role)` a room for it. `Finds.Look(battle, settings, cancel)` answers the open `find` files, `Busy` until it has; `Finds.Map` stands in for the map's files in a check.
 
