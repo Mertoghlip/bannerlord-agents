@@ -333,6 +333,26 @@
   says: Enemies whom the game hid from me until the fight began are not told as new or as joined when they are first seen.
   uses: [battle-lieutenant.told-changes, battle-lieutenant.hidden-enemy]
   note: "Settled by the lieutenant's chat on Jan 1, 2027."
+- id: battle-lieutenant.crossing-my-words
+  kind: rule
+  says: "\"The bridge\", \"the ford\" or \"the narrow place\" in my words is the crossing they fit best, seen from where I look. When several fit, it takes the likelier one and says which."
+  uses: [battle-picture.crossing, battle-lieutenant.seen-from, battle-lieutenant.at-once]
+  note: "My yes of Jan 1, 2027, in the command center's chat: \"You can install the new version for my game\"."
+- id: battle-lieutenant.crossing-sides
+  kind: rule
+  says: "\"This side\", \"over there\" or \"the far end\" of a crossing in my words goes by where I stand as I send them, also when I have crossed since the start."
+  uses: [battle-lieutenant.crossing-my-words, battle-picture.crossing-place]
+  note: "Settled by the lieutenant's chat and the battle agent's on Dec 31, 2026: the near end in the tables stays the one where my army stood at the start."
+- id: battle-lieutenant.crossing-said
+  kind: rule
+  says: "To me it calls a crossing by my own word for it, or by where it lies as I see it. It says bridge or ford only when I did. Its name in the tables means something to me only once it is marked on the field."
+  uses: [battle-picture.crossing-no-kind, battle-lieutenant.crossing-marked]
+  note: "My yes of Jan 1, 2027, in the command center's chat: \"You can install the new version for my game\"."
+- id: battle-lieutenant.crossing-marked
+  kind: rule
+  says: "A crossing, or one end of it, can be marked on the field for me by its name, as a spot can. A name that isn't known is told to me and to my lieutenant, and the marks that stand stay when none was known."
+  uses: [battle-lieutenant.marks, battle-lieutenant.nothing-dropped, battle-picture.crossing-place]
+  note: "Settled by the lieutenant's chat and the battle agent's on Dec 31, 2026."
 - id: battle-lieutenant.my-numbers
   kind: rule
   says: My lieutenant is told for each of my formations the number I know it by. A group with a number in my words is the formation with that number, whatever its name in the tables.

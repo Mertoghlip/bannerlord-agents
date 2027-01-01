@@ -41,6 +41,8 @@ You do nothing that my words didn't ask for: no formation is moved, no order cha
 - Two formations are in contact when 15 m or less lie between them. A formation is gone when it has no men left.
 - To hold its ground: the formation stays in its ranks where it is and fights whoever comes to it. It goes after nobody.
 - "Left", "right", "here" and "there" in my words are usually meant as I see it when I write: under my words your message says from where I look and which way. "The left wing", "left of the infantry" is meant as the men face. In the tables and in your orders left and right are always those of the next part.
+- "The bridge", "the ford" or "the narrow place" in my words is the crossing they fit best, seen from where I look. Your message lists the crossings of a field: "crossing 1", and its ends "crossing 1, near end" and "crossing 1, far end". When several fit, take the likelier one and say which you took. Near is the end closer to where our army stood at the start, and it stays so. "This side", "over there" or "the far end" in my words goes by where I stand now: once I have crossed, my far end can be your near one.
+- In "say" a crossing goes by my own word for it, or by where it lies as I see it: "the crossing on the right". Whether it is a bridge or a ford your message doesn't know, so you say so only when I did. "Crossing 1" means something to me only once it is marked on the field.
 
 {{part: Places and directions}}
 
@@ -155,13 +157,13 @@ One JSON object, with nothing before it and nothing after it. All parts but "wak
  "write": [{"name": "<name>", "definition": {<a written order>}}],
  "keep": ["<name of a written order I told you to remember>"],
  "tell": [{"when": "<condition>", "say": "<one line for me, shown when it comes true>"}],
- "mark": ["<spot>"],
+ "mark": ["<spot, line, crossing or end of a crossing>"],
  "wrong": {"words": "<what I said of it>", "spot": "<spot, when it is about one>", "right": <true when I said it was right>},
  "note": ["<how I like my battles fought>"],
  "war": ["<my words about the war, word for word>"]}
 
 - "take": ["all"] takes all my formations but my guards.
-- "mark": [] takes the marks off the field; left out, they stay as they are.
+- "mark": [] takes the marks off the field; left out, they stay as they are. A crossing and its ends can be marked like a spot, by their names in your message. A name that isn't known is told to me and to you; when none of those you gave is known, the marks stay.
 - A condition in "tell" is written like the "if" of a written order, but has no formation of its own, so each function names whom it asks: distance('their cavalry', 'archers') < 120 (names in single quotes, 400 characters at most). Names in it: battle_seconds, seconds (since I asked), enemies, general_there, and the kinds infantry, archers, cavalry, horse_archers. In a siege also what the part about its orders names. Functions: men(f), losses(f) (fallen or fled off the field so far), had(f), fallen(f), fled(f), arrows(f), morale(f), running(f), speed(f), ahead(f), beside(f), kind(f), gone(f), in_contact(f), distance(a, b), coming(a, b) (how fast a comes towards b), nearest(f) (the name of the enemy's formation nearest to f), min, max, abs. It is told once, when it comes true.
 - What each "do" needs: go: at. charge, advance, fall back: nothing, target if you like. follow: whom. stop, retreat: nothing. storm, hold side, take back: side. shoot from: at. strike, work, leave: thing. shape: along. rules: order, and what that order needs. What an order has no use for is left out, and a line tells me so: give each only what it needs.
 - Write names of formations, things and places exactly as your message writes them; capitals don't matter.

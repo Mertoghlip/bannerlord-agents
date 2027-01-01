@@ -684,6 +684,26 @@
   "on": "2026-12-27",
   "text": "a012a38e7fc290f3"
  },
+ "battle-lieutenant.crossing-marked": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "e03f54a5761d3763"
+ },
+ "battle-lieutenant.crossing-my-words": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "7a01e9aaab37f664"
+ },
+ "battle-lieutenant.crossing-said": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "ba0ab9bde82efec2"
+ },
+ "battle-lieutenant.crossing-sides": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "f9f293546f2eb0d8"
+ },
  "battle-lieutenant.decided": {
   "by": "owner",
   "on": "2026-12-25",

@@ -399,7 +399,7 @@ namespace BannerlordAgents
             if (say == null && mine.Given.Count + mine.Refused.Count == 0) Add("aside", "(Your lieutenant answered without a word to you.)", true);
             if (a != null)
             {
-                if (a["mark"] is JToken mark && mark.Type != JTokenType.Null) _side.Mark(Texts(mark));
+                if (a["mark"] is JToken mark && mark.Type != JTokenType.Null) Unknown(_side.Mark(Texts(mark)));
                 if (a["wrong"] is JObject wrong) Wrong(wrong);
                 foreach (string note in Texts(a["note"]).Select(x => Short(x, MostNote)).Where(x => !Notes.Contains(x)))
                 {
@@ -430,6 +430,16 @@ namespace BannerlordAgents
             if (War.Contains(mine)) return;
             War.Add(mine);
             Add("aside", "(For after the battle: \"" + Short(mine, 200) + "\")", false);
+        }
+
+        /// <summary>I was to be shown something and see nothing of it: both of us are told which name it was (battle-lieutenant.crossing-marked, nothing-dropped).</summary>
+        private void Unknown(List<string> names)
+        {
+            if (names == null || names.Count == 0) return;
+            string not = string.Join(" and ", names.Select(n => "\"" + Short(n, 60) + "\""));
+            Add("told", "Not marked: there is no place called " + not + " here.", true);
+            News();
+            _last.Add("not marked: there is no place called " + not + " here");
         }
 
         private static string Plain(string s) => Regex.Replace((s ?? "").ToLowerInvariant(), @"[\s""']+", " ").Trim().TrimEnd('.', '!', '?');

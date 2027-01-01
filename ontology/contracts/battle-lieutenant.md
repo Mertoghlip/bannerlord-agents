@@ -53,7 +53,7 @@ namespace BannerlordAgents.Battle
 
         MySideTaken Take(BattleAnswer a, double wordsAt);
                                                // wordsAt: T when the words it answers went out
-        void Mark(List<string> spots);         // these spots are marked on the field; empty: the marks go
+        List<string> Mark(List<string> names); // these spots, crossings and ends of crossings are marked on the field; empty: the marks go. Gives the names it doesn't know; when it knows none of them, the marks stay
         List<string> Marks { get; }           // what is marked now, by an answer or by my keys, a line each with place and numbers
         string Wrong(string words, string spot, bool right);
                                                // keeps the moment with all that belongs to it; right: "that was exactly right". Gives the note's name, null when it couldn't
@@ -148,7 +148,7 @@ The lieutenant's battle room is the same program with a folder of its own: `Batt
 | `guards` | the tools | `true`: my words named my guards, so their formation may be ordered in this answer |
 | `tell` | the tools | `[{"when": "distance('their cavalry', 'archers') < 120", "say": "their riders are close to the archers"}]`: said once when it comes true |
 | `keep` | the tools and the battle room | names of written orders I told it to remember. Only these stay after the battle. In `BattleAnswer.Keep`; a name that no written order has (none of ours, none made in this battle or remembered before, none in `write`) comes back in `Refused` |
-| `mark` | the talk, through `Mark` | names of spots; `[]` takes the marks away; left out: the marks stay |
+| `mark` | the talk, through `Mark` | names of spots, of crossings and of their ends ([battle-crossings](battle-crossings.md)); `[]` takes the marks away; left out: the marks stay. Names `Mark` gives back are told to me at once (`Not marked: there is no place called "crossing 7" here.`) and to it with my next words, under `last` |
 | `wrong` | the talk, through `Wrong` | `{"words": "...", "spot": "spot 2", "right": false}` |
 | `note` | the talk | how I like my battles fought, a list, from what I said |
 | `war` | the talk | what I said about the war, word for word, for the campaign's conversation |

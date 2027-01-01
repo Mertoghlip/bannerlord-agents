@@ -117,6 +117,7 @@ namespace BannerlordAgents.BattleRoom
             foreach (string f in BattleSiegeSides.Functions.Keys) check(text.Contains(f + "("), "its instructions name the function \"" + f + "\"");
             foreach (string w in BattleSiegeSides.Words.Concat(BattleSiegeSides.OrderWords)) check(text.Contains(w), "its instructions name \"" + w + "\"");
             check(text.Length < 56000, "my lieutenant's instructions keep their length: " + text.Length);
+            check(new[] { "crossing 1, near end", "crossing 1, far end", "\"the ford\"", "once I have crossed, my far end can be your near one", "bridge or a ford your message doesn't know" }.All(text.Contains), "it is told how I speak of a crossing, and how it speaks of one to me");
             check(text.Contains("In some battles I place nobody") && text.Contains("A \"place\" in such an answer becomes a march to that place"), "it is told that some battles have no time for placing, and what becomes of a place that comes too late");
             foreach (string field in new[] { "say", "take", "give_back", "guards", "men", "place", "orders", "engines", "write", "keep", "tell", "mark", "wrong", "note", "war" }) check(text.Contains("\"" + field + "\":"), "the form of an answer names \"" + field + "\"");
             check(LieutenantRole.One.Instructions("Turkish").Contains("in Turkish") && !text.Contains("Turkish"), "another language");
