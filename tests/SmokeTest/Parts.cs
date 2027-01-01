@@ -220,11 +220,11 @@ namespace SmokeTest
             new Part("shaped-places", g => ShapedPlacesUnitTests(), seconds: 4),   // the places along a line I draw on open ground
             new Part("shaped-walls.1", g => ShapedWallsUnitTests(g.Root), seconds: 22),   // Dec 27: the line I draw on a castle's wall, and its shooting stations
             new Part("shaped-walls.2", g => ShapedWallsUnitTests(g.Root), seconds: 14),
-            new Part("shaped-walls.3", g => ShapedWallsUnitTests(g.Root), seconds: 82),
+            new Part("shaped-walls.3", g => ShapedWallsUnitTests(g.Root), alone: true, seconds: 82),   // alone: how much it tries depends on the time it has, until it has a fixed number (the Tester's, Jan 2)
             new Part("shaped-scatter.1", g => ShapedScatterUnitTests(g.Root), seconds: 6),
-            new Part("shaped-scatter.2", g => ShapedScatterUnitTests(g.Root), seconds: 55),
+            new Part("shaped-scatter.2", g => ShapedScatterUnitTests(g.Root), alone: true, seconds: 55),   // alone: how much it tries depends on the time it has, until it has a fixed number (the Tester's, Jan 2)
             new Part("shaped-scatter.3", g => ShapedScatterUnitTests(g.Root), seconds: 19),
-            new Part("shaped-scatter.4", g => ShapedScatterUnitTests(g.Root), seconds: 38),
+            new Part("shaped-scatter.4", g => ShapedScatterUnitTests(g.Root), alone: true, seconds: 38),   // alone: how much it tries depends on the time it has, until it has a fixed number (the Tester's, Jan 2)
             new Part("shaped-men", g => ShapedMenUnitTests(g.Root), seconds: 2),   // the men of a shaped formation: who goes where, each his own place on a wall, the settings
             new Part("shaped-orders.1", g => ShapedOrdersUnitTests(g.Root), seconds: 18),   // a line along points or places, as both agents give it, on the game's own formations too
             new Part("shaped-orders.2", g => ShapedOrdersUnitTests(g.Root), seconds: 19),
