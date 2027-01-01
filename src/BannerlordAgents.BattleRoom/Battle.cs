@@ -198,13 +198,15 @@ namespace BannerlordAgents.BattleRoom
         /// </summary>
         public FieldMap Map() { lock (_reading) return ReadMap(); }
 
-        private readonly object _reading = new object();
+        // _reading only while files are read, _searching for the whole search of the crossings: who only wants the map, such as a question by a key of mine, never waits for that.
+        // Who holds _searching may ask for _reading, never the other way round.
+        private readonly object _reading = new object(), _searching = new object();
 
         /// <summary>By which a crossing is found: the settings of this program.</summary>
         internal Settings Measures = new Settings();
         private FieldCrossings _crossings;
         private FieldMap _fine;
-        private bool _crossed;
+        private bool _crossed, _fineRead;
         /// <summary>Why the crossings of this field aren't known; null when they are, and as long as nobody has looked.</summary>
         internal string CrossingsWhy { get; private set; }
 
@@ -214,19 +216,17 @@ namespace BannerlordAgents.BattleRoom
         /// </summary>
         public FieldCrossings Crossings()
         {
-            lock (_reading)
+            lock (_searching)
             {
                 if (_crossed || Ground == null || Frame == null || Siege) return Siege ? null : _crossings;
                 _crossed = true;
                 try
                 {
-                    FieldMap m = ReadMap();
-                    if (m?.Walk == null) { CrossingsWhy = "the walking ground isn't known"; return null; }
+                    FieldMap m = Fine();
+                    if (m?.Walk == null) { CrossingsWhy = m == null ? "the walking ground isn't known" : m.Fault ?? "the walking ground couldn't be read"; return null; }
                     List<double[]> edge = Js.Points(Ground["edge"]);
-                    _fine = MapFiles.ReadWalking(Js.Str(Ground["folder"]), edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), 1, Js.Str(Ground["levels"]), Groups("closed"), Groups("joined"));
-                    if (_fine?.Walk == null) { CrossingsWhy = _fine?.Fault ?? "the walking ground couldn't be read"; return null; }
                     BattleRoom.Frame f = BattleRoom.Frame.Of(Frame);
-                    _crossings = FieldCrossings.Find(_fine.Walk, _fine.Nx, _fine.Ny, _fine.X0, _fine.Y0, _fine.Step, edge, new[] { f.X, f.Y }, new[] { f.Ax, f.Ay },
+                    _crossings = FieldCrossings.Find(m.Walk, m.Nx, m.Ny, m.X0, m.Y0, m.Step, edge, new[] { f.X, f.Y }, new[] { f.Ax, f.Ay },
                         Measures.CrossingNarrow, Measures.CrossingRocks, Measures.CrossingDetour, Measures.CrossingsMost, Measures.CrossingSeconds);
                     if (_crossings == null) CrossingsWhy = "the search took longer than " + Js.N(Measures.CrossingSeconds) + " s (crossing_seconds), or the ground is too broken";
                 }
@@ -236,7 +236,7 @@ namespace BannerlordAgents.BattleRoom
         }
 
         /// <summary>For tests: stands in for the search.</summary>
-        internal void Knows(FieldCrossings c) { lock (_reading) { _crossed = true; _crossings = c; } }
+        internal void Knows(FieldCrossings c) { lock (_searching) { _crossed = true; _crossings = c; } }
 
         /// <summary>A crossing or one of its ends by its name, on the map with the height at which men stand there (battle-picture.crossing-place); null for any other name.</summary>
         public double[] CrossingAt(string name)
@@ -257,8 +257,21 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>How far men can stand side by side through a place, across the way they look (battle-spots.width-asked); null where the walking ground isn't known.</summary>
         public double? Beside(double x, double y, double dx, double dy)
         {
-            Crossings();
-            lock (_reading) return _fine?.Walk == null ? null : FieldCrossings.Beside(_fine.Walk, _fine.Nx, _fine.Ny, _fine.X0, _fine.Y0, _fine.Step, x, y, dx, dy);
+            FieldMap m = Fine();
+            return m?.Walk == null ? null : FieldCrossings.Beside(m.Walk, m.Nx, m.Ny, m.X0, m.Y0, m.Step, x, y, dx, dy);
+        }
+
+        /// <summary>Where somebody can walk, in steps of a metre, read once; null in a storm, before the ground has come, and where the map itself isn't known or can't be trusted.</summary>
+        private FieldMap Fine()
+        {
+            lock (_reading)
+            {
+                if (_fineRead || Ground == null || Siege) return _fine;
+                _fineRead = true;
+                if (ReadMap()?.Walk == null) return null;
+                List<double[]> edge = Js.Points(Ground["edge"]);
+                return _fine = MapFiles.ReadWalking(Js.Str(Ground["folder"]), edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), 1, Js.Str(Ground["levels"]), Groups("closed"), Groups("joined"));
+            }
         }
 
         /// <summary>How high men stand at a place: on the highest of its floors, for a bridge lies over what is under it.</summary>

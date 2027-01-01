@@ -58,6 +58,10 @@ namespace BannerlordAgents.BattleRoom
             for (int i = 0; i < 400 && !Has(); i++) { room.Step(); Thread.Sleep(10); }
             for (int i = 0; i < 5; i++) { room.Step(); Thread.Sleep(10); }
             lock (said) Check(Has() && said.Count(l => l.Contains("the crossings of")) == 1 && said.Count(l => l.Contains("the map of")) == 1 && !File.Exists(Path.Combine(folder, "crossings.json")), "the crossings are looked for once, before the first wake: " + string.Join(" / ", said));
+            var b = new Battle(folder);
+            b.Learn(w);
+            lock (typeof(Battle).GetField("_searching", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(b))
+                Check(Task.Run(() => { b.Map(); b.Beside(500, 500, 1, 0); b.Standing(500, 500); }).Wait(5000), "who only wants the map doesn't wait for the search");
         }
 
         /// <summary>Where nobody is set down the message says so, and offers neither a zone nor "place" (battle-placing.none-told).</summary>
