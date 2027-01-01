@@ -868,6 +868,13 @@ namespace SmokeTest
                 foreach (object x in (System.Collections.IEnumerable)p.GetValue(vm) ?? new object[0]) if (x?.GetType().GetProperty("Text")?.GetValue(x) is string t) lists.Add(t);
             return string.Join("\n", lists) + "\n" + string.Join("\n", typeof(LieutenantVM).GetProperties(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic).Where(p => p.PropertyType == typeof(string) && p.GetIndexParameters().Length == 0).OrderBy(p => p.Name.StartsWith("Front", StringComparison.Ordinal) ? 0 : 1).Select(p => (string)p.GetValue(vm))) + "\n" + FrontTalk.Line();
         }
+        /// <summary>What stands in the window without a click: the card of a front is read only once it is opened.</summary>
+        private static string Open()
+        {
+            var vm = new LieutenantVM();
+            vm.Refresh();
+            return string.Join("\n", typeof(LieutenantVM).GetProperties(BindingFlags.Instance | BindingFlags.Public).Where(p => p.PropertyType == typeof(string) && p.GetIndexParameters().Length == 0 && (p.Name != "FrontCardText" || vm.FrontCardShown)).Select(p => p.GetValue(vm) as string).Where(x => !string.IsNullOrEmpty(x)));
+        }
         /// <summary>All I was told since the last mark: the window's lines, the message log and what stands in the window.</summary>
         private string Told() => string.Join("\n", InWindow().Concat(InLog())) + "\n" + Standing();
         private static string Cut(string t, int most = 260) { t = Regex.Replace(t ?? "", @"\s+", " ").Trim(); return t.Length > most ? t.Substring(0, most) + "..." : t; }
@@ -5109,6 +5116,7 @@ namespace SmokeTest
             Tells(Number(m), "\"ask\": " + Q(ask), "Dale can't be held.");
             Look();
             _check(Standing().Contains(ask), "lieutenant.task-needs-me: a question of the task stands in the window (" + Cut(Standing(), 500) + ")");
+            _check(Open().Contains(ask), "lieutenant.task-needs-me: and where I see it without a click, not on the card alone (" + Cut(Open(), 500) + ")");
             _check(string.Join("\n", InWindow().Concat(InLog())).Contains(ask) || Standing().Contains(ask), "lieutenant.task-reports: when it needs me I am told at once (" + Cut(string.Join(" / ", InWindow())) + ")");
             // many other lines come after it, hours pass, my lieutenant and I talk of other things
             for (int i = 0; i < 230; i++) LieutenantWindow.Add("Another line " + i, 0xFFC8C8C8u, false);

@@ -1842,6 +1842,7 @@ namespace BannerlordAgents.WarRoom
                     JsonObject shown = b.Tell(4, c => Says(begins.Replace("\"begin\"", "\"card\""))), back = b.Tell(5, c => Says("{\"say\": \"Taken back.\", \"task\": {\"do\": \"take_back\", \"lords\": \"guard\"}}"));
                     Check(shown != null && (Nothing(shown["task"]) || Text((shown["task"] as JsonObject)?["do"]) != "card" && (shown["task"] as JsonObject)?["card"] == null), "contract 4: ... and so is \"card\"" + mode + " (" + Show(shown?["task"]) + ")");
                     Check(back != null && Same(back["task"], JsonNode.Parse("{\"do\": \"take_back\", \"lords\": \"guard\"}")), "contract 4: ... but a task that runs can still be taken back" + mode + " (" + Show(back?["task"]) + ")");
+                    Check(a != null && Yes(a["failed"]), "contract 4: the task that asks all the same gets an answer, that it failed, and doesn't wait in vain" + mode + " (" + Show(a) + ")");
                     Check(a == null || Bench.WrongMarks(a, k) == null, "contract 3: the failed answer without the instructions carries its campaign and load too" + mode + " (" + (Bench.WrongMarks(a, k) ?? "it does") + ")");
                     Check(b.Of(true).Count == 0 && (a == null || NotFailed(a) == null || Yes(a["ended"]) && Count(a["orders"]) == 0), "contract 4: without warroom-front.md no task begins: Claude isn't asked, no order comes" + mode + " (" + b.Of(true).Count + " calls; " + Show(a) + ")");
                     // he hears something he wouldn't with the file there, and it has to do with a file or instructions that aren't there
@@ -1956,11 +1957,18 @@ namespace BannerlordAgents.WarRoom
                     Fact("lieutenant.task-alone: inside its card it gives orders without asking me", @"\borders?\b", @"\bcard\b", @"\bwithout\b|\b(don't|do not|not|needn't|no)( need)?( to)? (ask|wait|yes)|\b(by yourself|on your own|of your own|your own|yours|you decide|you run|at once|by itself)\b");
                     Fact("contract 4: one order for several lords is written once, with \"each\"", Field("each"), @"\blords?\b");
                     foreach (string field in new[] { "say", "detail", "orders", "propose", "ask", "ended" }) Check(Regex.IsMatch(text, Field(field)), "contract 3: its instructions name the answer's field \"" + field + "\"");
+                    // the same facts close together: far apart in a section their words can stand for something else (found by planted mistakes)
+                    void Near(string what, int letters, params string[] all) => Check(Close(text, letters, all), what + " (" + (Close(text, letters, all) ? "said" : "not found close together") + ")");
+                    Near("lieutenant.task-asks-first: that question goes to me, in \"ask\"", 500, @"\bhalf\b|\b50 ?%", fight, "\"ask\"");
+                    Near("lieutenant.task-report-says: why, what it did, what it cost, what comes next and what it needs, in one breath", 320, @"\bwhy\b", @"\b(did|done)\b", @"\b(cost|costs|lost|losses)\b", @"\bnext\b", @"\bneeds?\b");
+                    Near("contract 3: the answer is shown with all its fields", 900, "\"say\"", "\"detail\"", "\"orders\"", "\"propose\"", "\"ask\"", "\"ended\"\\s*:");
                 }
                 string sys = File.Exists(TemplatePath("lieutenant-system.template.md")) ? File.ReadAllText(TemplatePath("lieutenant-system.template.md")).Replace("\r", "") : "", over = File.Exists(TemplatePath("lieutenant-continuous.template.md")) ? File.ReadAllText(TemplatePath("lieutenant-continuous.template.md")).Replace("\r", "") : "";
                 string his = Room.Overlay(sys, over);
                 void His(string what, params string[] all) => Check(Within(his, all, out string best), what + " (" + (best == null ? "said" : "not found: no part of it has all of this; the nearest lacks " + best) + ")");
                 His("contract 4: my lieutenant's own instructions say how \"task\" is written: card, begin, change, take_back, tell", Field("task"), @"\bcard\b", Field("begin"), Field("change"), @"\btake_back\b", Field("tell"));
+                Check(Regex.IsMatch(his, "\"task\"\\s*:"), "contract 4: ... with the field itself, \"task\":, as he has to write it");
+                Check(his.Split('\n').SelectMany(l => Regex.Split(l, @"(?<=[.:;])\s+")).Any(x => new[] { @"\b(begin|begins|starts?)\b", @"\bonly\b|\bnever\b|\buntil\b|\bnot\b|n't\b", @"\byes\b|\bagree\w*", @"\bcard\b|\bread\b|\bseen\b" }.All(p => Regex.IsMatch(x, p, RegexOptions.IgnoreCase))), "lieutenant.task-begins: ... and in one sentence that it begins only on my yes to a card I could read");
                 foreach (string field in new[] { "name", "goal", "hold", "take", "places", "lords", "clan_lords", "pull_back", "stay", "report_days", "ends_when" }) His("contract 1: ... and the card's field \"" + field + "\"", Field("task"), Field(field));
                 His("lieutenant.task-asked: ... and when to show a card: when I ask him to take over a front or a piece of work", @"\bcard\b", @"\b(fronts?|pieces? of work|tasks?)\b", @"\b(take|takes|taken|taking|hand|hands|handed|handing|give|gives|given|control|run|runs|look after|manage)\b", @"\b(show|shows|shown|offer|offers|write|put|propose|lay|draw)\b");
                 His("lieutenant.task-begins: ... and that a task begins only when I have agreed to the card I could read", @"\bcard\b", @"\b(begin|begins|begun|starts?)\b", @"\b(yes|agree|agrees|agreed|consent|approve|approves|confirm|confirms|say so|word)\b", @"\b(only|never|until|not before|unless|without|waits?|first)\b");
@@ -1970,6 +1978,17 @@ namespace BannerlordAgents.WarRoom
                 for (DirectoryInfo d = new DirectoryInfo(AppContext.BaseDirectory); d != null && scripts == null; d = d.Parent) if (Directory.Exists(Path.Combine(d.FullName, "scripts"))) scripts = Path.Combine(d.FullName, "scripts");
                 string puts = scripts == null ? null : Directory.GetFiles(scripts, "*.ps1").FirstOrDefault(f => File.ReadAllText(f) is string t && t.Contains("lieutenant-front.template.md") && t.Contains("warroom-front.md"));
                 Check(puts != null, "contract 4: one of the scripts puts these instructions into my lieutenant's folder, as warroom-front.md (" + (scripts == null ? "no scripts found" : puts == null ? "none names both files; setup-agent.ps1 does it for his others" : Path.GetFileName(puts)) + ")");
+            }
+
+            /// <summary>Do all of these stand within so many letters of each other somewhere?</summary>
+            private static bool Close(string text, int letters, params string[] all)
+            {
+                for (int at = 0; at < text.Length; at += 20)
+                {
+                    string part = text.Substring(at, Math.Min(letters, text.Length - at));
+                    if (all.All(p => Regex.IsMatch(part, p, RegexOptions.IgnoreCase))) return true;
+                }
+                return false;
             }
 
             /// <summary>The name of a field as instructions write it: in quotes, in backticks, in bold, or with its colon.</summary>

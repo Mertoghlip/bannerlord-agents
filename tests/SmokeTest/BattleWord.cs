@@ -353,7 +353,7 @@ namespace SmokeTest
                 var other = (JObject)kept[0].DeepClone(); other["for"] = "lord_3_2"; other["campaign"] = "another";
                 var broken = (JObject)kept[0].DeepClone(); broken.Remove("for");
                 var b = new BattleWordBook();
-                b.Import(new JArray(kept.Concat(new JToken[] { other, "rubbish", 7, JValue.CreateNull(), new JArray(), new JObject(), broken })), Camp);
+                b.Import(new JArray(new JToken[] { other, "rubbish", 7, kept[0], JValue.CreateNull(), new JArray(), kept[1], new JObject(), broken, kept[2] }), Camp);   // the sound ones among the others
                 Check(b.Standing(Now).Count == 3 && !b.Standing(Now).Any(w => w.For == "lord_3_2"), "contract 7: a word of another campaign and entries that can't be read are passed over, the others come (" + Shows(b) + ")");
             }
 
@@ -417,8 +417,9 @@ namespace SmokeTest
                 Check(BattleWord.Same(null, null) && !BattleWord.Same(a, null) && !BattleWord.Same(null, a), "contract 4, Same: none and none are the same, one and none aren't");
                 BattleWord b = W("realm", "realm", men: 3000); b.Hours = Now + 5; b.Poke = 7;
                 Check(BattleWord.Same(a, b), "contract 4, Same: only their dates differ");
-                foreach (var (what, c) in new[] { ("its text", W("realm", "realm", "Stay.", men: 3000)), ("its number", W("realm", "realm", men: 3001)), ("a share beside it", W("realm", "realm", men: 3000, percent: 40)), ("at all costs", W("realm", "realm", costs: true)), ("whom it is for", W("lord_3_1", "lord", men: 3000)), ("no text", W("realm", "realm", null, men: 3000)) })
+                foreach (var (what, c) in new[] { ("its text", W("realm", "realm", "Stay.", men: 3000)), ("its number", W("realm", "realm", men: 3001)), ("a share beside it", W("realm", "realm", men: 3000, percent: 40)),  ("whom it is for", W("lord_3_1", "lord", men: 3000)), ("no text", W("realm", "realm", null, men: 3000)) })
                     Check(!BattleWord.Same(a, c), "contract 4, Same: another one in " + what);
+                Check(!BattleWord.Same(W("realm", "realm"), W("realm", "realm", costs: true)), "contract 4, Same: another one in at all costs");
             }
 
             private static void Reads(string rule, string what, List<string> got, params string[] want) => Check(got != null && got.SequenceEqual(want), rule + ": " + what + " (" + (got == null ? "nothing" : string.Join(" / ", got)) + (got != null && got.SequenceEqual(want) ? "" : ", and not " + string.Join(" / ", want)) + ")");
