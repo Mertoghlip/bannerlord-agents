@@ -72,7 +72,7 @@ namespace BannerlordAgents.BattleRoom
             check(c.Told.Count == 2 && c.Told.All(x => Near(x.Width, 7.5, 1.5) && x.Others.Count == 1), "what runs along most of it leaves two: " + Is(c));
             c = Find((x, y) => River(y) && !(x >= 170 && x < 214) || Math.Abs(x - 192) < 3 && Math.Abs(y - 155) < 3);
             check(c.Told.Count == 0, "a single rock in a wide gap makes no crossing: " + Is(c));
-            c = Find((x, y) => River(y) && !(x >= 200 && x < 213) || y >= 200 && y < 230 && !(x >= 80 && x < 100 && y < 222));
+            c = Find((x, y) => River(y) && !(x >= 200 && x < 213) || y >= 230 && y < 260 && !(x >= 80 && x < 100 && y < 252));
             check(c.Told.Count == 1 && c.CutOff, "a bay is none: " + Is(c));
             c = Find((x, y) => River(y) && !(x >= 200 && x < 213), start: new[] { 200.0, 155 });
             check(c.Told.Count == 1, "a start nobody can stand on is moved to where somebody can: " + Is(c));
