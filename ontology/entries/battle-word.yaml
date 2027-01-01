@@ -186,7 +186,7 @@
   note: "Jan 1, 2027. An older order on the map and a newer word can contradict each other. The answer says what is, and never what to do about it."
 - id: battle-word.named-lords
   kind: rule
-  says: A word for a lord names only him. Any other word names all such lords, once for each answer. One who gets a new order in the same answer is left out. One whose order rests after a retreat is named with the hour until which it does.
+  says: A word for a lord names only him, any other word all such lords, once for each answer. Left out is one who gets another order in it, or whose newer order still waits for the clock. One whose order rests after a retreat is named with the hour.
   uses: [battle-retreat.rest]
 - id: battle-word.instructions
   kind: rule

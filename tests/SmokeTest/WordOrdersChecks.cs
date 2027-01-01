@@ -144,6 +144,10 @@ namespace SmokeTest
                       "battle-word.named-lords: once for each answer, and nothing of it with a word that is refused or ended: " + Line(one, 3) + " | " + Line(one, 4) + " | " + Line(one, 5));
                 string two = Answer("poke-" + poke + "-more.json", "{\"poke\": POKE, \"orders\": [{\"lord\": \"lord_wo1\", \"do\": \"defend\", \"at\": \"castle_two\"}, {\"lord\": \"lord_wo2\", \"do\": \"adjust\", \"settings\": {\"caution\": 1}}], \"battle_word\": [{\"for\": \"realm\", \"say\": \"Hold.\"}]}");
                 Check(Line(two, 1).TrimEnd().EndsWith(head + "Gorbag [lord_wo2] (engage)."), "battle-word.named-lords: one with another order in the same answer isn't named, one who only gets another number is: " + Line(two, 1));
+                // that order waits for the game's clock, which nobody lets run here: the next answer, with no order in it, doesn't say that he still attacks
+                string three = Answer("poke-" + poke + "-again.json", "{\"poke\": POKE, \"battle_word\": [{\"for\": \"realm\", \"say\": \"Hold on.\"}, {\"for\": \"lord_wo1\", \"say\": \"Draw off.\"}]}");
+                Check(Line(three, 1).TrimEnd().EndsWith(head + "Gorbag [lord_wo2] (engage).") && Line(three, 2).Contains("KEPT") && !Line(three, 2).Contains("moves nobody"),
+                      "battle-word.named-lords: one whose newer order still waits for the clock isn't named: " + Line(three, 1) + " | " + Line(three, 2));
             }
             finally
             {

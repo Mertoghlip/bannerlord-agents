@@ -49,8 +49,8 @@ namespace BannerlordAgents
         private static readonly HashSet<string> Beside = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "adjust", "add", "wages", "boost", "gift", "grain" };
 
         /// <summary>
-        /// The lords of this agent's realm whose orders lead them at me on its newest hour, but for those who get another order in the same answer (orders: that answer's). Empty before the realm's first
-        /// hour. him: my name. Helper.
+        /// The lords of this agent's realm whose orders lead them at me on its newest hour, but for those who get another order in the same answer (orders: that answer's) or have one waiting for the
+        /// clock: once an army has reached me the clock stands still, and the agent would read that they still attack, though it has called them off. Empty before the realm's first hour. him: my name. Helper.
         /// </summary>
         internal static List<BattleWordOrder> UnderOrders(RealmAgent a, IEnumerable<AgentChannel.AgentOrder> orders, out string him)
         {
@@ -59,7 +59,8 @@ namespace BannerlordAgents
             if (s?.Watched == null || s.WatchedSees == null || !s.HumanPlays) return new List<BattleWordOrder>();
             try
             {
-                var anew = new HashSet<string>((orders ?? Enumerable.Empty<AgentChannel.AgentOrder>()).Where(o => o.Unread == null && o.Lord != null && !Beside.Contains((o.Do ?? "").Trim()))
+                IEnumerable<AgentChannel.AgentOrder> waiting = Background.ToMain.OfAgents().OfType<AgentChannel.AgentOrder>().Where(o => o.Realm == null || o.Realm == a.Realm);
+                var anew = new HashSet<string>((orders ?? Enumerable.Empty<AgentChannel.AgentOrder>()).Concat(waiting).Where(o => o.Unread == null && o.Lord != null && !Beside.Contains((o.Do ?? "").Trim()))
                                                 .Select(o => o.Lord.Trim().Trim('[', ']').Trim()), StringComparer.OrdinalIgnoreCase);
                 return Runner.AgainstHim(s, anew, out him);
             }
