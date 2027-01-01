@@ -351,6 +351,8 @@ def fails_beside_others():
 @scene
 def broken_in_each_way():
     three = ["one", "two", "three"]
+    fine = Run("empty lines behind", some(2) + [P("odd", checks=three, after=["", "  ", ""])]).go()
+    check(clean(fine), "contract 1: empty lines behind its last line are no matter (%s)" % fine.says())
     for what, part, name, why in [
         ("it breaks off without its last line, and its exit code says all is well", dict(checks=three, breaks=True), "odd broke off", r"broke off without its last line"),
         ("it breaks off with an error", dict(checks=three, breaks=True, code=5), "odd broke off", r"broke off without its last line|exit code 5"),
@@ -359,9 +361,10 @@ def broken_in_each_way():
         ("its last line has fewer", dict(checks=three, says=[2, 0]), "odd counted wrong", r"its last line says 2 passed and 0 failed, its lines 3 and 0"),
         ("its last line keeps a failure to itself", dict(checks=three, fails=["lost"], says=[4, 0], code=0), "odd counted wrong", r"its last line says 4 passed and 0 failed, its lines 3 and 1"),
         ("everything passes, and its exit code is 3", dict(checks=three, code=3), None, r"exit code 3"),
+        ("everything passes, and its exit code is 1", dict(checks=three, code=1), None, r"exit code 1"),
         ("something follows its last line", dict(checks=three, after=["  FAIL: a late one"]), None, None),
         ("a check follows its last line", dict(checks=three, after=["  pass: a late one"]), None, None),
-        ("its last line has another part's name", dict(checks=three, calls_itself="part-1"), None, None),
+        ("its last line has another part's name", dict(checks=three, calls_itself="part-1"), "odd broke off", None),
         ("a check failed, and its exit code is 0", dict(checks=three, fails=["lost"], code=0), None, None),
     ]:
         r = Run("broken", some(2) + [P("odd", **part)]).go()
@@ -640,7 +643,7 @@ def only_some():
     check(any(re.match(r"ONLY THESE PARTS, 2 of 12: part-3, ?part-7", l) for l in lines) and "THE WHOLE TEST, 2" not in r.out, "contract 3: and the result says so first (%s)" % [l for l in lines if "ONLY" in l])
     check(["--parts-check"] not in r.calls(), "contract 2: without asking whether they are the whole")
     r = Run("only nobody", some(2)).go("--only", "part-9")
-    check(r.code not in (0, 1, 3) and not r.book and not looks_clean(r), "contract 2: a part nobody knows: nothing runs, and that isn't clean (%s)" % r.says())
+    check(r.code == 2 and not r.book and not looks_clean(r), "contract 2: a part nobody knows: a wrong call, and nothing runs (%s)" % r.says())
 
 
 @scene
