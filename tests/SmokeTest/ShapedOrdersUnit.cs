@@ -27,7 +27,7 @@ namespace SmokeTest
         private static void ShapedOrdersUnitTests(string root)
         {
             CultureInfo was = CultureInfo.CurrentCulture;
-            try { CultureInfo.CurrentCulture = new CultureInfo("de-DE"); new ShapedOrdersBench().Run(); }
+            if (GroupPieces.First) try { CultureInfo.CurrentCulture = new CultureInfo("de-DE"); new ShapedOrdersBench().Run(); }
             finally { CultureInfo.CurrentCulture = was; }
             AppDomain own = AppDomain.CreateDomain("lines the agents give", null, AppDomain.CurrentDomain.SetupInformation);
             try
@@ -565,8 +565,9 @@ namespace SmokeTest
                 NoScripts();
                 Listen();
                 ForLines();
-                foreach (Action part in new Action[] { AsIfDrawn, AsIfDrawnByChance, WhichWay, WhichShape, HowWide, NamesInACastle, LooksInACastle, WhereNobodyStands, FarFromAnyGround, TheNumbers, WhoCanShoot, HeldByThem, TheirsAreHidden, NothingOfThemBeforeTheFight, WhatTheirAgentIsTold, ReachedAtSeven, ReachedWithSomeWaiting, ThereIsPlaces, ThenAtSeven, InAStep, AfterSomethingElse, Shared, SharedForHowLong, WholeLineTaken, PartOfItTaken, NoGroundForSome, WhoHasNoPlace, NewcomersCountForNothing, SharedByTheirs, OneSideForAll, OneSideOfARing, OneSideByHand, OneSideForTheirs, OneSideByChance, StraightAlongTheLook, LaidAnewOnTheSameSide, FourLaidAnewAtOnce, NotShared, EachKind,
-                    MyGuards, MyGuardsAndTheOthers, TheirGeneralsOwn, BeforeTheFightMine, BeforeTheFightTheirs, LooksBeforeTheFight, WhatEndsIt, StopWithSomeThere, WhatDoesnt, OtherWords, MyHandEndsIt, MyHandStopsThem, OverTakesNoLine, DrawnByMyHand, OnlyAsked, GivenAgain, ScatterAndFace, AlongSpots, WhenOursFails, AnOrderMeetsAnError, WhatTheseChecksNotice }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)))
+                var steps = new Action[] { AsIfDrawn, AsIfDrawnByChance, WhichWay, WhichShape, HowWide, NamesInACastle, LooksInACastle, WhereNobodyStands, FarFromAnyGround, TheNumbers, WhoCanShoot, HeldByThem, TheirsAreHidden, NothingOfThemBeforeTheFight, WhatTheirAgentIsTold, ReachedAtSeven, ReachedWithSomeWaiting, ThereIsPlaces, ThenAtSeven, InAStep, AfterSomethingElse, Shared, SharedForHowLong, WholeLineTaken, PartOfItTaken, NoGroundForSome, WhoHasNoPlace, NewcomersCountForNothing, SharedByTheirs, OneSideForAll, OneSideOfARing, OneSideByHand, OneSideForTheirs, OneSideByChance, StraightAlongTheLook, LaidAnewOnTheSameSide, FourLaidAnewAtOnce, NotShared, EachKind,
+                    MyGuards, MyGuardsAndTheOthers, TheirGeneralsOwn, BeforeTheFightMine, BeforeTheFightTheirs, LooksBeforeTheFight, WhatEndsIt, StopWithSomeThere, WhatDoesnt, OtherWords, MyHandEndsIt, MyHandStopsThem, OverTakesNoLine, DrawnByMyHand, OnlyAsked, GivenAgain, ScatterAndFace, AlongSpots, WhenOursFails, AnOrderMeetsAnError, WhatTheseChecksNotice }.Where(p => only == null || only.Split(' ').Contains(p.Method.Name)).ToArray();
+                foreach (Action part in only == null ? GroupPieces.Steps(steps, nameof(OneSideForAll)) : steps)
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 _hole = null; _beat = null; _now = null;

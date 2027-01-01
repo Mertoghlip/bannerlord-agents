@@ -13,7 +13,7 @@ namespace SmokeTest
 {
     internal static partial class Program
     {
-        private static void BrokenAnswerTests(string root) { new BrokenAnswersUnit(root).Run(); BrokenLieutenantChecks(root); }
+        private static void BrokenAnswerTests(string root) => new BrokenAnswersUnit(root).Run();   // and after it BrokenLieutenantChecks (Parts.cs)
 
         /// <summary>
         /// The unit read-answer (orders.unreadable, orders.read-alone, orders.next-unreadable, orders.broken-answer, orders.answer-once), written from the entries and ontology/contracts/broken-answers.md:
@@ -227,23 +227,7 @@ namespace SmokeTest
                 try
                 {
                     Stage("live");
-                    Sound();
-                    Alone();
-                    NotBroken();
-                    PutStraight();
-                    Next();
-                    AfterAdjust();
-                    OwnOrders();
-                    Others();
-                    WithoutTheList();
-                    Acts();
-                    Letters();
-                    AnyKind();
-                    Whole();
-                    BreaksOff();
-                    OnceOnly();
-                    Stage("shadow");
-                    Shadow();
+                    foreach (Action step in GroupPieces.Steps(new Action[] { Sound, Alone, NotBroken, PutStraight, Next, AfterAdjust, OwnOrders, Others, WithoutTheList, Acts, Letters, AnyKind, Whole, BreaksOff, OnceOnly, InShadow })) step();
                 }
                 finally
                 {
@@ -252,6 +236,8 @@ namespace SmokeTest
                     Settings.Agent = keptMode;
                 }
             }
+
+            private void InShadow() { Stage("shadow"); Shadow(); }
 
             // a sound answer goes through exactly as before the change: these shapes are the old code's own
             private void Sound()
