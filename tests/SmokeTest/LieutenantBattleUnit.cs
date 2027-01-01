@@ -288,7 +288,7 @@ namespace SmokeTest
             {
                 Opens, SentAndAnswered, WordsAtTheirTime, TooOld, TwiceWritten, OlderAnswerAlone, OverHandBetween, OldWordsStay, NoneComes, LateAfterNone, ProgramGone, Failed, NothingUnasked, ToldLines, Waits, MarksAndNotes, WarWords, WithoutSay, RefusedSaid,
                 EmptyWords, AfterTheEnd, WhatBecame, NoMoreAnswers, UnsentAtTheEnd, Written, LooksFrom, Reports, StrangeAnswers, MyNumbersInLines, InTheChat, OutOfShown,
-                ChangesTold, ChangesUnanswered, ChangesLate, ChangesHidden, ChangesByChance
+                ChangesTold, ChangesUnanswered, ChangesLate, ChangesThrownAway, ChangesHidden, ChangesByChance
             };
 
             private static LieutenantBattleTalk New(Side s, string war = "The war stands well.") { var t = new LieutenantBattleTalk(s, war); t.Open(); return t; }
@@ -803,7 +803,37 @@ namespace SmokeTest
                 Say(t, "And now?");
                 LieutenantWake last = s.Words.Last();
                 List<string> want = Between(two, last), got = Changed(last);
-                _check(taken == 0 && want.Count == 1 && got.SequenceEqual(want), "contract, its battle room: an answer too late to be carried out counts: what stood in its message isn't told again (" + Say1(got) + "; it should be: " + Say1(want) + ")");
+                _check(taken == 0 && want.Count == 1 && got.SequenceEqual(want), "battle-lieutenant.changes-from: an answer too late to be carried out counts: what stood in its message isn't told again (" + Say1(got) + "; it should be: " + Say1(want) + ")");
+            }
+
+            /// <summary>An answer that comes after I was told that none came, or after newer words of mine, is thrown away: nothing of it counts, and no line speaks of it.</summary>
+            private void ChangesThrownAway()
+            {
+                foreach (string how in new[] { "after I was told that none came", "after newer words of mine", "after the battle room had said that none comes" })
+                {
+                    var s = new Side { Clock = 100 };
+                    var g = new Battlefield(s);
+                    LieutenantBattleTalk t = New(s);
+                    Say(t, "How do they stand?");
+                    LieutenantWake one = s.Words.Last();
+                    Answers(s, t);
+                    g.Fall("infantry", 30, 0);
+                    Say(t, "Archers to the hill");
+                    int n = s.LastN;
+                    if (how.Contains("told")) Pass(s, t, 900);
+                    else if (how.Contains("room")) { s.Fails(n, "it broke off"); Pass(s, t, 1); }
+                    else { Pass(s, t, 2); g.Goes("cavalry", 80, 120); Say(t, "No, wait"); }
+                    int lines = t.Lines.Count, taken = s.Taken.Count;
+                    s.Says(n, "{'say': 'To the hill they go.', 'orders': [{'formation': 'archers', 'do': 'go', 'at': [10, 80]}]}");
+                    Pass(s, t, 1);
+                    _check(s.Taken.Count == taken && t.Lines.Count == lines && !Has(t.Lines, "To the hill they go."), "contract, its battle room: an answer " + how + " is thrown away: it moves nobody, and no line speaks of it (" + Lines(t.Lines.Skip(lines)) + ")");
+                    if (how.Contains("newer")) { s.Fails(s.LastN, "it broke off"); Pass(s, t, 1); }
+                    g.Fall("archers", 0, 12);
+                    Say(t, "And now?");
+                    LieutenantWake last = s.Words.Last();
+                    List<string> want = Between(one, last), got = Changed(last);
+                    _check(want.Count >= 2 && got.SequenceEqual(want), "battle-lieutenant.changes-from: an answer " + how + " doesn't count: the next message goes back to the last one whose answer reached me (" + Say1(got) + (got.SequenceEqual(want) ? "" : "; it should be: " + Say1(want)) + ")");
+                }
             }
 
             /// <summary>Enemies I couldn't see while I placed my men aren't new when I first see them.</summary>
@@ -858,6 +888,7 @@ namespace SmokeTest
                     var g = new Battlefield(s) { Hidden = hides };
                     LieutenantBattleTalk t = New(s);
                     LieutenantWake answered = null;
+                    int overtaken = 0;
                     var log = new List<string>();
                     for (int k = 0; k < 9; k++)
                     {
@@ -872,6 +903,8 @@ namespace SmokeTest
                         Say(t, "Words " + k);
                         LieutenantWake now = s.Words.Last();
                         messages++;
+                        if (overtaken > 0 && rnd.Next(2) == 0) { s.Says(overtaken, "{'say': 'Too late.'}"); Pass(s, t, 0.3); log.Add("the answer to the words before came after all"); }
+                        overtaken = 0;
                         // theirs as first seen are as if they had stood there before
                         List<string> want;
                         if (answered == null) want = new List<string>();
@@ -883,7 +916,7 @@ namespace SmokeTest
                         switch (rnd.Next(4))
                         {
                             case 0: s.Fails(s.LastN, "it broke off"); Pass(s, t, 1); log.Add(k + " failed"); break;
-                            case 1: log.Add(k + " overtaken"); break;
+                            case 1: overtaken = s.LastN; log.Add(k + " overtaken"); break;
                             default: Answers(s, t, 2); answered = now; log.Add(k + " answered"); break;
                         }
                     }

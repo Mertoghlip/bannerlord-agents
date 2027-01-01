@@ -45,6 +45,7 @@ namespace BattleTests
                 Program.Part("contract battle-crossings 1: no crossings", NoCrossings);
                 Program.Part("battle-picture.crossings-most: which are told, and in what order", InOrder);
                 Program.Part("battle-picture.crossing-place: near and far", NearAndFar);
+                Program.Part("contract battle-crossings 1: near, where nobody gets there", NearWhenNobodyGetsThere);
                 Program.Part("contract battle-crossings 1: ground that can't be reached", CutOff);
                 Program.Part("battle-picture.crossing-measured: fields by chance", ByChance);
                 Program.Part("contract battle-crossings 1: what holds in every field above", InEveryField);
@@ -684,6 +685,19 @@ namespace BattleTests
                 string wrong = Wrong(f, gap, new Way { Near = new[] { 175.0, 20 }, Far = new[] { 175.0, -20 }, Wide = 12, Long = 40 });
                 Check(r.Told.Count == 2 && wrong == null, "contract battle-crossings 1: near is the end with fewer metres on foot, not as the crow flies" + End(f, r, wrong));
             }
+        }
+
+        /// <summary>Four strips of land, and a bridge only between the two in the middle: from the first and the last nobody gets to it on foot.</summary>
+        private static void NearWhenNobodyGetsThere()
+        {
+            foreach ((string what, double[] start, double near, double far) in new[] { ("from the first strip", new[] { 40.0, 60 }, 170.0, 200.0), ("from the last one", new[] { 360.0, 60 }, 200.0, 170.0), ("from the first, far to the side", new[] { 30.0, -140 }, 170.0, 200.0) })
+                foreach (double turn in new[] { 0.0, 75, 190 })
+                {
+                    var f = new Field { Length = 400, Turn = turn, Start = start, Ahead = new[] { near < far ? 1.0 : -1, 0 }, Open = (u, v) => River(80, 100)(u, v) && River(170, 200, (-20, 9))(u, v) && River(280, 300)(u, v) };
+                    FieldCrossings r = Look(f, "a bridge nobody gets to, " + what);
+                    string wrong = Differs(f, r, Way.Of(near, far, (-20, 9)));
+                    Check(wrong == null && r.CutOff, "contract battle-crossings 1, near and far: neither end can be reached on foot, " + what + ", turned by " + turn + ": near is the one closer to the start in a straight line" + End(f, r, wrong));
+                }
         }
 
         private static void CutOff()
