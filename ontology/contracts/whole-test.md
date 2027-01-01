@@ -26,9 +26,9 @@ Two sides: **the test program** (tests/SmokeTest, any other can follow) knows it
 - `  pass: <check>` or `  FAIL: <check>` for each check, one line each. A line break inside a check's text is written as ` \n ` (a backslash and an n).
 - `  passed over: <what, and why>` for each thing it leaves out, one line each: a recording that isn't on this computer, cases for which there was no time.
 - whatever else it likes, on lines that don't begin so.
-- as the very last line `PART <name>: <n> passed, <m> failed, <s> s`, `<s>` in seconds with a point and one digit behind it. Without this line it broke off.
+- as the very last line `PART <name>: <n> passed, <m> failed, <s> s`, `<s>` in seconds with a point and one digit behind it. Without this line it broke off; so it did when the line names another part, or when anything but empty lines stands behind it.
 
-Exit code 0 when nothing failed, else 1. Checks of the set-up that another part reports print nothing when they pass; a failed one prints its line and counts.
+Exit code 0 when nothing failed, else 1; with any other combination the part has failed, also with 0 although a check failed. Checks of the set-up that another part reports print nothing when they pass; a failed one prints its line and counts.
 
 ## 2. The runner
 
@@ -52,7 +52,7 @@ python -I tests/whole/run.py --exe <program> --work <folder> [--way sliding|old|
 1. `--parts-check`, then `--parts`.
 2. All parts without `alone`, as there is room.
 3. The parts with `alone`, one at a time.
-4. Every part that has failed, once more, one at a time.
+4. Every part that has failed, once more, one at a time. Only a part that is wholly clean then has passed alone; one that breaks off, hangs or fails again has failed.
 
 **Room**, looked at every `look-every` seconds and whenever a part ends:
 
@@ -113,7 +113,7 @@ Passed over:
 - The last line is `ALL CHECKS PASSED`, `<n> CHECK(S) FAILED`, or, when every part that failed has passed alone, `NOT CLEAN: <n> CHECK(S) FAILED BESIDE OTHERS AND PASSED ALONE`.
 - With `--only` the first line is `ONLY THESE PARTS, 2 of 48`, with a colon and the names behind it.
 
-**Exit codes:** 0 clean; 1 something failed; 3 all that failed has passed alone; 4 the parts are not the whole (`--parts-check`, an unknown mark, two parts of one name) or both ways don't agree; 97 no room within `--wait` minutes, and the last line says why: `NOT FINISHED: no room for 60 minutes (my own game)`; 2 wrong call.
+**Exit codes:** 0 clean; 1 something failed; 3 all that failed has passed alone; 4 the parts are not the whole (`--parts-check`, an unknown mark, two parts of one name) or both ways don't agree; 97 no room within `--wait` minutes, and the last line says why: `NOT FINISHED: no room for 60 minutes (my own game)`; 2 wrong call: an unknown word, way or setting, a setting outside its limits, a name that `--only` doesn't know, a program that isn't there. With 2 and 4 no part has run (but for both ways that don't agree).
 
 ## 4. Both ways
 
