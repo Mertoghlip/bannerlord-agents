@@ -34,8 +34,9 @@
   uses: [whole-test.as-room]
 - id: whole-test.others-first
   kind: rule
-  says: While a game or a test run plays, or only one heavy job at a time is allowed on this computer, one part runs at a time. While heavy work is on hold, none begins.
+  says: "While my own game plays, no part begins: the test waits, or ends and says why. While a test run plays, or only one heavy job at a time is allowed, one part runs at a time. While heavy work is on hold, none begins. What runs goes to its end."
   uses: [whole-test.as-room]
+  note: "The command center, Jan 2, 2027: while I play nothing is built or tested. Whose game it is, the game itself says: in a test run its autopilot plays. A game that hasn't said so yet counts as mine."
 - id: whole-test.one-test
   kind: rule
   says: Only one whole test runs on this computer at a time, whoever asks for it. All of it runs at low priority.
@@ -66,6 +67,12 @@
 - id: whole-test.result
   kind: rule
   says: "At the end stands one result: whether all passed, each failed check with its part, how many checks there were, how long it took and how long each part took."
+- id: whole-test.held-back
+  kind: rule
+  says: "At the end it says how many parts ran side by side at most and on average, how busy the cores were, and what held it back: cores, memory, the last long parts, or others who went first."
+  uses: [whole-test.result]
+  because: [whole-test.sliding]
+  note: "The command center, Jan 2, 2027: I want idle cores used, so it has to be seen whether they are."
 - id: whole-test.kept
   kind: rule
   says: What a failed part wrote is kept for looking at. What the others wrote is taken away, all but their lines.
