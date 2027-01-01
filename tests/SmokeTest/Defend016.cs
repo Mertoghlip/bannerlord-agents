@@ -19,8 +19,7 @@ namespace SmokeTest
         private static void DefendTests(string root, string agentDir)
         {
             // the checks before this one ran on the defend of 0.15 (Fixtures): from here on, the one that ships
-            Library.SwapForTest("defend", null);
-            Library.DangerHours.Default = 3;
+            AsShipped();
             ToolDef def = Library.Get("defend");
             Check(def != null && def.Valid && def.PlacesDefault == "at_and_villages" && def.Lords
                   && def.Settings.ContainsKey("reach_hours") && def.Settings.ContainsKey("stay_inside") && !def.Settings.ContainsKey("radius"),
