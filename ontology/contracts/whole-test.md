@@ -17,12 +17,14 @@ Two sides: **the test program** (tests/SmokeTest, any other can follow) knows it
 
 - `alone`: it measures time.
 - `apart-<word>`: parts with the same word never run side by side.
-- `big`: it needs more than 2 GB. Counts only until the runner has measured it.
+- `big`: it needs more than 2 GB; `big-<n>`: about so many GB. Counts only until the runner has measured it.
+- `more`: the old way doesn't have its checks; the comparison of both ways leaves it out.
 - A mark the runner doesn't know stops the whole test before it begins: it would mean something.
 
 **A running part:** it gets a `TEMP` and a `TMP` of its own, makes its folder in there and sets `BANNERLORD_AGENTS_ROOT` itself. It writes nowhere else and leaves no process behind. It writes to its output, in UTF-8 without a mark at the start:
 
 - `  pass: <check>` or `  FAIL: <check>` for each check, one line each. A line break inside a check's text is written as ` \n ` (a backslash and an n).
+- `  passed over: <what, and why>` for each thing it leaves out, one line each: a recording that isn't on this computer, cases for which there was no time.
 - whatever else it likes, on lines that don't begin so.
 - as the very last line `PART <name>: <n> passed, <m> failed, <s> s`, `<s>` in seconds with a point and one digit behind it. Without this line it broke off.
 
@@ -41,7 +43,7 @@ python -I tests/whole/run.py --exe <program> --work <folder> [--way sliding|old|
 - `--control`: the folder with `heavy.hold` and `heavy.slots`. Without it neither counts.
 - `--only`: only these parts, without `--parts-check`. The result says so in its first line.
 - `--quiet`: the joined lines of all parts aren't printed, only the result.
-- `--set`: one of `look-every`, `memory-left`, `ram-left`, `cores-left`, `most`, `hangs-times`, `hangs-least`, within the limits of its entry.
+- `--set`: one of `look-every`, `memory-left`, `memory-most`, `ram-left`, `cores-left`, `most`, `hangs-times`, `hangs-least`, within the limits of its entry.
 - `--room`: for checks. A JSON file that is read anew at each look and stands for the computer's own numbers: `{"cores": 24, "busy": 3.5, "memory_gb": 30, "ram_gb": 12, "game": null}`. `game`: `null`, `"run"` (a test run plays) or `"mine"`. `busy`: cores busy with things that are not parts of this test. What is left out is read from the computer. `memory_gb` and `ram_gb`: what is free without any part of this test; the runner takes off what its running parts are known to need.
 - `--wait`: so long it waits for room for the first part, or for the next one while none runs (60 minutes).
 
@@ -55,12 +57,14 @@ python -I tests/whole/run.py --exe <program> --work <folder> [--way sliding|old|
 **Room**, looked at every `look-every` seconds and whenever a part ends:
 
 - Cores: of all cores what is busy with other things, what the running parts need, and `cores-left` are taken off. A running part counts with the larger of what it used since the last look and what it used on average when it last passed; one never measured counts as one core. The first part is an exception, see below.
-- Memory: a part never measured counts with 1 GB, with `big` with 3 GB; a measured one with the most it ever took the last time. After it has taken that, and the running ones what they are still to take, `memory-left` of memory to ask for and `ram-left` of real memory must be left.
+- Memory: a part never measured counts with 1 GB, with `big` with 3 GB, with `big-<n>` with n GB; a measured one with the most it ever took the last time. After it has taken that, and the running ones what they are still to take, `memory-left` of memory to ask for and `ram-left` of real memory must be left.
 - The first part in the queue that fits is started, then the next, until none fits or `most` run.
 - A game: a process that scripts/autopilot.ps1 takes for the game (`Game-Process`): `Bannerlord`, `Bannerlord.Native`, `Bannerlord.BLSE.<anything>` or the game's launcher. It is a test run when `%LOCALAPPDATA%\BannerlordAgents\autopilot\status.json` names that process as its `pid` and says `"autopilot": true`; every other game is mine.
 - While a test run plays, or while `heavy.slots` holds 1, at most one part runs at a time. While my own game plays, or `heavy.hold` is there, none begins. Parts that run already go on.
 - While no part runs, the first one that the memory allows begins whatever the cores do: else a busy computer would never let it begin.
 - While none runs and none may begin, a line says so as soon as the reason is there or changes: `Waiting: my own game`, with the words of `waits` (section 3). After `--wait` minutes of that the test ends without a result.
+
+**No part gets more than `memory-most`:** what it asks for beyond that is refused.
 
 **Hanging:** a part is stopped after `hangs-times` times its usual seconds, but never before `hangs-least` seconds. With a part everything it has started is stopped, also when it ends by itself. When the runner itself is stopped, its parts are too.
 
@@ -75,10 +79,11 @@ In the work folder:
 ```json
 {"way": "sliding", "clean": false, "only": false, "checks": 27690, "passed": 27688, "failed": 2, "seconds": 74.2, "most_beside": 23, "average_beside": 17.4,
  "cores": 24, "cores_busy": 20.1, "cores_others": 1.2, "held_back": {"cores": 41.0, "the last parts": 20.1, "parts that run alone": 12.3}, "last_part": "front-talk.2",
+ "passed_over": [{"part": "recorder-ground", "what": "the field of Dec 23, 12:00: its files aren't here", "new": true}],
  "parts": [{"name": "order-besiege.1", "state": "passed", "passed": 412, "failed": 0, "seconds": 24.1, "cores": 0.9, "memory_gb": 0.4, "began": 1.2, "checks": [], "folder": null}]}
 ```
 
-  `state`: `passed`; `failed`; `failed beside others, passed alone`. `checks`: its failed checks, those of the first time. `folder`: its TEMP when it is kept. `seconds`: by the clock, from its start to its end; `cores`: its seconds of work by that; `memory_gb`: the most it took. `began`: seconds after the test began. `most_beside` and `average_beside`: how many ran at the same time, over the time in which any ran. `cores_busy`: cores busy over that time, `cores_others` of them with other things. `held_back`: seconds in which no further part was started, by reason; besides those of `waits` also `parts that run alone` and `failed parts once more`. `last_part`: the one that ended last before the parts that run alone. `why`, only when it broke off: `broke off without its last line`, `stopped after 600 s`, `its last line says 40 passed and 0 failed, its lines 41 and 0`, `exit code 3`.
+  `state`: `passed`; `failed`; `failed beside others, passed alone`. `checks`: its failed checks, those of the first time. `folder`: its TEMP when it is kept. `seconds`: by the clock, from its start to its end; `cores`: its seconds of work by that; `memory_gb`: the most it took, or asked for when that was refused. `began`: seconds after the test began. `most_beside` and `average_beside`: how many ran at the same time, over the time in which any ran. `cores_busy`: cores busy over that time, `cores_others` of them with other things. `held_back`: seconds in which no further part was started, by reason; besides those of `waits` also `parts that run alone` and `failed parts once more`. `last_part`: the one that ended last before the parts that run alone. `passed_over`: each line of that kind, of a part's first time. `new`: that part didn't pass it over when it last ran; the texts are compared as in section 4. What was passed over is kept in the file of `--times`; of a part that isn't in there yet nothing is new. `why`, only when it broke off: `broke off without its last line`, `stopped after 600 s`, `its last line says 40 passed and 0 failed, its lines 41 and 0`, `exit code 3`.
 - `events.jsonl`: a line for each start and end, for checks and for looking back: `{"t": 1.2, "what": "start", "part": "order-besiege.1", "again": false, "beside": 7}`, `{"t": 25.3, "what": "end", "part": "order-besiege.1", "again": false, "state": "passed"}`; `beside`: how many others run at that moment. Also `{"t": 30.0, "what": "waits", "why": "on hold"}`, once each time the reason changes. Reasons: `my own game`, `on hold`, `one part at a time`, `memory`, `cores`, `the most allowed` (`most`), `parts kept apart`; and, when no part waits any more, `the last parts`.
 - `t\`: the TEMP folders of the parts, short because of the 260 letters a path may have. Only those of failed parts are still there at the end.
 
@@ -96,12 +101,15 @@ front-talk.2: 380 passed, 1 failed, 18.0 s (failed beside others, passed alone)
 27690 checks, 27689 passed, 1 failed, 74 s (all parts added up: 1052 s)
 Side by side: 23 at most, 17.4 on average. Cores busy: 20.1 of 24 on average, 1.2 of them with other things.
 Held back by: cores 41 s, the last parts 20 s (front-talk.2), parts that run alone 12 s.
+Passed over:
+    recorder-ground: the field of Dec 23, 12:00: its files aren't here (new)
 
 1 CHECK(S) FAILED
 ```
 
 - The parts with the longest first. Under each its failed checks.
 - `Held back by:` names every reason that made up at least one second, the longest first; `nothing` when there is none.
+- `Passed over:` and its lines stand there only when something was. Then the last line, whatever else it says, ends with `, 3 PASSED OVER: recorder-ground, ways-closed-ground`: how many, and in which parts. It changes nothing in the exit code.
 - The last line is `ALL CHECKS PASSED`, `<n> CHECK(S) FAILED`, or, when every part that failed has passed alone, `NOT CLEAN: <n> CHECK(S) FAILED BESIDE OTHERS AND PASSED ALONE`.
 - With `--only` the first line is `ONLY THESE PARTS, 2 of 48`, with a colon and the names behind it.
 
@@ -109,7 +117,7 @@ Held back by: cores 41 s, the last parts 20 s (front-talk.2), parts that run alo
 
 ## 4. Both ways
 
-`--way both` ends with the comparison; `python -I tests/whole/compare.py <old output> <whole.txt>` makes it from two files.
+`--way both` ends with the comparison; `python -I tests/whole/compare.py <old output> <whole.txt> [--without <part>[,<part>...]]` makes it from two files. Parts with the mark `more` are left out; by hand with `--without`.
 
 - A check's name is its text with every run of digits (also with points or commas between them) put as `#`, every folder below a TEMP as `<temp>`, and every letter outside ASCII as `?`.
 - First the same names are taken off both sides, as often as they stand there. What is left is matched by its first 60 letters (all of them when it has fewer): the same check with other words in it. What is still left is missing or new.

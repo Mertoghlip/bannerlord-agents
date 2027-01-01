@@ -16,8 +16,9 @@ import compare  # noqa: E402
 import computer  # noqa: E402
 
 # the settings of area whole-test: usual value, limits
-SETTINGS = {"look-every": (2, 0.2, 30), "memory-left": (7, 2, 40), "ram-left": (2, 0, 20), "cores-left": (1, 0, 16), "most": (60, 1, 200), "hangs-times": (10, 2, 100), "hangs-least": (600, 5, 7200)}
+SETTINGS = {"look-every": (2, 0.2, 30), "memory-left": (7, 2, 40), "memory-most": (8, 0.5, 40), "ram-left": (2, 0, 20), "cores-left": (1, 0, 16), "most": (60, 1, 200), "hangs-times": (10, 2, 100), "hangs-least": (600, 5, 7200)}
 NAME = re.compile(r"[a-z0-9-]+(\.\d+)?$")
+BIG = re.compile(r"big(-\d+)?")
 LAST = re.compile(r"PART (\S+): (\d+) passed, (\d+) failed, (\d+(?:\.\d+)?) s$")
 PASSED, FAILED, ALONE = "passed", "failed", "failed beside others, passed alone"
 UNKNOWN_GB, BIG_GB = 1.0, 3.0
@@ -31,8 +32,9 @@ class Stop(Exception):
 class Part:
     def __init__(self, number, name, marks, usual, known):
         self.number, self.name, self.usual = number, name, known.get("seconds", usual)
-        self.alone, self.apart = "alone" in marks, {m for m in marks if m.startswith("apart-")}
-        self.cores, self.gb = known.get("cores", 1.0), known.get("memory_gb", BIG_GB if "big" in marks else UNKNOWN_GB)
+        self.alone, self.more, self.apart = "alone" in marks, "more" in marks, {m for m in marks if m.startswith("apart-")}
+        big = [float(m[4:]) if m != "big" else BIG_GB for m in marks if BIG.fullmatch(m)]
+        self.cores, self.gb = known.get("cores", 1.0), known.get("memory_gb", max(big, default=UNKNOWN_GB))
 
 
 class Running:
@@ -43,7 +45,7 @@ class Running:
         self.path = os.path.join(test.work, "parts", part.name + (".again" if again else "") + ".txt")
         env = {k: v for k, v in os.environ.items() if k.upper() not in ("TEMP", "TMP", "BANNERLORD_AGENTS_ROOT")}
         env["TEMP"] = env["TMP"] = self.folder
-        with open(self.path, "wb") as out: self.box = computer.Container(test.program + ["--part", part.name], self.folder, env, out)
+        with open(self.path, "wb") as out: self.box = computer.Container(test.program + ["--part", part.name], self.folder, env, out, test.set["memory-most"])
         self.began, self.worked, self.used, self.gb, self.most_gb, self.hung = time.monotonic(), 0.0, 0.0, 0.0, 0.0, None
 
     def look(self, seconds):
@@ -139,7 +141,7 @@ class Test:
             f = line.split("\t")
             try: name, marks, usual = f[0], [m for m in f[1].split(",") if m and m != "-"], float(f[2])
             except (IndexError, ValueError): raise Stop(4, "a line of --parts can't be read: " + line)
-            strange = [m for m in marks if m not in ("alone", "big") and not re.match(r"apart-.+", m)]
+            strange = [m for m in marks if m not in ("alone", "more") and not BIG.fullmatch(m) and not re.match(r"apart-.+", m)]
             if not NAME.match(name) or strange: raise Stop(4, "a line of --parts holds something unknown: " + line)
             if any(p.name == name for p in parts): raise Stop(4, "two parts are called " + name)
             parts.append(Part(len(parts) + 1, name, marks, usual, known.get(name, {})))
@@ -152,18 +154,25 @@ class Test:
             parts = [p for p in parts if p.name in want]
         return parts
 
-    def times(self):
+    def times(self, what="parts"):
         try:
-            with open(self.o.times, encoding="utf-8-sig") as f: return json.load(f)["parts"]
+            with open(self.o.times, encoding="utf-8-sig") as f: return json.load(f)[what]
         except (OSError, ValueError, KeyError, TypeError): return {}
 
-    def keep_times(self):
+    def over(self, name, text, known):
+        """What a part passed over; new: it didn't when it last ran."""
+        was = known.get(name)
+        return [{"part": name, "what": w, "new": was is not None and compare.name(w) not in was} for w in compare.passed_over(text)]
+
+    def keep_times(self, over):
         if not self.o.times: return
-        known = self.times()
+        known, passed = self.times(), self.times("passed_over")
+        passed.update({n: [] for n in self.done})
+        for o in over: passed[o["part"]].append(compare.name(o["what"]))
         for r in self.done.values():
             if r["state"] == PASSED: known[r["name"]] = {k: r[k] for k in ("seconds", "cores", "memory_gb")}
         new = self.o.times + ".new"
-        with open(new, "w", encoding="utf-8") as f: json.dump({"parts": known}, f, indent=1, sort_keys=True)
+        with open(new, "w", encoding="utf-8") as f: json.dump({"parts": known, "passed_over": passed}, f, indent=1, sort_keys=True)
         os.replace(new, self.o.times)
 
     # ---------------------------------------------------------------- the queue
@@ -264,14 +273,15 @@ class Test:
         self.drain(failed, self.again, one=True, again=True, counts_as="failed parts once more")
         for p in failed:
             if self.again[p.name]["state"] == PASSED: self.done[p.name]["state"] = ALONE
-        self.keep_times()
-        rows = [self.done[p.name] for p in parts]
-        joined = "".join(self.lines(p.name) for p in parts)
+        rows, texts, known = [self.done[p.name] for p in parts], {p.name: self.lines(p.name) for p in parts}, self.times("passed_over")
+        joined, over = "".join(texts.values()), [o for p in parts for o in self.over(p.name, texts[p.name], known)]
+        self.keep_times(over)
+        self.more = [p.name for p in parts if p.more]
         head = "THE WHOLE TEST, %d parts" % len(parts) if not self.o.only else "ONLY THESE PARTS, %d of %d: %s" % (len(parts), self.all, ", ".join(p.name for p in parts))
-        return self.finish("sliding", head, rows, joined)
+        return self.finish("sliding", head, rows, joined, over)
 
     def lines(self, name):
-        text = compare.read(os.path.join(self.work, "parts", name + ".txt"))
+        text = compare.read(os.path.join(self.work, "parts", name + ".txt")).replace("\r\n", "\n")
         return text if not text or text.endswith("\n") else text + "\n"
 
     def old(self):
@@ -300,7 +310,7 @@ class Test:
         if not failed: shutil.rmtree(folder, ignore_errors=True)
         return row, text
 
-    def finish(self, way, head, rows, joined):
+    def finish(self, way, head, rows, joined, over):
         """Puts the result together, writes it and prints it; gives the exit code."""
         seconds, passed, failed = time.monotonic() - self.began, sum(r["passed"] for r in rows), sum(r["failed"] for r in rows)
         bad = [r for r in rows if r["state"] == FAILED]
@@ -319,8 +329,11 @@ class Test:
             result.update(most_beside=self.most, average_beside=round(average, 1), cores=self.cores, cores_busy=round(busy, 1), cores_others=round(others, 1), held_back=held, last_part=self.last_part)
             out.append("Side by side: %d at most, %.1f on average. Cores busy: %.1f of %d on average, %.1f of them with other things." % (self.most, average, busy, self.cores, others))
             out.append("Held back by: %s." % (", ".join("%s %.0f s%s" % (k, v, " (%s)" % self.last_part if k == "the last parts" else "") for k, v in held.items()) or "nothing"))
+        result["passed_over"] = over
+        if over: out += ["Passed over:"] + ["    %s: %s%s" % (o["part"], o["what"], " (new)" if o["new"] else "") for o in over]
         result["parts"] = rows
         last = "ALL CHECKS PASSED" if code == 0 else "%d CHECK(S) FAILED" % sum(r["failed"] for r in bad) if bad else "NOT CLEAN: %d CHECK(S) FAILED BESIDE OTHERS AND PASSED ALONE" % failed
+        if over: last += ", %d PASSED OVER: %s" % (len(over), ", ".join(dict.fromkeys(o["part"] for o in over)))
         words = "\n".join(out + ["", last]) + "\n"
         with open(os.path.join(self.work, "result.json"), "w", encoding="utf-8") as f: json.dump(result, f, ensure_ascii=False, indent=1)
         with open(os.path.join(self.work, "whole.txt"), "w", encoding="utf-8", newline="\n") as f: f.write(joined + words)
@@ -331,13 +344,13 @@ class Test:
     def run(self):
         if self.o.way == "old":
             row, text = self.old()
-            return self.finish("old", "THE WHOLE TEST, the old way", [row], text)
+            return self.finish("old", "THE WHOLE TEST, the old way", [row], text, self.over("the old way", text, {}))
         if self.o.way == "sliding": return self.sliding()
         row, text = self.old()
         print("The old way: %d passed, %d failed, %.0f s" % (row["passed"], row["failed"], row["seconds"]), flush=True)
         self.began = time.monotonic()
         code = self.sliding()
-        c = compare.Comparison(text, compare.read(os.path.join(self.work, "whole.txt")))
+        c = compare.Comparison(text, compare.without(compare.read(os.path.join(self.work, "whole.txt")), self.more))
         print("\n" + c.words_of_it(), flush=True)
         return code if c.agree else 4
 

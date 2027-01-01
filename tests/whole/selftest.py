@@ -32,7 +32,7 @@ class Run:
         if control: args += ["--control", control]
         if during: threading.Thread(target=during, args=(self,), daemon=True).start()
         r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "run.py")] + args + list(more), env=dict(os.environ, WHOLE_STANDIN=os.path.join(self.folder, "plan.json")), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        self.code, self.out = r.returncode, r.stdout.decode("utf-8")
+        self.code, self.out = r.returncode, r.stdout.decode("utf-8").replace("\r\n", "\n")
         self.events = [json.loads(l) for l in open(os.path.join(self.work, "events.jsonl"), encoding="utf-8")] if os.path.exists(os.path.join(self.work, "events.jsonl")) else []
         self.starts = [e for e in self.events if e["what"] == "start" and not e["again"]]
         path = os.path.join(self.work, "result.json")
@@ -89,6 +89,21 @@ def calls():
     check(r.code == 1 and r.result["way"] == "old" and r.result["checks"] == 6 and r.last() == "1 CHECK(S) FAILED", "the old way alone")
 
 
+def over():
+    parts = [{"name": "a", "does": "over the field of Dec 23: its files aren't here"}, {"name": "b"}]
+    r = Run(parts, "--quiet")
+    check(r.code == 0 and r.last() == "ALL CHECKS PASSED, 1 PASSED OVER: a" and "Passed over:\n    a: the field of Dec 23: its files aren't here\n" in r.out and not r.result["passed_over"][0]["new"], "what a part passed over is named, and nothing is new the first time: " + r.last())
+    r = Run([parts[0], {"name": "b", "does": "over 12 maps for want of time", "fail": 1}], "--quiet", keep=r.folder)
+    check(r.code == 1 and [o["new"] for o in r.result["passed_over"]] == [False, True] and "    b: 12 maps for want of time (new)" in r.out and r.last() == "1 CHECK(S) FAILED, 2 PASSED OVER: a, b", "new is what the same part didn't pass over the last time")
+    r = Run([parts[0], {"name": "b", "does": "over 9 maps for want of time"}], "--quiet", keep=r.folder)
+    check(not any(o["new"] for o in r.result["passed_over"]), "and the time after it is known, with other numbers too")
+    r = Run([{"name": "a", "pass": 3}, {"name": "broken", "marks": "more,big-8", "pass": 2}], "--quiet", "--way", "both")
+    check(r.code == 0 and r.last() == "BOTH WAYS AGREE: 3 checks, none of them failed in both" and r.result["checks"] == 5, "checks the old way never had are left out of the comparison")
+    check(Run([{"name": "a", "marks": "big-8"}], "--quiet", "--wait", "0.01", room={"memory_gb": 14}).code == 97 and Run([{"name": "a", "marks": "big-8"}], "--quiet", room={"memory_gb": 16}).code == 0, "a part that says it needs 8 GB waits for them")
+    r = Run([{"name": "greedy", "does": "memory 1.5"}], "--quiet", "--set", "memory-most=1")
+    check(r.code == 1 and r.row("greedy")["why"] == "broke off without its last line" and "MemoryError" in open(os.path.join(r.work, "parts", "greedy.txt"), encoding="utf-8").read(), "a part that wants more than it may have is refused it")
+
+
 def room():
     r = Run(many(9, 0.5), "--quiet", room={"cores": 6, "busy": 1.5})
     check(r.most() == 3 and "cores" in r.why() and [e["part"] for e in r.starts][:3] == ["p.9", "p.8", "p.7"], "6 cores, 1.5 busy, 1 left over: 3 side by side (%d)" % r.most())
@@ -126,6 +141,6 @@ def names():
 
 
 sys.stdout.reconfigure(encoding="utf-8")
-for group in (names, whole, bad, calls, room): group()
+for group in (names, whole, bad, calls, over, room): group()
 print("\nALL CHECKS PASSED" if not failures else "\n%d CHECK(S) FAILED" % failures)
 sys.exit(1 if failures else 0)

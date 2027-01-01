@@ -9489,6 +9489,16 @@
   "on": "2027-01-02",
   "text": "195aec00c1d24440"
  },
+ "whole-test.memory-most": {
+  "by": "lieutenant",
+  "on": "2027-01-02",
+  "text": "506c9f896fe1e8a3"
+ },
+ "whole-test.more-than-before": {
+  "by": "lieutenant",
+  "on": "2027-01-02",
+  "text": "952e3dfeef6eb882"
+ },
  "whole-test.most": {
   "by": "lieutenant",
   "on": "2027-01-02",
@@ -9523,6 +9533,11 @@
   "by": "lieutenant",
   "on": "2027-01-02",
   "text": "7ad1dd465fd783a4"
+ },
+ "whole-test.passed-over": {
+  "by": "lieutenant",
+  "on": "2027-01-02",
+  "text": "b1732fdc7392db1b"
  },
  "whole-test.ram-left": {
   "by": "lieutenant",

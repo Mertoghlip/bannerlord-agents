@@ -73,6 +73,16 @@
   uses: [whole-test.result]
   because: [whole-test.sliding]
   note: "The command center, Jan 2, 2027: I want idle cores used, so it has to be seen whether they are."
+- id: whole-test.passed-over
+  kind: rule
+  says: Whatever a check says it passed over is counted and named at the end, with its part and the reason. What wasn't passed over in the last run is marked as new. A test that passed something over doesn't read as all passed without saying so.
+  uses: [whole-test.result]
+  note: "The command center, Jan 2, 2027: in seven of nine whole runs of the days before, one group had checked up to half fewer cases than it should, for want of time, and only numbers in between showed it. It stays clean, for a field or a recording can really be missing on this computer."
+- id: whole-test.more-than-before
+  kind: rule
+  says: Checks that the old way always left out for want of memory are a part of their own and run when there is room. The comparison with the old way leaves that part out.
+  uses: [whole-test.passed-over, whole-test.nothing-lost, whole-test.memory-most]
+  note: "The command center, Jan 2, 2027, on the missing and broken files of a field."
 - id: whole-test.kept
   kind: rule
   says: What a failed part wrote is kept for looking at. What the others wrote is taken away, all but their lines.
@@ -95,6 +105,13 @@
   max: 40
   unit: GB
   note: As for the whole test until now.
+- id: whole-test.memory-most
+  kind: setting
+  says: The most memory one part gets, with all it starts. When it asks for more it is refused, and what then fails in it has failed.
+  value: 8
+  min: 0.5
+  max: 40
+  unit: GB
 - id: whole-test.ram-left
   kind: setting
   says: So much of the computer's real memory has to stay free after a part has taken what it needs.

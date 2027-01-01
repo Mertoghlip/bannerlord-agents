@@ -50,12 +50,12 @@ NT.NtResumeProcess.argtypes = (w.HANDLE,); NT.NtResumeProcess.restype = ctypes.c
 class Container:
     """One part and everything it starts. Closing it, also by the end of the runner itself, ends them all."""
     ACCOUNTS, LIMITS, USED = 1, 9, 28
-    ENDS_WITH_ME = 0x2000
+    ENDS_WITH_ME, NO_MORE_MEMORY = 0x2000, 0x200
 
-    def __init__(self, command, folder, env, output):
+    def __init__(self, command, folder, env, output, most_gb=None):
         self.job = K.CreateJobObjectW(None, None)
         if not self.job: raise ctypes.WinError(ctypes.get_last_error())
-        limits = _Limits(); limits.flags = self.ENDS_WITH_ME
+        limits = _Limits(); limits.flags = self.ENDS_WITH_ME | (self.NO_MORE_MEMORY if most_gb else 0); limits.job_memory = int((most_gb or 0) * GB)
         if not K.SetInformationJobObject(self.job, self.LIMITS, ctypes.byref(limits), ctypes.sizeof(limits)): raise ctypes.WinError(ctypes.get_last_error())
         suspended = 0x4   # it runs only once it is in the container, so that nothing it starts is outside
         self.process = subprocess.Popen(command, cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,

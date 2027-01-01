@@ -1,5 +1,5 @@
 """Whether the parts hold the same checks as the old way (contract ontology/contracts/whole-test.md, section 4).
-    python -I tests/whole/compare.py <old output> <whole.txt>      exit code 0: both ways agree, 4: they don't"""
+    python -I tests/whole/compare.py <old output> <whole.txt> [--without <part>[,<part>...]]      exit code 0: both ways agree, 4: they don't"""
 import collections
 import re
 import sys
@@ -15,6 +15,22 @@ def checks(text):
         line = line.rstrip("\r")
         if line.startswith("  pass: "): yield True, line[8:]
         elif line.startswith("  FAIL: "): yield False, line[8:]
+
+
+def passed_over(text):
+    """What it says it left out."""
+    return [line[15:].rstrip("\r") for line in text.lstrip("\ufeff").split("\n") if line.startswith("  passed over: ")]
+
+
+def without(text, parts):
+    """The joined lines of all parts without those of some."""
+    kept, now = [], []
+    for line in text.split("\n"):
+        now.append(line)
+        if line.startswith("PART "):
+            if line[5:].split(":")[0] not in parts: kept += now
+            now = []
+    return "\n".join(kept + now)
 
 
 def name(text):
@@ -69,9 +85,10 @@ def read(path):
 
 
 def main(argv):
-    if len(argv) != 2: print(__doc__); return 2
+    parts = argv[3].split(",") if len(argv) == 4 and argv[2] == "--without" else []
+    if len(argv) != 2 and not parts: print(__doc__); return 2
     sys.stdout.reconfigure(encoding="utf-8")
-    c = Comparison(read(argv[0]), read(argv[1]))
+    c = Comparison(read(argv[0]), without(read(argv[1]), parts))
     print(c.words_of_it())
     return 0 if c.agree else 4
 
