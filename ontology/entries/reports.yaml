@@ -35,7 +35,7 @@
   kind: rule
   says: What stands in a letter or a joint plan between two realms is known to both of them. Names in it raise no alarm in a report for either, and still do in one for any other realm.
   uses: [reports.checked]
-  note: "Jan 1, 2027. On Dec 31 all nine such alarms were names out of a realm's own joint plan."
+  note: "Jan 1, 2027. Until then such names raised false alarms."
 - id: reports.none-for-mine
   kind: rule
   says: In a game I play no wake report is written for my own realm, because nobody reads one. My lieutenant gets the news as before, and the record keeps when it came and what it was about.

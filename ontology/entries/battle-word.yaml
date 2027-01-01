@@ -149,7 +149,7 @@
   kind: rule
   says: One word more than the most there can be in force is refused. A text that is too long is cut at a space and the rest of the word holds. The answer to the word says that it was cut, how long it was and how long one may be.
   uses: [battle-word.most, battle-word.longest, battle-word.refused]
-  note: "Settled by the battle agent's chat on Dec 30, 2026; changed on Jan 1, 2027. Until then such a text was refused. On Dec 31 a word of 1,021 characters was, so in the next battle the commander had none. Both read where it was cut."
+  note: "Settled by the battle agent's chat on Dec 30, 2026; changed on Jan 1, 2027. Until then such a text was refused, and the commander had no word at all. Both read where it was cut."
 - id: battle-word.with-the-save
   kind: rule
   says: The words in force are kept beside each save. A load brings back exactly those, at once. None given later is among them, and one that was ended later stands again.
@@ -183,7 +183,7 @@
   kind: rule
   says: A word gives no order on the map and takes none back. When it is kept or changed, the answer to it says so and names the lords of that realm whose orders lead them at me just then. If there are none, it says nothing of this.
   uses: [battle-word.answered, battle-word.named-lords]
-  note: "Jan 1, 2027. On Dec 31 an army attacked me on an older order, while its agent's newer word told its commander to draw off. It says what is, and never what to do about it."
+  note: "Jan 1, 2027. An older order on the map and a newer word can contradict each other. The answer says what is, and never what to do about it."
 - id: battle-word.named-lords
   kind: rule
   says: A word for a lord names only him. Any other word names all such lords, once for each answer. One who gets a new order in the same answer is left out. One whose order rests after a retreat is named with the hour until which it does.
