@@ -147,6 +147,15 @@ namespace SmokeTest
                 Orders(Order("bolg", "'do': 'hold'"));
                 Names("battle-word.moves-nobody", "both hold by now", "");
 
+                // another order in an earlier answer, which the game's clock hasn't reached yet
+                Orders(Order("azog", "'do': 'engage', 'target': 'main_party'"), Order("bolg", "'do': 'hunt', 'target': 'main_party'"));
+                Names("battle-word.named-lords", "both go at me again", both);
+                said = Give("'orders': [" + Order("azog", "'do': 'hold'") + "]");
+                Check(!Show(said).Contains("REFUSED"), "this bench: his new order is taken (" + Show(said) + ")");
+                Names("battle-word.named-lords", "Azog got another order in an earlier answer, and no hour has passed since: he is left out", Bolg + "(hunt)");
+                Hours(1);
+                Names("battle-word.named-lords", "and so he is an hour later", Bolg + "(hunt)");
+
                 // one who can only follow or watch
                 Fresh();
                 Orders(Order("azog", "'do': 'shadow', 'target': 'main_party'"), Order("bolg", "'do': 'engage', 'target': 'main_party'"));
