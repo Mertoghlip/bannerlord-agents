@@ -52,6 +52,14 @@ namespace SmokeTest
 
         private const string Beginning = "beginning";
 
+        /// <summary>The groups before this one were written for the older guard order and danger rule (Begin); it and all after it run with those that ship.</summary>
+        private const string Shipped = "defend";
+        private static void AsShipped()
+        {
+            Library.SwapForTest("defend", null);
+            Library.DangerHours.Default = 3;
+        }
+
         /// <summary>Every part, in the order of the run in one go.</summary>
         private static readonly Part[] Parts =
         {
@@ -202,6 +210,7 @@ namespace SmokeTest
             {
                 _before = name == Beginning ? null : "the beginning";
                 Ground g = Begin(root);
+                if (Array.IndexOf(Parts, part) > Array.FindIndex(Parts, p => p.Name == Shipped)) AsShipped();
                 foreach (string need in part.Needs)
                 {
                     _before = need;
@@ -213,7 +222,7 @@ namespace SmokeTest
             }
             catch (Exception e) { _before = null; Check(false, "the part " + name + " broke off: " + e); }
             Console.WriteLine("-- most memory: " + Process.GetCurrentProcess().PeakPagedMemorySize64 / (1024 * 1024) + " MB");
-            Console.WriteLine("PART " + name + ": " + _passed + " passed, " + _failures + " failed, " + Math.Round(clock.Elapsed.TotalSeconds) + " s");
+            Console.WriteLine("PART " + name + ": " + _passed + " passed, " + _failures + " failed, " + Seconds(clock) + " s");
             return _failures == 0 ? 0 : 1;
         }
 
@@ -227,13 +236,16 @@ namespace SmokeTest
                 var clock = Stopwatch.StartNew();
                 int passed = _passed, failed = _failures;
                 p.Run(g);
-                Console.WriteLine("-- part " + p.Name + ": " + (_passed - passed) + " passed, " + (_failures - failed) + " failed, " + clock.Elapsed.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s");
+                Console.WriteLine("-- part " + p.Name + ": " + (_passed - passed) + " passed, " + (_failures - failed) + " failed, " + Seconds(clock) + " s");
             }
             Soonest(true);
             Console.WriteLine(_failures == 0 ? "\nALL CHECKS PASSED" : "\n" + _failures + " CHECK(S) FAILED");
             Console.WriteLine("files: " + root);
             return _failures == 0 ? 0 : 1;
         }
+
+        /// <summary>With a point and one digit behind it, whatever this computer writes (contract whole-test).</summary>
+        private static string Seconds(Stopwatch clock) => clock.Elapsed.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
 
         /// <summary>At the end of a run (0.21.4): every pruned "soonest" list made during it was the one that ordering all of them gives. whole: and enough of them were made for that to say something.</summary>
         private static void Soonest(bool whole)
@@ -243,7 +255,10 @@ namespace SmokeTest
             Facts.CheckSoonest = false;
         }
 
-        /// <summary>The list of parts itself: each name once and in the letters a folder can have, each need a part that stands before it.</summary>
+        /// <summary>
+        /// The list of parts itself: each name once and in the letters a folder can have, each need a part that stands before it. That every group of the run in one go is in exactly one part needs no
+        /// check of its own: that run goes through this very list.
+        /// </summary>
         private static int CheckParts()
         {
             Check(Parts.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() == Parts.Length, "each part has a name of its own (" + Parts.Length + ")");
