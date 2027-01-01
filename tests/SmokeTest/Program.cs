@@ -37,6 +37,7 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--left-at-load") return LeftAtLoadAlone();   // what waits at a load, its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--chronicle-load") return ChronicleLoadAlone(args);   // how the realms' histories are read after a load, and ways into closed ground, their checks alone
             if (args.Length > 0 && args[0] == "--grain-gifts") return GrainGiftsAlone(args);   // gifts of grain between the lords of a realm, their checks alone
+            if (args.Length > 0 && args[0] == "--storm-to-the-end") return StormToTheEndAlone();   // a storm I defend in person is fought to the end, as the realms' agents read it, its checks alone
             if (args.Length > 0 && args[0] == "--storm-held") return StormHeldAlone(args);   // what an agent is told of a siege of its own whose storm is held, its checks alone
             if (args.Length > 0 && args[0] == "--my-grain") return MyGrainAlone(args);   // grain from my own inventory, by my hand and by my lieutenant, their checks alone
             if (args.Length > 0 && args[0] == "--inside-a-siege") return InsideASiegeAlone();   // orders given to a lord inside a besieged place, their checks alone
@@ -345,6 +346,7 @@ namespace SmokeTest
             OrderStartsTests(root);   // Dec 30: the numbers my lieutenant's orders start with where they name none
             OrdersBegunTests(root);   // Dec 30: an order, a gathering or a storm that hasn't begun, and a lord who can't come any more
             BattleWordUnitTests();   // Dec 30: a realm's agent gives its commander a word for battles against me
+            StormToTheEndTests();   // Jan 2, 2027: a storm I defend in person is fought to the end
             BattleWordChannelTests(root);
             BattleNewMenTests();
             BattleReportUnitTests(root);   // Dec 30: and learns from it why a battle went as it did

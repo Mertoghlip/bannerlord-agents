@@ -486,7 +486,9 @@ namespace BannerlordAgents
                 }
                 lines.Add(h.Name + " [" + h.Id + "] (" + h.Kind + ", " + FactionName(s, h.Faction) + "), besieged by " + PartyName(g.Besieger) + LordTag(g.Besieger)
                           + " (" + FactionName(s, g.BesiegerFaction) + ") since " + Text.When(g.StartHours) + " (" + Math.Round(s.Hours - g.StartHours) + " hours)"
-                          + (g.Storming || g.CampBattle == "storm" ? "; a storm is being fought now (below)" : g.CampBattle == "sally" ? "; its defenders' sally against the camp is being fought now (below)" : g.CampBattle != null ? "; a battle outside its walls is being fought at the camp now (below)" : "") + ": " + Forecast.SiegeText(s, g, c, ours, stormNow, known));
+                          + (g.Storming || g.CampBattle == "storm" ? "; a storm is being fought now (below)" : g.CampBattle == "sally" ? "; its defenders' sally against the camp is being fought now (below)" : g.CampBattle != null ? "; a battle outside its walls is being fought at the camp now (below)" : "") + ": " + Forecast.SiegeText(s, g, c, ours, stormNow, known)
+                          // what a storm is that the human player defends, where the agent decides on one (Jan 2, 2027, besiege.storm-to-the-end); said of his realm's places wherever he is, so it gives nothing away
+                          + (theirs && h.Faction != null && h.Faction == s.PlayerFaction && InPerson.StormIf(s) is string hisStorm ? " " + hisStorm : ""));
                 // decided: by the storm (the agent's own rule, when it leads the siege, else the likeliest hour; never while it is held) or by hunger, whichever comes first;
                 // a siege seen only from outside its walls has no clock the realm can read
                 double storm = c.Held != null ? double.NaN : c.Rule != null ? c.RuleStormAt : c.MedianAt;
