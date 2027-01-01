@@ -1819,6 +1819,11 @@
   "on": "2027-01-01",
   "text": "97f49a34d8c58ec6"
  },
+ "battle-picture.crossing-ground": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "c0621147a85fea14"
+ },
  "battle-picture.crossing-measured": {
   "by": "battle-agent",
   "on": "2027-01-01",
@@ -1847,12 +1852,17 @@
  "battle-picture.crossing-rocks": {
   "by": "battle-agent",
   "on": "2027-01-01",
-  "text": "287522f42894d58b"
+  "text": "f1e066d989efb751"
  },
  "battle-picture.crossing-room": {
   "by": "battle-agent",
   "on": "2027-01-01",
   "text": "fc5bddfa4686fbab"
+ },
+ "battle-picture.crossing-split": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "ac8c5a8227c36896"
  },
  "battle-picture.crossings-most": {
   "by": "battle-agent",
