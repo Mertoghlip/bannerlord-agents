@@ -1288,6 +1288,10 @@ namespace BannerlordAgents.BattleRoom
             string storms = Room.Instructions("English", storm: true);
             Check(storms.Contains("your general fallen, an order that ended") && storms.Contains("It binds you like an order. There is no \"retreat\" in this battle: where the word speaks of one, that doesn't hold. Whenever you go") && storms.Contains("for as long as the order stands. Before the field's edge the order ends, and right at the edge it isn't given.\n")
                   && !storms.Contains("{{") && !storms.Contains("losses at which to retreat") && Room.Instructions("English").Contains("for as long as the order stands. At the field's edge this can turn into flight.\n"), "who storms reads that no word brings a retreat, and that falling back ends before the field's edge");
+            const string end = "and this one is fought to the end", late = "unless men of yours are still to come";
+            Check(storms.Contains("A storm isn't given up by itself, " + end + ".") && storms.Contains("the battle is lost at once, " + late + ": then it waits for them, for a minute at most. Only")
+                  && new[] { Room.Instructions("English"), Room.Instructions("English", true), Room.Instructions("English", false, false), LieutenantRole.One.Instructions("English"), LieutenantRole.One.Instructions("English", true) }.All(x => x.Contains("A storm isn't given up by itself.") && !x.Contains(end) && !x.Contains(late) && !x.Contains("{{")),
+                "only who storms reads that it is fought to the end, and that the battle waits for its men; my lieutenant doesn't");
             Check(!LieutenantRole.One.Instructions("English").Contains("against_word") && !LieutenantRole.One.Instructions("English").Contains("your realm's word"), "my lieutenant's don't");
         }
 
