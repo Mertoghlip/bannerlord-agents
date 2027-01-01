@@ -679,6 +679,11 @@
   "on": "2026-12-26",
   "text": "cf913bb255256350"
  },
+ "battle-lieutenant.changes-from": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "e861f24f9bf302bc"
+ },
  "battle-lieutenant.chat-most": {
   "by": "lieutenant",
   "on": "2026-12-27",
