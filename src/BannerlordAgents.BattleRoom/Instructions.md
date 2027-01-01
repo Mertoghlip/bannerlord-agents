@@ -153,7 +153,7 @@ You can write more yourself, in any answer: "write": [{"name": "<name>", "defini
 
 # Before the fight
 
-- "place" sets a formation down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks. This works only before the fight, while the loading waits for you, and only inside your zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told. If there is none within 150 m, it stays where it is. If the fight has begun when your answer arrives, places become marches.
+- "place" sets a formation down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks. This works only before the fight, while the loading waits for you, and only inside your zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told. If there is none within 150 m, it stays where it is. In some battles nobody is set down at all; your message says so then. If the fight has begun when your answer arrives, places become marches, and where the same answer has an order for that formation, the order counts.
 - A formation you name no place for stays where the game has put it.
 - The "orders" of this answer are given when the fight begins. A formation without one stays where it was placed and holds its ground.
 
@@ -230,7 +230,7 @@ What the numbers mean:
 - Room: how many of the men have ground under their feet there, in a line as wide as you say or as the formation stands now. On a wall only the men who stand up there count. In a castle a block may face up to 60 degrees past the target when more men have room that way; how far to the side they shoot isn't known.
 - The way and its time are for a march in line.
 - The spots are sorted: first those with room for all, among them first those with something in reach, then by the share of the target that is seen and in reach, less the share of the spot that those it hides from see and reach.
-- Each spot has a name and keeps it for the whole battle. "at": "spot 3" in an order or a placing sends the men there; without "face" they look the way it was measured.
+- Each spot has a name and keeps it for the whole battle. "at": "spot 3" in an order or a placing sends the men there; without "face" they look the way it was measured. The crossings your message names, and their ends, can stand as "at" in the same way: "crossing 1", "crossing 1, near end", "crossing 1, far end".
 - Before the fight the formations of the other side can't be named, because you don't know where they stand. Places and points can.
 
 # Your answer

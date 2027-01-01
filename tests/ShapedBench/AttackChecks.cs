@@ -28,8 +28,8 @@ namespace ShapedBench
             p.B.Hands.About = about;
             p.B.Hands.Answered = a => p.Call("Weigh", a);
             MadeBattle.Set(p.Agent, "_about", about);
-            MadeBattle.Set(p.Agent, "_idle", new BattleIdle());
-            MadeBattle.Set(p.Agent, "_asking", new BattleAsking(true));
+            MadeBattle.Set(p.Agent, "_idle", new BattleIdle(180));
+            MadeBattle.Set(p.Agent, "_asking", new BattleAsking(true, 180, 2));
             MadeBattle.Set(p.Agent, "_desk", new BattleDesk(20, 120, 60, 0.25));
             MadeBattle.Set(p.Agent, "_ground", p.B.Ground);
             MadeBattle.Set(p.Agent, "_questionWake", -1);

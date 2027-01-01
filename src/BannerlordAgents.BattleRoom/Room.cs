@@ -520,6 +520,19 @@ namespace BannerlordAgents.BattleRoom
             Put(path, new JObject { ["what"] = t.what, ["why"] = t.why }.ToString(Formatting.None));
         }
 
+        /// <summary>The crossings of this field are measured once, and written down for the game before any message tells of them (contract battle-crossings, section 2).</summary>
+        private void Crossed(Battle b)
+        {
+            if (b.Siege || b.Ground == null) return;
+            b.Measures = _c;
+            string path = Path.Combine(b.Folder, "crossings.json"), was = b.CrossingsWhy;
+            FieldCrossings c = b.Crossings();
+            if (c == null) { if (b.CrossingsWhy != was) Say("the crossings of " + b.Name + " aren't known: " + b.CrossingsWhy); return; }
+            if (File.Exists(path)) return;
+            Say("the crossings of " + b.Name + ": " + (c.Told.Count == 0 ? "none" : string.Join("; ", c.Told.Select(x => x.Name + ", " + Crossings.Size(x)))) + (c.LeftOut > 0 ? "; " + c.LeftOut + " more" : "") + (c.CutOff ? "; part of the field is cut off" : ""));
+            Put(path, Crossings.ForTheGame(c, b.Standing).ToString(Formatting.None));
+        }
+
         /// <summary>An earlier message of this battle that showed the field got an answer.</summary>
         private static bool Shown(Battle b, int before)
             => b.Between(-1, before).Any(w => w.Value["moment"] is JObject && Js.ReadFile(b.AnswerPath(w.Key), out _) is JObject a && Js.Yes(a["ok"]));
@@ -533,6 +546,7 @@ namespace BannerlordAgents.BattleRoom
             p.Map = b.Map();
             if (b.MapWhy != was) Say("the map of " + b.Name + ": " + (b.MapWhy == "" ? "read from its files" : b.MapWhy));
             Troubled(b);
+            Crossed(b);
             if (wake["moment"] is not JObject moment) return p;
             JObject whole = b.Whole(wake);
             try
@@ -540,8 +554,8 @@ namespace BannerlordAgents.BattleRoom
                 // the first message with the field of a castle has the large pictures whatever wakes it: on them stand the names of its places, by which orders go
                 bool large = c.LargePictureAt.Contains(kind) || (b.Siege && !Shown(b, (int)Js.Num(wake["n"])));
                 int side = large ? c.Large : c.Small;
-                Picture near = b.Siege && c.SiegeNear ? BattlePictures.Near(whole, moment, p.Map, side, large) : null;
-                p.Pictures.Add(BattlePictures.Field(whole, moment, p.Map, side, large && near == null).Png);
+                Picture near = b.Siege && c.SiegeNear ? BattlePictures.Near(whole, moment, p.Map, side, large, b.Crossings()) : null;
+                p.Pictures.Add(BattlePictures.Field(whole, moment, p.Map, side, large && near == null, b.Crossings()).Png);
                 if (near != null) p.Pictures.Add(near.Png);
             }
             catch (Exception e) { Say("the picture of wake " + Js.Str(wake["n"]) + " could not be drawn, the words go alone: " + e); }
@@ -724,13 +738,13 @@ namespace BannerlordAgents.BattleRoom
                 most = N("wait_most", usually.WaitMost), waits = N("waits_most", usually.WaitsMost), again = N("asks_again", usually.AsksAgain);
             string or = retreat ? " or a retreat" : "", neither = retreat ? "neither an attack nor a retreat" : "no attack", does = retreat ? "attacks or retreats" : "attacks";
             return "You are the attacker\n"
-                + "- Your side came to fight, and the other side needn't come to you. Waiting takes no field. You attack and try to take it" + (retreat ? ", or you retreat" : "") + ". What you do before an attack, such as gathering men, falling back or shooting, is there to prepare one.\n"
+                + "- Your side came to fight, and the other side needn't come to you. Waiting takes no field. You attack and try to take it" + (retreat ? ", or you retreat" : "") + ". What you do before an attack, such as gathering men, falling back or shooting, is there to prepare one. Pulling back and standing until they come counts as standing idle, not as preparing an attack.\n"
                 + "- You stand idle when for " + after + " s no attack was under way with at least " + men + "% of your men on the field, and the other side lost less than " + lost + "% of all its men in that time. An attack is under way in a formation that is in contact, "
                 + "whose order is a charge, an advance, a \"storm\" or a \"strike\", or that takes a ram or a tower along. In a written order the step it is in counts. A march to a place at least " + near + " m nearer to their closest formation than it stands is no attack: "
                 + "it only stops the count while it lasts" + (retreat ? ", and so does a retreat of at least " + run + "% of your men" : "") + ".\n"
                 + "- When you stand idle, you are woken and asked for an attack" + or + ". " + (retreat ? "An answer retreats when after it at least " + run + "% of your men on the field are on a \"retreat\"; the others can cover them. " : "")
-                + (waits == "0" ? "" : "Instead you can wait: \"waits\" says what for and for how many seconds, " + most + " at most, and when they are over you are asked again. There can be " + waits + " such waits until you attack again, or until the other side has lost as much as said above. "
-                    + "An answer to such a question that only marches nearer counts as one of them.") + "\n"
+                + (waits == "0" ? "" : "Instead you can wait: \"waits\" says what for and for how many seconds, " + most + " at most, and when they are over you are asked again. There can be " + (waits == "1" ? "one such wait" : waits + " such waits") + " until you attack again, or until the other side has lost as much as said above. "
+                    + "An answer to such a question that only marches nearer counts as " + (waits == "1" ? "it." : "one of them.")) + "\n"
                 + "- An answer to such a question that brings none of this is told so, and " + again + " s later you are asked once more. If that answer brings " + neither + ", the game's own AI takes your army over. It leads until an answer of yours " + does + ".";
         }
 

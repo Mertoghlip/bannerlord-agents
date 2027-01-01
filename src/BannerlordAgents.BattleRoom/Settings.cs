@@ -19,6 +19,8 @@ namespace BannerlordAgents.BattleRoom
         public int UsageMost = 90;
         public HashSet<string> LargePictureAt =new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "field", "fight" };
         public int Large = 1008, Small = 672;
+        /// <summary>battle-picture.crossing-narrow, crossing-rocks, crossing-detour (metres), crossings-most.</summary>
+        public int CrossingNarrow = 40, CrossingRocks = 30, CrossingDetour = 150, CrossingsMost = 5;
         /// <summary>In a siege a second picture shows the castle from closer by, where all its things stand within a few metres.</summary>
         public bool SiegeNear = true;
 
@@ -66,6 +68,10 @@ namespace BannerlordAgents.BattleRoom
                 case "spots_tried": return Whole(4, 60, ref SpotsTried);
                 case "spots_shown": return Whole(1, 10, ref SpotsShown);
                 case "spot_points": return Whole(3, 16, ref SpotPoints);
+                case "crossing_narrow": return Whole(5, 200, ref CrossingNarrow);
+                case "crossing_rocks": return Whole(0, 200, ref CrossingRocks);
+                case "crossing_detour": return Whole(0, 2000, ref CrossingDetour);
+                case "crossings_most": return Whole(1, 20, ref CrossingsMost);
                 case "tokens_most": return Whole(30000, 900000, ref TokensMost);
                 case "usage_most": return Whole(10, 100, ref UsageMost);
                 case "claude_path": ClaudePath = v; return true;
@@ -103,6 +109,11 @@ namespace BannerlordAgents.BattleRoom
             sb.AppendLine("spots_tried = " + I(SpotsTried));
             sb.AppendLine("spots_shown = " + I(SpotsShown));
             sb.AppendLine("spot_points = " + I(SpotPoints));
+            sb.AppendLine("# crossings, narrow ways over ground nobody can cross: how narrow one must be (m), how far across a rock must be to count (m), how much farther men must have to go without it (m), and how many are told");
+            sb.AppendLine("crossing_narrow = " + I(CrossingNarrow));
+            sb.AppendLine("crossing_rocks = " + I(CrossingRocks));
+            sb.AppendLine("crossing_detour = " + I(CrossingDetour));
+            sb.AppendLine("crossings_most = " + I(CrossingsMost));
             sb.AppendLine("# a conversation longer than this (tokens) isn't carried on: the next wake begins a new one that is told everything; the model's window holds 200,000");
             sb.AppendLine("tokens_most = " + I(TokensMost));
             sb.AppendLine("# how much of my Claude plan may be used, of its five hours or its week, before the agent makes no further call (percent); and never a call that is charged as extra usage");
