@@ -144,9 +144,7 @@ namespace BannerlordAgents.Battle
             if (e == null) return;
             var agent = new BattleAgent(e);
             mission.AddMissionBehavior(agent);
-            _current = agent;
-            if (agent.Storms && BattleStormPlan.Install()) { BattleStormPlan.Served = ServesInStorm; BattleStormPlan.Wished = WouldGiveUp; }
-            if (agent.Storms && BattleStormEnd.Install()) { BattleStormEnd.Begin(); BattleStormEnd.StillToCome = StormersToCome; BattleStormEnd.Waits = WaitsForThem; }
+            Serves(agent);
             agent._hold = e.Options.Wait && BattleHold.Attach(mission, agent);
             Diag.Event("battle", "battle agent attached", new { scene = mission.SceneName, battle = e.Channel?.Battle, hold = agent._hold, trial = e.Options.Trial });
         }
@@ -234,6 +232,15 @@ namespace BannerlordAgents.Battle
 
         // ---------------------------------------------------------------- a storm is given up by nobody (battle-siege.nobody-gives-up)
 
+        /// <summary>This is the agent of the battle that begins. In a storm the game's own plan and its look at the end ask about it from now on.</summary>
+        internal static void Serves(BattleAgent agent)
+        {
+            _current = agent;
+            if (!agent.Storms) return;
+            if (BattleStormPlan.Install()) { BattleStormPlan.Served = ServesInStorm; BattleStormPlan.Wished = WouldGiveUp; }
+            if (BattleStormEnd.Install()) { BattleStormEnd.Begin(); BattleStormEnd.StillToCome = StormersToCome; BattleStormEnd.Waits = WaitsForThem; }
+        }
+
         /// <summary>I took the agent out, or the sides were switched: from then on the game's own plan may do what it likes.</summary>
         private bool _outOfStorm;
         private bool Storms => _about != null && _about.Siege && BattleText.Same(_about.Side, "attacker");
@@ -241,6 +248,14 @@ namespace BannerlordAgents.Battle
         /// <summary>Asked by the game's own siege plan for its side: is this a storm the agent serves in? From the opening of the battle to its end, whoever leads, also when the agent is out by an error.</summary>
         private static bool ServesInStorm(Team team)
             => _current is BattleAgent a && !a._finished && !a._outOfStorm && a.Storms && team != null && team.Side == BattleSideEnum.Attacker && team.Mission == a.Mission && !team.IsPlayerTeam && !team.IsPlayerAlly;
+
+        /// <summary>The agent is out for good, and its frame does nothing any more: my key still gives the storm back to the game.</summary>
+        private void OutOfStorm()
+        {
+            _outOfStorm = true;
+            Log.Line("the battle agent: my key: from now on the game's own siege plan may give the storm up");
+            Ui.Say("The game decides about this storm again.", Colors.Yellow);
+        }
 
         private static void WouldGiveUp()
         {
@@ -253,7 +268,11 @@ namespace BannerlordAgents.Battle
         private static int StormersToCome() => _current is BattleAgent a && ServesInStorm(a.Mission?.PlayerEnemyTeam) ? a._field?.ToCome() ?? 0 : 0;
 
         private static void WaitsForThem(bool waits, int come)
-            => Log.Line("the battle agent: nobody of the storm stands on the field (" + BattleText.N(_current?.Mission?.CurrentTime ?? 0) + " s), " + come + " men are still to come: " + (waits ? "the battle waits for them" : "nobody came for " + BattleText.N(BattleStormEnd.Longest) + " s, so the game may end it"));
+        {
+            // nobody of theirs is to be seen by then, and who leaves the field now surrenders
+            if (waits) Quietly("saying that the battle waits", () => Ui.Say("More of the enemy's men are still on their way: the battle isn't over yet.", Colors.Yellow));
+            Log.Line("the battle agent: nobody of the storm stands on the field (" + BattleText.N(_current?.Mission?.CurrentTime ?? 0) + " s), " + come + " men are still to come: " + (waits ? "the battle waits for them" : "nobody came for " + BattleText.N(BattleStormEnd.Longest) + " s, so the game may end it"));
+        }
 
         /// <summary>Its whole army is on a retreat by its orders.</summary>
         private bool Retreats => _hands != null && _hands.Retreat.Stands;
@@ -449,6 +468,7 @@ namespace BannerlordAgents.Battle
             CountLosses();   // before the look, so that its cause goes out with it; and also when the agent is out by then, for the report
             Guard("a frame of the battle", Tick);
             if (_lead.Out && !_finished && Retreats) Quietly("leading the retreat on", RunsAlone);
+            if (_lead.Out && !_finished && Storms && !_outOfStorm && MyKey) Quietly("my key in a storm the agent is out of", OutOfStorm);
             NobodyAfter();
         }
 

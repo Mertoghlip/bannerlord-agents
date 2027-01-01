@@ -64,7 +64,7 @@ What the other side sees
 - You see the ordinary formations on the field, whether your men could see them or not. Left out are the player's guards, and a formation in which he stands alone. You are never told the orders of the other side.
 
 The end
-- When every man of yours on the field, your general and his guard too, has been running away for about 4 seconds, the battle is lost at once. Only when your castle is stormed does it go on until the last of them has left the field.
+- When every man of yours on the field, your general and his guard too, has been running away for about 4 seconds, the battle is lost at once{{storm:, unless men of yours are still to come: then it waits for them, for a minute at most}}. Only when your castle is stormed does it go on until the last of them has left the field.
 {{retreat:- While every formation of yours that has men is on a "retreat", no new men arrive for you, and who has just come runs too. They come again as soon as one of these formations gets another order. Once the battle is declared lost nothing calls such a retreat off: your men run on, and nobody comes in any more.}}
 {{in the open:- This battle is fought to the end: there is no "retreat" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.}}
 {{attacker}}

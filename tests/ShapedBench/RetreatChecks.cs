@@ -158,6 +158,21 @@ namespace ShapedBench
                     p.B.Hands.TakeThings();
                     bool began = Now(p, 1) == Order.FallBack;
                     Ends(p, 1, 10); p.Frame(3);
+                    // orders that take more than a frame, such as men who are moved, are still being given
+                    Part w = New("\"do\": \"fall back\"", 0, out _);
+                    var waiting = (Queue<Func<Func<bool>, bool>>)typeof(BattleHands).GetField("_todo", Any).GetValue(w.B.Hands);
+                    waiting.Enqueue(_ => false);
+                    Ends(w, 0, 10); w.Frame(2);
+                    bool halted = w.B.Hands.Busy && Now(w, 0) == Order.Move && w.B.Hands.TakeThings().Count == 0;
+                    waiting.Clear(); w.Frame();
+                    List<string> late = w.B.Hands.TakeThings();
+                    Check.That("  while other orders are still being given it is halted all the same, and its end is told after them", halted && Now(w, 0) == Order.Move && late.Count == 1 && late[0].Contains("it has come to the field's edge"), halted + " " + Now(w, 0) + " " + string.Join(" / ", late));
+                    w.Frame(5);
+                    Check.That("  and that is the end of it", w.B.Hands.TakeThings().Count == 0);
+                    Engine.On(Inside, a => ((Vec2)a[1]).Length < 1000);
+                    w.B.Say(w.Go(0, "\"do\": \"fall back\"")); w.Frame(2);
+                    Check.That("  with room behind it again the same order is taken anew", Now(w, 0) == Order.FallBack, Now(w, 0).ToString());
+                    Ends(p, 1, 10);
                     Check.That("  as a step of a written order it stands there", began && Now(p, 1) == Order.Move, began + " " + Now(p, 1) + " " + string.Join(" / ", said) + " / " + string.Join(" / ", p.B.Hands.TakeThings()));
                 }
             }
@@ -376,6 +391,32 @@ namespace ShapedBench
 
         private static void Key()
         {
+            // in a storm the agent serves in nobody gives up, until my key; that counts also when it is out for good and its own frame does nothing any more
+            var s = new Part(storms: true);
+            MadeBattle.Set(s.Agent, "_about", new BattleAbout { Kind = BattleKinds.Storm, Side = "attacker", Siege = true });
+            FieldInfo current = typeof(BattleAgent).GetField("_current", Any); object was = current.GetValue(null);
+            Func<Team, bool> wasServed = BattleStormPlan.Served; Action wasWished = BattleStormPlan.Wished; Func<int> wasCome = BattleStormEnd.StillToCome; Action<bool, int> wasWaits = BattleStormEnd.Waits;
+            Team own = s.B.Field.Own;
+            Attacks();
+            bool Serves() => BattleStormPlan.Served(own);
+            // in the made-up battle I attack
+            void Attacks() { MadeBattle.Set(own, "Side", BattleSideEnum.Attacker); MadeBattle.Set(s.B.Mission.PlayerTeam, "Side", BattleSideEnum.Defender); }
+            try
+            {
+                BattleAgent.Serves(s.Agent);
+                bool before = Serves();
+                for (int i = 0; i < 3; i++) s.Call("GiveBack", s.Lead.Error("a made error"), null, false);
+                bool still = s.Lead.Out && Serves();
+                s.Call("OutOfStorm");
+                Check.That("in a storm nobody gives up while the agent serves, also when it is out by errors", before && still, own.Side + " " + before + " " + still);
+                Check.That("and after my key the game's plan may", !Serves());
+                s = new Part(storms: true);
+                MadeBattle.Set(s.Agent, "_about", new BattleAbout { Kind = BattleKinds.Camp, Side = "attacker" });
+                own = s.B.Field.Own; Attacks();
+                BattleAgent.Serves(s.Agent);
+                Check.That("an attack on my siege camp is no storm", !Serves());
+            }
+            finally { current.SetValue(null, was); BattleStormPlan.Served = wasServed; BattleStormPlan.Wished = wasWished; BattleStormEnd.StillToCome = wasCome; BattleStormEnd.Waits = wasWaits; }
             var p = new Part();
             p.Run(0, 1, 2);
             p.Frame(2);

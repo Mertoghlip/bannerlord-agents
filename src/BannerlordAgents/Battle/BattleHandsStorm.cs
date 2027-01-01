@@ -10,7 +10,7 @@ namespace BannerlordAgents.Battle
     /// </summary>
     internal sealed partial class BattleHands
     {
-        /// <summary>The game's own way back, and how many metres before the edge the order ends: it looks twice a second, and riders do about 10 m/s.</summary>
+        /// <summary>The game's own way back, and how many metres before the edge the order ends: riders do about 10 m/s, and the game may look before we do.</summary>
         private const float WayBack = 7f, BeforeTheEdge = 8f;
 
         internal const string AtTheEdge = "it has come to the field's edge, and a storm has no \"retreat\"";
@@ -18,14 +18,30 @@ namespace BannerlordAgents.Battle
 
         private bool AgentStorms => Book == null && Castle?.Storms == true;
 
-        /// <summary>Would falling back lead this formation off the field soon? target: whom it backs away from, else whom the game would take. What can't be told counts as no.</summary>
+        /// <summary>
+        /// In every frame, also while orders are still being given or the ground of a next one is looked for: whoever has fallen back as far as that stands still at once. What becomes of the
+        /// order is for its own turn (Over).
+        /// </summary>
+        private void StopAtTheEdge()
+        {
+            if (!Leads || !AgentStorms) return;
+            for (int s = 0; s < 8; s++)
+            {
+                Formation f = _field.Of(s);
+                if (!(_held[s] is Held h) || h.AtEdge || h.Ready || h.NowReady || h.Move != MovementOrder.MovementOrderEnum.FallBack || f.CountOfUnits == 0 || !NearTheEdge(f, f.TargetFormation)) continue;
+                h.AtEdge = true;
+                f.SetMovementOrder(MovementOrder.MovementOrderMove(Here(f)));
+            }
+        }
+
+        /// <summary>Would falling back lead this formation off the field soon? target: whom it backs away from; null: the nearest, as the game has it. What can't be told counts as no.</summary>
         private bool NearTheEdge(Formation f, Formation target)
         {
             if (!AgentStorms) return false;
             try
             {
                 Vec2 at = f.CachedAveragePosition;
-                Formation from = target ?? f.TargetFormation ?? f.CachedClosestEnemyFormation?.Formation;
+                Formation from = target ?? f.CachedClosestEnemyFormation?.Formation;
                 // without an enemy the game takes a direction of its own
                 Vec2 to = from == null ? Vec2.One : (from.CachedMedianPosition.AsVec2 - at).Normalized();
                 return !_mission.IsPositionInsideBoundaries(at - to * WayBack) || !_mission.IsPositionInsideBoundaries(at - to * (WayBack + BeforeTheEdge));

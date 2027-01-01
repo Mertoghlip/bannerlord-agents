@@ -84,6 +84,8 @@ namespace BannerlordAgents.Battle
             public bool Handful;
             /// <summary>Told to stop, it stands on along its line, whoever gave it that line (battle-shaped.ends).</summary>
             public bool Lined;
+            /// <summary>Falling back in a storm, it has come to the field's edge and was halted there (StopAtTheEdge).</summary>
+            public bool AtEdge;
             /// <summary>Men came into an empty formation by themselves, and the agent doesn't know of it yet: neither a wake nor a look of its own has shown it.</summary>
             public bool New;
         }
@@ -263,6 +265,7 @@ namespace BannerlordAgents.Battle
         /// </summary>
         internal void Watch(Func<BattleMoment> now, BattleGround ground, bool look)
         {
+            StopAtTheEdge();
             if (!Leads || Busy || Book != null) return;
             bool sweep = _sweep;
             _sweep = false;
@@ -462,7 +465,7 @@ namespace BannerlordAgents.Battle
                 case "charge" when Castle != null && Castle.ChargeOpensGates(f):
                     return "too few of theirs are inside, and on a charge the men would open your own gates";
                 case "fall back":
-                    return NearTheEdge(f, h.Target) ? AtTheEdge : null;
+                    return h.AtEdge ? AtTheEdge : null;
                 case "strike":
                     // the game itself ends it only then; any other change is somebody else's
                     return h.Entity?.GetFirstScriptOfType<UsableMachine>()?.IsDestroyed != false ? o.Thing + " is destroyed or gone" : null;
@@ -689,6 +692,7 @@ namespace BannerlordAgents.Battle
         /// <summary>What an order comes to in the game: its movement, place, target and man. Null, or why it can't be given.</summary>
         private string Ways(BattleOrder o, Formation f, Held h)
         {
+            h.AtEdge = false;
             switch (o.Do)
             {
                 case "hold side":

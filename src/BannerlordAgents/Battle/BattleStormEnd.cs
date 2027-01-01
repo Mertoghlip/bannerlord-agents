@@ -59,6 +59,7 @@ namespace BannerlordAgents.Battle
         {
             try
             {
+                if (__instance.Mission.MissionEnded) return;   // decided: the game looks on, but no longer at the enemy when I am beaten
                 int come = StillToCome?.Invoke() ?? 0;
                 var last = (MissionTime)_last.GetValue(__instance);
                 // before the fight the game hasn't looked yet; and when its look has just set the time, somebody stands

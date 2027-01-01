@@ -100,6 +100,9 @@ namespace ShapedBench
                 Check.That("nobody is still to come, or the agent serves in no storm: the game counts as ever", Since() > 5.5f && said.Count == 0, Since() + " " + string.Join(", ", said));
                 come = 300; Look(true); Look(false);
                 Check.That("a single look without anybody isn't worth a word", said.Count == 0, string.Join(", ", said));
+                Look(true); MadeBattle.Set(b.Mission, "_missionEnded", true); Look(false, 30);
+                Check.That("once the battle is decided nothing is touched or said", Since() > 29f && said.Count == 0, Since() + " " + string.Join(", ", said));
+                MadeBattle.Set(b.Mission, "_missionEnded", false);
                 BattleStormEnd.StillToCome = () => throw new InvalidOperationException("made up");
                 Look(true); Look(false, 3);
                 Check.That("an error of ours is kept from the game", Since() > 2.5f);
