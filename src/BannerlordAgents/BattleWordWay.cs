@@ -65,7 +65,7 @@ namespace BannerlordAgents
             }
             catch (Exception e)
             {
-                Diag.Error("the lords under orders against the player, for the answer to a word", e);   // the word stands all the same
+                Diag.Error("working out the receipt of an answer", e);   // the word stands all the same; nothing on the screen says that there is one (battle-word.not-for-me)
                 return new List<BattleWordOrder>();
             }
         }
