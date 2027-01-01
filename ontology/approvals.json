@@ -4676,8 +4676,8 @@
  },
  "battle-word.limits": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "8837ecff97c4f6f7"
+  "on": "2027-01-01",
+  "text": "76628e0b34876bc3"
  },
  "battle-word.longest": {
   "by": "battle-agent",
@@ -4698,6 +4698,16 @@
   "by": "battle-agent",
   "on": "2026-12-30",
   "text": "d78b74d583fb9828"
+ },
+ "battle-word.moves-nobody": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "d89ae00425f083d2"
+ },
+ "battle-word.named-lords": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "efc4a4bc80da1e71"
  },
  "battle-word.no-file": {
   "by": "battle-agent",
@@ -7154,6 +7164,11 @@
   "on": "2026-12-26",
   "text": "472435abf7804ce7"
  },
+ "memory.goes-on": {
+  "by": "campaign-agents",
+  "on": "2027-01-01",
+  "text": "3cd441226d7088e2"
+ },
  "memory.history-broken": {
   "by": "campaign-agents",
   "on": "2026-12-28",
@@ -7228,6 +7243,11 @@
   "by": "campaign-agents",
   "on": "2026-12-28",
   "text": "7e536aacd70b4242"
+ },
+ "memory.part-twice": {
+  "by": "campaign-agents",
+  "on": "2027-01-01",
+  "text": "b90798841be8edbe"
  },
  "memory.piece-most": {
   "by": "campaign-agents",
@@ -8634,10 +8654,20 @@
   "on": "2026-12-26",
   "text": "7f6ad5a84480fb6d"
  },
+ "reports.both-know": {
+  "by": "campaign-agents",
+  "on": "2027-01-01",
+  "text": "69d28305200f05b2"
+ },
  "reports.caught-up": {
   "by": "campaign-agents",
   "on": "2026-12-26",
   "text": "95c4c2f1b34b87c8"
+ },
+ "reports.checked": {
+  "by": "campaign-agents",
+  "on": "2027-01-01",
+  "text": "6d681db11757ff60"
  },
  "reports.host": {
   "by": "campaign-agents",
@@ -8714,6 +8744,11 @@
   "on": "2026-12-26",
   "text": "d13313116734f3c3"
  },
+ "reports.mine-cost": {
+  "by": "campaign-agents",
+  "on": "2027-01-01",
+  "text": "ded3e5b199c56132"
+ },
  "reports.moves-first": {
   "by": "campaign-agents",
   "on": "2026-12-26",
@@ -8728,6 +8763,21 @@
   "by": "campaign-agents",
   "on": "2026-12-26",
   "text": "fe006867b7df720d"
+ },
+ "reports.none-for-mine": {
+  "by": "campaign-agents",
+  "on": "2027-01-01",
+  "text": "784f7628a0c80e2f"
+ },
+ "reports.orders-cost": {
+  "by": "campaign-agents",
+  "on": "2027-01-01",
+  "text": "81bc2e739f06703f"
+ },
+ "reports.orders-timed": {
+  "by": "campaign-agents",
+  "on": "2027-01-01",
+  "text": "d7ea8f35346dc27f"
  },
  "reports.picture-most": {
   "by": "campaign-agents",

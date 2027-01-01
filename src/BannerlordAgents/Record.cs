@@ -121,14 +121,14 @@ namespace BannerlordAgents
 
         private static string Wall() => DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff", Text.Inv);
 
-        /// <summary>A poke the bridge sent: its number, reasons, and its report's fingerprint (the report itself is its line in pokes_(realm).jsonl).</summary>
+        /// <summary>A poke the bridge sent: its number, reasons, and its report's fingerprint (the report itself is its line in pokes_(realm).jsonl). report: null when none was written.</summary>
         public static void Poke(string realm, int number, double hours, List<Trigger> triggers, string report, bool toAgent)
         {
             Write(new
             {
                 Type = "poke", Realm = realm, Run = RunTags.Id, Arm = RunTags.Arm, Load = Bridge.LoadId, Wall = Wall(), Hours = hours, Poke = number,
                 Triggers = triggers.Select(t => t.Kind).ToList(), Notices = triggers.Where(t => t.Notice.HasValue).Select(t => t.Notice.Value).ToList(),
-                ReportHash = RecordFiles.Hash(report), ReportChars = report?.Length ?? 0, Pokes = "pokes_" + realm + ".jsonl", ToAgent = toAgent
+                ReportHash = report == null ? null : RecordFiles.Hash(report), ReportChars = report?.Length ?? 0, Pokes = "pokes_" + realm + ".jsonl", ToAgent = toAgent
             });
         }
 

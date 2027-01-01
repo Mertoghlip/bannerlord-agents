@@ -897,6 +897,9 @@ namespace BannerlordAgents.Tools
             return _his;
         }
 
+        /// <summary>Is this party his own, or one of the army he rides in that the realm sees?</summary>
+        public bool IsHis(string id) => id != null && His().Contains(id) && (id == S.PlayerParty || InView(id));
+
         /// <summary>
         /// Whoever is attacked together with him: he himself (His), the whole camp at a place he besieges himself, one of his parties standing in it, and everybody on his side of a battle one of them is
         /// in. Worked out once for this hour's world, and only when an order rests.

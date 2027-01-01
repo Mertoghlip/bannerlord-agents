@@ -454,10 +454,17 @@ namespace BannerlordAgents.WarRoom
             _story = Task.Run(() =>
             {
                 try { return WriteChronicle(m, due, token); }
+                catch (Exception e)
+                {
+                    if (token.IsCancellationRequested) return false;   // let go with its campaign
+                    _storyFailedAt = DateTime.Now;
+                    Say("The chronicler: its pages were not written (" + Fault(e) + "); tried again in five minutes.");
+                    return false;
+                }
                 finally
                 {
                     try { ChronicleNext(DueChronicleDays(_pokeHours) != null ? 0 : ChronicleNextLook(_pokeHours)); }
-                    catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidOperationException || e is JsonException) { ChronicleNext(0); }
+                    catch (Exception) { ChronicleNext(0); }
                     WriteDue();
                     BusyExit("chronicle");
                 }

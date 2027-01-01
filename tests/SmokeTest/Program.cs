@@ -270,6 +270,7 @@ namespace SmokeTest
             OwnToolTests(root, agentDir);
             DiplomacyTests(root, agentDir);
             AlliesTests(root, agentDir);
+            WordOrdersTests(root, agentDir);   // Jan 1, 2027: a word too long, and who is under orders against me
             NewsTests(root);
             WakeTests(root);
             WatchTests(root);
@@ -345,6 +346,7 @@ namespace SmokeTest
             OrderStartsTests(root);   // Dec 30: the numbers my lieutenant's orders start with where they name none
             OrdersBegunTests(root);   // Dec 30: an order, a gathering or a storm that hasn't begun, and a lord who can't come any more
             BattleWordUnitTests();   // Dec 30: a realm's agent gives its commander a word for battles against me
+            OrderTimesTests();   // Jan 1, 2027: how long the orders of an hour took, for the log
             BattleWordChannelTests(root);
             BattleNewMenTests();
             BattleReportUnitTests(root);   // Dec 30: and learns from it why a battle went as it did
@@ -2111,6 +2113,14 @@ namespace SmokeTest
             Check(!File.Exists(Path.Combine(channel, "poke.txt")) && File.Exists(Path.Combine(Brain.Dir, "pokes_player_k.jsonl")) && File.Exists(Path.Combine(channel, "lookups", "lord_vas.txt")),
                   "the lieutenant is never poked, though its realm's pokes are kept and its look-ups written every hour");
             Check(ReadIf(Path.Combine(Brain.Dir, "record", "pokes_you.jsonl")).Contains("\"seat\":true"), "the record of the player's own play keeps the realm's pokes while it has a lieutenant");
+            {
+                // Jan 1, 2027 (reports.none-for-mine): when and what about, as before, and no report
+                string[] mineWakes = ReadIf(Path.Combine(Brain.Dir, "pokes_player_k.jsonl")).Split('\n').Where(l => l.Trim().Length > 0).ToArray();
+                Newtonsoft.Json.Linq.JObject mineWake = mineWakes.Length > 0 ? BannerlordAgents.Json.Raw(mineWakes[mineWakes.Length - 1]) : null;
+                Check(mineWake != null && (string)mineWake["type"] == "poke" && (int?)mineWake["number"] >= 0 && (double?)mineWake["hours"] > 0 && mineWake["triggers"] is Newtonsoft.Json.Linq.JArray mineTold && mineTold.Count > 0 && mineWake["report"] == null && mineWake["view"] == null
+                      && mineWake["sent"] == null && !File.Exists(Path.Combine(Brain.Dir, "reports", "player_k_latest.txt")),
+                      "reports.none-for-mine: of my own realm's wakes the record keeps the number, the hour and what each was about, and no report is written (" + (mineWake == null ? "no line" : string.Join(", ", mineWake.Properties().Select(x => x.Name))) + ")");
+            }
             Channel ch = Agents.Of("player_k").Channel;
             ch.WriteChat(5, new { Number = 5, Said = "hold Goblin Town with dwarves", Pending = (object)null }, "hold Goblin Town with dwarves");
             Check(ReadIf(Path.Combine(channel, "chat.json")).Contains("\"said\":\"hold Goblin Town with dwarves\"") && ch.LastChatNumber() == 5,

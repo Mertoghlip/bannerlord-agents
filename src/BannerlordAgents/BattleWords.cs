@@ -15,6 +15,9 @@ namespace BannerlordAgents
     /// </summary>
     internal sealed class BattleWordWho { public string Id, Kind, Name; public double? X, Y; }
 
+    /// <summary>A lord of the realm whose order leads him at me just now (battle-word.named-lords). Do: the order's name as the agent writes it. Until: when it rests after a retreat, the hour until which; else NaN.</summary>
+    internal sealed class BattleWordOrder { public string Lord, Name, Do; public double Until = double.NaN; }
+
     /// <summary>
     /// The words a realm's agent has given the commander of its army for battles against me (ontology area battle-word; contract battle-word, sections 2, 3 and 7): taken out of its answers,
     /// refused whole when one has a fault, kept beside each save, and shown on a page. The helper changes them. What stands is a finished list that is only ever replaced, so the game's thread
@@ -27,8 +30,8 @@ namespace BannerlordAgents
         internal const string NoHourYet = "no hour of your realm has been copied yet, so its names cannot be checked";
         private const string Order = "Of several that fit a battle the one for its leading lord counts, then the one for its place, then the one for the realm";
 
-        /// <summary>What became of one word. Status: "kept", "changed", "ended" or "refused".</summary>
-        internal sealed class Taken { public string Who, Status, Reason; }
+        /// <summary>What became of one word. Status: "kept", "changed", "ended" or "refused". Kind and For: whom a kept or changed one is for, as it stands.</summary>
+        internal sealed class Taken { public string Who, Status, Reason, Kind, For; }
 
         /// <summary>In the order in which they were given. Never changed, only replaced.</summary>
         private volatile BattleWord[] _words = new BattleWord[0];
@@ -82,7 +85,7 @@ namespace BannerlordAgents
             else if (!realm && known == null) faults.Add(who == null ? NoHourYet : "\"for\": " + written + " is no lord of yours and no castle, town, village or spot your realm knows");
 
             JToken sayPart = Part("say"), menPart = Part("losses_men"), sharePart = Part("losses_percent"), costsPart = Part("at_all_costs"), untilPart = Part("until");
-            string say = null;
+            string say = null, cut = null;
             bool wrong = false;   // one of the four that say something
             void Fault(string words) { faults.Add(words); wrong = true; }
             if (sayPart != null)
@@ -92,7 +95,12 @@ namespace BannerlordAgents
                 else
                 {
                     say = Breaks.Replace(text, " ").Trim();
-                    if (say.Length > Longest) Fault("\"say\" has " + Text.N(say.Length) + " characters, and " + Text.N(Longest) + " are the most");
+                    // one that is too long is cut, and both read where (battle-word.limits; until Jan 1, 2027 it was refused, and the commander had no word at all)
+                    if (say.Length > Longest)
+                    {
+                        cut = ". \"say\" had " + Text.N(say.Length) + " characters, and " + Text.N(Longest) + " are the most: it was cut where \"" + CutMark.Trim() + "\" stands";
+                        say = CutTo(say, Longest);
+                    }
                     if (say.Length == 0) { say = null; sayPart = null; }
                 }
             }
@@ -115,11 +123,32 @@ namespace BannerlordAgents
             };
             BattleWord[] stand = now.Where(x => !ReferenceEquals(x, old)).Concat(new[] { w }).ToArray();
             _words = stand;
-            string reason = BattleWord.Stands(w);
+            string reason = BattleWord.Stands(w) + cut;
             List<string> unknown = o.Properties().Where(p => p.Value.Type != JTokenType.Null && (!Parts.Contains(p.Name) || p.Name == "end" && True(p.Value) == null)).Select(p => "\"" + p.Name + "\"").ToList();
             if (unknown.Count > 0) reason += ". Nobody knows these parts, and they are left out: " + string.Join(", ", unknown);
             if (stand.Select(x => x.Kind).Distinct().Count() > 1) reason += ". " + Order;
-            return new Taken { Who = called, Status = old != null ? "changed" : "kept", Reason = reason };
+            return new Taken { Who = called, Status = old != null ? "changed" : "kept", Reason = reason, Kind = w.Kind, For = w.For };
+        }
+
+        private const string CutMark = " (cut here)";
+
+        /// <summary>The text cut at the last space at which it still fits with the mark behind it; without a space in the last half of that, right there.</summary>
+        private static string CutTo(string text, int most)
+        {
+            int room = most - CutMark.Length, at = text.LastIndexOf(' ', room);
+            if (at < room / 2) at = char.IsHighSurrogate(text[room - 1]) ? room - 1 : room;
+            return text.Substring(0, at).TrimEnd() + CutMark;
+        }
+
+        /// <summary>
+        /// For the answer to a word that was kept or changed (battle-word.moves-nobody): which lords of the realm are under orders against me just then, by their names; null for none. What is, and never what
+        /// to do about it. him: my name.
+        /// </summary>
+        internal static string UnderOrders(string him, IEnumerable<BattleWordOrder> lords)
+        {
+            List<string> l = (lords ?? Enumerable.Empty<BattleWordOrder>()).Where(x => x?.Lord != null).OrderBy(x => x.Name ?? x.Lord, StringComparer.Ordinal).ThenBy(x => x.Lord, StringComparer.Ordinal)
+                .Select(x => BattleWord.Who(BattleWord.Lord, x.Lord, x.Name) + " (" + x.Do + (double.IsNaN(x.Until) ? "" : ", resting until " + BattleWord.Date(x.Until)) + ")").ToList();
+            return l.Count == 0 ? null : "A word moves nobody on the map. Under orders against " + him + " now: " + string.Join(", ", l);
         }
 
         private static readonly HashSet<string> Parts = new HashSet<string>(StringComparer.Ordinal) { "for", "say", "losses_men", "losses_percent", "at_all_costs", "until", "end" };

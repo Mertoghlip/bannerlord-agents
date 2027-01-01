@@ -1444,7 +1444,7 @@ namespace BannerlordAgents
             // its watches (0.18): kept, changed or ended here, read every hour from the next
             if (ans?.Watches > 0) TakeWatches(name, poke, ans);
             // its words to its army's commander: at once, also while the clock stands still; one that waited for it would come after the battle it was meant for (battle-word.at-once)
-            if (ans?.Words > 0) TakeWords(name, poke, ans);
+            if (ans?.Words > 0) TakeWords(name, poke, ans, orders);
             AgentChannel.Answering?.Invoke(f);
             if (orders.Count == 0) { if (theirs == null && !(ans?.Diplomacy > 0) && !(ans?.Letters > 0) && !(ans?.Watches > 0) && !(ans?.Words > 0)) Line("file " + name + " (poke #" + poke + "): no orders in it; nothing changes"); return; }
             // ontology:begin read-answer
@@ -1596,9 +1596,12 @@ namespace BannerlordAgents
         /// An answer's words to the commander of its army (battle-word): each kept, changed, ended or refused as a watch is, in shadow mode too, and answered in receipts.log. What stands counts from
         /// this moment on. My lieutenant has nobody to give one to.
         /// </summary>
-        private void TakeWords(string file, int poke, AgentChannel.Answer ans)
+        private void TakeWords(string file, int poke, AgentChannel.Answer ans, List<AgentChannel.AgentOrder> orders)
         {
             BattleWordWay.TakeUp();
+            List<BattleWordOrder> under = null;
+            string him = null;
+            bool named = false;
             int i = 0;
             foreach (JToken t in ans.WordList)
             {
@@ -1607,6 +1610,14 @@ namespace BannerlordAgents
                 BattleWordBook.Taken r = BattleWordWay.Gives(_agent)
                     ? _agent.Words.Take(t, BattleWordWay.Now, Bridge.LoadId, Bridge.CampaignId, poke, BattleWordWay.Who(_agent.Latest, Realm))
                     : new BattleWordBook.Taken { Who = AgentChannel.Word((t as JObject)?["for"]) ?? "?", Status = "refused", Reason = "only the agent of a realm has a commander to give a word to" };
+                // a word moves nobody on the map: who is under orders against me all the same, once for an answer; with a lord's word only he (battle-word.moves-nobody, named-lords)
+                if (r.Kind != null && (r.Kind == Battle.BattleWord.Lord || !named))
+                {
+                    under = under ?? BattleWordWay.UnderOrders(_agent, orders, out him);
+                    string more = BattleWordBook.UnderOrders(him, r.Kind == Battle.BattleWord.Lord ? under.Where(x => x.Lord == r.For) : under);
+                    if (r.Kind != Battle.BattleWord.Lord) named = true;
+                    if (more != null) r.Reason = r.Reason.TrimEnd('.') + ". " + more;
+                }
                 Diag.Count("agent:battle word " + r.Status);
                 Line("poke #" + poke + ", " + file + " word " + i + " (" + r.Who + "): " + r.Status.ToUpperInvariant() + ". " + r.Reason.TrimEnd('.') + ".");
                 Brain.WriteOrder(new { Type = "agent_battle_word", Realm, Poke = poke, File = file, Index = i, r.Who, r.Status, r.Reason, Hours = Diag.Hours, Mode, Run = RunTags.Id, Arm = RunTags.Arm, Word = t });
