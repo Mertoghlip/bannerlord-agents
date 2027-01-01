@@ -749,7 +749,7 @@ namespace SmokeTest
                     Check(no == BattleRetreat.InTheOpen, "contract battle-retreat 1: battle_retreat_open is off: " + kind + ": there is none, as before (" + Q(no) + ")");
                     Check(told == Begins + OnlyAttack + " " + off && off == BattleRetreat.Means(kind, "defender", false, false, false).Replace(" Your siege is over then.", ""), "contract battle-retreat 1: and it is told of a fight to the death (" + Q(told) + ")");
                 }
-                Check(BattleRetreat.Not(Storm, "attacker", true, false) == null && BattleRetreat.Not(Storm, "defender", true, false) == BattleGarrison.NoRetreat && BattleRetreat.Not(Sally, "attacker", false, false) != null, "contract battle-retreat 1: the switch changes nothing in a storm, and a sally has none either way");
+                Check(BattleRetreat.Not(Storm, "attacker", true, false) == BattleRetreat.InAStorm && BattleRetreat.Not(Storm, "attacker", true, true) == BattleRetreat.InAStorm && BattleRetreat.Not(Storm, "defender", true, false) == BattleGarrison.NoRetreat && BattleRetreat.Not(Sally, "attacker", false, false) != null, "contract battle-retreat 1: the switch changes nothing in a storm, and a sally has none either way");
                 Check(BattleRetreat.Means(Storm, "attacker", true, false) == BattleRetreat.Means(Storm, "attacker", true), "contract battle-retreat 1: nor what is told of a storm");
             }
 

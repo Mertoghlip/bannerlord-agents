@@ -54,13 +54,13 @@ namespace BattleTests
         // ---------------------------------------------------------------- the texts
 
         /// <summary>Room.Instructions, asked by the names of its parameters; null when it can't be asked so.</summary>
-        private static string Text(string language, bool garrison, bool retreat, bool? newMen = null, JObject attack = null)
+        private static string Text(string language, bool garrison, bool retreat, bool? newMen = null, JObject attack = null, bool storm = false)
         {
             foreach (MethodInfo m in typeof(Room).GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).Where(x => x.Name == "Instructions" && x.GetParameters().FirstOrDefault()?.ParameterType == typeof(string)))
             {
                 ParameterInfo[] p = m.GetParameters();
-                if (newMen != null && p.All(q => q.Name != "newMen") || attack != null && p.All(q => q.ParameterType != typeof(JObject)) || p.All(q => q.Name != "retreat")) continue;
-                return (string)m.Invoke(null, p.Select((q, i) => i == 0 ? language : q.Name == "garrison" ? garrison : q.Name == "retreat" ? retreat : q.Name == "newMen" ? newMen ?? false : q.ParameterType == typeof(JObject) ? attack : q.DefaultValue).ToArray());
+                if (newMen != null && p.All(q => q.Name != "newMen") || attack != null && p.All(q => q.ParameterType != typeof(JObject)) || p.All(q => q.Name != "retreat") || storm && p.All(q => q.Name != "storm")) continue;
+                return (string)m.Invoke(null, p.Select((q, i) => i == 0 ? language : q.Name == "garrison" ? garrison : q.Name == "retreat" ? retreat : q.Name == "newMen" ? newMen ?? false : q.Name == "storm" ? storm : q.ParameterType == typeof(JObject) ? attack : q.DefaultValue).ToArray());
             }
             return null;
         }
@@ -214,6 +214,9 @@ namespace BattleTests
                         if (attack != null && old == null) { Check(false, "contract battle-new-men 2: " + of + ": there is such a text at all"); continue; }
                         New1(Text(language, garrison, retreat, true, attack), old, of, false, retreat && !garrison);
                     }
+            foreach (string language in new[] { "English", "German" })
+                foreach (JObject attack in new[] { null, Asks() })
+                    New1(Text(language, false, false, true, attack, true), Text(language, false, false, null, attack, true), "a storm it leads" + (attack == null ? "" : ", and it is the attacker") + ", " + language, false, false);
         }
 
         private static void MineText()
@@ -236,7 +239,7 @@ namespace BattleTests
         private static string Wanted(string side, RetreatChecks.Case c, bool behind, string language = "English")
         {
             if (side == "lieutenant") { string old = Role.For("lieutenant").Instructions(language); return behind ? Made(old, true, true) : old; }
-            string was = c.Text == "may" ? RetreatChecks.Text(language, false, true) : c.Text == "walls" ? RetreatChecks.Text(language, true) : RetreatChecks.Text(language, false, false);
+            string was = c.Text == "may" ? RetreatChecks.Text(language, false, true) : c.Text == "walls" ? RetreatChecks.Text(language, true) : RetreatChecks.Text(language, false, false, null, c.Text == "storm");
             return behind ? Made(was, false, c.Text == "may") : was;
         }
 
@@ -356,6 +359,7 @@ namespace BattleTests
         private static void OldMessages(string side)
         {
             string plain = Joined(new[] { "attacker", "defender" }.SelectMany(of => Said(side, of, false, false))), with = Joined(new[] { "attacker", "defender" }.SelectMany(of => Said(side, of, false, true)));
+            if (side == "enemy") { plain = RetreatChecks.AsItWas(plain); with = RetreatChecks.AsItWas(with); }   // what running and losing bring there is another since Jan 2, 2027
             Check(RetreatChecks.Mark(plain) == Marks["messages, " + side], "contract battle-new-men 2: the old way: " + side + ": six messages of a storm are word for word what they were" + NewMark + RetreatChecks.Mark(plain));
             Check(with == plain, "contract battle-new-men 2: the old way: " + side + ": and they are the same when the game tells what each formation has lost (" + First(plain, with) + ")");
             Check(!with.Contains(LostSoFar) && !with.Contains("" + InfantryLost), "contract battle-new-men 2: the old way: " + side + ": their table has no such column");

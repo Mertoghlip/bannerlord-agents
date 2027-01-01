@@ -121,6 +121,7 @@ namespace SmokeTest
                 Set(e, "About", about);
                 _agent = (BattleAgent)Activator.CreateInstance(typeof(BattleAgent), All, null, new[] { e }, null);
                 Set(_agent, "Mission", _m);
+                BattleAgent.Serves(_agent);   // as it is attached to a battle
                 if (_least != null) { o.WaitLeast = _least.Value; Set(_agent, "_hold", true); Set(_m, "_missionMode", MissionMode.Deployment); Set(_m, "IsDeploymentFinished", false); }
                 Calls.Clear();
                 Until(() => Wakes().Any());
@@ -356,9 +357,10 @@ namespace SmokeTest
                 int before = FieldOf().Moment(true, true, null).Fallen;
                 Fell(horse, me);
                 _check(FieldOf().Moment(true, true, null).Fallen == before, "battle-talk.the-score: a horse that falls is no man (" + before + ", then " + FieldOf().Moment(true, true, null).Fallen + ")");
-                Theirs(() => Castle(false), true);   // only where it storms may it retreat (battle-retreat.where-allowed)
+                _kindSaid = "field battle";
+                try { Theirs(null, true); } finally { _kindSaid = null; }   // where it attacks in the open it may retreat (battle-retreat.where-allowed)
                 Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'retreat', 'why': 'away'}, {'formation': 'archers', 'do': 'stop', 'why': 'hold'}]}");
-                _check(Now1("infantry").Retreats == true && Now1("archers").Retreats != true, "contract, a formation: it storms my castle, and its order is a retreat: that is known, and of the other one it isn't so (" + Now1("infantry").Retreats + ", " + Now1("archers").Retreats + ")");
+                _check(Now1("infantry").Retreats == true && Now1("archers").Retreats != true, "contract, a formation: it attacks in the open, and its order is a retreat: that is known, and of the other one it isn't so (" + Now1("infantry").Retreats + ", " + Now1("archers").Retreats + ")");
             }
 
             /// <summary>A formation dies out and the next wave fills it: that is a new one, nothing of the old one's losses is told of it.</summary>
@@ -556,7 +558,7 @@ namespace SmokeTest
             private const string NoRetreat = "a garrison fights to the end: there is no \"retreat\" here";
             private void GateFalls(CastleGate g) => Quietly(() => { Set(g.DestructionComponent, "_hitPoint", 0f); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
 
-            /// <summary>Its agent holds a stormed castle: no retreat, alone, as a next order or in a written one. As the stormer it has one; in the open see BattleRetreatBench.cs.</summary>
+            /// <summary>Its agent holds a stormed castle: no retreat, alone, as a next order or in a written one. As the stormer it has none either, see BattleStormBench.cs; in the open see BattleRetreatBench.cs.</summary>
             private void ToTheDeath()
             {
                 Theirs(() => Castle(true));
@@ -588,10 +590,6 @@ namespace SmokeTest
                 GateFalls(_inner);
                 w = Next(had);
                 _check(Texts(w?["last"]).Contains("the \"retreat\" that was to follow is left out") && Does(_theirs.GetFormation(R)) == "Move", "contract, a garrison: its archers go to the left wall already, and now a retreat is to follow: that it is left out is told all the same (" + Texts(w?["last"]) + "; " + Does(_theirs.GetFormation(R)) + ")");
-                // where it storms, it may
-                Theirs(() => Castle(false), true);
-                Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'retreat', 'why': 'away'}]}");
-                _check(Does(_theirs.GetFormation(I)) == "Retreat", "contract, a garrison: it storms my castle: there it may retreat (" + Does(_theirs.GetFormation(I)) + "; " + string.Join(" | ", Wakes().Select(x => Texts(x["last"]))) + ")");
             }
 
             /// <summary>The same for the engine of the enemy's agent: it is woken when the engine begins to wait, and reads later that it goes on.</summary>

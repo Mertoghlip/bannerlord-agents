@@ -230,6 +230,12 @@
   says: While something holds the storm of a camp of ours, whatever tells an agent of that siege says that the storm is held, by what and why, and what would end it. It gives no hour for the storm, only when the order's own rule for it would be met.
   uses: [besiege.guard-holds, besiege.asks-first, besiege.after-a-load, besiege.leader-decides]
   note: "Dec 30, 2026, from my own game: at Nanduhirion the guard held the storm, but the report said that by its rule the camp storms now, and my lieutenant told me so. It holds for the siege's line in the report, its page and the answers that repeat it, for the hour by which a siege counts as decided, and for the answer when an order's guard is switched off while another holds. An order that leaves the storm to the game's commander has no rule of its own that could be met, so nothing is said of when he might choose to storm."
+- id: besiege.storm-to-the-end
+  kind: rule
+  says: Where a realm besieges a place of my realm, its agent reads that a storm I defend in person is fought to the end, since its commander has no retreat there. What a lost one leaves of its army it can look up. It reads facts, no advice.
+  uses: [battle-retreat.where-allowed, battle-talk.knows-facts-only, besiege.leader-decides]
+  because: [battle-retreat.storm-lost, battle-retreat.storm-lost-others]
+  note: "My words of Jan 2, 2027: \"please make it so that in battles where the agent is storming a castle, it is no longer able to nor allowed to retreat.\" It is said at each such siege, wherever I am, so that it doesn't give away where I am. An agent's word for a battle and the report after it say it too (battle-word.no-retreat-there)."
 - id: besiege.held-why
   kind: rule
   says: For a storm the guard holds, the reason names how many enemies could arrive in time, the strongest of them with their hours, their strength against the camp's, and whether they would turn the storm or how much of the camp they would leave.

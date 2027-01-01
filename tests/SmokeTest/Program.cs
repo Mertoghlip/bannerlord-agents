@@ -316,6 +316,7 @@ namespace SmokeTest
             BattleFirstBattleUnitTests();   // Dec 26: what my first battle against the agent changes
             TheirAgentUnitTests(root);   // the enemy's agent on the game's own types, from its first message to the end
             BattleRetreatBenchTests(root);   // Dec 28: where the enemy's agent may retreat, and its whole army on a retreat, on the same bench
+            BattleStormBenchTests(root);   // Jan 2, 2027: a storm the enemy's agent serves in has no retreat, and nobody gives it up
             BattleIdleBenchTests(root);   // Dec 30: the enemy's agent attacks me and stands idle, on the same bench
             BattleStopsUnitTests(root);   // what I read when a limit ends an agent in a battle, and my own numbers for my formations
             BattleRetreatUnitTests();   // Dec 28: which battles the enemy's agent may retreat from, and a full retreat led to its end

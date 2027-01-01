@@ -187,7 +187,7 @@ namespace BattleTests
                 Check(text != null && ToTheEnd(text) != null && Offers(text).Length == 0, "battle-siege.no-retreat-there: when its castle or town is stormed the agent is given the garrison's text, " + (opening ? "already as the battle opens" : "also when the opening's wake was lost") + " (" + Short(ToTheEnd(text) ?? Offers(text ?? "").FirstOrDefault()) + ")");
             }
             string plain = Room.Instructions("English");
-            Check(Given("enemy", a => Storm(a, "attacker")) == plain, "contract: when it storms the agent reads what it always read");
+            Check(Given("enemy", a => Storm(a, "attacker")) is string storm && storm != plain && storm != RetreatChecks.Text("English", true) && storm.Contains("You lead the storm of a castle or town"), "battle-retreat.storm-to-the-death: when it storms the agent reads a text of its own, not the garrison's");
             // in the open it reads a text of its own since battle-retreat: no garrison's, and none that offers a retreat
             foreach ((string what, string side, Action<JObject> change) in new (string, string, Action<JObject>)[]
             {

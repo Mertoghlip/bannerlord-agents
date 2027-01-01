@@ -31,6 +31,9 @@ namespace BattleTests
             {
                 Program.Part("contract: the texts as they were", AsTheyWere);
                 Program.Part("battle-retreat.none-there: the text for a fight to the death in the open", InTheOpen);
+                Program.Part("battle-retreat.none-there: the text for a storm", InAStorm);
+                Program.Part("contract 2: what all others read of a storm", OthersRead);
+                Program.Part("contract 2: the plan of its realm's agent in a storm", ThePlanInAStorm);
                 Program.Part("battle-orders.retreat-told: the text where it may retreat", WhereItMay);
                 Program.Part("battle-retreat.where-allowed: who gets which", WhoGetsWhich);
                 foreach (Case c in All()) Program.Part("battle-retreat.told-at-start: " + c.What, () => ToldAtStart(c));
@@ -53,20 +56,27 @@ namespace BattleTests
         // ---------------------------------------------------------------- what the contract has word for word
 
         private const string
-            May = "Here you may retreat. Men who run off the field on a \"retreat\" stay with your army on the map, and so do those who never came in, the wounded and your lords. Lost are the fallen and those who panic and run. When your whole army has retreated the storm is called off, and the siege goes on with the men who are left.",
+            Storms = "This battle is fought to the end: a storm has no \"retreat\", and the game's own AI gives it up neither. When it is lost, the fallen and those who panicked and ran are gone, the wounded are taken prisoner, and your lords are caught or get away without a party; the siege is over. Only when men of yours never came in does it go on, with them, the wounded and your lords.",
             Walls = "This battle is fought to the end: a garrison has no \"retreat\". When you lose it the place falls, and nobody of its garrison is left to your side, also not those who ran.",
             Open = "This battle is fought to the end: there is no \"retreat\" here. When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more.",
             MayOpen = "Take the field, and it is yours: the beaten army is gone from the map, and its lords are caught or without a party. Here you may retreat. When your whole army has retreated, the battle is lost and the field is the other side's, with what you came for. Left to you on the map are the men who ran on a \"retreat\" and those who never came in, with their lords. Gone are the fallen, those who were knocked down, for they become prisoners, those who panic and run, about half of your food and goods, some gold and much of your men's courage, and the prisoners you had. A lord who was knocked down stays with his party while it has a healthy man left. When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in.",
             PlaceFalls = " Men of a besieged castle or town fight on your side, and it falls with this battle.",
             SiegeOver = " Your siege is over then.", EitherWay = " If the siege there is yours, it is over either way.",
-            Line_ = "- This battle is fought to the end: there is no \"retreat\" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.";
+            Line_ = "- This battle is fought to the end: there is no \"retreat\" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.",
+            StormLine = "- You lead the storm of a castle or town, and a storm is fought to the end. There is no \"retreat\" here: it isn't given, neither as an order nor as a next one nor in a written order, and the game's own AI gives a storm up neither. Men who panic still run by themselves.",
+            KeepLine = "- Men of a garrison reach the keep only by running away.", BeforeTheEdge = "Before the field's edge the order ends, and right at the edge it isn't given.", AtTheEdge = "At the field's edge this can turn into flight.",
+            OfTheWordInAStorm = "There is no \"retreat\" in this battle: where the word speaks of one, that doesn't hold.", OfStorms = "A storm isn't given up by itself.", OfThisStorm = "A storm isn't given up by itself, and this one is fought to the end.",
+            UnlessMoreCome = "the battle is lost at once, unless men of yours are still to come: then it waits for them, for a minute at most.";
+        /// <summary>What a stormer is told of running and losing is another since Jan 2, 2027. Put back, the messages have to give their older mark: so nothing else was changed in them.</summary>
+        internal static string AsItWas(string text) => text?.Replace(Storms, "Here you may retreat. Men who run off the field on a \"retreat\" stay with your army on the map, and so do those who never came in, the wounded and your lords. Lost are the fallen and those who panic and run. When your whole army has retreated the storm is called off, and the siege goes on with the men who are left.");
+        internal const string OfThePlan = "There is no \"retreat\" in this battle, also where this plan speaks of drawing off.";
 
-        private static readonly string[] AnyOfThem = { "Here you may retreat", "This battle is fought to the end", "is gone from the map", "Your siege is over then", "falls with it", "falls with this battle", "Take the field, and it is yours", "the storm is called off" };
+        private static readonly string[] AnyOfThem = { "Here you may retreat", "This battle is fought to the end", "is gone from the map", "Your siege is over then", "falls with it", "falls with this battle", "Take the field, and it is yours", "the storm is called off", "a storm has no", "When it is lost, the fallen" };
 
         /// <summary>One kind of battle, as the module tells it, and what holds there. That it is the attacker, and what is asked of it for that, is the unit battle-attack's (AttackChecks): here nothing is asked.</summary>
         internal sealed class Case
         {
-            public string What, Kind, Side, Means, Text;   // Text: may (it may retreat), walls (a garrison's), open (to the death in the open)
+            public string What, Kind, Side, Means, Text;   // Text: may (it may retreat), walls (a garrison's), open (to the death in the open), storm (it storms: to the death too)
             public bool Siege, Looks;
             public void In(JObject about) { about["kind"] = Kind; about["side"] = Side; about["siege"] = Siege; }
         }
@@ -77,7 +87,7 @@ namespace BattleTests
             Case C(string what, string kind, string side, string means, string text, bool looks = false) => new Case { What = what, Kind = kind, Side = side, Means = means, Text = text, Siege = kind == storm, Looks = looks };
             return new List<Case>
             {
-                C("a storm it leads", storm, "attacker", May, "may", true),
+                C("a storm it leads", storm, "attacker", Storms, "storm", true),
                 C("its own walls are stormed", storm, "defender", Walls, "walls", true),
                 C("in the open, it attacks", "field battle", "attacker", MayOpen, "may", true),
                 C("in the open, it defends", "field battle", "defender", Open, "open", true),
@@ -100,20 +110,20 @@ namespace BattleTests
         // ---------------------------------------------------------------- the texts
 
         /// <summary>What Room.Instructions gives for these; null when it can't be asked so.</summary>
-        internal static string Text(string language, bool? garrison = null, bool? retreat = null, JObject attack = null)
+        internal static string Text(string language, bool? garrison = null, bool? retreat = null, JObject attack = null, bool storm = false)
         {
             object[] given = null;
             MethodInfo m = typeof(Room).GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public).Where(x => x.Name == "Instructions" && x.GetParameters().FirstOrDefault()?.ParameterType == typeof(string)).OrderBy(x => x.GetParameters().Length).FirstOrDefault(x =>
             {
                 ParameterInfo[] p = x.GetParameters();
-                if (p.Length < (retreat != null ? 3 : garrison != null ? 2 : 1) || p.Skip(1).Any(q => q.ParameterType != typeof(bool) && q.ParameterType != typeof(JObject))) return false;
-                given = p.Select((q, i) => i == 0 ? language : q.ParameterType == typeof(JObject) ? attack : i == 1 && garrison != null ? garrison : i == 2 && retreat != null ? retreat : q.HasDefaultValue ? q.DefaultValue : null).ToArray();
+                if (p.Length < (retreat != null ? 3 : garrison != null ? 2 : 1) || p.Skip(1).Any(q => q.ParameterType != typeof(bool) && q.ParameterType != typeof(JObject)) || storm && p.All(q => q.Name != "storm")) return false;
+                given = p.Select((q, i) => i == 0 ? language : q.ParameterType == typeof(JObject) ? attack : i == 1 && garrison != null ? garrison : i == 2 && retreat != null ? retreat : storm && q.Name == "storm" ? true : q.HasDefaultValue ? q.DefaultValue : null).ToArray();
                 return given.Zip(p, (g, q) => g != null || q.ParameterType == typeof(JObject)).All(x => x) && (attack == null || p.Any(q => q.ParameterType == typeof(JObject)));
             });
             return m == null ? null : (string)m.Invoke(null, given);
         }
 
-        private static string Of(string text, string language = "English") => text == "may" ? Room.Instructions(language) : text == "walls" ? Text(language, true) : Text(language, false, false);
+        private static string Of(string text, string language = "English") => text == "may" ? Room.Instructions(language) : text == "walls" ? Text(language, true) : text == "storm" ? Text(language, false, false, null, true) : Text(language, false, false);
 
         internal static string Lines(string text) => (text ?? "").Replace("\r", "");
         /// <summary>A short mark of a text: any other word in it gives another one.</summary>
@@ -155,11 +165,11 @@ namespace BattleTests
                 Check(Text(language, false, true) != null && plain == Text(language, false, true), "contract, what it reads: and without a word on the retreat the one that offers it, " + language + " (" + (Text(language, false, true) == null ? "the text can't be asked for that way yet" : "compared") + ")");
                 Check(Text(language, true, true) != null && garrison == Text(language, true, true), "contract, what it reads: the same for its stormed walls, " + language);
                 string[] offers = Offers(plain);
-                Check(offers.Length > 0 && plain != garrison, "contract, what it reads: where it storms it is offered \"retreat\" as before, " + language + " (" + Words(offers.Select(Short)) + ")");
+                Check(offers.Length > 0 && plain != garrison, "contract, what it reads: where it attacks in the open it is offered \"retreat\" as before, " + language + " (" + Words(offers.Select(Short)) + ")");
             }
             string text = Room.Instructions("English"), walls = Text("English", true) ?? "";
             string[] more = Sentences(Lines(text)).Except(Sentences(Lines(walls))).ToArray(), less = Sentences(Lines(walls)).Except(Sentences(Lines(text))).ToArray();
-            Check(more.All(s => Around.IsMatch(s)), "contract, what it reads: what only the stormer reads is about the retreat, its end and the keep, nothing else was touched (" + Words(more.Where(s => !Around.IsMatch(s)).Select(Short)) + ")");
+            Check(more.All(s => Around.IsMatch(s)), "contract, what it reads: what only the one that may retreat reads is about the retreat, its end and the keep, nothing else was touched (" + Words(more.Where(s => !Around.IsMatch(s)).Select(Short)) + ")");
             Check(less.Length == OnlyTheGarrisons, "contract, what it reads: and besides the " + OnlyTheGarrisons + " sentences that only a garrison read before, nothing got lost that it reads (" + less.Length + ": " + string.Join("; ", less.Select(Short)) + ")");
         }
 
@@ -206,6 +216,110 @@ namespace BattleTests
             }
         }
 
+        /// <summary>What is wrong with a text for the one that storms, held against the one for a fight to the death in the open.</summary>
+        private static List<string> StormFaults(string storm, string open)
+        {
+            var faults = new List<string>();
+            if (string.IsNullOrEmpty(storm)) { faults.Add("there is no such text"); return faults; }
+            foreach (string s in Offers(storm)) faults.Add("it offers one: " + Short(s));
+            string[] all = Lines(storm).Split('\n').Select(l => l.Trim()).ToArray();
+            void Once(string what, int n) { if (n != 1) faults.Add(what + " stands there " + n + " times"); }
+            Once("the contract's line on a storm", all.Count(l => l == StormLine));
+            Once("the line on the keep", all.Count(l => l.StartsWith(KeepLine)));
+            Once("what falling back does before the field's edge", Times(Lines(storm), BeforeTheEdge));
+            Once("that this storm is fought to the end", Times(Lines(storm), OfThisStorm));
+            Once("that the battle waits for men still to come", Times(Lines(storm), UnlessMoreCome));
+            Once("that no word brings a retreat", Times(Lines(storm), OfTheWordInAStorm));
+            foreach (string not in new[] { AtTheEdge, OfStorms, Line_, "losses at which to retreat", "the losses that your realm's word names" }) if (storm.Contains(not)) faults.Add("it still says: " + not);
+            string rest = string.Join("\n", all.Where(l => l != StormLine));
+            string[] still = Sentences(rest).Where(s => Retreat.IsMatch(s) && !OfTheWordInAStorm.Contains(s) && !s.Contains(OfTheWordInAStorm)).ToArray();
+            foreach (string s in still) faults.Add("it speaks of one: " + Short(s));
+            // beside that it reads what every other fight to the death reads, and nothing else
+            var mine = new HashSet<string>(Sentences(rest)); var theirs = new HashSet<string>(Sentences(Lines(open)));
+            foreach (string s in theirs.Where(s => !mine.Contains(s) && !AboutIt.IsMatch(s))) faults.Add("lost: " + Short(s));
+            foreach (string s in mine.Where(s => !theirs.Contains(s) && !AboutIt.IsMatch(s))) faults.Add("nobody else reads: " + Short(s));
+            string gap = Regex.Match(storm, @"\{\{[^{}""]+\}\}").Value;
+            if (gap.Length > 0) faults.Add("left unfilled: " + gap);
+            return faults;
+        }
+        private static readonly Regex AboutIt = new Regex(@"\bretreat|\bkeep\b|lords' hall|\bloss(es)?\b|field's edge|to the end|\brun(s|ning)? away\b|panic|\bthe word\b|\blike an order\b|\breached\b|neither as an order|the battle is lost at once|given up by itself", RegexOptions.IgnoreCase);
+
+        private static void InAStorm()
+        {
+            foreach (string language in new[] { "English", "German" })
+            {
+                string storm = Of("storm", language), open = Of("open", language);
+                List<string> faults = StormFaults(storm, open);
+                Check(faults.Count == 0, "battle-retreat.none-there: the text for the one that storms offers no \"retreat\" anywhere, has the contract's sentences, keeps the line on the keep and lacks nothing else, " + language + " (" + Words(faults) + ")");
+                if (storm == null || open == null) continue;
+                Check(storm != open && storm != Of("walls", language) && storm != Of("may", language), "contract 2: it is a text of its own, " + language);
+                Check(storm.Contains("in German.") == (language == "German"), "contract, what it reads: the rule on the language it writes in stays, " + language);
+                Console.WriteLine("  what only a stormer reads, " + language + ": " + Words(Sentences(Lines(storm)).Except(Sentences(Lines(open)))) + " ... and doesn't: " + Words(Sentences(Lines(open)).Except(Sentences(Lines(storm)))));
+            }
+            // the check notices what is wrong
+            string right = Of("storm"), death = Of("open");
+            if (right == null) return;
+            foreach (var (what, text) in new[]
+            {
+                ("the one for the open", death), ("the one that offers a retreat", Of("may")), ("the garrison's", Of("walls")), ("one without its line", right.Replace(StormLine, "")), ("one that can flee at the edge", right.Replace(BeforeTheEdge, AtTheEdge)), ("one without the keep", right.Replace(KeepLine, "- ")),
+                ("one that offers it", right + "\n- {\"do\": \"retreat\"} takes them off the field"), ("one that names losses", right + "\n- It can name losses at which to retreat."), ("one that lost a sentence", right.Replace(Sentences(Lines(right)).First(s => s.Length > 60 && !AboutIt.IsMatch(s)), ""))
+            })
+                Check(StormFaults(text, death).Count > 0, "contract: these checks notice " + what + " (" + Words(StormFaults(text, death).Take(2)) + ")");
+        }
+
+        /// <summary>All others read of storms and of falling back what they always did, my lieutenant too.</summary>
+        private static void OthersRead()
+        {
+            foreach (string language in new[] { "English", "German" })
+            {
+                foreach (string which in new[] { "may", "open", "walls", "storm" })
+                {
+                    string text = Lines(Of(which, language));
+                    if (which != "storm") Check(Times(text, OfStorms) == 1 && !text.Contains(OfThisStorm) && !text.Contains(UnlessMoreCome), "contract 2: " + which + ", " + language + ": of storms it reads what it always did");
+                    if (which != "storm") Check(Times(text, AtTheEdge) == 1 && !text.Contains(BeforeTheEdge) && !text.Contains("You lead the storm") && !text.Contains(OfTheWordInAStorm), "contract 2: " + which + ", " + language + ": of falling back it reads what it always did, and nothing of a storm of its own");
+                }
+                string mine = Lines(Role.For("lieutenant").Instructions(language));
+                Check(Times(mine, OfStorms) == 1 && !mine.Contains("fought to the end") && !mine.Contains(UnlessMoreCome) && !mine.Contains(BeforeTheEdge) && !mine.Contains("You lead the storm"), "contract 2: my lieutenant reads nothing of it, " + language);
+            }
+        }
+
+        /// <summary>The plan can speak of drawing off: right behind it stands that there is none, wherever a message shows it, and in a storm alone.</summary>
+        private static void ThePlanInAStorm()
+        {
+            const string head = "THE PLAN OF YOUR REALM'S AGENT FOR THE CAMPAIGN", plan = "Storm Osgiliath, and draw off when it gets hard.";
+            string folder = New("realm");
+            File.WriteAllText(Path.Combine(folder, "pages.json"), new JObject { ["plan/the-plan"] = new JObject { ["text"] = plan, ["date"] = "Autumn 3, 1089, 14:00", ["why"] = "w", ["by"] = "you", ["hours"] = 100.0 } }.ToString());
+            JObject With(Case c, int n, string kind)
+            {
+                JObject w = A(c, "enemy", n, kind);
+                if (w["about"] is JObject about) { about["plan_folder"] = folder; about["hours"] = 100.0; about["realm_agent"] = true; }
+                return w;
+            }
+            // right behind it: the next line that isn't empty
+            string Behind(string message) { string[] l = Lines(message).Split('\n'); int at = Array.FindLastIndex(l, x => x.Contains(plan)); return at < 0 ? null : l.Skip(at + 1).FirstOrDefault(x => x.Trim().Length > 0)?.Trim(); }
+            foreach (Case c in All())
+            {
+                bool storm = c.Text == "storm";
+                using var t = new Talking("enemy") { Reply = m => Session(m) ? "{\"notes\": \"n\", \"summary\": \"S\"}" : null };
+                string one = t.Ask(With(c, 1, "opening"));
+                Check(one.Contains(head) && one.Contains(plan) && (Behind(one) == OfThePlan) == storm && Times(one, OfThePlan) == (storm ? 1 : 0), "contract 2: " + c.What + ": the plan in the first message is " + (storm ? "followed by the line that there is no retreat" : "shown as ever, without a word on it") + " (" + (Behind(one) ?? "no plan") + ")");
+                t.Ask(With(c, 2, "fight"));
+                t.Tokens = 190000; t.Ask(With(c, 3, "event")); t.Tokens = 5000;
+                string anew = t.Ask(With(c, 4, "event"));
+                Check(!anew.Contains(plan) ? !anew.Contains(OfThePlan) : (Behind(anew) == OfThePlan) == storm, "contract 2: " + c.What + ": and so in a conversation that begins later (" + (anew.Contains(plan) ? Behind(anew) : "no plan in it") + ")");
+                if (storm) Check(anew.Contains(plan), "contract 2: a conversation that begins later in a storm shows the plan, so that this can be seen at all");
+                string back = LookBack(t, "they won", null);
+                Check(back != null && (!back.Contains(plan) ? !back.Contains(OfThePlan) : (Behind(back) == OfThePlan) == storm), "contract 2: " + c.What + ": and so where the look back shows it (" + (back == null ? "no look back" : back.Contains(plan) ? Behind(back) : "no plan in it") + ")");
+            }
+            // a realm that has written none
+            using (var t = new Talking("enemy"))
+            {
+                JObject w = With(Cases()[0], 1, "opening"); w["about"]["plan_folder"] = New("empty");
+                string one = t.Ask(w);
+                Check(one.Contains("has written no plan yet") || !one.Contains(OfThePlan), "contract 2: a storm, and its realm has written no plan: what is said makes sense (" + (Part(one, head) ?? "no such part").Replace("\n", " / ") + ")");
+            }
+        }
+
         private static void WhereItMay()
         {
             string plain = Room.Instructions("English"), open = Text("English", false, false);
@@ -241,7 +355,7 @@ namespace BattleTests
         }
 
         private static string Given(Talking t) { string file = Path.Combine(t.Folder, "instructions.md"); return File.Exists(file) ? File.ReadAllText(file) : null; }
-        private static string Which(string text) => text == null ? "none at all" : Lines(text) == Lines(Of("may")) ? "the one that offers a retreat" : Lines(text) == Lines(Of("walls")) ? "the garrison's" : Lines(text) == Lines(Of("open")) ? "the one for a fight to the death in the open" : "one of its own, " + text.Length + " characters";
+        private static string Which(string text) => text == null ? "none at all" : Lines(text) == Lines(Of("may")) ? "the one that offers a retreat" : Lines(text) == Lines(Of("walls")) ? "the garrison's" : Lines(text) == Lines(Of("storm")) ? "the stormer's" : Lines(text) == Lines(Of("open")) ? "the one for a fight to the death in the open" : "one of its own, " + text.Length + " characters";
         private static bool Right(string text, string which) => Of(which) != null && text != null && Lines(text) == Lines(Of(which));
 
         private static void WhoGetsWhich()
@@ -254,7 +368,7 @@ namespace BattleTests
                     using var t = new Talking("enemy");
                     t.Ask(A(c, "enemy", 1, opening ? "opening" : "fight"));
                     string text = Given(t);
-                    Check(Right(text, c.Text), "battle-retreat.where-allowed: " + c.What + ", " + (opening ? "as the battle opens" : "when the opening's wake was lost") + ": the agent is given " + (c.Text == "may" ? "the text that offers a retreat" : c.Text == "walls" ? "the garrison's" : "the one for a fight to the death in the open") + " (" + Which(text) + ")");
+                    Check(Right(text, c.Text), "battle-retreat.where-allowed: " + c.What + ", " + (opening ? "as the battle opens" : "when the opening's wake was lost") + ": the agent is given " + (c.Text == "may" ? "the text that offers a retreat" : c.Text == "walls" ? "the garrison's" : c.Text == "storm" ? "the stormer's" : "the one for a fight to the death in the open") + " (" + Which(text) + ")");
                     if (opening) continue;
                     t.Tokens = 190000;
                     t.Ask(A(c, "enemy", 2, "event"));
@@ -409,11 +523,11 @@ namespace BattleTests
 
         private static void HowItEnded()
         {
-            Case storm = Cases()[0];
+            Case storm = Cases()[0], may = Cases().First(c => c.What == "it attacks a siege camp");
             string bare = null;
             foreach ((string what, JToken retreat, bool older) in new (string, JToken, bool)[] { ("no full retreat stood", null, false), ("an older module, which tells nothing of it", null, true) })
             {
-                using Talking t = Fought(storm);
+                using Talking t = Fought(may);
                 string message = LookBack(t, "they won", retreat, older), part = Part(message, Ended);
                 Check(part != null && part.Contains("they won") && !Retreat.IsMatch(part) && !Regex.IsMatch(part, @"\bnull\b"), "battle-retreat.told-after: " + what + ": nothing is said of one (" + Short(part) + ")");
                 bare ??= part;
@@ -421,7 +535,7 @@ namespace BattleTests
             }
             foreach ((string what, string told, string result) in new[] { ("declared lost during it", Lost, "they won"), ("nobody was still to come", AllIn, "they won"), ("declared won during it", Won, "you won"), ("other words of the module's", Words_, "they won"), ("left before it was decided", Left, "it was left before it was decided"), ("and it is told as its own retreat", Lost, "you retreated") })
             {
-                using Talking t = Fought(storm);
+                using Talking t = Fought(may);
                 string message = LookBack(t, result, told), part = Part(message, Ended);
                 Check(part != null && part.Contains(told) && part.Contains(result) && Times(Lines(message), told) == 1, "battle-retreat.told-after: " + what + ": under " + Ended + " it reads word for word what became of its full retreat, once, beside how it ended (" + (part == null ? "no such part" : part.Replace("\n", " / ")) + ")");
                 if (result == "they won") Check(part != null && bare != null && bare.Split('\n').All(part.Contains), "contract, the look back: " + what + ": and all that stood there before still does");
@@ -449,7 +563,7 @@ namespace BattleTests
                 string message = LookBack(t, "they won", null), older = Of1(message, "20260101-100000"), newer = Of1(message, "20260101-120000");
                 Check(Part(older, Ended)?.Contains(Kept) == true && newer?.Contains(Kept) == false, "battle-retreat.told-after: its session is held only after the next battle: what was left stands with the battle it was in (" + Short(Part(older, Ended)) + " / " + Short(Part(newer, Ended)) + ")");
             }
-            using (Talking t = Fought(storm))
+            using (Talking t = Fought(may))
             {
                 Gone(t);
                 LookBack(t, "they won", Lost);
@@ -474,7 +588,7 @@ namespace BattleTests
             {
                 using var t = new Talking("lieutenant");
                 t.Ask(A(c, "lieutenant", 1, "opening"));
-                Check(Lines(Given(t)) == Lines(text), "contract, what it reads: my lieutenant's text is the same, " + (c.Text == "may" ? "when I storm" : c.Text == "walls" ? "when my own walls are stormed" : c.What) + " (" + (Given(t) == null ? "none" : Given(t).Length + " characters") + ")");
+                Check(Lines(Given(t)) == Lines(text), "contract, what it reads: my lieutenant's text is the same, " + (c.Text == "storm" ? "when I storm" : c.Text == "walls" ? "when my own walls are stormed" : c.What) + " (" + (Given(t) == null ? "none" : Given(t).Length + " characters") + ")");
             }
         }
 
