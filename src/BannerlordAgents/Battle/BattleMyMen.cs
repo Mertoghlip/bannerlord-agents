@@ -10,6 +10,8 @@ namespace BannerlordAgents.Battle
         public readonly List<BattleOrder> Orders = new List<BattleOrder>();
         public readonly List<BattleMove> Men = new List<BattleMove>();
         public readonly List<BattlePlacing> Place = new List<BattlePlacing>();
+        /// <summary>Of Orders: those that were a place and came after the fight had begun, so that the men march there (battle-lieutenant.place-late).</summary>
+        public readonly HashSet<BattleOrder> Late = new HashSet<BattleOrder>();
         /// <summary>What engines of mine shall aim at (sieges).</summary>
         public readonly List<BattleEngineOrder> Engines = new List<BattleEngineOrder>();
         public readonly List<BattleTell> Tell = new List<BattleTell>();
@@ -47,7 +49,7 @@ namespace BannerlordAgents.Battle
         private string _guards;
         private bool _decided;
         private double _stopped = double.NegativeInfinity;
-        /// <summary>The fight has begun: nobody is set down any more.</summary>
+        /// <summary>The fight has begun: nobody is set down any more, a place becomes a march.</summary>
         internal bool Fight;
 
         internal BattleMyMen(MyLevel level) { _level = level; }
@@ -172,14 +174,22 @@ namespace BannerlordAgents.Battle
                     if (not != null) p.Refused.Add(x.Said + ": not done, " + not); else p.Place.Add(x);
                     continue;
                 }
-                string n = N(x.Formation), no = Fight ? "the fight has begun, and nobody is set down any more" : Guards(n) ? a.Guards ? Since(n, wordsAt) : NoGuards : made.Contains(n) ? null : No(n, wordsAt);
+                string n = N(x.Formation);
+                // too late to set them down: they march there, as the answer's order for them or, when it has one of its own, not at all (battle-lieutenant.place-late, place-or-order)
+                if (Fight)
+                {
+                    if (a.Orders.Any(o => BattleText.Same(N(o.Formation), n))) p.Refused.Add(x.Said + ": left out, the fight has begun, and the order for it in the same answer counts");
+                    else p.Late.Add(new BattleOrder { Formation = x.Formation, Do = "go", At = x.At, Face = x.Face, Width = x.Width, Fit = x.Fit, Shape = x.Shape });
+                    continue;
+                }
+                string no = Guards(n) ? a.Guards ? Since(n, wordsAt) : NoGuards : made.Contains(n) ? null : No(n, wordsAt);
                 if (no != null) { p.Refused.Add(x.Said + ": not done, " + no); continue; }
                 Give(p, n);
                 p.Place.Add(x);
             }
             var back = new HashSet<string>(a.GiveBack.Select(N), StringComparer.OrdinalIgnoreCase);
             bool all = back.Remove("all");
-            foreach (BattleOrder o in a.Orders)
+            foreach (BattleOrder o in p.Late.Concat(a.Orders).ToList())
             {
                 string n = N(o.Formation);
                 bool guards = Guards(n), once = guards || all || back.Contains(n);

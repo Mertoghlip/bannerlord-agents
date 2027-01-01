@@ -117,6 +117,7 @@ namespace BannerlordAgents.BattleRoom
             foreach (string f in BattleSiegeSides.Functions.Keys) check(text.Contains(f + "("), "its instructions name the function \"" + f + "\"");
             foreach (string w in BattleSiegeSides.Words.Concat(BattleSiegeSides.OrderWords)) check(text.Contains(w), "its instructions name \"" + w + "\"");
             check(text.Length < 56000, "my lieutenant's instructions keep their length: " + text.Length);
+            check(text.Contains("In some battles I place nobody") && text.Contains("A \"place\" in such an answer becomes a march to that place"), "it is told that some battles have no time for placing, and what becomes of a place that comes too late");
             foreach (string field in new[] { "say", "take", "give_back", "guards", "men", "place", "orders", "engines", "write", "keep", "tell", "mark", "wrong", "note", "war" }) check(text.Contains("\"" + field + "\":"), "the form of an answer names \"" + field + "\"");
             check(LieutenantRole.One.Instructions("Turkish").Contains("in Turkish") && !text.Contains("Turkish"), "another language");
 
@@ -147,10 +148,16 @@ namespace BannerlordAgents.BattleRoom
             Answered(3, "Archers to spot 2.");
             JObject talk = Wake("words", "how many are left?", 30, true);
             talk["level"] = "talk";
+            talk["changes"] = new JArray("archers: 12 men lost (12 fell, 0 fled), 80 left; brought down by arrows and javelins 12", "infantry and their infantry have met");
             string only = Message(4, talk, false);
+            const string Changed = "WHAT HAS CHANGED ON THE FIELD SINCE THE LAST MESSAGE YOU ANSWERED";
+            check(only.Contains("\n" + Changed + "\n- archers: 12 men lost (12 fell, 0 fled), 80 left; brought down by arrows and javelins 12\n- infantry and their infantry have met\n") && !both.Contains(Changed), "what has changed on the field stands in its message, and no empty heading when nothing has: " + only);
             check(!only.Contains("THE GROUND") && only.Contains("In this battle you give no orders.") && !only.Contains("Yours now"), "the ground is told once; where it orders nothing, it is told so");
             Answered(4, "383.");
-            string anew = Message(5, Wake("words", "and theirs?", 40, true), true);
+            JObject again = Wake("words", "and theirs?", 40, true);
+            again["changes"] = new JArray("infantry and their infantry are apart again");
+            string anew = Message(5, again, true);
+            check(!anew.Contains(Changed) && !anew.Contains("apart again"), "a conversation that begins anew isn't told what has changed since a field it never read");
             check(anew.Contains("At war with Mordor.") && anew.Contains("We are the army of Gondor") && anew.Contains("WHAT WE HAVE SAID IN THIS BATTLE SO FAR\n- 0 s, I: archers on the hill (no answer)\n- 12 s, I: no, on the left one / you: Archers to spot 2.\n- 30 s, I: how many are left? / you: 383.")
                   && anew.Contains("THE GROUND"), "a conversation that begins anew in the middle of a battle is told everything: " + anew);
             check(LieutenantRole.One.Fresh().LongestSeconds < new Settings().LongestSeconds && new Settings().CallsMost == LieutenantRole.One.Fresh().CallsMost && LieutenantRole.One.Fresh().UsageMost == 90, "it waits less long for an answer; the limits of calls and of my plan are the same");

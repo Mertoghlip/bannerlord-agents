@@ -49,6 +49,8 @@ namespace BannerlordAgents.Battle
                     {
                         string no = Void(p, order.Formation) ?? Give(order, now(), ground);
                         Tell(order.Said + ": " + (no == null ? "given" : no.Length == 0 ? "as before" : "not given, " + no));
+                        // it was to set them down, and came too late for that: I asked for something else than what they do now
+                        if (string.IsNullOrEmpty(no) && p.Late.Contains(order)) Book.Tell("instead", order.Formation.Trim() + ": the fight had begun, so they march there instead of being set down", order.Formation.Trim());
                         // nothing I or my lieutenant wrote into an order goes without a word (battle-lieutenant.nothing-dropped)
                         if (string.IsNullOrEmpty(no) && BattleUnused.Words(order, Written) is string unused) Book.Tell("refused", order.Formation.Trim() + ": " + unused, order.Formation.Trim());
                         if (p.Once.Contains(order.Formation.Trim())) { if (string.IsNullOrEmpty(no)) Once(order); Book.Done(order.Formation, p.Tickets.TryGetValue(order.Formation.Trim(), out int t) ? t : 0); }

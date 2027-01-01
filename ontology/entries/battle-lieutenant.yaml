@@ -106,6 +106,17 @@
   says: Before the fight it sets my men down only on my word, and only inside my zone.
   uses: [battle-placing.zone-field]
   note: "Dec 25, 2026: my plan \"Lieutenant:\" on this tab, approved by my word in the command center's chat."
+- id: battle-lieutenant.place-late
+  kind: rule
+  says: When a place comes after the fight has begun, or in a battle where I place nobody, the formation marches there instead, and I am told so. Not when I have ordered it by hand since those words. Engines are never placed then.
+  uses: [battle-lieutenant.my-places, battle-lieutenant.older-words, battle-words.fight-begins]
+  because: [battle-game.no-deployment, battle-lieutenant.answer-takes]
+  note: "My yes of Jan 1, 2027, in the command center's chat: \"You can install the new version for my game\". Until then it was refused, and I had to ask again."
+- id: battle-lieutenant.place-or-order
+  kind: rule
+  says: When such a late answer has both a place and an order for a formation, the order counts, and I am told that the place was left out.
+  uses: [battle-lieutenant.place-late, battle-lieutenant.nothing-dropped]
+  note: "Settled by the lieutenant's chat and the battle agent's on Dec 31, 2026: the same is planned for the enemy's commander."
 - id: battle-lieutenant.marks
   kind: rule
   says: "The spots a tool has found for me are marked on the field: a flag with its name, its numbers beside it, and small flags where some of the men would stand."
@@ -312,6 +323,16 @@
   kind: rule
   says: While I place my men as the attacker, the game hides the enemy from me. Until the fight begins nothing of them is told, asked or marked on my side, and the keys for spots say why they do nothing.
   uses: [battle-lieutenant.sees-theirs]
+- id: battle-lieutenant.told-changes
+  kind: rule
+  says: "With my words it is told what has changed on the field since the last message it answered: who was lost and to what, who joined, who met or parted, what is gone or new. A conversation that begins anew is told only how the field stands."
+  uses: [battle-lieutenant.words-answered, battle-talk.what-felled-them]
+  note: "My yes of Jan 1, 2027, in the command center's chat: \"You can install the new version for my game\". It stood in the contract from the beginning, but until 0.46.0 nothing was ever told."
+- id: battle-lieutenant.hidden-not-new
+  kind: rule
+  says: Enemies whom the game hid from me until the fight began are not told as new or as joined when they are first seen.
+  uses: [battle-lieutenant.told-changes, battle-lieutenant.hidden-enemy]
+  note: "Settled by the lieutenant's chat on Jan 1, 2027."
 - id: battle-lieutenant.my-numbers
   kind: rule
   says: My lieutenant is told for each of my formations the number I know it by. A group with a number in my words is the formation with that number, whatever its name in the tables.

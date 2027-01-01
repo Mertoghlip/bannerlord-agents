@@ -744,6 +744,11 @@
   "on": "2026-12-25",
   "text": "600c1c11301d0803"
  },
+ "battle-lieutenant.hidden-not-new": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "de948bdc87ba032c"
+ },
  "battle-lieutenant.i-fall": {
   "by": "owner",
   "on": "2026-12-25",
@@ -989,6 +994,16 @@
   "on": "2026-12-26",
   "text": "e25cd37be5acf91c"
  },
+ "battle-lieutenant.place-late": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "e96399a70bb321e5"
+ },
+ "battle-lieutenant.place-or-order": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "d1aa04780d94533c"
+ },
  "battle-lieutenant.raw-keys": {
   "by": "lieutenant",
   "on": "2026-12-25",
@@ -1063,6 +1078,11 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "3d942f2796806bbd"
+ },
+ "battle-lieutenant.told-changes": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "24bf1a9e772d8f73"
  },
  "battle-lieutenant.typed-alone": {
   "by": "lieutenant",
