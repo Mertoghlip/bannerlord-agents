@@ -375,10 +375,10 @@
   note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
 - id: mods.new-men-room
   kind: rule
-  says: In the open a stack needs dry ground inside the field that can be walked to its formation, away from every enemy. Without it the stack comes to the side or farther back, and at last at the army's old place.
-  uses: [mods.new-men-behind, mods.new-men-enemy-near, mods.new-men-back]
+  says: In the open a stack needs dry ground inside the field, walkable from its formation, with no enemy near and no body of them on the way. It looks behind, to the sides and farther back, then once more with enemies allowed nearer.
+  uses: [mods.new-men-behind, mods.new-men-enemy-near, mods.new-men-enemy-close, mods.new-men-body, mods.new-men-back]
   because: [mods.new-men-place]
-  note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
+  note: "My yes on Jan 1, 2027, ticket E4: \"You can install the new version for my game\". Before, one single enemy near the way refused a spot: in the melee of Dec 31, 2026, 10:02, that and the lack of room sent 182 of my 1,157 new men and 880 of the enemy's 2,181 to the old place."
 - id: mods.new-men-inside
   kind: rule
   says: "A defender's new man in a storm never comes outside the ground his side still holds: not outside the walls, not beyond the enemy, not at the castle's old place."
@@ -392,10 +392,10 @@
   note: The command center's reading of my words, Dec 30, 2026.
 - id: mods.new-men-camp
   kind: rule
-  says: In a storm every new man of the attackers comes at the siege camp's place, however far his formation has got. He still joins the formation in which a man of his kind fell.
+  says: In a storm every new man of the attackers comes at the siege camp, however far his formation has got, and joins the formation in which a man of his kind fell. On a map without a camp outside the walls he comes where they stood at the start.
   uses: [mods.new-men-into]
   because: [mods.new-men-storm]
-  note: The command center's reading of my words, Dec 30, 2026.
+  note: "The command center's reading of my words, Dec 30, 2026. The last sentence came with ticket E4, Jan 1, 2027: one castle map may lack its camp marks in a storm (vlandia_castle_005a, four castles)."
 - id: mods.new-men-gone
   kind: rule
   says: A formation that lost its last man is gone. Its open places go to the nearest formation of its kind. If none of that kind stands, a few join their nearest kin, and many form up anew behind the nearest formation of their side.
@@ -446,7 +446,7 @@
   note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
 - id: mods.new-men-enemy-near
   kind: setting
-  says: In the open no new man comes nearer to an enemy than this.
+  says: In the open a stack looks first for a place with no enemy nearer than this.
   value: 20
   min: 0
   max: 100
@@ -454,7 +454,7 @@
   note: Settled by the chat for my own game on Dec 30, 2026, in the plan I said yes to.
 - id: mods.new-men-back
   kind: setting
-  says: How far back a stack in the open may come before it goes to the army's old place.
+  says: How far back a stack in the open may come.
   value: 75
   min: 15
   max: 300
@@ -490,3 +490,56 @@
   uses: [mods.new-men-nobody]
   because: [mods.new-men-storm]
   note: "Settled by the chat for my own game on Dec 30, 2026; the command center reads my words the same way: without a man inside there is no perimeter left to break. The game calls a side beaten after four seconds without a standing man (BattleEndLogic), even with thousands waiting."
+- id: mods.new-men-one-by-one
+  kind: rule
+  says: "Where no stack finds room in the open, its men come one at a time: as near beside the last ranks of their formation as their side still holds the ground, else in among them."
+  uses: [mods.new-men-room]
+  because: [mods.new-men-replace]
+  note: "My yes on Jan 1, 2027, ticket E4: \"You can install the new version for my game\". The same search as for defenders in a storm, on any dry walking ground inside the field."
+- id: mods.new-men-old-place
+  kind: rule
+  says: When not even one man finds room in the open, the stack waits and is tried again every second. Only after a while without any room does it come at the army's old place.
+  uses: [mods.new-men-one-by-one, mods.new-men-room-wait]
+  because: [mods.new-men-replace, mods.new-men-place]
+  note: "My yes on Jan 1, 2027, ticket E4: \"You can install the new version for my game\". So the old place is a rare exception. When nobody of the side stands any more, mods.new-men-nobody-stands holds and nobody waits."
+- id: mods.new-men-walking
+  kind: rule
+  says: A new man who still walks up to his formation in the open doesn't count for its last rank. So a trail of them never pulls the next stack away from the fight.
+  uses: [mods.new-men-behind]
+  because: [mods.new-men-replace]
+  note: "My yes on Jan 1, 2027, ticket E4: \"You can install the new version for my game\". He counts from the moment he has caught up with the last rank, at the latest two minutes after he came."
+- id: mods.new-men-anew
+  kind: rule
+  says: A formation of mine that forms up anew is mine to command, unless the game's AI led it before. It charges or follows when the formation beside it does, else it holds where it stands.
+  uses: [mods.new-men-gone]
+  because: [mods.new-men-storm]
+  note: Built on Dec 30, 2026, on the page since Jan 1, 2027. The game hands every formation that lost its last man to its AI, which could have led the new men out of a last stand. Nothing changes for the enemy and for allies.
+- id: mods.new-men-list
+  kind: rule
+  says: The list of a battle's stacks says for each one how its place was found, how long it waited for room, and why each spot before it was refused.
+  uses: [mods.new-men-room, mods.new-men-old-place]
+  note: "My yes on Jan 1, 2027, ticket E4: \"You can install the new version for my game\". The file new_men_<date>_<time>.csv beside the log; the reasons are edge, enemy, line, way, water, full."
+- id: mods.new-men-enemy-close
+  kind: setting
+  says: At its second look a stack in the open takes a place with no enemy nearer than this.
+  value: 10
+  min: 0
+  max: 100
+  unit: metres
+  note: "My yes on Jan 1, 2027, ticket E4: \"You can install the new version for my game\"."
+- id: mods.new-men-body
+  kind: setting
+  says: So many enemies together near the way to a spot put it behind their line. Fewer have only broken through.
+  value: 8
+  min: 1
+  max: 100
+  unit: men
+  note: "My yes on Jan 1, 2027, ticket E4: \"You can install the new version for my game\". Together: on twelve metres of the way, no more than eight to either side of it."
+- id: mods.new-men-room-wait
+  kind: setting
+  says: So long a stack in the open waits for room before it goes to the army's old place.
+  value: 10
+  min: 0
+  max: 120
+  unit: seconds
+  note: "My yes on Jan 1, 2027, ticket E4: \"You can install the new version for my game\"."

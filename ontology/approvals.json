@@ -7504,15 +7504,25 @@
   "on": "2026-12-26",
   "text": "6c28d7622f5002a1"
  },
+ "mods.new-men-anew": {
+  "by": "my-game",
+  "on": "2027-01-01",
+  "text": "925c470e43a53034"
+ },
  "mods.new-men-back": {
   "by": "command-center",
-  "on": "2026-12-30",
-  "text": "6f80acc9ca17667d"
+  "on": "2027-01-01",
+  "text": "2d48e21201e05a78"
  },
  "mods.new-men-behind": {
   "by": "my-game",
   "on": "2026-12-30",
   "text": "6737a2b0432ab8c5"
+ },
+ "mods.new-men-body": {
+  "by": "command-center",
+  "on": "2027-01-01",
+  "text": "e66b0c2d0905f4c3"
  },
  "mods.new-men-by-side": {
   "by": "command-center",
@@ -7521,8 +7531,8 @@
  },
  "mods.new-men-camp": {
   "by": "my-game",
-  "on": "2026-12-30",
-  "text": "a5a1a0131c7d5f6e"
+  "on": "2027-01-01",
+  "text": "98d8fd322abd4984"
  },
  "mods.new-men-castle-room": {
   "by": "my-game",
@@ -7534,10 +7544,15 @@
   "on": "2026-12-30",
   "text": "6f7f47d73d4c9d06"
  },
+ "mods.new-men-enemy-close": {
+  "by": "command-center",
+  "on": "2027-01-01",
+  "text": "33e4931eacfdc92f"
+ },
  "mods.new-men-enemy-near": {
   "by": "command-center",
-  "on": "2026-12-30",
-  "text": "43fde8c010ce9958"
+  "on": "2027-01-01",
+  "text": "6cc1fbc50e69b834"
  },
  "mods.new-men-enough": {
   "by": "command-center",
@@ -7574,6 +7589,11 @@
   "on": "2026-12-30",
   "text": "75330352a6a7241f"
  },
+ "mods.new-men-list": {
+  "by": "my-game",
+  "on": "2027-01-01",
+  "text": "c855eb41b5029cba"
+ },
  "mods.new-men-mine": {
   "by": "command-center",
   "on": "2026-12-30",
@@ -7594,6 +7614,16 @@
   "on": "2026-12-30",
   "text": "5f8a425af3ee3c53"
  },
+ "mods.new-men-old-place": {
+  "by": "my-game",
+  "on": "2027-01-01",
+  "text": "66105c1c24fad558"
+ },
+ "mods.new-men-one-by-one": {
+  "by": "my-game",
+  "on": "2027-01-01",
+  "text": "40174f3e5e6deed3"
+ },
  "mods.new-men-order": {
   "by": "command-center",
   "on": "2026-12-30",
@@ -7605,14 +7635,19 @@
   "text": "30a790a3dc4c8384"
  },
  "mods.new-men-replace": {
-  "by": "command-center",
-  "on": "2026-12-30",
+  "by": "my-game",
+  "on": "2027-01-01",
   "text": "1cc7b10f9f49e396"
  },
  "mods.new-men-room": {
   "by": "my-game",
-  "on": "2026-12-30",
-  "text": "0a08ec59cd5c902c"
+  "on": "2027-01-01",
+  "text": "a77d58164eb11004"
+ },
+ "mods.new-men-room-wait": {
+  "by": "command-center",
+  "on": "2027-01-01",
+  "text": "e2ca7c5983e94b77"
  },
  "mods.new-men-stack": {
   "by": "my-game",
@@ -7620,8 +7655,8 @@
   "text": "dacfc57571de434a"
  },
  "mods.new-men-storm": {
-  "by": "command-center",
-  "on": "2026-12-30",
+  "by": "my-game",
+  "on": "2027-01-01",
   "text": "3c6161d9436d1a56"
  },
  "mods.new-men-switch": {
@@ -7633,6 +7668,11 @@
   "by": "command-center",
   "on": "2026-12-30",
   "text": "240804b708bb514b"
+ },
+ "mods.new-men-walking": {
+  "by": "my-game",
+  "on": "2027-01-01",
+  "text": "d3f08217bf68213f"
  },
  "mods.open-place": {
   "by": "command-center",
