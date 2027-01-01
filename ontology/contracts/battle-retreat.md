@@ -138,6 +138,8 @@ internal static class BattleSaved
   5. `Grasha is dead, and somebody else leads that party now.`, one sentence for each such party.
   6. `The army breaks up, for its leader is dead.`: a party that led the army and whose lord is dead, whoever takes over. Else `The army breaks up, for nothing is left of its leader's party.`: one that led it and is beaten.
 
+On my screen (battle-retreat.on-my-screen), in yellow, each once when it happens: `The enemy's whole army retreats.`, and when that is called off while the battle is still open `The enemy's army no longer retreats.` After the result nothing.
+
 `over.json` has `saved`: what `Told` gave, null when no retreat was made in the open. The look back has it under HOW IT ENDED, after the retreat.
 
 In `battle.txt`: `battle_retreat_open` (on; `an army that attacks me in the open may retreat, and what is left of it stays on the map`) and `battle_retreat_rest` (12, 0 to 72; contract retreat-rest).

@@ -34,7 +34,7 @@ internal enum BattleActs { Neither, Marches, Attacks, Retreats }
 internal enum BattleStanding { Fights, Moves, Stands, Idle }
 internal sealed class BattleIdle
 {
-    internal BattleIdle(double after = 180, double losses = 0.02, double share = 0.25, double retreat = 0.75);
+    internal BattleIdle(double after = 60, double losses = 0.02, double share = 0.25, double retreat = 0.75);
     /// At each look. men: the agent's on the field; attacking, marching, retreating: those of them in formations that do so (one that attacks counts as attacking only);
     /// mine: all my men in this battle, those still to come included; lost: how many of mine have fallen or fled so far. -1: not known.
     internal BattleStanding Look(double t, int men, int attacking, int marching, int retreating, int mine, int lost);
@@ -57,7 +57,7 @@ internal sealed class BattleWaits { public string For; public double Seconds; } 
 internal enum BattleAsked { NotAsked, Acts, Marches, Waits, ToldAgain, HandOver }
 internal sealed class BattleAsking
 {
-    internal BattleAsking(bool mayRetreat, double waitMost = 180, int waitsMost = 2, double again = 60);
+    internal BattleAsking(bool mayRetreat, double waitMost = 60, int waitsMost = 1, double again = 60);
     /// At each look, after BattleIdle. quiet: nothing may be asked now (the game's AI leads, a full retreat stands, the battle is decided). idleFor: BattleIdle.For. Gives the cause of a wake, each once; null: none.
     internal string Look(double t, BattleStanding stand, bool quiet, double idleFor);
     /// The answer to a wake that asked never came: the next look gives the same cause once more.
@@ -76,7 +76,7 @@ internal sealed class BattleAsking
 | `Idle`, nothing asked yet, not quiet | `Look` gives cause A once |
 | an answer to it attacks or retreats | `Acts`; what was asked is closed. At the next look at which it is `Idle`, cause A comes anew |
 | it waits as it may, and fewer than `waitsMost` waits so far | `Waits`; when its time is up and it is still `Idle`, `Look` gives cause B once |
-| the same with more seconds than `waitMost` | `Waits` for `waitMost`; `Told`: `you may wait 180 s at most: you are asked again then` |
+| the same with more seconds than `waitMost` | `Waits` for `waitMost`; `Told`: `you may wait 60 s at most: you are asked again then` |
 | it only marches nearer, and fewer than `waitsMost` waits so far | `Marches`: it uses up one wait, and what was asked is closed. With a wait of its own that is allowed it is `Waits`, and one is used up |
 | it does neither, or a wait or a march of it isn't allowed any more | `ToldAgain`; `Told` as below; after `again` seconds, once it is `Idle`, `Look` gives cause C once |
 | the answer to cause C does neither, waits, or only marches nearer | `HandOver` |
@@ -89,7 +89,7 @@ internal sealed class BattleAsking
 An answer that acts leaves the count as it is. A march in an answer that wasn't asked uses up nothing.
 
 The causes, with the numbers of the case:
-- A: `you are the attacker, and for 180 s there was no attack: attack, or retreat`
+- A: `you are the attacker, and for 60 s there was no attack: attack, or retreat`
 - B: `your wait is over ("the new men"): attack, or retreat`
 - C: `still no attack and no retreat: if this answer brings neither, the game's own AI takes your army over`
 
@@ -116,10 +116,10 @@ In `battle.txt`, read as each battle opens:
 | Key | What | As it comes | Limits |
 |---|---|---|---|
 | `battle_attack` | the enemy's agent is asked for an attack or a retreat when it stands idle as the attacker | on | on, off |
-| `battle_attack_idle` | seconds without an attack after which it is asked | 180 | 60 to 900 |
+| `battle_attack_idle` | seconds without an attack after which it is asked | 60 | 60 to 900 |
 | `battle_attack_losses` | percent of all my men that must be lost in that time for it not to count as idle | 2 | 1 to 20 |
-| `battle_attack_wait` | seconds one wait may last | 180 | 30 to 600 |
-| `battle_attack_waits` | waits between two attacks | 2 | 0 to 10 |
+| `battle_attack_wait` | seconds one wait may last | 60 | 30 to 600 |
+| `battle_attack_waits` | waits between two attacks | 1 | 0 to 10 |
 
 The other four (`enough_men` 25, `retreat_men` 75, `nearer` 20, `asks_again` 60) are fixed in the code. With `battle_attack = off` everything the agent reads, and all that happens, is word for word as it was before this part.
 
@@ -131,4 +131,6 @@ The other four (`enough_men` 25, `retreat_men` 75, `nearer` 20, `asks_again` 60)
 - When an answer is weighed, contact doesn't count for a formation that its order leads away: `fall back`, `retreat`, or a place farther from the enemy than it stands.
 - An answer that comes then is weighed before anything of it is carried out: what its orders would come to for the formations as they stand, by the same rules. The written orders it brings are kept first, for one of its orders may go by them, and men it moves count in the formation they would go to, also in one that isn't there yet. `Neither`: nothing else of it is carried out, and it is told `the game's own AI leads your army until an answer attacks or retreats; this one did neither, and nothing of it was carried out`.
 - After it leads again the idling begins anew.
+- Since Jan 1, 2027 (ticket B29) the usual numbers are 60 s, one wait, 60 s; before that 180 s, two waits, 180 s. They are the defaults of `BattleOptions`, `BattleAttackNumbers`, `BattleIdle` and `BattleAsking` alike.
+- The attacker's part of the instructions has after its first point one more sentence (battle-attack.luring-idle): `Pulling back and standing until they come counts as standing idle, not as preparing an attack.` With one wait it reads `There can be one such wait until you attack again, ...`, with more `There can be 2 such waits until you attack again, ...`.
 - The log, each when it happens: `the battle agent: as the attacker it stood 181 s without an attack (412 s); it is asked`, `... it waits 120 s for "the new men" (1 of 2)`, `... it neither attacked nor retreated; it is asked once more in 60 s`, `... it neither attacked nor retreated a second time: the game's AI takes the army over (540 s)`.

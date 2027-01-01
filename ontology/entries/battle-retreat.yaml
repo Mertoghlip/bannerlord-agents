@@ -131,6 +131,11 @@
   says: When a retreat becomes a full one without an order, because the last formation that stood has fallen, the agent is woken for it. It is told that no new men come until one of those that run gets another order.
   uses: [battle-retreat.full, battle-retreat.called-off]
   note: Settled by the battle agent's chat on Dec 28, 2026, after a reader's finding.
+- id: battle-retreat.on-my-screen
+  kind: rule
+  says: "When the enemy's whole army begins such a retreat, a line on my screen says so, and another when it is called off. They say nothing of men still to come, nor why."
+  uses: [battle-retreat.full, battle-word.not-for-me]
+  note: "Ticket B28, from the battle at the bridge on Dec 31, 2026: it retreated, and only the log said so."
 - id: battle-retreat.told-after
   kind: rule
   says: "After the battle the agent is told of its full retreat: from when on, when the battle was declared decided, how many got off the field, fell on the way and never came in, and what of its army is left. The log says the same."

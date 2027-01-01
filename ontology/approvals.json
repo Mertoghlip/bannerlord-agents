@@ -111,8 +111,8 @@
  },
  "battle-attack.idle-after": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "d5fed27a8085ebf1"
+  "on": "2027-01-01",
+  "text": "986213c3e02ccb3d"
  },
  "battle-attack.idle-losses": {
   "by": "battle-agent",
@@ -128,6 +128,11 @@
   "by": "battle-agent",
   "on": "2026-12-30",
   "text": "e3f2938ad7e0704c"
+ },
+ "battle-attack.luring-idle": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "5a726ef0e63a3799"
  },
  "battle-attack.march-is-wait": {
   "by": "battle-agent",
@@ -196,13 +201,13 @@
  },
  "battle-attack.wait-most": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "37f70ea503854199"
+  "on": "2027-01-01",
+  "text": "fe44bced47177ffe"
  },
  "battle-attack.waits-most": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "8fe23a83f6986ce2"
+  "on": "2027-01-01",
+  "text": "dd99165ddba1eb77"
  },
  "battle-forming.captain-stays": {
   "by": "battle-agent",
@@ -679,6 +684,26 @@
   "on": "2026-12-27",
   "text": "a012a38e7fc290f3"
  },
+ "battle-lieutenant.crossing-marked": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "e03f54a5761d3763"
+ },
+ "battle-lieutenant.crossing-my-words": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "7a01e9aaab37f664"
+ },
+ "battle-lieutenant.crossing-said": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "ba0ab9bde82efec2"
+ },
+ "battle-lieutenant.crossing-sides": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "f9f293546f2eb0d8"
+ },
  "battle-lieutenant.decided": {
   "by": "owner",
   "on": "2026-12-25",
@@ -738,6 +763,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "600c1c11301d0803"
+ },
+ "battle-lieutenant.hidden-not-new": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "de948bdc87ba032c"
  },
  "battle-lieutenant.i-fall": {
   "by": "owner",
@@ -984,6 +1014,16 @@
   "on": "2026-12-26",
   "text": "e25cd37be5acf91c"
  },
+ "battle-lieutenant.place-late": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "e96399a70bb321e5"
+ },
+ "battle-lieutenant.place-or-order": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "d1aa04780d94533c"
+ },
  "battle-lieutenant.raw-keys": {
   "by": "lieutenant",
   "on": "2026-12-25",
@@ -1058,6 +1098,11 @@
   "by": "owner",
   "on": "2026-12-25",
   "text": "3d942f2796806bbd"
+ },
+ "battle-lieutenant.told-changes": {
+  "by": "lieutenant",
+  "on": "2027-01-01",
+  "text": "24bf1a9e772d8f73"
  },
  "battle-lieutenant.typed-alone": {
   "by": "lieutenant",
@@ -1794,6 +1839,81 @@
   "on": "2026-12-25",
   "text": "1837140f94230e1b"
  },
+ "battle-picture.crossing": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "f310c487b9d1aff0"
+ },
+ "battle-picture.crossing-abreast": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "c96b9d8c9775aef5"
+ },
+ "battle-picture.crossing-detour": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "126524c99b4ee217"
+ },
+ "battle-picture.crossing-drawn": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "97f49a34d8c58ec6"
+ },
+ "battle-picture.crossing-ground": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "c0621147a85fea14"
+ },
+ "battle-picture.crossing-measured": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "4cea62ecccf20fc5"
+ },
+ "battle-picture.crossing-narrow": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "974e86016bd7fbcc"
+ },
+ "battle-picture.crossing-no-kind": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "b6ae5330ce5eff34"
+ },
+ "battle-picture.crossing-only": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "01cb4c8724a8601a"
+ },
+ "battle-picture.crossing-place": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "9191a4e301347840"
+ },
+ "battle-picture.crossing-rocks": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "f1e066d989efb751"
+ },
+ "battle-picture.crossing-room": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "fc5bddfa4686fbab"
+ },
+ "battle-picture.crossing-split": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "ac8c5a8227c36896"
+ },
+ "battle-picture.crossings-most": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "da11eacd671bc1d6"
+ },
+ "battle-picture.crossings-told": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "a9f844d9ce3ba91f"
+ },
  "battle-picture.edges-numbered": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1959,6 +2079,16 @@
   "on": "2026-12-25",
   "text": "50c9e3eb4f9d72e0"
  },
+ "battle-picture.zone-while-placing": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "ca65cdb959f3a1bc"
+ },
+ "battle-placing.as-i-can": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "1f3618be5c2b6e81"
+ },
  "battle-placing.at-once": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -2018,6 +2148,16 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "2a1203788e723e98"
+ },
+ "battle-placing.none-told": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "626253ac41ecf0ee"
+ },
+ "battle-placing.order-first": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "8f87004274d280fc"
  },
  "battle-placing.places": {
   "by": "battle-agent",
@@ -2083,6 +2223,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "7b4bfec2e827cc4c"
+ },
+ "battle-placing.unused-told": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "1eb5cb16436972fb"
  },
  "battle-placing.wait-least": {
   "by": "battle-agent",
@@ -2368,6 +2513,11 @@
   "by": "battle-agent",
   "on": "2026-12-30",
   "text": "ec59c4a9136de918"
+ },
+ "battle-retreat.on-my-screen": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "0cf47b44276aa82e"
  },
  "battle-retreat.open-to-the-death": {
   "by": "battle-agent",
@@ -4099,6 +4249,11 @@
   "on": "2026-12-25",
   "text": "ff8254cf724955f7"
  },
+ "battle-spots.width-asked": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "dcbd7224f3a1ae0c"
+ },
  "battle-spots.within": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -4552,7 +4707,7 @@
  "battle-word.named-lords": {
   "by": "battle-agent",
   "on": "2027-01-01",
-  "text": "796e87e32d4b490a"
+  "text": "efc4a4bc80da1e71"
  },
  "battle-word.no-file": {
   "by": "battle-agent",
@@ -7349,15 +7504,25 @@
   "on": "2026-12-26",
   "text": "6c28d7622f5002a1"
  },
+ "mods.new-men-anew": {
+  "by": "my-game",
+  "on": "2027-01-01",
+  "text": "925c470e43a53034"
+ },
  "mods.new-men-back": {
   "by": "command-center",
-  "on": "2026-12-30",
-  "text": "6f80acc9ca17667d"
+  "on": "2027-01-01",
+  "text": "2d48e21201e05a78"
  },
  "mods.new-men-behind": {
   "by": "my-game",
   "on": "2026-12-30",
   "text": "6737a2b0432ab8c5"
+ },
+ "mods.new-men-body": {
+  "by": "command-center",
+  "on": "2027-01-01",
+  "text": "e66b0c2d0905f4c3"
  },
  "mods.new-men-by-side": {
   "by": "command-center",
@@ -7366,8 +7531,8 @@
  },
  "mods.new-men-camp": {
   "by": "my-game",
-  "on": "2026-12-30",
-  "text": "a5a1a0131c7d5f6e"
+  "on": "2027-01-01",
+  "text": "98d8fd322abd4984"
  },
  "mods.new-men-castle-room": {
   "by": "my-game",
@@ -7379,10 +7544,15 @@
   "on": "2026-12-30",
   "text": "6f7f47d73d4c9d06"
  },
+ "mods.new-men-enemy-close": {
+  "by": "command-center",
+  "on": "2027-01-01",
+  "text": "33e4931eacfdc92f"
+ },
  "mods.new-men-enemy-near": {
   "by": "command-center",
-  "on": "2026-12-30",
-  "text": "43fde8c010ce9958"
+  "on": "2027-01-01",
+  "text": "6cc1fbc50e69b834"
  },
  "mods.new-men-enough": {
   "by": "command-center",
@@ -7419,6 +7589,11 @@
   "on": "2026-12-30",
   "text": "75330352a6a7241f"
  },
+ "mods.new-men-list": {
+  "by": "my-game",
+  "on": "2027-01-01",
+  "text": "c855eb41b5029cba"
+ },
  "mods.new-men-mine": {
   "by": "command-center",
   "on": "2026-12-30",
@@ -7439,6 +7614,16 @@
   "on": "2026-12-30",
   "text": "5f8a425af3ee3c53"
  },
+ "mods.new-men-old-place": {
+  "by": "my-game",
+  "on": "2027-01-01",
+  "text": "66105c1c24fad558"
+ },
+ "mods.new-men-one-by-one": {
+  "by": "my-game",
+  "on": "2027-01-01",
+  "text": "40174f3e5e6deed3"
+ },
  "mods.new-men-order": {
   "by": "command-center",
   "on": "2026-12-30",
@@ -7450,14 +7635,19 @@
   "text": "30a790a3dc4c8384"
  },
  "mods.new-men-replace": {
-  "by": "command-center",
-  "on": "2026-12-30",
+  "by": "my-game",
+  "on": "2027-01-01",
   "text": "1cc7b10f9f49e396"
  },
  "mods.new-men-room": {
   "by": "my-game",
-  "on": "2026-12-30",
-  "text": "0a08ec59cd5c902c"
+  "on": "2027-01-01",
+  "text": "a77d58164eb11004"
+ },
+ "mods.new-men-room-wait": {
+  "by": "command-center",
+  "on": "2027-01-01",
+  "text": "e2ca7c5983e94b77"
  },
  "mods.new-men-stack": {
   "by": "my-game",
@@ -7465,8 +7655,8 @@
   "text": "dacfc57571de434a"
  },
  "mods.new-men-storm": {
-  "by": "command-center",
-  "on": "2026-12-30",
+  "by": "my-game",
+  "on": "2027-01-01",
   "text": "3c6161d9436d1a56"
  },
  "mods.new-men-switch": {
@@ -7478,6 +7668,11 @@
   "by": "command-center",
   "on": "2026-12-30",
   "text": "240804b708bb514b"
+ },
+ "mods.new-men-walking": {
+  "by": "my-game",
+  "on": "2027-01-01",
+  "text": "d3f08217bf68213f"
  },
  "mods.open-place": {
   "by": "command-center",

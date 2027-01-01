@@ -15,6 +15,10 @@
   says: "As the attacker the agent is told so at the start and in each later conversation: I needn't come to it, waiting takes no field, it attacks or retreats, and what it does before an attack is there to prepare one."
   uses: [battle-attack.or-retreat, battle-retreat.told-at-start]
   note: "Gathering men, falling back and shooting are allowed as preparation. It is told facts and the rule, no advice."
+- id: battle-attack.luring-idle
+  kind: rule
+  says: "As the attacker it is told that pulling back and standing until I come counts as standing idle, not as preparing an attack."
+  uses: [battle-attack.told, battle-attack.idle]
 - id: battle-attack.not-known
   kind: rule
   says: Where the kind of battle or the agent's side in it isn't known, it isn't told that it is the attacker, nothing is asked of it for standing still, and it has no retreat.
@@ -51,11 +55,11 @@
 - id: battle-attack.idle-after
   kind: setting
   says: How long an attacker may stand idle before the agent is asked for an attack or a retreat.
-  value: 180
+  value: 60
   min: 60
   max: 900
   unit: seconds
-  note: Three minutes. In the battle at the bridge it stood behind its crest for seven.
+  note: "One minute since Jan 1, 2027. With three minutes and two waits of three it stood nine minutes before its first real attack on Dec 31, 2026."
 - id: battle-attack.idle-losses
   kind: setting
   says: The share of all my men in the battle that must fall or flee within that time for an attacker not to count as idle.
@@ -95,14 +99,14 @@
 - id: battle-attack.wait-most
   kind: setting
   says: How long one such wait may last.
-  value: 180
+  value: 60
   min: 30
   max: 600
   unit: seconds
 - id: battle-attack.waits-most
   kind: setting
   says: How many such waits there may be between two attacks.
-  value: 2
+  value: 1
   min: 0
   max: 10
   unit: waits

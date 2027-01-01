@@ -106,11 +106,92 @@
   says: The picture shows height, woods, water, bridges, ground men can't cross and the field's edge, each so that it can't be taken for another.
   uses: [battle-picture.ground-picture, battle-picture.wood-from, battle-picture.height-lines]
   because: [battle-picture.every-tree, battle-picture.painted-trees, battle-picture.walkable]
+- id: battle-picture.crossing
+  kind: term
+  says: "A crossing is a narrow piece of ground that men can walk on, with ground nobody can cross on both sides of it, that joins two wider pieces of the field: a bridge, a ford, a gap between rocks."
+- id: battle-picture.crossing-narrow
+  kind: setting
+  says: How wide such a piece may be at its narrowest to count as a crossing.
+  value: 40
+  min: 5
+  max: 200
+  unit: metres
+- id: battle-picture.crossing-detour
+  kind: setting
+  says: "How much farther men must have to go from one end of such a piece to the other, when no crossing may be used, for it to count as one. Where there is no other way at all it always counts."
+  value: 150
+  min: 0
+  max: 2000
+  unit: metres
+  note: "Else every rock that stands near a river would make a crossing of the gap between them."
+- id: battle-picture.crossing-rocks
+  kind: setting
+  says: How far across a piece of ground nobody can cross must be at least to make a crossing of the gap beside it. A smaller one, a single rock, makes none.
+  value: 30
+  min: 0
+  max: 200
+  unit: metres
+- id: battle-picture.crossing-ground
+  kind: rule
+  says: No more width is ever told than there is ground to stand on. What stands in a crossing, such as a pillar, is taken off its width.
+  uses: [battle-picture.crossing-measured]
+  note: "The tester's finding, settled with the command center on Jan 1, 2027."
+- id: battle-picture.crossing-split
+  kind: rule
+  says: What splits a way over more than half its length leaves two crossings, each told as another way to the same ground. So two bridges close together are never told as one.
+  uses: [battle-picture.crossing-ground, battle-picture.crossing-only, battle-picture.crossing-rocks]
+- id: battle-picture.crossings-told
+  kind: rule
+  says: "In the field both commanders, the enemy's and my lieutenant, are told of each crossing with their whole picture: where both ends lie, how long it is, and how wide at its narrowest. The enemy's hears it before it places its men."
+  uses: [battle-picture.crossing, battle-picture.crossing-narrow, battle-picture.crossing-detour, battle-talk.whole-picture, battle-words.place]
+  because: [battle-picture.walkable]
+  note: "From the second battle at the bridge, Dec 31, 2026. One rule for both sides, on the lieutenant's chat's advice: two that say the same would drift apart."
+- id: battle-picture.crossing-abreast
+  kind: rule
+  says: With the narrowest width they are told how many men fit abreast there, in a line and in a shield wall.
+  uses: [battle-picture.crossings-told]
+- id: battle-picture.crossing-only
+  kind: rule
+  says: They are told whether a crossing is the only way from one army's side of the field to the other's, or which others there are. When there is none at all, they are told that.
+  uses: [battle-picture.crossings-told]
+- id: battle-picture.crossings-most
+  kind: setting
+  says: How many crossings are told at most. Those nearest to the line straight ahead of one's own army as it stood at the start come first, never by where the enemy stands. The others are counted.
+  value: 5
+  min: 1
+  max: 20
+- id: battle-picture.crossing-measured
+  kind: rule
+  says: A crossing is measured on the map's own walking ground, in steps of about a metre, and across the way it runs, also when it lies aslant. No man of mine and no moment of the fight goes into it.
+  uses: [battle-picture.crossing]
+  because: [battle-picture.walkable, battle-picture.map-files]
+- id: battle-picture.crossing-no-kind
+  kind: rule
+  says: "The walking ground doesn't say whether a crossing is a bridge or a ford, so they are told only that men can walk there. Water stays not known."
+  uses: [battle-picture.crossing-measured, battle-picture.not-known]
+- id: battle-picture.crossing-drawn
+  kind: rule
+  says: Each crossing they are told of is marked on the picture with its name, so that ground nobody can cross never seems to run through it.
+  uses: [battle-picture.crossings-told, battle-picture.names-same, battle-picture.field-shows]
+- id: battle-picture.crossing-room
+  kind: rule
+  says: The battle room finds and measures the crossings once, while the battle loads, and hands them to the game. The game never looks for them in its own pictures. If that fails, the text says that crossings are not known.
+  uses: [battle-picture.crossing-measured, battle-picture.not-known]
+- id: battle-picture.crossing-place
+  kind: rule
+  says: The name of a crossing, and of each of its two ends, can stand in an order as a place. The near end is the one on the side where the army of the one who is told stood at the start.
+  uses: [battle-picture.crossings-told, battle-picture.crossing-room, battle-words.place]
+  note: "The ends count: to hold a bridge can mean on it or behind its end, and few have room on it. Words from the lieutenant's chat, Dec 31, 2026."
 - id: battle-picture.siege-shows
   kind: rule
   says: In a siege it also shows the walls with their towers, gates, breaches, ladders, siege towers, the ram, engines and archers' places, each as it stands at that moment.
   uses: [battle-picture.ground-picture]
   because: [battle-picture.wall-from-ground, battle-picture.states-from-game]
+- id: battle-picture.zone-while-placing
+  kind: rule
+  says: An army's zone is drawn only in the picture of a message before the fight, and only where its men can be set down. Once the fight has begun, or where nobody is set down, no picture shows one, neither the agent's nor my lieutenant's.
+  uses: [battle-picture.ground-picture, battle-placing.zone, battle-placing.none-told]
+  note: "Found by the lieutenant's chat on Dec 31, 2026: the zone was drawn all through the fight. Ticket B31."
 - id: battle-picture.armies-show
   kind: rule
   says: It shows every formation of both armies where it stands, with its name, its men, the way it faces and the way it moves.
