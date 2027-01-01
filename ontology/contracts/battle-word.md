@@ -92,7 +92,7 @@ internal sealed class BattleWordWho { public string Id, Kind, Name; public doubl
 internal sealed class BattleWordBook
 {
     internal const int Most = 12, Longest = 1000;       // battle-word.most, longest
-    internal sealed class Taken { public string Who, Status, Reason; }   // Status: "kept", "changed", "ended" or "refused"
+    internal sealed class Taken { public string Who, Status, Reason, Kind, For; }   // Status: "kept", "changed", "ended" or "refused"; Kind, For: whom a kept or changed one is for
     /// hours: the campaign's hour now. load, campaign, poke: written beside the word.
     internal Taken Take(JToken word, double hours, string load, string campaign, int poke, Func<string, BattleWordWho> who);
     /// The words in force at that hour: a finished list of finished words, which any thread may read and nobody changes.
@@ -100,7 +100,11 @@ internal sealed class BattleWordBook
     internal JArray Export(double hours);
     internal void Import(JArray kept, string campaign);  // null: none; what stood before is gone
     internal string Page(double hours);
+    /// The sentence of section 3 on the lords under orders against me; null for none. him: my name.
+    internal static string UnderOrders(string him, IEnumerable<BattleWordOrder> lords);
 }
+/// A lord whose order leads him at me now. Do: the order's name. Until: the hour until which it rests after a retreat, else NaN.
+internal sealed class BattleWordOrder { public string Lord, Name, Do; public double Until; }
 ```
 
 **Refused.** `Reason` is all of these that hold, in this order, joined with `; `:
@@ -112,7 +116,6 @@ internal sealed class BattleWordBook
 | `who` gives null | `"for": <id as written> is no lord of yours and no castle, town, village or spot your realm knows` |
 | `end`, and none stands for it | `no word of yours is in force for <who>` (alone) |
 | `say` is no text | `"say" must be text` |
-| `say` longer than `Longest` | `"say" has 1,240 characters, and 1,000 are the most` |
 | `losses_men` | `"losses_men" must be a whole number, 1 or more` |
 | `losses_percent` | `"losses_percent" must be a number from 1 to 99` |
 | `at_all_costs` | `"at_all_costs" must be true or false` |
@@ -120,6 +123,8 @@ internal sealed class BattleWordBook
 | `until` | `"until" must be a number of hours from now, above 0` |
 | none of `say`, `losses_men`, `losses_percent`, `at_all_costs` is given, and none of these four is at fault | `it says nothing: give "say", "losses_men", "losses_percent" or "at_all_costs"` |
 | `Most` stand already, and none of them has this `for` | `12 words of yours are in force, and that is the most: end one first ("end": true)` |
+
+A `say` longer than `Longest` is no fault (`battle-word.limits`): it is cut at the last space so that the text with ` (cut here)` behind it has at most `Longest` characters (without a space in its last half, right there), and the word stands with the cut text. What counts as its length is what is left once line breaks are spaces and the ends are trimmed.
 
 A refused word changes nothing: what stood for the same `for` stands on. Words whose time is up count neither as standing nor for `Most`.
 
@@ -134,6 +139,12 @@ One line for each word, as for a watch: in `receipts.log`, in the next message o
 - The status in capitals: `KEPT`, `CHANGED`, `ENDED`, `REFUSED`; then `Reason`, which ends with one full stop.
 - `Reason` for kept and changed: what stands now, its parts joined with `; `: the text in quotes; `at all costs, no retreat`, or `retreat once 3,000 men are lost`, `retreat once 40 percent of the men are lost`, `retreat once 3,000 men or 40 percent are lost`; `until <date>` or `until you change or end it`. If parts were left out: `. Nobody knows these parts, and they are left out: "losses", "why"`.
 - For kept and changed, last, when words of more than one kind (lord, place, realm) are in force now: `. Of several that fit a battle the one for its leading lord counts, then the one for its place, then the one for the realm`
+- When `say` was cut, right after what stands now: `. "say" had 1,240 characters, and 1,000 are the most: it was cut where "(cut here)" stands`. It comes before the parts nobody knows.
+- For kept and changed, at the very end, when lords of the realm are under orders against me just then (`battle-word.moves-nobody`, `named-lords`): `. A word moves nobody on the map. Under orders against <my name> now: Khamûl [lord_3_1] (engage), Uvatha [lord_3_4] (hunt, resting until Autumn 5, 1089, 14:00)`. In brackets stands the order's name as the agent writes it in `do`. They stand in the order of their names.
+  - Under orders against me is a lord whose order in force names my party, or one of the army I ride in, as its target and can attack (one that can only follow or watch me doesn't count), or whose move now leads him at one of these, to the relief of a place I besiege, to the siege of one I am in, or to raid a village I am at. That holds also while he shelters, buys food, helps another or rests after a retreat. Parties other than my own, and my siege or my being at a place, count only while that realm sees me.
+  - An order that is over, one of a lord who got another order in the same answer, or in an earlier one that still waits for the game's clock (`adjust`, `add`, `wages`, `boost`, `gift` and `grain` are none, for they leave his order in force), and a lord without an order of the agent's aren't named.
+  - A word for a lord names only him. Of the other words kept or changed in one answer the first names them all, and the later ones say nothing of it.
+  - Before the realm's first hour after a load nothing is said of it.
 - For ended: `ended, as you asked`.
 - A refused word is among `Not carried out from your last answer:` in the next message, as `word (Khamûl [lord_3_1]): <why>`. For that the war room's reader of refusals (`Room.Messages.cs`, `ReceiptRefusal`) learns the word `word`.
 - An answer with nothing but words in it isn't told as one that changes nothing.
