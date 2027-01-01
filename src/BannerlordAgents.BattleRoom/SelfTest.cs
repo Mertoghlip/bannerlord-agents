@@ -916,9 +916,9 @@ namespace BannerlordAgents.BattleRoom
             foreach (string n in BattleWritten.Names) Check(text.Contains(n), "the instructions name \"" + n + "\"");
             foreach (string n in BattleWritten.Functions.Keys) Check(text.Contains(n + "("), "the instructions name the function \"" + n + "\"");
             foreach (string d in new[] { "go", "charge", "advance", "fall back", "follow", "stop", "retreat", "storm", "hold side", "take back", "shoot from", "strike", "work", "leave", "rules" }) Check(text.Contains("\"" + d + "\""), "the instructions name the order \"" + d + "\"");
-            // only the agent that storms a castle or town is offered a retreat (battle-retreat.where-allowed); a stormed garrison's and the one in the open read that they fight to the end
+            // only an attacker in the open is offered a retreat (battle-retreat.where-allowed); a stormed garrison, whoever storms one and the others in the open read that they fight to the end
             string garrison = Room.Instructions("English", true);
-            Check(!text.Contains("fights to the end") && text.Contains("- \"retreat\": the men run") && text.Contains("reach the keep only by running away"), "the one that storms is offered \"retreat\"");
+            Check(!text.Contains("fights to the end") && text.Contains("- \"retreat\": the men run") && text.Contains("reach the keep only by running away"), "an attacker in the open is offered \"retreat\"");
             Check(text.Contains("Once the battle is declared lost nothing calls such a retreat off: your men run on, and nobody comes in any more."), "and reads that it can't be called off after the result");
             // the paragraph on its realm's word is the same for all: a word is given on the campaign map, where nobody knows yet which battle comes, and it can name losses at which to retreat
             bool Word(string l) => l.StartsWith("The agent that leads your realm on the campaign map can give you a word for a battle.");
@@ -930,8 +930,13 @@ namespace BannerlordAgents.BattleRoom
             Check(says.Length == 1 && says[0] == "- This battle is fought to the end: there is no \"retreat\" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves."
                 && !open.Contains("garrison") && !open.Contains("the keep") && !open.Contains("{{"), "in the open there is no \"retreat\" either: " + string.Join(" / ", says));
             Check(open.Contains("In a charge no shape limits the speed.") && open.Contains("stop: nothing.") && open.Contains("\"stop\" never ends by itself.") && Room.Instructions("English", true, true) == garrison, "what is read there is whole sentences too, and a garrison never may");
+            string stormer = Room.Instructions("English", storm: true);
+            says = stormer.Split('\n').Where(l => l.Contains("retreat", StringComparison.OrdinalIgnoreCase) && !Word(l)).ToArray();
+            Check(says.Length == 1 && says[0] == "- You lead the storm of a castle or town, and a storm is fought to the end. There is no \"retreat\" here: it isn't given, neither as an order nor as a next one nor in a written order, and the game's own AI gives a storm up neither. Men who panic still run by themselves."
+                && stormer.Contains("reach the keep only by running away") && !stormer.Contains("You command the garrison") && !stormer.Contains("{{") && stormer.Contains("In a charge no shape limits the speed.") && stormer.Contains("stop: nothing.") && Room.Instructions("English", true, storm: true) == garrison
+                && Room.Instructions("English", false, true, storm: true) == stormer, "who storms a castle or town has no \"retreat\" either: " + string.Join(" / ", says));
             Battle Of(string side, bool siege) => new Battle(NewRoot("side")) { About = new JObject { ["side"] = side, ["siege"] = siege } };
-            Check(Role.Enemy.Instructions("English", Of("defender", true)) == garrison && Role.Enemy.Instructions("English", Of("attacker", true)) == text && Role.Enemy.Instructions("English", Of("defender", false)) == open && Role.Enemy.Instructions("English", Of("attacker", false)) == open
+            Check(Role.Enemy.Instructions("English", Of("defender", true)) == garrison && Role.Enemy.Instructions("English", Of("attacker", true)) == stormer && !Of("attacker", true).MayRetreat && Role.Enemy.Instructions("English", Of("defender", false)) == open && Role.Enemy.Instructions("English", Of("attacker", false)) == open
                 && LieutenantRole.One.Instructions("English", Of("defender", true)) == LieutenantRole.One.Instructions("English"), "each reads what holds in its battle, and my lieutenant what he always did");
             Retreats();
             LeftOnTheMap();
@@ -953,7 +958,8 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>Which battles allow a retreat, what is told of it at the start and afterwards, and when the whole army retreats (contract battle-retreat).</summary>
         private static void Retreats()
         {
-            Check(BattleRetreat.Not(BattleKinds.Storm, "attacker", true) == null && BattleRetreat.Not(BattleKinds.Storm, "defender", true) == BattleGarrison.NoRetreat && BattleRetreat.Not(null, null, true) == BattleGarrison.NoRetreat, "who storms may retreat, whoever holds the walls not");
+            Check(BattleRetreat.Not(BattleKinds.Storm, "attacker", true) == BattleRetreat.InAStorm && BattleRetreat.Not(null, "Attacker", true) == BattleRetreat.InAStorm && BattleRetreat.Not(BattleKinds.Storm, "attacker", true, false) == BattleRetreat.InAStorm
+                && BattleRetreat.Not(BattleKinds.Storm, "defender", true) == BattleGarrison.NoRetreat && BattleRetreat.Not(null, null, true) == BattleGarrison.NoRetreat, "a storm is fought to the end by both sides");
             Check(new[] { BattleKinds.Field, BattleKinds.Village, BattleKinds.Camp }.All(k => BattleRetreat.Not(k, "Attacker", false) == null && BattleRetreat.Not(k, "defender", false) == BattleRetreat.InTheOpen && BattleRetreat.Not(k, "attacker", false, false) == BattleRetreat.InTheOpen)
                 && BattleRetreat.Not(BattleKinds.Sally, "attacker", false) == BattleRetreat.WithAGarrison && BattleRetreat.Not(BattleKinds.Sally, "defender", false) == BattleRetreat.InTheOpen
                 && BattleRetreat.Not("something", "attacker", false) == BattleRetreat.InTheOpen && BattleRetreat.Not(null, null, false) == BattleRetreat.InTheOpen, "in the open the attacker may, but not beside a garrison, nor where it isn't known");
@@ -961,7 +967,7 @@ namespace BannerlordAgents.BattleRoom
             Check(!BattleRetreat.Cut(chain, null) && BattleRetreat.Cut(chain, BattleRetreat.InTheOpen) && chain.Then.Then == null && !BattleRetreat.Cut(chain, BattleRetreat.InTheOpen), "a retreat that was to follow is left out with all behind it, and only where there is none");
             string storm = BattleRetreat.Means(BattleKinds.Storm, "attacker", true), held = BattleRetreat.Means(BattleKinds.Storm, "defender", true), field = BattleRetreat.Means(BattleKinds.Field, "defender", false);
             const string you = "You are the attacker: your side came to fight, and the other side needn't come to you. Waiting takes no field.", either = you + " You attack and try to take the field, or you retreat. ", only = you + " You attack and try to take the field. ";
-            Check(storm.StartsWith(either + "Here you may retreat.") && held.StartsWith("This battle is fought to the end: a garrison has no \"retreat\".") && field.StartsWith("This battle is fought to the end: there is no \"retreat\" here."), "what is told by the kind of battle");
+            Check(storm == only + "This battle is fought to the end: a storm has no \"retreat\", and the game's own AI gives it up neither. " + BattleRetreat.StormLost && held.StartsWith("This battle is fought to the end: a garrison has no \"retreat\".") && field.StartsWith("This battle is fought to the end: there is no \"retreat\" here."), "what is told by the kind of battle");
             string open = BattleRetreat.Means(BattleKinds.Field, "attacker", false);
             Check(open.StartsWith(either + "Take the field, and it is yours: the beaten army is gone from the map, and its lords are caught or without a party. Here you may retreat. When your whole army has retreated, the battle is lost") && BattleRetreat.Means(BattleKinds.Field, "attacker", false, true, false) == open.Substring(either.Length)
                 && BattleRetreat.Means(BattleKinds.Field, "attacker", false, false) == only + field && BattleRetreat.Means(BattleKinds.Field, "attacker", false, false, false) == field, "the attacker in the open, and with each switch off");
@@ -1279,6 +1285,9 @@ namespace BannerlordAgents.BattleRoom
             foreach (string text in new[] { Room.Instructions("English"), Room.Instructions("English", true), Room.Instructions("English", false, false) })
                 Check(text.Contains("your general fallen, the losses that your realm's word names, an order that ended") && text.Contains("summary.\n\nThe agent that leads your realm on the campaign map can give you a word for a battle.") && text.Contains("\n \"against_word\": \"<only when you go against your realm's word: why>\",\n \"note\""),
                     "every commander's instructions speak of it");
+            string storms = Room.Instructions("English", storm: true);
+            Check(storms.Contains("your general fallen, an order that ended") && storms.Contains("It binds you like an order. There is no \"retreat\" in this battle: where the word speaks of one, that doesn't hold. Whenever you go") && storms.Contains("for as long as the order stands. Before the field's edge the order ends, and right at the edge it isn't given.\n")
+                  && !storms.Contains("{{") && !storms.Contains("losses at which to retreat") && Room.Instructions("English").Contains("for as long as the order stands. At the field's edge this can turn into flight.\n"), "who storms reads that no word brings a retreat, and that falling back ends before the field's edge");
             Check(!LieutenantRole.One.Instructions("English").Contains("against_word") && !LieutenantRole.One.Instructions("English").Contains("your realm's word"), "my lieutenant's don't");
         }
 

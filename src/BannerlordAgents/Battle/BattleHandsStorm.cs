@@ -1,0 +1,36 @@
+using System;
+using TaleWorlds.Library;
+using TaleWorlds.MountAndBlade;
+
+namespace BannerlordAgents.Battle
+{
+    /// <summary>
+    /// In a storm of the agent's nobody is sent off the field (battle-siege.stops-at-the-edge). The game turns "fall back" into flight once the point 7 m behind a formation's middle lies outside
+    /// the field (battle-moves.fall-back-flight); here the order ends some metres before that, and isn't given where that point is already too close. My lieutenant's men may leave as ever.
+    /// </summary>
+    internal sealed partial class BattleHands
+    {
+        /// <summary>The game's own way back, and how many metres before the edge the order ends: it looks twice a second, and riders do about 10 m/s.</summary>
+        private const float WayBack = 7f, BeforeTheEdge = 8f;
+
+        internal const string AtTheEdge = "it has come to the field's edge, and a storm has no \"retreat\"";
+        internal const string NoWayBack = "the field's edge is right behind it, and a storm has no \"retreat\"";
+
+        private bool AgentStorms => Book == null && Castle?.Storms == true;
+
+        /// <summary>Would falling back lead this formation off the field soon? target: whom it backs away from, else whom the game would take. What can't be told counts as no.</summary>
+        private bool NearTheEdge(Formation f, Formation target)
+        {
+            if (!AgentStorms) return false;
+            try
+            {
+                Vec2 at = f.CachedAveragePosition;
+                Formation from = target ?? f.TargetFormation ?? f.CachedClosestEnemyFormation?.Formation;
+                // without an enemy the game takes a direction of its own
+                Vec2 to = from == null ? Vec2.One : (from.CachedMedianPosition.AsVec2 - at).Normalized();
+                return !_mission.IsPositionInsideBoundaries(at - to * WayBack) || !_mission.IsPositionInsideBoundaries(at - to * (WayBack + BeforeTheEdge));
+            }
+            catch (Exception e) { Diag.Swallowed("the battle agent: how near the field's edge is", e); return false; }
+        }
+    }
+}

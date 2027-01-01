@@ -461,6 +461,8 @@ namespace BannerlordAgents.Battle
                     return !_field.Lives(h.Whom) || h.Whom.IsRunningAway ? o.Whom + (BattleText.Same(o.Whom, "general") ? " has fallen or left the field" : " has lost its captain") : null;
                 case "charge" when Castle != null && Castle.ChargeOpensGates(f):
                     return "too few of theirs are inside, and on a charge the men would open your own gates";
+                case "fall back":
+                    return NearTheEdge(f, h.Target) ? AtTheEdge : null;
                 case "strike":
                     // the game itself ends it only then; any other change is somebody else's
                     return h.Entity?.GetFirstScriptOfType<UsableMachine>()?.IsDestroyed != false ? o.Thing + " is destroyed or gone" : null;
@@ -741,6 +743,7 @@ namespace BannerlordAgents.Battle
                 default: return "\"" + o.Do + "\" is not possible here";
             }
             if (o.Target != null && (h.Target = _field.TheirsBy(o.Target)) == null) return "there is no formation of theirs called \"" + o.Target + "\"";
+            if (h.Move == MovementOrder.MovementOrderEnum.FallBack && NearTheEdge(f, h.Target)) return NoWayBack;
             return null;
         }
 

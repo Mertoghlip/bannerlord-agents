@@ -75,6 +75,7 @@ namespace BannerlordAgents.Battle
             string say = string.IsNullOrWhiteSpace(w.Say) ? null : BattlePlan.Named(w.Say.Trim(), names);
             l.Add("For " + Whom(w) + ", given " + Date(w.Hours) + (say == null ? "." : ": \"" + say + "\""));
             if (w.AtAllCosts) l.Add("At all costs: in this battle you have no \"retreat\".");
+            // no word brings one where the battle has none (battle-word.no-retreat-there): neither its losses nor its text
             else if (w.Losses && !mayRetreat) l.Add("It names losses at which to retreat (" + Short(w, false) + "), but in this battle there is no \"retreat\", so that doesn't hold.");
             else if (w.Losses)
             {
@@ -83,6 +84,7 @@ namespace BannerlordAgents.Battle
                     + (share == null ? "" : " All your men are those on the field and those still to come.")
                     + " Lost are the fallen and those who panic and run off the field, not men who leave it on a \"retreat\". You are woken when it has come to that.");
             }
+            if (!mayRetreat && !w.AtAllCosts && say != null) l.Add("There is no \"retreat\" in this battle: should the text tell you to draw off the field, that doesn't hold.");
             l.Add("It binds you like an order. If you go against it, say why in \"against_word\": your realm's agent reads that after the battle.");
             return l;
         }
@@ -110,7 +112,7 @@ namespace BannerlordAgents.Battle
             var parts = new List<string>();
             if (!string.IsNullOrWhiteSpace(w.Say)) parts.Add("\"" + w.Say.Trim() + "\"");
             if (w.AtAllCosts) parts.Add("at all costs, no retreat");
-            else if (w.Losses) parts.Add("retreat once " + Short(w, true) + (w.LossesMen.HasValue ? "" : " of the men") + " are lost");
+            else if (w.Losses) parts.Add("retreat once " + Short(w, true) + (w.LossesMen.HasValue ? "" : " of the men") + " are lost; in a storm of a castle or town that doesn't hold, there is no retreat there");
             parts.Add(w.Until.HasValue ? "until " + Date(w.Until.Value) : "until you change or end it");
             return string.Join("; ", parts);
         }
@@ -147,6 +149,7 @@ namespace BannerlordAgents.Battle
                     else if (count.Reached && count.WasAsked) l.Add("Your commander went on." + (why == null ? " It gave no reason." : ""));
                 }
             }
+            else if (!mayRetreat && !string.IsNullOrWhiteSpace(w.Say)) l.Add("This battle allowed no retreat.");
             if (why != null) l.Add("Why it went against your word: \"" + why + "\"");
             return string.Join(" ", l);
         }

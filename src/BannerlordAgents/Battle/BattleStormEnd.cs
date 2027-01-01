@@ -1,0 +1,78 @@
+using System;
+using System.Reflection;
+using HarmonyLib;
+using TaleWorlds.MountAndBlade;
+
+namespace BannerlordAgents.Battle
+{
+    /// <summary>
+    /// In a storm the agent serves in, the battle waits for men who are still to come (battle-siege.next-men-go-on). The game looks about once a second whether the enemy has anybody on the field
+    /// who doesn't run; when it has found nobody for some seconds it counts the whole side as retreating, for good. While men are still to come that count is begun anew at each look, for
+    /// Longest seconds at most: should nobody come, the battle ends as the game has it.
+    /// </summary>
+    internal static class BattleStormEnd
+    {
+        private const string Owner = "BannerlordAgents.battle.storm.end";
+        private const BindingFlags All = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        internal const float Longest = 60f;
+
+        private static bool _tried;
+        /// <summary>null while it wasn't tried, "" when the game's look is as I know it, else why not.</summary>
+        internal static string Fault { get; private set; }
+        private static FieldInfo _last;
+
+        /// <summary>Asked at each look: the men still to come in a storm the agent serves in; 0 or less when there are none, or when it serves in none.</summary>
+        internal static Func<int> StillToCome;
+        /// <summary>The battle waits for them (true), or has waited long enough (false); each once until somebody stands again. With it the men still to come.</summary>
+        internal static Action<bool, int> Waits;
+
+        internal static bool Install()
+        {
+            if (_tried) return Fault == "";
+            _tried = true;
+            try
+            {
+                Type end = typeof(BattleEndLogic);
+                _last = end.GetField("_enemySideNotYetRetreatingTime", All) ?? throw new MissingFieldException("when somebody last stood");
+                if (_last.FieldType != typeof(MissionTime)) throw new MissingFieldException("when somebody last stood, as a time");
+                MethodInfo look = end.GetMethod("CheckIsEnemySideRetreatingOrOneSideDepleted", All) ?? throw new MissingMethodException("its look");
+                new Harmony(Owner).Patch(look, postfix: new HarmonyMethod(typeof(BattleStormEnd).GetMethod(nameof(After), BindingFlags.Static | BindingFlags.NonPublic)));
+                Fault = "";
+            }
+            catch (Exception e)
+            {
+                Fault = e.Message;
+                Diag.Error("the battle agent: the game ends a battle in another way than I know, so a storm may end while men are still to come", e, true);
+            }
+            Diag.Event("battle", "how the game ends a storm", new { found = Fault == "", fault = Fault });
+            return Fault == "";
+        }
+
+        /// <summary>A new battle, or somebody stands: nobody is waited for.</summary>
+        internal static void Begin() { _empty = float.NaN; _told = false; }
+
+        /// <summary>How long nobody has stood (s), and whether that was told.</summary>
+        private static float _empty = float.NaN;
+        private static bool _told;
+
+        private static void After(BattleEndLogic __instance)
+        {
+            try
+            {
+                int come = StillToCome?.Invoke() ?? 0;
+                var last = (MissionTime)_last.GetValue(__instance);
+                // before the fight the game hasn't looked yet; and when its look has just set the time, somebody stands
+                if (come <= 0 || last.NumberOfTicks == 0 || last.ElapsedSeconds < 0.01f) { Begin(); return; }
+                float now = __instance.Mission.CurrentTime;
+                if (float.IsNaN(_empty)) _empty = now;
+                bool waits = now - _empty < Longest;
+                if (waits) _last.SetValue(__instance, MissionTime.Now);
+                // said only when it lasts: when my side is beaten the game doesn't look at the other any more
+                if (waits == _told || waits && now - _empty < 2f) return;
+                _told = waits;
+                Waits?.Invoke(waits, come);
+            }
+            catch (Exception e) { Diag.Swallowed("the battle agent: waiting for a storm's men still to come", e); }
+        }
+    }
+}
