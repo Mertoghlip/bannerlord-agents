@@ -7247,7 +7247,7 @@
  "mods.follow-ground": {
   "by": "battle-agent",
   "on": "2027-01-01",
-  "text": "30720be82b65ee27"
+  "text": "0684f3062d4d6f64"
  },
  "mods.follow-lane": {
   "by": "battle-agent",
@@ -7272,7 +7272,7 @@
  "mods.follow-me": {
   "by": "battle-agent",
   "on": "2027-01-01",
-  "text": "0d17bbdd1590e795"
+  "text": "bf3210f298facb9e"
  },
  "mods.follow-others": {
   "by": "battle-agent",
@@ -7282,17 +7282,17 @@
  "mods.follow-places": {
   "by": "battle-agent",
   "on": "2027-01-01",
-  "text": "367bcf28a0dcbb06"
+  "text": "9cdeb40c5a360d58"
  },
  "mods.follow-sides": {
   "by": "battle-agent",
   "on": "2027-01-01",
-  "text": "a38c2c74947a260d"
+  "text": "d72298696ef3bae7"
  },
  "mods.follow-speed": {
   "by": "battle-agent",
   "on": "2027-01-01",
-  "text": "b975dd997c0535af"
+  "text": "03064bd1797e8893"
  },
  "mods.follow-still": {
   "by": "battle-agent",

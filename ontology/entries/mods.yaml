@@ -492,7 +492,7 @@
   note: "Settled by the chat for my own game on Dec 30, 2026; the command center reads my words the same way: without a man inside there is no perimeter left to break. The game calls a side beaten after four seconds without a standing man (BattleEndLogic), even with thousands waiting."
 - id: mods.follow-me
   kind: decision
-  says: On "follow me" my bodyguards ride in two wings beside and behind me, with an open lane between them. None of them is held below his own full speed, and whoever is in my way makes way.
+  says: On "follow me" my bodyguards ride in two wings, on the left and right behind me, with an open lane between them. None is held to the pace of the group, and whoever is in my way makes way.
   note: "My words, Jan 1, 2027, on the plan with four choices (wings, 7 m, making way, bodyguards only): \"I like the follow plan, the chat can build it.\" And before it: \"when I tell my cavalry or my bodyguards to follow me, I always end up running into them and it feels like they simply can't go as fast as I do even though they have the same horse and riding skills.\""
 - id: mods.follow-game-ahead
   kind: fact
@@ -521,7 +521,7 @@
   because: [mods.follow-me]
 - id: mods.follow-places
   kind: rule
-  says: Half of them ride on my left and half on my right, in rows one behind the other. The nearest row is as far behind me as the setting says, and no place lies in my lane.
+  says: Half of them ride on my left and half on my right, in rows one behind the other. The nearest row is as far behind me as the setting says, and no place lies in my lane. When men fall, the gaps are closed once nobody is in a fight.
   uses: [mods.follow-back, mods.follow-lane]
   because: [mods.follow-me, mods.follow-game-ahead]
 - id: mods.follow-front
@@ -536,7 +536,7 @@
   because: [mods.follow-me]
 - id: mods.follow-sides
   kind: rule
-  says: The two wings change sides with each other when that is clearly the shorter way for all of them together, and never while one of them is in a fight.
+  says: The two wings change sides with each other when that is clearly the shorter way for all of them together. While one of them is in a fight, nobody changes his wing or his row.
   uses: [mods.follow-fight]
   because: [mods.follow-me]
 - id: mods.follow-lane
@@ -550,11 +550,11 @@
   because: [mods.follow-me]
 - id: mods.follow-speed
   kind: rule
-  says: A rider behind his place may ride as fast as he can. At his place he rides at my speed, and ahead of it slower than I until he has fallen back.
+  says: A rider behind his place rides as fast as he can and still be down to my speed there. Ahead of it he rides slower than I until he has fallen back. When I stand or ride at a walk, each rides to his place at a pace of his own, from any side.
   because: [mods.follow-me, mods.follow-game-pace]
 - id: mods.follow-ground
   kind: rule
-  says: A place counts only if a horse can ride to it from me in a straight line, over ground it can walk on and inside the field. Whoever gets none rides behind me in file, on the way I came.
+  says: A place counts only if a horse can ride to it from me in a straight line, over ground it can walk on and inside the field. Whoever gets none rides behind me in file, on the way I came or straight on from its beginning. If there is no ground either, he stays where he is.
   because: [mods.follow-me]
   note: Settled while building, Jan 1, 2027. Where I have just ridden a horse can ride, also over a bridge, through a ford or a gate.
 - id: mods.follow-fight
