@@ -508,7 +508,7 @@
   version: 1.4.8
 - id: mods.follow-when
   kind: rule
-  says: It acts only for my own bodyguards, only on "follow me" with me as the one they follow, and only while I and the man both ride. Any other order, a dismount, my fall or an error ends it at once, and the game's own rules hold again.
+  says: It acts only for my own bodyguards, only on "follow me" with me as the one followed, and only while I and the man both ride; not while the armies are set up. Any other order, a dismount, my fall or an error ends it at once, and the game's rules hold.
   because: [mods.follow-me]
 - id: mods.follow-storm
   kind: rule
@@ -526,7 +526,7 @@
   because: [mods.follow-me, mods.follow-game-ahead]
 - id: mods.follow-front
   kind: rule
-  says: What is behind me goes by the way I ride. When I stand, it is the way I rode last; before I have ridden at all, the way I look.
+  says: What is behind me goes by the way I ride. When I stand or back my horse, it is the way I rode last, also when nobody followed me then. Before I have ridden at all it is the way I look as they begin to follow.
   uses: [mods.follow-still]
   because: [mods.follow-me]
 - id: mods.follow-turn
@@ -545,7 +545,7 @@
   uses: [mods.follow-lane-width, mods.follow-lane-time, mods.follow-still]
 - id: mods.follow-way
   kind: rule
-  says: Whoever is in my lane rides out of it to the nearer side. If the ground has no room there, to the other side; if neither has room, he rides on ahead of me. Who is in a fight stays in it.
+  says: Whoever is in my lane rides out of it to the nearer side. If the ground has no room there, to the other side; if neither has room, on ahead of me; and if there is no ground there either, to his place. Who is in a fight isn't told to make way.
   uses: [mods.follow-lane, mods.follow-fight]
   because: [mods.follow-me]
 - id: mods.follow-speed
@@ -555,12 +555,19 @@
 - id: mods.follow-ground
   kind: rule
   says: A place counts only if a horse can ride to it from me in a straight line, on walking ground inside the field. Whoever gets none rides behind me in file, on the way I came or straight on from its beginning, else he stays where he is.
+  uses: [mods.follow-ground-wait]
   because: [mods.follow-me]
   note: Settled while building, Jan 1, 2027. Where I have just ridden a horse can ride, also over a bridge, through a ford or a gate.
 - id: mods.follow-fight
   kind: term
-  says: A bodyguard is in a fight while an enemy is as near to him as the setting says, or nearer.
+  says: A bodyguard is in a fight while an enemy is as near to him as the setting says, or nearer, and not on another level.
   uses: [mods.follow-fight-near]
+- id: mods.follow-fight-stay
+  kind: rule
+  says: While I ride on, a bodyguard in a fight keeps to his place in his wing like all the others. Only while I stand or ride at a walk may he stay with the enemy he fights.
+  uses: [mods.follow-fight, mods.follow-still]
+  because: [mods.follow-me]
+  note: Settled while building, Jan 1, 2027. Falling behind is what I complained about; near an enemy the game would leave him far behind me.
 - id: mods.follow-switch
   kind: rule
   says: One word in a settings file, or a word in the console, switches it on or off at once, also in the middle of a battle. It is on when nothing is said. The log tells each change, and after a battle what it did and what it cost.
@@ -610,6 +617,14 @@
   max: 720
   unit: degrees a second
   note: The plan says "within about a second"; this is half a circle in one.
+- id: mods.follow-ground-wait
+  kind: setting
+  says: So long a bodyguard whose place the ground refuses keeps the point he had last, before he rides in file.
+  value: 0.5
+  min: 0
+  max: 3
+  unit: seconds
+  note: Settled while building, Jan 1, 2027. A rock between us for a moment would else send him into file and back.
 - id: mods.follow-still
   kind: setting
   says: Slower than this I count as standing.

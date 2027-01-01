@@ -7222,17 +7222,22 @@
  "mods.follow-fight": {
   "by": "battle-agent",
   "on": "2027-01-01",
-  "text": "d1bcbcf257086491"
+  "text": "c87551bd178073a4"
  },
  "mods.follow-fight-near": {
   "by": "battle-agent",
   "on": "2027-01-01",
   "text": "e17085128e9c693e"
  },
+ "mods.follow-fight-stay": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "b7955340df7bdfba"
+ },
  "mods.follow-front": {
   "by": "battle-agent",
   "on": "2027-01-01",
-  "text": "735c53f7129be828"
+  "text": "7b5e8fd1e1000aba"
  },
  "mods.follow-game-ahead": {
   "by": "battle-agent",
@@ -7247,7 +7252,12 @@
  "mods.follow-ground": {
   "by": "battle-agent",
   "on": "2027-01-01",
-  "text": "0740cbe92ec5a7ef"
+  "text": "143ad3658f1ee89d"
+ },
+ "mods.follow-ground-wait": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "b142a5da870020bc"
  },
  "mods.follow-lane": {
   "by": "battle-agent",
@@ -7322,12 +7332,12 @@
  "mods.follow-way": {
   "by": "battle-agent",
   "on": "2027-01-01",
-  "text": "efbd5305cdb55b90"
+  "text": "4155c04f1dcad3dd"
  },
  "mods.follow-when": {
   "by": "battle-agent",
   "on": "2027-01-01",
-  "text": "ea79d6ce7a15bd5d"
+  "text": "6e6b784653915fab"
  },
  "mods.gap-from-behind": {
   "by": "command-center",
