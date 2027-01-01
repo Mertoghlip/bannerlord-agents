@@ -241,7 +241,7 @@ Where the battle allows none, its own reason stands, as without a word. `BattleA
 **The answer.** A new part at the top of an answer, `against_word`: text, why it goes against the word. `BattleAnswer.AgainstWord` (`string`, null without one or when it is empty). It gives no order, and alone it doesn't make the commander lead. The last one of a battle counts.
 
 **The commander's instructions** (`src/BannerlordAgents.BattleRoom/Instructions.md`):
-- In "How you are asked", point 4, after `your general fallen,`: `the losses that your realm's word names,`.
+- In "How you are asked", point 4, after `your general fallen,`: `the losses that your realm's word names,`, only where a check allows a retreat.
 - A paragraph after the one that begins `After the battle there is one session`: `The agent that leads your realm on the campaign map can give you a word for a battle. If there is one, your first message has it. It binds you like an order. There is no "retreat" in this battle: where the word speaks of one, that doesn't hold. Whenever you go against the word, say why in "against_word". After the battle that agent reads what the game counted, and what you tell it in your look back.` Where a check allows a retreat its third sentence goes on `..., and it can name losses at which to retreat. When they are reached you are woken once, and each later message says since when they are passed; what you do then is yours to order.`, and the sentence on "retreat" isn't there
 - In "Your answer", before `"note"`: ` "against_word": "<only when you go against your realm's word: why>",`
 

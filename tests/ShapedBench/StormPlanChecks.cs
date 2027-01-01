@@ -122,7 +122,11 @@ namespace ShapedBench
                 Check.That("but not for ever", Since() > 5f && said.Count == 2 && said[1] == "False 300", Since() + " " + string.Join(", ", said));
                 said.Clear(); Look(true); Look(false, 20);
                 Check.That("somebody stood again: it waits anew", Since() < 0.01f && said.Count == 1, Since() + " " + string.Join(", ", said));
-                said.Clear(); Look(true); come = 0; Look(false, 6);
+                said.Clear(); Look(true); Look(false, 50); come = 299; Look(false, 50);
+                Check.That("as long as one of them comes or leaves, the minute begins anew", Since() < 0.01f && said.Count == 1 && said[0] == "True 300", Since() + " " + string.Join(", ", said));
+                Look(false, 20);
+                Check.That("  and then it ends too", Since() > 5f && said.Count == 2, Since() + " " + string.Join(", ", said));
+                come = 300; said.Clear(); Look(true); come = 0; Look(false, 6);
                 Check.That("nobody is still to come, or the agent serves in no storm: the game counts as ever", Since() > 5.5f && said.Count == 0, Since() + " " + string.Join(", ", said));
                 come = 300; Look(true); Look(false);
                 Check.That("a single look without anybody isn't worth a word", said.Count == 0, string.Join(", ", said));

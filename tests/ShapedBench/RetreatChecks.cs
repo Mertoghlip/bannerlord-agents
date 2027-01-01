@@ -420,6 +420,8 @@ namespace ShapedBench
                 Check.That("and so is a battle in which its army defends", Serves());
                 own = s.B.Mission.PlayerTeam;
                 Check.That("but never my own side", !Serves());
+                MadeBattle.Set(s.B.Mission.PlayerTeam, "Side", BattleSideEnum.Attacker); own = s.B.Field.Own; MadeBattle.Set(own, "Side", BattleSideEnum.Defender);
+                Check.That("nor, once the sides were switched, the army that was mine before", !Serves());
             }
             finally { current.SetValue(null, was); BattleStormPlan.Served = wasServed; BattleStormPlan.Wished = wasWished; BattleNextMen.StillToCome = wasCome; BattleNextMen.Waits = wasWaits; }
             var p = new Part();

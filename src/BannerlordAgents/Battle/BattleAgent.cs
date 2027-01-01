@@ -246,11 +246,13 @@ namespace BannerlordAgents.Battle
 
         /// <summary>I took the agent out, or the sides were switched: from then on the game's own plan may do what it likes.</summary>
         private bool _outOfBattle;
+        /// <summary>The side it serves, from the first time it was asked: when I change sides, my old army isn't held in its stead.</summary>
+        private BattleSideEnum? _side;
         private bool ToTheEnd => _about != null && BattleNoRetreat != null;
 
         /// <summary>Asked by the game's own plans for their side: does the agent serve here? From the opening of the battle to its end, whoever leads, also when the agent is out by an error.</summary>
         private static bool ServesSide(Team team)
-            => _current is BattleAgent a && !a._finished && !a._outOfBattle && a.ToTheEnd && team != null && team.Mission == a.Mission && !team.IsPlayerTeam && !team.IsPlayerAlly;
+            => _current is BattleAgent a && !a._finished && !a._outOfBattle && a.ToTheEnd && team != null && team.Mission == a.Mission && !team.IsPlayerTeam && !team.IsPlayerAlly && team.Side == (a._side ?? (a._side = team.Side));
 
         /// <summary>The agent is out for good, and its frame does nothing any more: my key still gives the battle back to the game.</summary>
         private void OutOfBattle()
@@ -274,7 +276,7 @@ namespace BannerlordAgents.Battle
         {
             // nobody of theirs is to be seen by then, and who leaves the field now surrenders
             if (waits) Quietly("saying that the battle waits", () => Ui.Say("More of the enemy's men are still on their way: the battle isn't over yet.", Colors.Yellow));
-            Log.Line("the battle agent: nobody of its army stands on the field (" + BattleText.N(_current?.Mission?.CurrentTime ?? 0) + " s), " + come + " men are still to come: " + (waits ? "the battle waits for them" : "nobody came for " + BattleText.N(BattleNextMen.Longest) + " s, so the game may end it"));
+            Log.Line("the battle agent: nobody of its army stands on the field (" + BattleText.N(_current?.Mission?.CurrentTime ?? 0) + " s), " + come + " men are still to come: " + (waits ? "the battle waits for them" : "nobody came or left for " + BattleText.N(BattleNextMen.Longest) + " s, so the game may end it"));
         }
 
         /// <summary>Its whole army is on a retreat by its orders.</summary>
@@ -896,7 +898,7 @@ namespace BannerlordAgents.Battle
             if (_asking.Told != null) _hands.Tell(_asking.Told);
             switch (now)
             {
-                case BattleAsked.Acts when asked: Attacker("it attacks or retreats (" + BattleText.N(t) + " s)"); break;
+                case BattleAsked.Acts when asked: Attacker((MayRetreat ? "it attacks or retreats (" : "it attacks (") + BattleText.N(t) + " s)"); break;
                 case BattleAsked.Marches: Attacker("it only marches nearer, which counts as a wait (" + _asking.Waited + " of " + _about.Attack.WaitsMost + ")"); break;
                 case BattleAsked.Waits: Attacker("it waits " + BattleText.N(Math.Min(a.Waits.Seconds, _about.Attack.WaitMost)) + " s for \"" + a.Waits.For + "\" (" + _asking.Waited + " of " + _about.Attack.WaitsMost + ")"); break;
                 case BattleAsked.ToldAgain: Attacker(Neither + "; it is asked once more in " + BattleText.N(_about.Attack.AsksAgain) + " s"); break;
@@ -919,7 +921,7 @@ namespace BannerlordAgents.Battle
             // one without any order leaves its men in contact where they are, and that is no attack of its own
             _hands.KeepWritten(a);   // one of its orders may go by what it writes itself
             BattleActs acts = a.Leads ? BattleAttack.Of(_hands.Would(a, Now, _ground)) : BattleActs.Neither;
-            if (acts == BattleActs.Attacks || acts == BattleActs.Retreats) { _stoodIdle = false; Attacker("it attacks or retreats, and leads again (" + BattleText.N(Mission.CurrentTime) + " s)"); return true; }
+            if (acts == BattleActs.Attacks || acts == BattleActs.Retreats) { _stoodIdle = false; Attacker((MayRetreat ? "it attacks or retreats, and leads again (" : "it attacks, and leads again (") + BattleText.N(Mission.CurrentTime) + " s)"); return true; }
             _hands.Tell("the game's own AI leads your army until an answer attacks" + (MayRetreat ? " or retreats; this one did neither" : "; this one didn't") + ", and nothing of it was carried out");
             return false;
         }

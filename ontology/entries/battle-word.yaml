@@ -98,6 +98,7 @@
 - id: battle-word.at-all-costs
   kind: rule
   says: "At all costs, there is no retreat: the commander's 'retreat' is refused with that reason, as an order, as a next one and as a step of a written order, also where the battle itself would allow one."
+  note: "Every battle has its own reason since Jan 2, 2027, and that goes first, so this one lies still (battle-retreat.lies-still)."
   uses: [battle-word.word, battle-retreat.none-there]
   because: [battle-word.talk]
 - id: battle-word.costs-attack
