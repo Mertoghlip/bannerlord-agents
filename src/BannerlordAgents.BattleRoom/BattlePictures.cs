@@ -362,13 +362,24 @@ namespace BannerlordAgents.BattleRoom
                 });
             }
 
-            /// <summary>Each crossing told is drawn as the ground it is, over the hatching, as wide as it is there, with its name (battle-picture.crossing-drawn).</summary>
+            /// <summary>
+            /// Each crossing told is drawn as the ground it is, over the hatching, as wide as it is there, with its name (battle-picture.crossing-drawn). In a picture of a part of the field only those
+            /// of which something lies in it: a name at the rim would make one that is far away look near.
+            /// </summary>
             private void Crossed()
             {
                 if (_crossings == null || _siege) return;
                 _c.ClipMap();
                 foreach (FieldCrossing x in _crossings.Told)
                 {
+                    double[] heart = _f.FromMap(x.Middle[0], x.Middle[1]);
+                    if (!_c.Shows(heart))
+                    {
+                        // its middle lies outside: the name goes to the point of it in the picture that is nearest to the middle
+                        double Far(double[] p) => (p[0] - heart[0]) * (p[0] - heart[0]) + (p[1] - heart[1]) * (p[1] - heart[1]);
+                        heart = x.Path.Select(p => _f.FromMap(p[0], p[1])).Where(p => _c.Shows(p)).OrderBy(Far).FirstOrDefault();
+                        if (heart == null) continue;
+                    }
                     List<(PointF at, float wide)> way = x.Path.Select(p => (_c.P(_f.FromMap(p[0], p[1])), (float)Math.Max(3, 2 * p[2] * _c.Scale))).ToList();
                     // where it opens out it is drawn no wider than at its narrowest and a little more: the ground beside it is drawn already
                     float most = (float)Math.Max(3, (x.Width + 2) * _c.Scale);
@@ -378,7 +389,7 @@ namespace BannerlordAgents.BattleRoom
                             using var pen = new Pen(ink, Math.Min(most, (way[i].wide + way[i + 1].wide) / 2) + rim) { StartCap = LineCap.Round, EndCap = LineCap.Round };
                             _c.G.DrawLine(pen, way[i].at, way[i + 1].at);
                         }
-                    PointF mid = _c.P(_f.FromMap(x.Middle[0], x.Middle[1]));
+                    PointF mid = _c.P(heart);
                     string name = x.Name;
                     Mark("crossing", name, mid, name);
                     _late.Add(() =>

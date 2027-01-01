@@ -207,6 +207,7 @@ Its settings are in `battleroom.txt` in the battle folder, written with their de
 | `spots_tried`, `spots_shown`, `spot_points` | 24, 5, 8 | places looked at in the game; spots told; at how many places a target is looked at |
 | `crossing_narrow`, `crossings_most` | 40, 5 | a way over ground nobody can cross that is narrower than this (metres) is a crossing; how many are told |
 | `crossing_rocks`, `crossing_detour` | 30, 150 | a rock less than this across makes no crossing; how much farther men must have to go without it (metres) |
+| `crossing_seconds` | 10 | the longest the search for crossings may take; one that takes longer is given up, and they aren't known |
 | `tokens_most` | 150000 | a conversation longer than this isn't carried on: the next wake begins a new one that is told everything and its own notes |
 | `claude_path` | empty | the newest Claude Code in VS Code's extension folder |
 | `language` | English | of its notes |

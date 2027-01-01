@@ -209,8 +209,8 @@ namespace BannerlordAgents.BattleRoom
         internal string CrossingsWhy { get; private set; }
 
         /// <summary>
-        /// The narrow ways over ground nobody can cross, measured once for the battle, on the walking ground in steps of a metre (contract battle-crossings, section 2). Null in a storm, before any
-        /// wake has had a ground, and when they can't be known.
+        /// The narrow ways over ground nobody can cross, measured once for the battle, on the walking ground in steps of a metre (contract battle-crossings, section 2). Null in a storm, before the
+        /// ground has come, and when they can't be known: also when the search took longer than it may.
         /// </summary>
         public FieldCrossings Crossings()
         {
@@ -223,16 +223,36 @@ namespace BannerlordAgents.BattleRoom
                     FieldMap m = ReadMap();
                     if (m?.Walk == null) { CrossingsWhy = "the walking ground isn't known"; return null; }
                     List<double[]> edge = Js.Points(Ground["edge"]);
-                    _fine = MapFiles.Read(Js.Str(Ground["folder"]), edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), 1, false);
+                    _fine = MapFiles.ReadWalking(Js.Str(Ground["folder"]), edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), 1, Js.Str(Ground["levels"]), Groups("closed"), Groups("joined"));
                     if (_fine?.Walk == null) { CrossingsWhy = _fine?.Fault ?? "the walking ground couldn't be read"; return null; }
                     BattleRoom.Frame f = BattleRoom.Frame.Of(Frame);
                     _crossings = FieldCrossings.Find(_fine.Walk, _fine.Nx, _fine.Ny, _fine.X0, _fine.Y0, _fine.Step, edge, new[] { f.X, f.Y }, new[] { f.Ax, f.Ay },
-                        Measures.CrossingNarrow, Measures.CrossingRocks, Measures.CrossingDetour, Measures.CrossingsMost);
+                        Measures.CrossingNarrow, Measures.CrossingRocks, Measures.CrossingDetour, Measures.CrossingsMost, Measures.CrossingSeconds);
+                    if (_crossings == null) CrossingsWhy = "the search took longer than " + Js.N(Measures.CrossingSeconds) + " s (crossing_seconds), or the ground is too broken";
                 }
                 catch (Exception e) { _crossings = null; CrossingsWhy = "an error, " + e.Message; }
                 return _crossings;
             }
         }
+
+        /// <summary>For tests: stands in for the search.</summary>
+        internal void Knows(FieldCrossings c) { lock (_reading) { _crossed = true; _crossings = c; } }
+
+        /// <summary>A crossing or one of its ends by its name, on the map with the height at which men stand there (battle-picture.crossing-place); null for any other name.</summary>
+        public double[] CrossingAt(string name)
+        {
+            if (!NamesCrossing(name) || Crossings() is not { } c) return null;
+            bool Same(string other) => string.Equals(name.Trim(), other, StringComparison.OrdinalIgnoreCase);
+            foreach (FieldCrossing x in c.Told)
+            {
+                double[] p = Same(x.Name) ? x.Middle : Same(x.Name + BattleCrossings.NearEnd) ? x.Near : Same(x.Name + BattleCrossings.FarEnd) ? x.Far : null;
+                if (p != null) return new[] { p[0], p[1], Standing(p[0], p[1]) };
+            }
+            return null;
+        }
+
+        /// <summary>It is said as a crossing's name is, whether there is such a one or not.</summary>
+        internal static bool NamesCrossing(string name) => name != null && name.TrimStart().StartsWith("crossing ", StringComparison.OrdinalIgnoreCase);
 
         /// <summary>How far men can stand side by side through a place, across the way they look (battle-spots.width-asked); null where the walking ground isn't known.</summary>
         public double? Beside(double x, double y, double dx, double dy)
@@ -262,6 +282,9 @@ namespace BannerlordAgents.BattleRoom
             return m;
         }
 
+        /// <summary>The groups of walking ground that are shut in this battle, or that the game joins; null when the wake names none.</summary>
+        private List<int> Groups(string field) => (Ground[field] as JArray)?.Select(Js.Num).Where(double.IsFinite).Select(v => (int)v).ToList();
+
         private FieldMap ReadFiles()
         {
             string folder = Js.Str(Ground["folder"]);
@@ -278,9 +301,7 @@ namespace BannerlordAgents.BattleRoom
             FieldMap m;
             try
             {
-                string levels = Js.Str(Ground["levels"]);
-                List<int> Groups(string field) => (Ground[field] as JArray)?.Select(Js.Num).Where(double.IsFinite).Select(v => (int)v).ToList();
-                m = MapFiles.Read(folder, edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), Siege ? 1 : 2, Siege, levels, Groups("closed"), Groups("joined"));
+                m = MapFiles.Read(folder, edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), Siege ? 1 : 2, Siege, Js.Str(Ground["levels"]), Groups("closed"), Groups("joined"));
                 if (m == null) { MapWhy = "the map's files couldn't be read"; return null; }
                 List<double[]> points = Points(Ground);
                 if (points.Count > 0 && m.Fault != null && points.All(p => m.HeightAt(p[0], p[1]) == null)) { MapWhy = "the map's heights couldn't be read (" + m.Fault + ")"; return null; }

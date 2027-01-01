@@ -27,7 +27,8 @@ namespace BannerlordAgents.Battle
     /// <summary>The crossings the battle room hands to the game (crossings.json; contract battle-crossings, sections 2 and 4). No game types, and nothing here throws.</summary>
     internal static class BattleCrossings
     {
-        internal const string File = "crossings.json", NearEnd = ", near end", FarEnd = ", far end";
+        /// <summary>Field: what the module writes as soon as both armies stand there, where no wake goes out while the battle loads.</summary>
+        internal const string File = "crossings.json", Field = "field.json", NearEnd = ", near end", FarEnd = ", far end";
 
         /// <summary>What can't be read is left out: a crossing without its name or one of its places.</summary>
         internal static List<BattleCrossing> Read(string json)

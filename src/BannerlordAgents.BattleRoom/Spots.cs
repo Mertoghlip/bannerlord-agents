@@ -34,7 +34,7 @@ namespace BannerlordAgents.BattleRoom
             var a = new SpotAsk { One = one };
             string at = one ? "at" : "around";
             a.At = Place(args[at]);
-            if (a.At == null) { fault = "\"" + at + "\" is needed: [ahead, beside] in metres, or the name of a formation, a named place or a spot"; return null; }
+            if (a.At == null) { fault = "\"" + at + "\" is needed: [ahead, beside] in metres, or the name of a formation, a named place, a crossing or a spot"; return null; }
             a.See = Places(args["see"], out bool odd);
             if (a.See.Count == 0 || odd) { fault = "\"see\" is needed: what must be seen from there, each [ahead, beside] or a name"; return null; }
             if (a.See.Count > SeeMost) { fault = "\"see\" can hold " + SeeMost + " at most"; return null; }
@@ -471,6 +471,11 @@ namespace BannerlordAgents.BattleRoom
             {
                 if (Js.Num(thing["z"]) is double z && !double.IsNaN(z) && z != 0) floor = z;
                 return new[] { Js.Num(thing["x"]), Js.Num(thing["y"]) };
+            }
+            if (!_b.Siege && Battle.NamesCrossing(name))
+            {
+                if (_b.CrossingAt(name) is double[] crossing) { floor = crossing[2]; return new[] { crossing[0], crossing[1] }; }
+                if (_b.Crossings() == null) throw new Fault("the crossings of this field aren't known, so there is none called \"" + name + "\"");
             }
             throw new Fault("there is nothing called \"" + name + "\" on this field");
         }

@@ -243,6 +243,8 @@ namespace BannerlordAgents.Battle
                     if (_level >= MyLevel.Orders) _machines = new BattleMachinePlaces(Mission);
                     _ground.Things = Things();
                 });
+            // nobody is asked while the battle loads: by this the battle room measures the crossings already now, and not when my first words come
+            if (!siege) Quietly("handing over the field", () => _channel.Keep(BattleCrossings.Field, Json.Line(new { Frame = _field.Frame, Ground = _ground })));
             _spots = new BattleSpotScene(Mission, _field, () => !_field.Seat.Hidden);
             if (_castle != null) _castle.Spots = _spots.Stand;
             _asker = new BattleAsker(_field.Seat, _channel, _field, _spots, _ground, _castle) { Moment = () => Moment(true), Looked = _book.Looked, Lined = _book.Lined };

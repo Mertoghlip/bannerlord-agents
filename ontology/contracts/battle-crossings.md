@@ -25,17 +25,21 @@ public sealed class FieldCrossing
 public sealed class FieldCrossings
 {
     public List<FieldCrossing> Told; // the nearest to the line straight ahead of the start first, at most `most`
-    public int LeftOut;              // how many more there are
+    public int LeftOut;              // how many more there are: all that count, however many
     public bool CutOff;              // at least a twentieth of the walking ground can't be reached on foot from the start
+    public int Ways;                 // for the log: how many narrow ways were gone into, whether they count or not
+    public double Took;              // for the log: seconds
 
     /// walk: nx * ny, row by row (y outer), 0 where nobody can stand (FieldMap.Walk). step: metres from point to point. edge: the corners of the field; what lies outside counts as ground nobody can cross.
     /// start: where the army of the one who is told stood at the start; ahead: which way it looks. A start nobody can stand on counts as the nearest point where somebody can.
+    /// seconds: the longest it may take; 0: no limit. Null, and nothing else ever gives null, when it ran out, or when more than 200 ways lead through one narrow piece: then nothing is known.
     public static FieldCrossings Find(byte[] walk, int nx, int ny, double x0, double y0, double step, IList<double[]> edge, double[] start, double[] ahead,
-        double narrow = 40, double rocks = 30, double detour = 150, int most = 5);
+        double narrow = 40, double rocks = 30, double detour = 150, int most = 5, double seconds = 0);
 }
 ```
 
 - **Which pieces count:** walking ground narrower than `narrow` with ground nobody can cross on both sides, whose ends lie on wider ground. A single rock makes no crossing: whether there is one is asked as if blocked pieces less than `rocks` across (the longer side of the smallest upright rectangle round them) were walking ground, but for those that split a way (next point). A piece counts only if the way from one end to the other over none of these pieces is at least `detour` metres longer than the piece itself, or if there is none.
+- **All of them are gone into.** No narrow piece is left out of this because there are many: `LeftOut`, `OthersLeftOut`, `Only` and `Round` go by every one that counts, told or not. `Round` never leads over one that isn't told.
 - **What stands in a way** (battle-picture.crossing-ground, crossing-split):
   - A blocked piece less than `rocks` across that lies in a way and runs along at most half of it, a pillar or a hole, leaves one crossing. What it takes of the narrowest place is taken off `Width`: a bridge 13 m wide with a pillar of 3 m has 10.
   - One that runs along more than half of the way splits it: two crossings, each with the other in `Others`. So two bridges of 9 m with 14 m of water between them, over a river 20 m wide, are two of 9 m. A piece `rocks` across or more always splits.
@@ -50,8 +54,10 @@ public sealed class FieldCrossings
 
 ## 2. In the battle room
 
-- `Battle.Crossings()`: `FieldCrossings`, measured once for each battle on the walking ground read in steps of 1 m, at the first message that has the ground; null in a storm, without a map, and when it fails. A failure is said once in the log and never keeps a message from going out.
-- Settings in the battle room's file: `crossing_narrow` (40; 5 to 200), `crossing_rocks` (30; 0 to 200), `crossing_detour` (150; 0 to 2000), `crossings_most` (5; 1 to 20).
+- `Battle.Crossings()`: `FieldCrossings`, measured once for each battle on the walking ground read in steps of 1 m, for the levels and the shut and joined groups of ground the message names, as the map itself is read; null in a storm, without a map, when it fails, and when it takes longer than `crossing_seconds`. A failure is said once in the log and never keeps a message from going out.
+- Settings in the battle room's file: `crossing_narrow` (40; 5 to 200), `crossing_rocks` (30; 0 to 200), `crossing_detour` (150; 0 to 2000), `crossings_most` (5; 1 to 20), `crossing_seconds` (10; 1 to 60).
+- **When** (battle-picture.crossing-room, crossing-time): while the battle loads, for both. The enemy's commander's room does it with the wake of the kind `field`. My lieutenant is asked nothing while the battle loads; so the module writes `field.json` into the battle's folder of its room as soon as both armies stand there, `{"frame": {...}, "ground": {...}}` with the shapes of a wake, and not in a storm. The room measures as soon as it sees that file, beside whatever else it does; a message that comes meanwhile waits for the end of it. Without that file they are measured with the first message that has the ground.
+- The log has one line for it: `the crossings of <battle>: crossing 1, 30 m long, 9 m wide at its narrowest; 41 narrow ways looked at in 0.9 s`.
 - For the game: `crossings.json` in the battle's folder, written once, before the message that tells of them goes out. Also when there are none (an empty list), not when they aren't known.
 
 ```json
@@ -79,7 +85,9 @@ Whether one is a bridge or a ford isn't known. In an order "crossing 1" can stan
 - Not known (no walking ground, or an error): `crossings` stands in the line `Not known:`. `bridges` no longer does: that line has `water` alone.
 - In a storm none of this is said.
 
-In the picture each crossing told is drawn over the hatching as the ground it is, with its name; a mark of the kind `crossing`, its `Name` and `Text` the crossing's name, at its `Middle`. The three methods of contract battle-picture have one more last parameter for it, `FieldCrossings crossings = null`; null: not known. `Picture.NotKnown` has `water` and, only when they aren't known, `crossings`; `bridges` is out of it, but for a field with the game's own survey, which stays as it was.
+In the picture each crossing told is drawn over the hatching as the ground it is, with its name; a mark of the kind `crossing`, its `Name` and `Text` the crossing's name, at its `Middle`. A picture of a part of the field has only those whose `Middle` or a point of whose `Path` lies in it; where the `Middle` doesn't, mark and name are at the point of the `Path` in the picture that is nearest to it. The three methods of contract battle-picture have one more last parameter for it, `FieldCrossings crossings = null`; null: not known. `Picture.NotKnown` has `water` and, only when they aren't known, `crossings`; `bridges` is out of it, but for a field with the game's own survey, which stays as it was.
+
+**Spots, by name** (battle-picture.crossing-place): `at`, `around`, `see` and `hidden_from` of a question for spots take the same three names as an order. Where the crossings aren't known: `That can't be asked: the crossings of this field aren't known, so there is none called "crossing 1".` A number there isn't: `... there is nothing called "crossing 7" on this field.`, as for any other name.
 
 **Spots** (battle-spots.width-asked): when the question names a width, `Room for all 9 men, 4 m wide` becomes `Room for all 9 men in the 4 m of width you asked for; side by side the ground there is 9 m wide`. The second half only when the walking ground is known: how far men can stand side by side through that spot, across the way the block faces, up to 200 m (`more than 200 m`). Without a width in the question the words are as they were.
 

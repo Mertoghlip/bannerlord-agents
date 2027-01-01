@@ -134,6 +134,10 @@
   kind: rule
   says: After that the agent leads again only with an answer that attacks or retreats. Any other changes nothing, and it is told why.
   uses: [battle-attack.handed-over, battle-attack.acts]
+- id: battle-attack.late-place
+  kind: rule
+  says: When an answer is weighed, a place that can set nobody down any more counts as the march it becomes, like an order to go there. By itself it is no attack.
+  uses: [battle-attack.leads-again, battle-placing.no-jumping]
 - id: battle-attack.sally
   kind: rule
   says: A garrison that comes out against my siege is an attacker too, and the same is asked of it. It has no retreat.

@@ -79,6 +79,24 @@ namespace BannerlordAgents.BattleRoom
             // the army stands below a first river without a bridge, the crossing lies over a second one: neither end can be reached
             c = Find((x, y) => y >= 90 && y < 100 || y >= 180 && y < 210 && !(x >= 200 && x < 213));
             check(c.Told.Count == 1 && c.CutOff && Near(c.Told[0].Near[1], 179, 4) && Near(c.Told[0].Far[1], 210, 4), "where neither end can be reached the nearer in a straight line is near: " + Is(c));
+            // every one is counted, and none that isn't told passes for a way round without a crossing
+            c = Find((x, y) => River(y) && !(x % 28 >= 10 && x % 28 < 15));
+            check(c.Told.Count == 5 && c.LeftOut == 9 && c.Told.All(x => x.Round == null && x.Others.Count == 4 && x.OthersLeftOut == 9), "fourteen bridges: " + Is(c));
+            // thirty-two gaps between two rocks lie nearer to the line ahead than the two bridges: they are none, and the bridges are told all the same
+            const int wide = 1000, deep = 600;
+            var broken = new byte[wide * deep];
+            for (int y = 0; y < deep; y++)
+                for (int x = 0; x < wide; x++)
+                {
+                    int u = (x - 48) % 118, v = (y - 60) % 79;
+                    bool rocks = x >= 48 && x < 48 + 8 * 118 && y >= 60 && y < 60 + 4 * 79 && v < 31 && (u < 31 || u >= 39 && u < 70), river = y >= 420 && y < 450 && !(x >= 20 && x < 30) && !(x >= 970 && x < 980);
+                    broken[y * wide + x] = (byte)(rocks || river ? 0 : 1);
+                }
+            double[][] corners = { new[] { 0.0, 0 }, new[] { wide - 1.0, 0 }, new[] { wide - 1.0, deep - 1 }, new[] { 0.0, deep - 1 } };
+            FieldCrossings Broken(double seconds) => FieldCrossings.Find(broken, wide, deep, 0, 0, 1, corners, new[] { 500.0, 20 }, new[] { 0.0, 1 }, seconds: seconds);
+            c = Broken(0);
+            check(c.Told.Count == 2 && c.LeftOut == 0 && c.Ways >= 34 && c.Told.All(x => Near(x.Width, 10, 1) && x.Others.Count == 1 && x.Round == null), "two bridges behind many small gaps: " + Is(c) + "; " + c.Ways + " looked at in " + c.Took.ToString("0.0") + " s");
+            check(Broken(0.000001) == null, "a search that takes too long knows nothing");
             check(FieldCrossings.Find(null, 10, 10, 0, 0, 1, Edge, new[] { 0.0, 0 }, new[] { 1.0, 0 }).Told.Count == 0 && FieldCrossings.Find(new byte[9], 3, 3, 0, 0, 1, null, new[] { 0.0, 0 }, new[] { 1.0, 0 }).Told.Count == 0, "no walking ground, no crossings");
 
             // what is read of them
@@ -112,6 +130,15 @@ namespace BannerlordAgents.BattleRoom
             PictureMark mark = with.Marks.SingleOrDefault(m => m.Kind == "crossing");
             double[] at = f.FromMap(real.Told[0].Middle[0], real.Told[0].Middle[1]), there = with.ToPicture(at[0], at[1]);
             check(mark != null && mark.Name == "crossing 1" && Near(mark.X, there[0], 2) && Near(mark.Y, there[1], 2) && !with.NotKnown.Contains("crossings") && without.NotKnown.Contains("crossings") && !with.NotKnown.Contains("bridges"), "a crossing in the picture");
+            Picture Close(double ahead)
+            {
+                var one = new JObject { ["name"] = "a", ["kind"] = "infantry", ["men"] = 30, ["at"] = new JArray(ahead, 0), ["facing"] = new JArray(1, 0), ["width"] = 20, ["depth"] = 5, ["speed"] = 0, ["heading"] = new JArray(1, 0) };
+                return BattlePictures.Formation(wake, new JObject { ["t"] = 1, ["own"] = new JArray(one), ["theirs"] = new JArray() }, "a", null, map, 672, real);
+            }
+            Picture far = Close(0), part = Close(70), by = Close(115);
+            PictureMark seen = part.Marks.SingleOrDefault(m => m.Kind == "crossing");
+            check(far.Marks.All(m => m.Kind != "crossing") && !far.NotKnown.Contains("crossings") && by.Marks.Any(m => m.Kind == "crossing"), "a picture of a part of the field names only what lies in it");
+            check(seen != null && (part.OriginY - seen.Y) * part.MetresPerPoint is double up && up > 95 && up < 114 && Near((seen.X - part.OriginX) * part.MetresPerPoint, real.Told[0].Middle[0] - 200, 10), "of a crossing that lies half in it the name stands at the half that does");
             bool Zone(JObject w) => BattlePictures.Field(w, moment, map, 672).Marks.Any(m => m.Kind == "zone");
             JObject Of(string kind, params (string k, JToken v)[] more) { var w = (JObject)wake.DeepClone(); w["kind"] = kind; foreach ((string k, JToken v) in more) w[k] = v; return w; }
             check(Zone(wake) && !Zone(Of("field", ("sets_down", false))) && !Zone(Of("fight")) && !Zone(Of("event")) && Zone(Of("words")) && !Zone(Of("words", ("fight", true))), "the zone is drawn only while men can be set down");

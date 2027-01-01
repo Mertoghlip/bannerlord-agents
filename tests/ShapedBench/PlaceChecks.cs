@@ -66,7 +66,7 @@ namespace ShapedBench
                 MadeBattle.Set(p.Agent, "_setsDown", could);
                 string one = p.B.Name(0), two = p.B.Name(1);
                 a = BattleAnswers.Read("{\"place\": [{\"formation\": \"" + one + "\", \"at\": [42, -300]}, {\"formation\": \"" + two + "\", \"at\": \"spot 3\", \"width\": 30}], \"orders\": [" + p.Go(0, "\"do\": \"charge\"") + "]}");
-                typeof(BattleAgent).GetMethod("Marches", Any).Invoke(p.Agent, new object[] { a });
+                typeof(BattleAgent).GetMethod("Heeded", Any).Invoke(p.Agent, new object[] { a });
                 return p.B.Hands.TakeTold().Select(l => l.Replace(one, "ONE").Replace(two, "TWO")).ToList();
             }
             List<string> told = Told(true, false, out BattleAnswer b);

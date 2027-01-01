@@ -27,7 +27,7 @@ namespace BannerlordAgents.BattleRoom
             Directory.CreateDirectory(_root);
             try
             {
-                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, NarrowWays, NobodySetDown, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, ForTheRealm, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays, Plans, PlanArrives, Words })
+                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, NarrowWays, FieldBeforehand, NobodySetDown, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, ForTheRealm, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays, Plans, PlanArrives, Words })
                 {
                     try { test(); }
                     catch (Exception e) { Check(false, test.Method.Name + " broke off: " + e); }
@@ -44,6 +44,21 @@ namespace BannerlordAgents.BattleRoom
 
         /// <summary>Crossings, on made-up ground (CrossingSelfTest.cs).</summary>
         private static void NarrowWays() => CrossingSelfTest.Run(Check);
+
+        /// <summary>A field that comes in a file of its own is measured before anybody is asked (battle-picture.crossing-room).</summary>
+        private static void FieldBeforehand()
+        {
+            string root = NewRoot("field-beforehand"), folder = Path.Combine(root, "20260101-000003");
+            var said = new List<string>();
+            var room = new Room(root, new Settings(), new GameWatch { Look = () => (true, null) }, l => { lock (said) said.Add(l); }, LieutenantRole.One);
+            Directory.CreateDirectory(folder);
+            JObject w = Wake("20260101-000003", 1, "field");
+            Disk.Replace(Path.Combine(folder, "field.json"), new JObject { ["frame"] = w["frame"], ["ground"] = w["ground"] }.ToString(Newtonsoft.Json.Formatting.None));
+            bool Has() { lock (said) return said.Any(l => l.Contains("the crossings of 20260101-000003 aren't known: the walking ground isn't known")); }
+            for (int i = 0; i < 400 && !Has(); i++) { room.Step(); Thread.Sleep(10); }
+            for (int i = 0; i < 5; i++) { room.Step(); Thread.Sleep(10); }
+            lock (said) Check(Has() && said.Count(l => l.Contains("the crossings of")) == 1 && said.Count(l => l.Contains("the map of")) == 1 && !File.Exists(Path.Combine(folder, "crossings.json")), "the crossings are looked for once, before the first wake: " + string.Join(" / ", said));
+        }
 
         /// <summary>Where nobody is set down the message says so, and offers neither a zone nor "place" (battle-placing.none-told).</summary>
         private static void NobodySetDown()
@@ -672,6 +687,13 @@ namespace BannerlordAgents.BattleRoom
             notNow = BattleTools.BeforeTheFight;
             blind = false;
             Check(t.Spots(false, Q("{\"around\": [0, 0], \"see\": [[60, 0]], \"men\": 30}")).Contains("spot "), "before the fight a place can be asked about");
+            text = t.Spots(true, Q("{\"at\": \"crossing 1\", \"see\": [\"their infantry\"], \"men\": 30}"));
+            Check(text.Contains("the crossings of this field aren't known"), "a crossing where none are known: " + text);
+            b.Knows(new FieldCrossings { Told = { new FieldCrossing { Name = "crossing 1", Near = new[] { 520.0, 500 }, Far = new[] { 560.0, 500 }, Middle = new[] { 540.0, 500 }, Narrow = new[] { 540.0, 500 }, Length = 40, Width = 9 } } });
+            text = t.Spots(true, Q("{\"at\": \"Crossing 1, near end\", \"see\": [\"crossing 1, far end\"], \"men\": 30}"));
+            Check(text.StartsWith("Crossing 1, near end, looked at") && Js.Num((Js.Rows(asked[^1]["try"]).First()["at"] as JArray)?[0]) == 520, "an end of a crossing can be asked about: " + text);
+            text = t.Spots(true, Q("{\"at\": \"crossing 7\", \"see\": [\"their infantry\"], \"men\": 30}"));
+            Check(text.Contains("there is nothing called \"crossing 7\""), "one that isn't there: " + text);
             notNow = "The battle is over.";
             Check(t.Spots(false, Q("{\"around\": [0, 0], \"see\": [[60, 0]], \"men\": 30}")) == notNow, "and nothing after it");
             var r = (Stj.JsonObject)t.Handle((Stj.JsonObject)Stj.JsonNode.Parse("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}"));

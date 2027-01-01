@@ -571,7 +571,7 @@ namespace BannerlordAgents.Battle
         private void Plan(BattleAnswer a)
         {
             _plan = a;
-            NoPlaces(a);
+            Tell(NoPlaces(a));
             if (_stage != Stage.Field) return;
             if (a.Leads && _opt.Place && Placing && !_pictureGone)
             {
@@ -605,7 +605,7 @@ namespace BannerlordAgents.Battle
                 else _anew = true;
                 return;
             }
-            Marches(_plan);
+            Tell(Marches(_plan));
             _hands.Take(_plan, Now, _ground);
             _plan = null;
         }
@@ -639,29 +639,47 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// Places that set nobody down become marches, for the formations that got no order in the same answer: for the others the order counts (battle-placing.order-first). With placing switched
-        /// off they are left out. The agent is told of each (battle-placing.unused-told).
+        /// off they are left out. Gives what the agent is to be told of each (battle-placing.unused-told), once it is certain that the answer is carried out.
         /// </summary>
-        private void Marches(BattleAnswer a)
+        private List<string> Marches(BattleAnswer a)
         {
-            NoPlaces(a);
+            List<string> told = NoPlaces(a);
             string why = _setsDown ? "the fight had begun" : "nobody is set down in this battle";
             foreach (BattlePlacing p in a.Place)
             {
                 bool ordered = a.Orders.Any(o => BattleText.Same(o.Formation, p.Formation));
                 if (!ordered) a.Orders.Add(new BattleOrder { Formation = p.Formation, Do = "go", At = p.At, Face = p.Face, Width = p.Width, Fit = p.Fit, Shape = p.Shape });
-                NotSetDown(p, why + (ordered ? "; its order counts" : "; it marches there instead"));
+                told.Add(NotSetDown(p, why + (ordered ? "; its order counts" : "; it marches there instead")));
             }
             a.Place = new List<BattlePlacing>();
+            return told;
         }
 
-        private void NotSetDown(BattlePlacing p, string why) => _hands?.Tell((p.Formation ?? p.Machine) + ": not set down at " + p.At + ", " + why);
+        private static string NotSetDown(BattlePlacing p, string why) => (p.Formation ?? p.Machine) + ": not set down at " + p.At + ", " + why;
 
-        private void NoPlaces(BattleAnswer a)
+        private List<string> NoPlaces(BattleAnswer a)
         {
-            if (_opt.Place || a.Place.Count == 0) return;
-            foreach (BattlePlacing p in a.Place) NotSetDown(p, "placing is switched off");
+            var told = new List<string>();
+            if (_opt.Place || a.Place.Count == 0) return told;
+            told.AddRange(a.Place.Select(p => NotSetDown(p, "placing is switched off")));
             a.Place = new List<BattlePlacing>();
+            return told;
         }
+
+        /// <summary>
+        /// May this answer be carried out? Its places are weighed as the marches they become, like any order to go there; by itself that is no attack. What became of them is told only when that is
+        /// certain: nobody reads that men march somewhere and, in the same message, that nothing was carried out.
+        /// </summary>
+        private bool Heeded(BattleAnswer a)
+        {
+            List<BattlePlacing> places = a.Place;
+            List<string> became = Marches(a);
+            bool goes = !_stoodIdle || LeadsAgain(a);
+            Tell(goes ? became : places.Select(p => NotSetDown(p, "nothing of that answer was carried out")).ToList());
+            return goes;
+        }
+
+        private void Tell(List<string> lines) { foreach (string l in lines) _hands?.Tell(l); }
 
         private BattleMoment Now() => _field.Moment(false, _stage == Stage.Fight, null);
 
@@ -754,8 +772,7 @@ namespace BannerlordAgents.Battle
                 }
                 if (!ok) { _hands?.Tell("your last answer didn't arrive: " + r.Why); continue; }
                 if (!_lead.Takes || _hands == null) continue;
-                Marches(r.Answer);
-                if (_stoodIdle && !LeadsAgain(r.Answer)) continue;
+                if (!Heeded(r.Answer)) continue;
                 r.Answer.Wake = r.N;
                 _hands.Take(r.Answer, Now, _ground);
             }

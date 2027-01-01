@@ -117,7 +117,7 @@ namespace BannerlordAgents.BattleRoom
                     ["type"] = "object",
                     ["properties"] = new Stj.JsonObject
                     {
-                        ["around"] = Say("The middle of the area: [ahead, beside] in metres, or the name of a formation, a named place or a spot."),
+                        ["around"] = Say("The middle of the area: [ahead, beside] in metres, or the name of a formation, a named place, a crossing or a spot."),
                         ["within"] = Say("How many metres round it, 10 to 200. Left out: 60.", "number"),
                         ["see"] = Say("What must be seen: one to three, in a list, each [ahead, beside] or a name."),
                         ["hidden_from"] = Say("Who shall not see the spot: up to four, in a list, each [ahead, beside] or a name. May be left out."),
@@ -137,7 +137,7 @@ namespace BannerlordAgents.BattleRoom
                     ["type"] = "object",
                     ["properties"] = new Stj.JsonObject
                     {
-                        ["at"] = Say("The place: [ahead, beside] in metres, or the name of one of your formations, a named place or a spot."),
+                        ["at"] = Say("The place: [ahead, beside] in metres, or the name of one of your formations, a named place, a crossing or a spot."),
                         ["see"] = Say("What must be seen: one to three, in a list, each [ahead, beside] or a name."),
                         ["hidden_from"] = Say("Who shall not see it: up to four, in a list. May be left out."),
                         ["for"] = Say("Your formation that shall stand there.", "string"),

@@ -139,7 +139,7 @@
   uses: [battle-placing.no-jumping, battle-placing.time-stands-still]
 - id: battle-placing.unused-told
   kind: rule
-  says: Each place that wasn't used to set men down is named to the agent with its next message, and what became of it. It became a march, or it was left out for an order in the same answer, or because placing is switched off.
+  says: "Each place that set nobody down is named to the agent with its next message, and what became of it: a march, or nothing, because of an order in the same answer, because placing is switched off, or because nothing of that answer was carried out."
   uses: [battle-placing.order-first, battle-placing.no-jumping, battle-words.told]
 - id: battle-placing.as-i-can
   kind: rule

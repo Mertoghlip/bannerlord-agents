@@ -239,6 +239,7 @@ namespace BannerlordAgents.BattleRoom
             }
             else
             {
+                Early();
                 if (open.Count > 0) Wakes(open);
                 if (_role.Finds && _finds.Look(_battle, _c, _ending.Token)) _lastSign = DateTime.UtcNow;
             }
@@ -299,7 +300,7 @@ namespace BannerlordAgents.BattleRoom
             _had.Add(newest);
             _born = Directory.GetCreationTimeUtc(_battle.Folder);
             _talk = Talk.Load(_battle.Folder);
-            _wakesSeen = 0; _planWake = 0; _ready = null; _overSeen = DateTime.MinValue;
+            _wakesSeen = 0; _planWake = 0; _ready = null; _overSeen = DateTime.MinValue; _early = false; _earlyFaults = 0;
             _planSeen = DateTime.MinValue;
             if (!first) { _c = Settings.Load(_root, Say, _role.Fresh()); _exe = Claude.Find(_c.ClaudePath); }   // settings changed since count from this battle on
             _lastSign = DateTime.UtcNow;
@@ -520,8 +521,41 @@ namespace BannerlordAgents.BattleRoom
             Put(path, new JObject { ["what"] = t.what, ["why"] = t.why }.ToString(Formatting.None));
         }
 
+        private bool _early;
+        private int _earlyFaults;
+        private readonly object _crossing = new object();
+
+        /// <summary>
+        /// Where nobody is asked while the battle loads, the field comes in a file of its own, and its crossings are measured at once: else my first words to my lieutenant would wait for them,
+        /// perhaps in the middle of the fight (battle-picture.crossing-room).
+        /// </summary>
+        private void Early()
+        {
+            Battle b = _battle;
+            if (_early) return;
+            string path = Path.Combine(b.Folder, BattleCrossings.Field);
+            if (!File.Exists(path)) return;
+            JObject field = Js.ReadFile(path, out string fault);
+            if (field == null && ++_earlyFaults < 20) return;   // it may be locked for a moment
+            _early = true;
+            if (field == null) { Say(BattleCrossings.Field + " of " + b.Name + " could not be read: " + fault); return; }
+            lock (b.Wakes) if (b.Ground == null) b.Learn(field);
+            Task.Run(() => { try { lock (_crossing) { Mapped(b); Measured(b); } } catch (Exception e) { Say("the crossings of " + b.Name + " could not be measured beforehand: " + e.Message); } });
+        }
+
+        /// <summary>The map, and a line in the log when it was read just now.</summary>
+        private FieldMap Mapped(Battle b)
+        {
+            string was = b.MapWhy;
+            FieldMap map = b.Map();
+            if (b.MapWhy != was) Say("the map of " + b.Name + ": " + (b.MapWhy == "" ? "read from its files" : b.MapWhy));
+            return map;
+        }
+
         /// <summary>The crossings of this field are measured once, and written down for the game before any message tells of them (contract battle-crossings, section 2).</summary>
-        private void Crossed(Battle b)
+        private void Crossed(Battle b) { lock (_crossing) Measured(b); }
+
+        private void Measured(Battle b)
         {
             if (b.Siege || b.Ground == null) return;
             b.Measures = _c;
@@ -529,7 +563,8 @@ namespace BannerlordAgents.BattleRoom
             FieldCrossings c = b.Crossings();
             if (c == null) { if (b.CrossingsWhy != was) Say("the crossings of " + b.Name + " aren't known: " + b.CrossingsWhy); return; }
             if (File.Exists(path)) return;
-            Say("the crossings of " + b.Name + ": " + (c.Told.Count == 0 ? "none" : string.Join("; ", c.Told.Select(x => x.Name + ", " + Crossings.Size(x)))) + (c.LeftOut > 0 ? "; " + c.LeftOut + " more" : "") + (c.CutOff ? "; part of the field is cut off" : ""));
+            string took = "; " + c.Ways + (c.Ways == 1 ? " narrow way" : " narrow ways") + " looked at in " + Js.N(c.Took, 1) + " s";
+            Say("the crossings of " + b.Name + ": " + (c.Told.Count == 0 ? "none" : string.Join("; ", c.Told.Select(x => x.Name + ", " + Crossings.Size(x)))) + (c.LeftOut > 0 ? "; " + c.LeftOut + " more" : "") + (c.CutOff ? "; part of the field is cut off" : "") + took);
             Put(path, Crossings.ForTheGame(c, b.Standing).ToString(Formatting.None));
         }
 
@@ -542,9 +577,7 @@ namespace BannerlordAgents.BattleRoom
             var p = new Prepared();
             string kind = Js.Str(wake["kind"]) ?? "event";
             if (kind == "opening") return p;
-            string was = b.MapWhy;
-            p.Map = b.Map();
-            if (b.MapWhy != was) Say("the map of " + b.Name + ": " + (b.MapWhy == "" ? "read from its files" : b.MapWhy));
+            lock (_crossing) p.Map = Mapped(b);
             Troubled(b);
             Crossed(b);
             if (wake["moment"] is not JObject moment) return p;
