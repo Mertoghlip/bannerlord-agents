@@ -93,7 +93,7 @@ namespace SmokeTest
             t.Any = t.Given.Count > 0;
             return t;
         }
-        public void Mark(List<string> spots) => Marked++;
+        public List<string> Mark(List<string> names) { Marked++; return new List<string>(); }
         public string Wrong(string words, string spot, bool right) => "note-1";
         public void Stop(string why) => Stops.Add(why);
         public int LastN => Sent.Count;

@@ -263,7 +263,9 @@ namespace SmokeTest
             public int Send(BattleWake w) { Use(0); Sent.Add((w as LieutenantWake, Clock)); w.N = ++_n; w.Battle = "20261225-150000"; return _n; }
             public bool Answer(out BattleReply r) { r = null; Use(0); if (Replies.Count == 0) return false; r = Replies.Dequeue(); return true; }
             public MySideTaken Take(BattleAnswer a, double wordsAt) { Use(0); Taken.Add((a, wordsAt, Clock)); return Gives; }
-            public void Mark(List<string> spots) { Use(0); MarkedNow.Add(spots); }
+            /// <summary>The names this field doesn't know, of those that are to be marked.</summary>
+            public Func<string, bool> Strange = name => false;
+            public List<string> Mark(List<string> names) { Use(0); MarkedNow.Add(names); return names.Where(Strange).ToList(); }
             public string Wrong(string words, string spot, bool right) { Use(0); Wrongs.Add((words, spot, right)); return "note-1"; }
             public void Stop(string why) { Use(0); Stops.Add(why); }
 
@@ -645,6 +647,24 @@ namespace SmokeTest
                 s.Says(s.LastN, "{'say': 'Gone.', 'mark': []}");
                 Pass(s, t, 1);
                 _check(s.MarkedNow.Count == 2 && s.MarkedNow[1] != null && s.MarkedNow[1].Count == 0, "battle-lieutenant.marks-go: an empty list takes them away (" + s.MarkedNow.Count + ")");
+                // a name this field doesn't know: I read it at once, and it reads it with my next words
+                s.Strange = name => name == "crossing 7";
+                int lines = t.Lines.Count;
+                Say(t, "Mark the bridge for me");
+                s.Says(s.LastN, "{'say': 'Marked.', 'mark': ['crossing 7', 'spot 1']}");
+                Pass(s, t, 0.5);
+                const string not = "Not marked: there is no place called \"crossing 7\" here.";
+                _check(Count(t.Lines, not) == 1 && Has(t.Shown, not), "battle-lieutenant.crossing-marked: a name that isn't known is told to me at once, word for word (" + Lines(t.Lines.Skip(lines)) + ")");
+                _check(!Has(t.Lines.Skip(lines), "no place called \"spot 1\""), "battle-lieutenant.crossing-marked: and only that one");
+                Say(t, "Then the other one");
+                _check((s.Words.Last().Last ?? new List<string>()).Any(l => l.Contains("no place called \"crossing 7\"")), "battle-lieutenant.crossing-marked: and my lieutenant reads it with my next words (" + string.Join(" / ", s.Words.Last().Last ?? new List<string>()) + ")");
+                s.Says(s.LastN, "{'say': 'Here.', 'mark': ['spot 1']}");
+                Pass(s, t, 0.5);
+                Say(t, "Good");
+                _check(!(s.Words.Last().Last ?? new List<string>()).Any(l => l.Contains("crossing 7")) && Count(t.Lines, not) == 1, "battle-lieutenant.crossing-marked: once (" + string.Join(" / ", s.Words.Last().Last ?? new List<string>()) + ")");
+                s.Says(s.LastN, "{'say': 'Gladly.'}");
+                Pass(s, t, 0.5);
+                s.Strange = name => false;
                 Say(t, "There is a tree right in front of spot 2");
                 s.Says(s.LastN, "{'say': 'Noted.', 'wrong': {'words': 'There is a tree right in front of them', 'spot': 'spot 2', 'right': false}}");
                 Pass(s, t, 1);

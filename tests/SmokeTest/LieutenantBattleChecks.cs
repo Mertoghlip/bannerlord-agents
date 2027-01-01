@@ -44,7 +44,7 @@ namespace SmokeTest
             public MySideTaken Next = new MySideTaken();
             public MySideTaken Take(BattleAnswer a, double wordsAt) { TakenAt.Add(wordsAt); MySideTaken t = Next; Next = new MySideTaken(); return t; }
             public readonly List<string> Shown = new List<string>(), Wronged = new List<string>(), Stopped = new List<string>();
-            public void Mark(List<string> spots) => Shown.Add(string.Join("+", spots));
+            public List<string> Mark(List<string> names) { Shown.Add(string.Join("+", names)); return new List<string>(); }
             public List<string> Marks { get; } = new List<string>();
             public string Wrong(string words, string spot, bool right) { Wronged.Add(words + "/" + spot + "/" + right); return "note-1"; }
             public void Stop(string why) => Stopped.Add(why);

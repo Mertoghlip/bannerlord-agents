@@ -56,6 +56,7 @@ namespace BattleTests
             Program.Part("battle-spots.way-for-men: from where the way is looked for", WayForMen);
             Program.Part("contract: a breach's ground in a battle", BreachInBattle);
             Program.Part("battle-spots.told-sight: the answer's words", TheWords);
+            Program.Part("battle-spots.width-asked: the width asked for, and the ground's own", WidthAsked);
             Program.Part("battle-spots.out-of-reach: told as such", OutOfReach);
             Program.Part("battle-spots.in-a-siege: told as such", InASiege);
             Program.Part("battle-spots.told-ground: what lies in front, and who has room", GroundInWords);
@@ -788,6 +789,47 @@ namespace BattleTests
                 d.InRange = -1;
                 string text = d.Ask("check_spot", "{\"at\": [30, -15], \"see\": \"their infantry\", \"hidden_from\": \"their archers\", \"for\": \"archers\"}");
                 Check(text.Contains("spot 7") && !Regex.IsMatch(Regex.Replace(text, @"\[[^\]]*\]", ""), @"(?<!\d)-1(?![\d.])|\bNaN\b|\bnull\b"), "contract: a way that can't be told and men with nothing to shoot don't come out as -1 or null (" + Short(text) + ")");
+            }
+        }
+
+        /// <summary>Nine men asked for on four metres stand on four, whatever the ground is wide: so the answer says whose number that is, and how many metres of ground there are.</summary>
+        private static void WidthAsked()
+        {
+            const string Asked = @"Room for all 9 men in the 4 m of width you asked for; side by side the ground there is (?<wide>more than 200|\d+) m wide";
+            // a strip of ground round [20, -10], so wide across the way ahead and 60 m along it
+            FieldMap Strip(double wide)
+            {
+                using var d = new Desk(true);
+                double[] m = d.Map(20, -10);
+                double[] Corner(double ahead, double beside) => P(m[0] + ahead * d.Ax + beside * d.Ay, m[1] + ahead * d.Ay - beside * d.Ax, 0);
+                var g = new Mesh();
+                g.Face(Corner(-30, -wide / 2), Corner(30, -wide / 2), Corner(30, wide / 2), Corner(-30, wide / 2));
+                return new Land { Ground = g }.Read();
+            }
+            string Ask(FieldMap map, string tool, string place, string more)
+            {
+                using var d = new Desk(true, map: map);
+                return d.Ask(tool, "{" + place + ", \"see\": \"their infantry\", \"men\": 9" + more + "}");
+            }
+            foreach (double wide in new[] { 9.0, 17, 60 })
+            {
+                FieldMap strip = Strip(wide);
+                string across = Ask(strip, "check_spot", "\"at\": [20, -10], \"face\": [1, 0]", ", \"width\": 4"), along = Ask(strip, "check_spot", "\"at\": [20, -10], \"face\": [0, 1]", ", \"width\": 4");
+                double? Told(string text) { Match m = Regex.Match(text, Asked); return m.Success && m.Groups["wide"].Value != "more than 200" ? V(m.Groups["wide"]) : null; }
+                Check(Told(across) is double a && Math.Abs(a - wide) <= 2, "battle-spots.width-asked: nine men on the 4 m asked for, on a strip " + wide + " m wide: the answer says that 4 m were asked for, and how wide the ground is (" + Short(across) + ")");
+                Check(Told(along) is double b && Math.Abs(b - 60) <= 2, "contract battle-crossings 3: measured across the way the block faces: turned by a quarter they have the strip's 60 m side by side (" + Short(along) + ")");
+                string left = Ask(strip, "check_spot", "\"at\": [20, -10], \"face\": [1, 0]", "");
+                Check(!left.Contains("asked for") && !left.Contains("side by side the ground") && Regex.IsMatch(left, @"Room for all 9 men, \d+(\.\d+)? m wide"), "contract battle-crossings 3: without a width in the question the words are as they were (" + Short(left) + ")");
+                string found = Ask(strip, "find_spots", "\"around\": [20, -10], \"within\": 12", ", \"width\": 4");
+                Check(Regex.IsMatch(found, Asked), "battle-spots.width-asked: found spots say it as well (" + Short(found) + ")");
+            }
+            // open ground all round: the middle of a field 300 m wide
+            using (var d = new Desk(true))
+            {
+                double[] own = d.Own(160, 160);
+                string text = d.Ask("check_spot", "{\"at\": [" + Num(own[0]) + ", " + Num(own[1]) + "], \"face\": [1, 0], \"see\": \"their infantry\", \"men\": 9, \"width\": 4}");
+                Match m = Regex.Match(text, Asked);
+                Check(m.Success && m.Groups["wide"].Value == "more than 200", "contract battle-crossings 3: on open ground it is more than 200 m (" + Short(text) + ")");
             }
         }
 

@@ -317,6 +317,7 @@ namespace SmokeTest
             TheirAgentUnitTests(root);   // the enemy's agent on the game's own types, from its first message to the end
             BattleRetreatBenchTests(root);   // Dec 28: where the enemy's agent may retreat, and its whole army on a retreat, on the same bench
             BattleIdleBenchTests(root);   // Dec 30: the enemy's agent attacks me and stands idle, on the same bench
+            BattlePlacingBenchTests(root);   // Jan 1: places that can't be used, and crossings as places, for the enemy's agent and my lieutenant, on the same bench
             BattleStopsUnitTests(root);   // what I read when a limit ends an agent in a battle, and my own numbers for my formations
             BattleRetreatUnitTests();   // Dec 28: which battles the enemy's agent may retreat from, and a full retreat led to its end
             BattleSavedUnitTests();   // Dec 30: what a retreat made in the open leaves of the army on the map

@@ -47,7 +47,7 @@ namespace BattleTests
 
         /// <summary>Numbers nobody would write by himself, so that each can be told from the others and from those that stand in the code.</summary>
         private static JObject Odd() => new JObject { ["idle_after"] = 211, ["idle_losses"] = 7, ["enough_men"] = 31, ["retreat_men"] = 83, ["nearer"] = 23, ["wait_most"] = 143, ["waits_most"] = 4, ["asks_again"] = 67 };
-        private static JObject Usual() => new JObject { ["idle_after"] = 180, ["idle_losses"] = 2, ["enough_men"] = 25, ["retreat_men"] = 75, ["nearer"] = 20, ["wait_most"] = 180, ["waits_most"] = 2, ["asks_again"] = 60 };
+        private static JObject Usual() => new JObject { ["idle_after"] = 60, ["idle_losses"] = 2, ["enough_men"] = 25, ["retreat_men"] = 75, ["nearer"] = 20, ["wait_most"] = 60, ["waits_most"] = 1, ["asks_again"] = 60 };
 
         private const string Begins = "You are the attacker: your side came to fight, and the other side needn't come to you. Waiting takes no field.", OrRetreat = " You attack and try to take the field, or you retreat. ", OnlyAttack = " You attack and try to take the field. ";
 
@@ -128,7 +128,14 @@ namespace BattleTests
                     string[] lost = Sentences(RetreatChecks.Lines(plain)).Except(Sentences(RetreatChecks.Lines(text))).ToArray();
                     Check(lost.Length == 0, "contract battle-attack 5: " + of + ": all that it reads without the part it reads with it, too (" + Words(lost.Select(Short)) + ")");
                     string usual = string.Join("\n", Part1(RetreatChecks.Text(language, garrison, retreat, Usual())));
-                    Check(usual != part && Has(usual, 180) && !Has(usual, 211) && !Has(usual, 143), "contract battle-attack 5: " + of + ": other numbers give another text");
+                    Check(usual != part && Has(usual, 60) && !Has(usual, 211) && !Has(usual, 143), "contract battle-attack 5: " + of + ": other numbers give another text");
+
+                    // standing back until I come, and how many waits there are, word for word
+                    const string Luring = "Pulling back and standing until they come counts as standing idle, not as preparing an attack.";
+                    int at = Array.FindIndex(lines, l => l.Contains(Luring)), one = Array.FindIndex(lines, l => l.TrimStart().StartsWith("- ", StringComparison.Ordinal));
+                    Check(Regex.Matches(part, Regex.Escape(Luring)).Count == 1, "battle-attack.luring-idle: " + of + ": it reads, once and word for word, that standing back until they come is standing idle (" + Words(Sentences(part).Where(s => s.Contains("ulling back")).Select(Short)) + ")");
+                    Check(at > 0 && (one < 0 || at == one || at == one + 1), "contract battle-attack: " + of + ": right after the part's first point (line " + at + ", the first point in line " + one + ")");
+                    Check(part.Contains("There can be 4 such waits until you attack again, ") && usual.Contains("There can be one such wait until you attack again, ") && !usual.Contains("such waits"), "contract battle-attack: " + of + ": four waits, or one, each in its own words (" + Words(Sentences(usual).Where(s => s.Contains("such wait")).Select(Short)) + ")");
                 }
         }
 
