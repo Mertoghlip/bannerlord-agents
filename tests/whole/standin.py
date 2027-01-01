@@ -46,5 +46,5 @@ if a[:1] == ["--part"]:
     sys.exit(code if code is not None else 1 if bad else 0)
 fails = 0
 for p in plan["parts"]:
-    fails += part(dict(p, does="", seconds=0))[1]
+    fails += part(dict(p, does="utf8" if p.get("does") == "utf8" else "", seconds=0))[1]
 sys.exit(1 if fails else 0)
