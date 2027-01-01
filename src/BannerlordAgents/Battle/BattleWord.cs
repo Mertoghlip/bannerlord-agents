@@ -74,7 +74,7 @@ namespace BannerlordAgents.Battle
             if (w == null) { l.Add("Your realm's agent has given no word for this battle. " + Alone); return l; }
             string say = string.IsNullOrWhiteSpace(w.Say) ? null : BattlePlan.Named(w.Say.Trim(), names);
             l.Add("For " + Whom(w) + ", given " + Date(w.Hours) + (say == null ? "." : ": \"" + say + "\""));
-            if (w.AtAllCosts) l.Add("At all costs: in this battle you have no \"retreat\".");
+            if (w.AtAllCosts) l.Add(mayRetreat ? "At all costs: in this battle you have no \"retreat\"." : "It says to win at all costs. That changes nothing: there is no \"retreat\" in this battle.");
             // no word brings one where the battle has none (battle-word.no-retreat-there): neither its losses nor its text
             else if (w.Losses && !mayRetreat) l.Add("It names losses at which to retreat (" + Short(w, false) + "), but in this battle there is no \"retreat\", so that doesn't hold.");
             else if (w.Losses)
@@ -111,8 +111,8 @@ namespace BannerlordAgents.Battle
         {
             var parts = new List<string>();
             if (!string.IsNullOrWhiteSpace(w.Say)) parts.Add("\"" + w.Say.Trim() + "\"");
-            if (w.AtAllCosts) parts.Add("at all costs, no retreat");
-            else if (w.Losses) parts.Add("retreat once " + Short(w, true) + (w.LossesMen.HasValue ? "" : " of the men") + " are lost; in a storm of a castle or town that doesn't hold, there is no retreat there");
+            if (w.AtAllCosts) parts.Add("at all costs, which changes nothing: no battle against him has a retreat");
+            else if (w.Losses) parts.Add("retreat once " + Short(w, true) + (w.LossesMen.HasValue ? "" : " of the men") + " are lost, which doesn't hold: no battle against him has a retreat");
             parts.Add(w.Until.HasValue ? "until " + Date(w.Until.Value) : "until you change or end it");
             return string.Join("; ", parts);
         }

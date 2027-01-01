@@ -2,6 +2,8 @@
 
 What the builders and the tester agree on: names, shapes and the wording of what is read. What must happen is in the entries (area battle-retreat). Meant is always the enemy's agent; nothing here holds for my lieutenant, and nothing he reads or is told changes. Without game types, namespace `BannerlordAgents.Battle`, in `src/BannerlordAgents/Battle/BattleRetreat.cs`.
 
+**Since 0.45.1 every battle is fought to the death** (battle-retreat.every-battle): in the game nothing sets `open`, so no battle allows a retreat, whatever its kind and side. What stands here of a retreat in the open (the rows marked "check only", sections 3 to 5) lies still (battle-retreat.lies-still): it stays built, and a check wakes it with `OpenRetreat = true` or `open: true`.
+
 ## 1. Where it is allowed
 
 ```csharp
@@ -10,10 +12,10 @@ internal static class BattleRetreat
     internal const string InTheOpen = "this battle is fought to the end: there is no \"retreat\" here";
     internal const string WithAGarrison = "the men of a besieged place fight on your side, and it falls when your side loses: there is no \"retreat\" here";
     /// Null: the agent may retreat. Else why not, in words for the agent. kind, side and siege as BattleAbout has them.
-    /// open: BattleAbout.OpenRetreat.
-    internal static string Not(string kind, string side, bool siege, bool open = true);
+    /// open: BattleAbout.OpenRetreat, which only a check sets.
+    internal static string Not(string kind, string side, bool siege, bool open = false);
     /// What running and losing bring there: whole sentences for the agent. attack: false when battle_attack is off, then without the attacker's sentences.
-    internal static string Means(string kind, string side, bool siege, bool open = true, bool attack = true);
+    internal static string Means(string kind, string side, bool siege, bool open = false, bool attack = true);
     // the same for one order: why is what Not(kind, side, siege) gave; with null they give null and false
     internal static string Not(BattleOrder o, string why);
     internal static string Not(BattleWritten w, string why);
@@ -25,14 +27,14 @@ internal static class BattleRetreat
 |---|---|---|---|
 | yes | attacker | any, also none | `InAStorm`: `a storm of a castle or town is fought to the end: there is no "retreat" here` |
 | yes | defender, any other word, or none | any | `BattleGarrison.NoRetreat`, as before for a defender |
-| no | attacker | `field battle`, `battle at a village`, `battle at a siege camp` | null: it may retreat |
-| no | attacker | `sally from a besieged place` | `WithAGarrison` |
-| no | attacker | any other word, or none | `InTheOpen` |
+| no | attacker | any, also none | `InTheOpen` |
+| no, check only (`open`) | attacker | `field battle`, `battle at a village`, `battle at a siege camp` | null: it may retreat |
+| no, check only (`open`) | attacker | `sally from a besieged place` | `WithAGarrison` |
+| no, check only (`open`) | attacker | any other word, or none | `InTheOpen` |
 | no | defender, any other word, or none | any | `InTheOpen` |
 
 - The one place that says so is `Not(kind, side, siege)`; what is offered, refused and told follows from it. The older `Not(storm, attacker)` is gone. Words are compared without regard to capitals.
-- A storm has no switch: `open` counts in the open alone.
-- With `battle_retreat_open = off` (section 5) `BattleAbout.OpenRetreat` (JSON `open_retreat`) is false, and in the open the agent has no retreat, as before: `InTheOpen`, and `Means` accordingly. Missing means true.
+- `open` counts in the open alone. `BattleAbout.OpenRetreat` (JSON `open_retreat`) is false, and missing means false, in the module and in the battle room. The setting `battle_retreat_open` is gone; a line with it in `battle.txt` is named in the log as not understood and changes nothing.
 - `BattleGarrison` keeps its names and words (contract battle-first-battle, section 13).
 - Where there is none in the open the refusals are the garrison's with other words: `<why>`; `<order>: the "retreat" that was to follow is left out, <why>`; `its step "x" gives "retreat", and <why>`. A written order with such a step is kept for other battles.
 
@@ -41,17 +43,17 @@ internal static class BattleRetreat
 | Battle | It says (after that beginning) |
 |---|---|
 | a storm it leads | `This battle is fought to the end: a storm has no "retreat", and the game's own AI gives it up neither. ` and then `BattleRetreat.StormLost`: `When it is lost, the fallen and those who panicked and ran are gone, the wounded are taken prisoner, and your lords are caught or get away without a party; the siege is over. Only when men of yours never came in does it go on, with them, the wounded and your lords.` |
-| in the open, where it may retreat | `Take the field, and it is yours: the beaten army is gone from the map, and its lords are caught or without a party. Here you may retreat. When your whole army has retreated, the battle is lost and the field is the other side's, with what you came for. Left to you on the map are the men who ran on a "retreat" and those who never came in, with their lords. Gone are the fallen, those who were knocked down, for they become prisoners, those who panic and run, about half of your food and goods, some gold and much of your men's courage, and the prisoners you had. A lord who was knocked down stays with his party while it has a healthy man left. When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in.`; at a siege camp last ` If the siege there is yours, it is over either way.` |
+| in the open, where it may retreat (check only) | `Take the field, and it is yours: the beaten army is gone from the map, and its lords are caught or without a party. Here you may retreat. When your whole army has retreated, the battle is lost and the field is the other side's, with what you came for. Left to you on the map are the men who ran on a "retreat" and those who never came in, with their lords. Gone are the fallen, those who were knocked down, for they become prisoners, those who panic and run, about half of your food and goods, some gold and much of your men's courage, and the prisoners you had. A lord who was knocked down stays with his party while it has a healthy man left. When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in.`; at a siege camp last ` If the siege there is yours, it is over either way.` |
 | its own walls are stormed | `This battle is fought to the end: a garrison has no "retreat". When you lose it the place falls, and nobody of its garrison is left to your side, also not those who ran.` |
-| in the open without a retreat | `This battle is fought to the end: there is no "retreat" here. When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more.` |
+| in the open | `This battle is fought to the end: there is no "retreat" here. ` and then `BattleRetreat.OpenLost`: `When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more.` |
 | `sally from a besieged place`, attacker | the same, and ` Men of a besieged castle or town fight on your side, and it falls with this battle.` |
 | `sally from a besieged place` and `battle at a siege camp`, defender | the same, and ` Your siege is over then.` |
 
 ## 2. What the agent reads
 
 - The first message of a battle, and the first of a conversation that begins later in it, have the sentences of `Means` in the part THE BATTLE, on a line of their own. So has the look back, where it tells of the battle anew.
-- `Room.Instructions(language, garrison = false, retreat = true, attack = null)`: `(l, true)` is the garrison's text as it was; `(l)` offers `retreat` as it did; `(l, false, false)` is the text for a fight to the death in the open; a last argument `storm = true` gives the text for the one that storms a castle or town; `attack` is the attacker's part (contract battle-attack). The storm's text offers no `retreat` anywhere either. It has the line `- You lead the storm of a castle or town, and a storm is fought to the end. There is no "retreat" here: it isn't given, neither as an order nor as a next one nor in a written order, and the game's own AI gives a storm up neither. Men who panic still run by themselves.`, and keeps the line on the keep (`- Men of a garrison reach the keep only by running away. ...`). Of "fall back" it says `Before the field's edge the order ends, and right at the edge it isn't given.`; every other text keeps `At the field's edge this can turn into flight.` The storm's text leaves out the losses a word can name, and says of the word `There is no "retreat" in this battle: where the word speaks of one, that doesn't hold.` Of storms it says `A storm isn't given up by itself, and this one is fought to the end.`; every other text, my lieutenant's too, keeps `A storm isn't given up by itself.`
-- In a storm the plan of its realm's agent, wherever a message shows it, is followed by the line `There is no "retreat" in this battle, also where this plan speaks of drawing off.`
+- `Room.Instructions(language, garrison = false, retreat = true, attack = null)`: `(l, true)` is the garrison's text as it was; `(l)` offers `retreat` as it did; `(l, false, false)` is the text for a fight to the death in the open; a last argument `storm = true` gives the text for the one that storms a castle or town; `attack` is the attacker's part (contract battle-attack). The storm's text offers no `retreat` anywhere either. It has the line `- You lead the storm of a castle or town, and a storm is fought to the end. There is no "retreat" here: it isn't given, neither as an order nor as a next one nor in a written order, and the game's own AI gives a storm up neither. Men who panic still run by themselves.`, and keeps the line on the keep (`- Men of a garrison reach the keep only by running away. ...`). Of "fall back" every text without a retreat says `Before the field's edge the order ends, and right at the edge it isn't given.`; only the text with a retreat, and my lieutenant's, keep `At the field's edge this can turn into flight.` Every text without a retreat leaves out the losses a word can name, and says of the word `There is no "retreat" in this battle: where the word speaks of one, that doesn't hold.` Of storms it says `A storm isn't given up by itself, and this one is fought to the end.`; every other text, my lieutenant's too, keeps `A storm isn't given up by itself.`
+- The plan of its realm's agent, wherever a message shows it, is followed by the line `There is no "retreat" in this battle, also where this plan speaks of drawing off.`
 - The text for a fight to the death in the open offers no `retreat` anywhere, says nothing of a garrison, and has in the part on the end the line `- This battle is fought to the end: there is no "retreat" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.`
 - `Role.Enemy.Instructions(language, battle)` chooses by what `Not(kind, side, siege, open)` gives, by whether it is a stormed garrison or storms one (`Battle.Garrison`, `Battle.Storms`), and by `about.attack`. My lieutenant's is the same for every battle, word for word as before.
 - Where a retreat is allowed, the text says of the full one: no new men arrive while every formation that has men is on a `retreat`; who has just come runs too; they come again as soon as one of these formations gets another order; once the battle is declared lost, nothing calls it off any more, the men run on, and nobody comes in.
@@ -143,7 +145,7 @@ internal static class BattleSaved
 
 `over.json` has `saved`: what `Told` gave, null when no retreat was made in the open. The look back has it under HOW IT ENDED, after the retreat.
 
-In `battle.txt`: `battle_retreat_open` (on; `an army that attacks me in the open may retreat, and what is left of it stays on the map`) and `battle_retreat_rest` (12, 0 to 72; contract retreat-rest).
+In `battle.txt`: `battle_retreat_rest` (12, 0 to 72; contract retreat-rest). `battle_retreat_open` is gone (section 1).
 
 In the game (a reader checks it):
 - Between the end of the battle and the reckoning of its results the game's own `MapEvent.RetreatingSide` is set to the agent's side, and the result I get says that the enemy retreated. Everything that goes with it is the game's: nobody is caught, no party with men is dissolved, it is set down out of reach and stands there until its next decision.
@@ -153,42 +155,56 @@ In the game (a reader checks it):
 - With several armies on the agent's side every party of that side is treated the same, also one of a realm without an agent.
 - The log: `the battle agent: a retreat in the open was made: <Told>`.
 
-## 6. A storm is given up by nobody (0.45.1)
+## 6. A battle is given up by nobody (0.45.1)
 
-Since a storm has no retreat (section 1), sections 2 to 4 on the full retreat concern only battles in the open now. In a storm no order of the agent's can begin one. `BattleSaved.NotMade` keeps its words for a storm.
+No order of the agent's can begin a retreat (section 1). `BattleSaved.NotMade` keeps its words.
 
-The game's own siege plan (`TacticBreachWalls`) may not call the storm off either (battle-siege.nobody-gives-up). `BattleStormPlan` sees to that:
+The game's own plans may not give the battle up either (battle-siege.nobody-gives-up, battle-retreat.nobody-leads-off). There are two that would: `TacticBreachWalls` in a storm, and in the open `TacticCoordinatedRetreat`, which only an attacker's side has whose best lord has a skill of 50 in tactics. The plan for a garrison never leads it off.
+
+```csharp
+internal static class BattleOpenPlan
+{
+    internal const float Never = -1f;
+    internal static bool Install();                 // once; false and Fault when the game's plan is another than I know
+    internal static string Fault { get; }
+    internal static Func<Team, bool> Served;        // asked each time for the plan's own side
+}
+```
+
+- While `Served` says yes for its team, `TacticCoordinatedRetreat.GetTacticWeight` gives `Never`, less than any other plan, so that the game never chooses it, however weak the army is. Else it gives what the game has it give.
+
+`BattleStormPlan` does the same for a storm:
 
 ```csharp
 internal static class BattleStormPlan
 {
     internal static bool Install();                 // once; false and Fault when the game's plan is another than I know
     internal static string Fault { get; }           // null: not tried; "": all is well
-    internal static Func<Team, bool> Served;        // asked at each look of the plan for its own side: does the agent serve in this storm?
+    internal static Func<Team, bool> Served;        // asked at each look of the plan for its own side: does the agent serve in this battle?
     internal static Action Wished;                  // once in a battle: the plan would have given the storm up now
 }
 ```
 
-- **Switched on** by `BattleAgent.Serves(agent)` (internal static), called once as the agent is attached to a battle: it makes this the agent that is asked, and in a storm installs both parts and sets `Served`, `Wished`, `StillToCome` and `Waits`.
-- **Held** while `Served` says yes for the plan's team: at each of its looks (`TacticBreachWalls.CheckAndChangeState`) the plan never goes into its state `Retreating`, whatever the strengths are. If it is in it already, it leaves it and plans an assault in the same look. So its formations get no retreat, and machines go on calling crews.
-- **Served** is yes in a storm the enemy's agent was attached to, for the attackers' team, from the opening of the battle to its end: before its first answer, while it leads, and when the army is back under the game's AI because the agent is silent, its program is gone, answers were lost, no further one comes, it stood idle, or an error of ours ended it, also for good. It is no after my key (also when the agent is already out for good), after the sides were switched, and in a battle the agent doesn't serve in (switched off, a realm without one).
-- **After that** the plan gets back the strength it had begun with, and may give up as the game has it.
+- **Switched on** by `BattleAgent.Serves(agent)` (internal static), called once as the agent is attached to a battle: it makes this the agent that is asked, installs the three parts and sets `Served`, `Wished`, `StillToCome` and `Waits`. Where a check allows a retreat it installs and sets nothing.
+- **A storm is held** while `Served` says yes for the plan's team: at each of its looks (`TacticBreachWalls.CheckAndChangeState`) the plan never goes into its state `Retreating`, whatever the strengths are. If it is in it already, it leaves it and plans an assault in the same look. So its formations get no retreat, and machines go on calling crews.
+- **Served** is yes in every battle the enemy's agent was attached to, for the enemy's team, attacker or defender, from the opening of the battle to its end: before its first answer, while it leads, and when the army is back under the game's AI because the agent is silent, its program is gone, answers were lost, no further one comes, it stood idle, or an error of ours ended it, also for good. It is no after my key (also when the agent is already out for good), after the sides were switched, and in a battle the agent doesn't serve in (switched off, a realm without one).
+- **After that** the plan for a storm gets back the strength it had begun with, the plan in the open its own weight, and either may give up as the game has it.
 - Formations of which only some are led by the agent: the same, the plan is one for the whole side.
-- **Falling back** (battle-siege.stops-at-the-edge): in a storm of the agent's `fall back` ends once the point 7 m behind the middle of its men, away from the enemy it backs from, or the point 15 m behind it, lies outside the field. `<order> ended: it has come to the field's edge, and a storm has no "retreat"; it holds its ground`, or what was to follow it comes. As a step of a written order it stands there without a word, and the rules are read on. It is halted in the frame in which that is so, also while other orders are still being given; the order's end is told when they are done. Given where that is so already, it is refused: `the field's edge is right behind it, and a storm has no "retreat"`. What can't be told counts as inside. In the open, for a garrison and for my lieutenant all stays as it was.
-- **The next men** (battle-siege.next-men-go-on), `BattleStormEnd`: the game's look whether the enemy has anybody on the field who doesn't run (`BattleEndLogic.CheckIsEnemySideRetreatingOrOneSideDepleted`) counts the whole side as retreating when it found nobody for some seconds. While the agent serves in the storm and men of it are still to come, that count begins anew at each look, for at most 60 s (`Longest`) since somebody last stood; then the battle ends as the game has it. With nobody still to come, or once the battle is decided, nothing is changed. When it has waited about 2 s I read on the screen: `More of the enemy's men are still on their way: the battle isn't over yet.`
+- **Falling back** (battle-retreat.stops-at-the-edge): `fall back` of the agent's ends once the point 7 m behind the middle of its men, away from the enemy it backs from, or the point 15 m behind it, lies outside the field. `<order> ended: it has come to the field's edge, and there is no "retreat" in this battle; it holds its ground`, or what was to follow it comes. As a step of a written order it stands there without a word, and the rules are read on. It is halted in the frame in which that is so, also while other orders are still being given; the order's end is told when they are done. Given where that is so already, it is refused: `the field's edge is right behind it, and there is no "retreat" in this battle`. What can't be told counts as inside. For my lieutenant, and where a check allows a retreat, all stays as the game has it.
+- **The next men** (battle-retreat.next-men-go-on), `BattleNextMen`: the game's look whether the enemy has anybody on the field who doesn't run (`BattleEndLogic.CheckIsEnemySideRetreatingOrOneSideDepleted`) counts the whole side as retreating when it found nobody for some seconds. While the agent serves in the battle and men of its side are still to come, that count begins anew at each look, for at most 60 s (`Longest`) since somebody last stood; then the battle ends as the game has it. With nobody still to come, or once the battle is decided, nothing is changed. When it has waited about 2 s I read on the screen: `More of the enemy's men are still on their way: the battle isn't over yet.`
 
 ```csharp
-internal static class BattleStormEnd
+internal static class BattleNextMen
 {
     internal const float Longest = 60f;
     internal static bool Install();                 // once; false and Fault when the game's look is another than I know
     internal static string Fault { get; }
     internal static void Begin();                   // a new battle
-    internal static Func<int> StillToCome;          // asked at each look: men still to come in a storm the agent serves in, else 0
+    internal static Func<int> StillToCome;          // asked at each look: men of its side still to come in a battle the agent serves in, else 0
     internal static Action<bool, int> Waits;        // true: the battle waits for them; false: it has waited long enough. With the men still to come
 }
 ```
 
-- **The log** says once in a battle: `the battle agent: the game's own siege plan would give the storm up now (<t> s); it goes on, a storm is fought to the end`.
-- Men who panic run as ever, and when all of them run or lie and nobody is still to come the battle is lost as ever. The storm's instructions say so: `..., the battle is lost at once, unless men of yours are still to come: then it waits for them, for a minute at most.`
-- An army that attacks me at my siege camp while I storm or besiege is a `battle at a siege camp` and no storm: it may retreat.
+- **The log** says as the agent is attached: `the battle agent: this battle is fought to the end, there is no retreat in it, and the game's own AI doesn't lead its army off either`; where a part couldn't be installed, instead of the last half `; but the game's own AI may still give it up: <why>`. And in a storm, once: `the battle agent: the game's own siege plan would give the storm up now (<t> s); it goes on, a storm is fought to the end`.
+- Men who panic run as ever, and when all of them run or lie and nobody is still to come the battle is lost as ever. Every text without a retreat says so: `..., the battle is lost at once, unless men of yours are still to come: then it waits for them, for a minute at most.`
+- My own retreat, my lieutenant's orders and the battles the game works out by itself are not touched by any of this.

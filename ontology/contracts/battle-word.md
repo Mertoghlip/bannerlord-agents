@@ -129,10 +129,10 @@ A refused word changes nothing: what stood for the same `for` stands on. Words w
 
 One line for each word, as for a watch: in `receipts.log`, in the next message of the realm's agent and on its page of order results:
 
-`poke #12, poke-12.json word 1 (Khamûl [lord_3_1]): KEPT. "Take the bridge."; retreat once 3,000 men or 40 percent are lost; in a storm of a castle or town that doesn't hold, there is no retreat there; until Autumn 5, 1089, 14:00.`
+`poke #12, poke-12.json word 1 (Khamûl [lord_3_1]): KEPT. "Take the bridge."; retreat once 3,000 men or 40 percent are lost, which doesn't hold: no battle against him has a retreat; until Autumn 5, 1089, 14:00.`
 
 - The status in capitals: `KEPT`, `CHANGED`, `ENDED`, `REFUSED`; then `Reason`, which ends with one full stop.
-- `Reason` for kept and changed: what stands now, its parts joined with `; `: the text in quotes; `at all costs, no retreat`, or `retreat once 3,000 men are lost`, `retreat once 40 percent of the men are lost`, `retreat once 3,000 men or 40 percent are lost`, each of these with `; in a storm of a castle or town that doesn't hold, there is no retreat there` right behind it (0.45.1); `until <date>` or `until you change or end it`. If parts were left out: `. Nobody knows these parts, and they are left out: "losses", "why"`.
+- `Reason` for kept and changed: what stands now, its parts joined with `; `: the text in quotes; `at all costs, which changes nothing: no battle against him has a retreat`, or `retreat once 3,000 men are lost`, `retreat once 40 percent of the men are lost`, `retreat once 3,000 men or 40 percent are lost`, each of these with `, which doesn't hold: no battle against him has a retreat` right behind it (0.45.1); `until <date>` or `until you change or end it`. If parts were left out: `. Nobody knows these parts, and they are left out: "losses", "why"`.
 - For kept and changed, last, when words of more than one kind (lord, place, realm) are in force now: `. Of several that fit a battle the one for its leading lord counts, then the one for its place, then the one for the realm`
 - For ended: `ended, as you asked`.
 - A refused word is among `Not carried out from your last answer:` in the next message, as `word (Khamûl [lord_3_1]): <why>`. For that the war room's reader of refusals (`Room.Messages.cs`, `ReceiptRefusal`) learns the word `word`.
@@ -187,7 +187,7 @@ The words looked at are those of the realm whose lord leads the side (`BattleAge
 |---|---|
 | no word (`w` null) | `Your realm's agent has given no word for this battle. You go by your own judgement.` |
 | every word, first | `For <whom>, given <date>: "<say>"`, without text `For <whom>, given <date>.` `<whom>`: `the whole realm`, `every army that Khamûl leads`, `battles at or near Osgiliath`. The text has its ids named (`BattlePlan.Named`) |
-| at all costs, second | `At all costs: in this battle you have no "retreat".` |
+| at all costs, second | `It says to win at all costs. That changes nothing: there is no "retreat" in this battle.`; with `mayRetreat` (check only) `At all costs: in this battle you have no "retreat".` |
 | losses, second, `mayRetreat` | `You are to retreat once 3000 of your men are lost.` or `... once 40 percent of all your men are lost.` or `... once 3000 of your men or 40 percent of them all are lost, whichever comes first.`; with a percentage then ` All your men are those on the field and those still to come.`; then ` Lost are the fallen and those who panic and run off the field, not men who leave it on a "retreat". You are woken when it has come to that.` |
 | losses, second, not `mayRetreat` | `It names losses at which to retreat (<short>), but in this battle there is no "retreat", so that doesn't hold.` |
 | a text, not `mayRetreat`, not at all costs; second to last | `There is no "retreat" in this battle: should the text tell you to draw off the field, that doesn't hold.` (0.45.1) |
@@ -242,7 +242,7 @@ Where the battle allows none, its own reason stands, as without a word. `BattleA
 
 **The commander's instructions** (`src/BannerlordAgents.BattleRoom/Instructions.md`):
 - In "How you are asked", point 4, after `your general fallen,`: `the losses that your realm's word names,`.
-- A paragraph after the one that begins `After the battle there is one session`: `The agent that leads your realm on the campaign map can give you a word for a battle. If there is one, your first message has it. It binds you like an order, and it can name losses at which to retreat. When they are reached you are woken once, and each later message says since when they are passed; what you do then is yours to order. Whenever you go against the word, say why in "against_word". After the battle that agent reads what the game counted, and what you tell it in your look back.`
+- A paragraph after the one that begins `After the battle there is one session`: `The agent that leads your realm on the campaign map can give you a word for a battle. If there is one, your first message has it. It binds you like an order. There is no "retreat" in this battle: where the word speaks of one, that doesn't hold. Whenever you go against the word, say why in "against_word". After the battle that agent reads what the game counted, and what you tell it in your look back.` Where a check allows a retreat its third sentence goes on `..., and it can name losses at which to retreat. When they are reached you are woken once, and each later message says since when they are passed; what you do then is yours to order.`, and the sentence on "retreat" isn't there
 - In "Your answer", before `"note"`: ` "against_word": "<only when you go against your realm's word: why>",`
 
 ## 7. Kept, and read by the realm's agent
@@ -263,8 +263,8 @@ Where the battle allows none, its own reason stands, as without a word. `BattleA
 
 ```
 YOUR WORDS TO THE COMMANDER WHO LEADS YOUR ARMIES AGAINST THE HUMAN PLAYER (2 of 12)
-- Khamûl [lord_3_1]: "Take the bridge."; retreat once 3,000 men or 40 percent are lost; in a storm of a castle or town that doesn't hold, there is no retreat there; until Autumn 5, 1089, 14:00. Given Autumn 3, 1089, 14:00.
-- the whole realm: at all costs, no retreat; until you change or end it. Given Autumn 1, 1089, 09:00.
+- Khamûl [lord_3_1]: "Take the bridge."; retreat once 3,000 men or 40 percent are lost, which doesn't hold: no battle against him has a retreat; until Autumn 5, 1089, 14:00. Given Autumn 3, 1089, 14:00.
+- the whole realm: at all costs, which changes nothing: no battle against him has a retreat; until you change or end it. Given Autumn 1, 1089, 09:00.
 ```
 
 Lords first, then places, then the realm; the oldest first within each. It is the look-up `battle_words`, written with the realm's other look-ups, and only for the agent of a realm (not my lieutenant) in a game I play in person. Agents that read files have it as the page `plan/battle-words`, titled `Your words to your commander`; without the look-up the page says `No word is in force.` The name joins `Shelf.Reserved`, so that no agent writes over it, and the page is marked as changed when it did (`Fact`). In a game nobody plays in person there is no such page.

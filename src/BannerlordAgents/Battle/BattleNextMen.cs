@@ -6,13 +6,13 @@ using TaleWorlds.MountAndBlade;
 namespace BannerlordAgents.Battle
 {
     /// <summary>
-    /// In a storm the agent serves in, the battle waits for men who are still to come (battle-siege.next-men-go-on). The game looks about once a second whether the enemy has anybody on the field
+    /// In every battle the agent serves in, it waits for men of its side who are still to come (battle-retreat.next-men-go-on). The game looks about once a second whether the enemy has anybody on the field
     /// who doesn't run; when it has found nobody for some seconds it counts the whole side as retreating, for good. While men are still to come that count is begun anew at each look, for
     /// Longest seconds at most: should nobody come, the battle ends as the game has it.
     /// </summary>
-    internal static class BattleStormEnd
+    internal static class BattleNextMen
     {
-        private const string Owner = "BannerlordAgents.battle.storm.end";
+        private const string Owner = "BannerlordAgents.battle.next.men";
         private const BindingFlags All = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
         internal const float Longest = 60f;
 
@@ -21,7 +21,7 @@ namespace BannerlordAgents.Battle
         internal static string Fault { get; private set; }
         private static FieldInfo _last;
 
-        /// <summary>Asked at each look: the men still to come in a storm the agent serves in; 0 or less when there are none, or when it serves in none.</summary>
+        /// <summary>Asked at each look: the men of its side still to come in a battle the agent serves in; 0 or less when there are none, or when it serves in none.</summary>
         internal static Func<int> StillToCome;
         /// <summary>The battle waits for them (true), or has waited long enough (false); each once until somebody stands again. With it the men still to come.</summary>
         internal static Action<bool, int> Waits;
@@ -36,15 +36,15 @@ namespace BannerlordAgents.Battle
                 _last = end.GetField("_enemySideNotYetRetreatingTime", All) ?? throw new MissingFieldException("when somebody last stood");
                 if (_last.FieldType != typeof(MissionTime)) throw new MissingFieldException("when somebody last stood, as a time");
                 MethodInfo look = end.GetMethod("CheckIsEnemySideRetreatingOrOneSideDepleted", All) ?? throw new MissingMethodException("its look");
-                new Harmony(Owner).Patch(look, postfix: new HarmonyMethod(typeof(BattleStormEnd).GetMethod(nameof(After), BindingFlags.Static | BindingFlags.NonPublic)));
+                new Harmony(Owner).Patch(look, postfix: new HarmonyMethod(typeof(BattleNextMen).GetMethod(nameof(After), BindingFlags.Static | BindingFlags.NonPublic)));
                 Fault = "";
             }
             catch (Exception e)
             {
                 Fault = e.Message;
-                Diag.Error("the battle agent: the game ends a battle in another way than I know, so a storm may end while men are still to come", e, true);
+                Diag.Error("the battle agent: the game ends a battle in another way than I know, so a battle may end while men of the enemy are still to come", e, true);
             }
-            Diag.Event("battle", "how the game ends a storm", new { found = Fault == "", fault = Fault });
+            Diag.Event("battle", "how the game ends a battle", new { found = Fault == "", fault = Fault });
             return Fault == "";
         }
 
@@ -73,7 +73,7 @@ namespace BannerlordAgents.Battle
                 _told = waits;
                 Waits?.Invoke(waits, come);
             }
-            catch (Exception e) { Diag.Swallowed("the battle agent: waiting for a storm's men still to come", e); }
+            catch (Exception e) { Diag.Swallowed("the battle agent: waiting for the enemy's men still to come", e); }
         }
     }
 }

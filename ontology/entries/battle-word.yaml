@@ -5,7 +5,7 @@
   note: "My words, Dec 30, 2026, in the middle of the first battle at the bridge: \"Further, the battle agent and campaign agents should be able to talk to each other as well (for example, it fails to take the bridge. Then, the campaign agent should know why so it can change its strategy accordingly. The campaign agent should also be able to give the battle agent a prompt, for example to take the bridge at all costs, or to retreat after x amounts of losses etc.)\""
 - id: battle-word.word
   kind: term
-  says: "A word is what a realm's agent tells the commander for battles against me: free text and, if it likes, losses at which to retreat, or 'at all costs'. Any one of these is enough."
+  says: "A word is what a realm's agent tells the commander for battles against me: free text. It may also name losses at which to retreat, or say 'at all costs'; neither changes anything while no battle allows a retreat."
   uses: [battle-words.agent]
 - id: battle-word.whom-for
   kind: rule
@@ -112,9 +112,9 @@
   note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: the two contradict each other, and nobody could say in the fight which of them was meant."
 - id: battle-word.no-retreat-there
   kind: rule
-  says: Where a battle allows no retreat, no word brings one. Losses in it don't hold and wake nobody, nor does a text count that says to draw off. The commander reads that with the word, and its realm's agent in the report.
+  says: No word brings a retreat. Losses in it don't hold and wake nobody, 'at all costs' adds nothing, and no text counts that says to draw off. The commander reads that with the word, its realm's agent in the answer to it and in the report.
   uses: [battle-word.losses, battle-retreat.where-allowed, battle-report.word-kept]
-  note: Settled by the battle agent's chat on Dec 30, 2026, with the command center.
+  note: Settled by the battle agent's chat on Dec 30, 2026, with the command center; for every battle since Jan 2, 2027.
 - id: battle-word.refused
   kind: rule
   says: A word with a fault is refused as a whole, and every fault is named. What stood until then for the same realm, lord or place stays in force.
