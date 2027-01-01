@@ -490,3 +490,130 @@
   uses: [mods.new-men-nobody]
   because: [mods.new-men-storm]
   note: "Settled by the chat for my own game on Dec 30, 2026; the command center reads my words the same way: without a man inside there is no perimeter left to break. The game calls a side beaten after four seconds without a standing man (BattleEndLogic), even with thousands waiting."
+- id: mods.follow-me
+  kind: decision
+  says: On "follow me" my bodyguards ride in two wings beside and behind me, with an open lane between them. None of them is held below his own full speed, and whoever is in my way makes way.
+  note: "My words, Jan 1, 2027, on the plan with four choices (wings, 7 m, making way, bodyguards only): \"I like the follow plan, the chat can build it.\" And before it: \"when I tell my cavalry or my bodyguards to follow me, I always end up running into them and it feels like they simply can't go as fast as I do even though they have the same horse and riding skills.\""
+- id: mods.follow-game-ahead
+  kind: fact
+  says: While I ride, the game puts the places of riders on "follow me" two seconds of my riding ahead of me, and their line turns with me at once. While I stand they lie behind me.
+  known_from: read
+  where: MovementOrder.GetPositionAuxFollow, FacingOrder; recordings of Dec 27 and 28, 2026
+  version: 1.4.8
+- id: mods.follow-game-pace
+  kind: fact
+  says: The game holds a line on "follow me" to four fifths of its riders' average top speed, and whoever is ahead of his place in the group lower still. Nothing holds me.
+  known_from: read
+  where: ArrangementOrder, Formation.CacheMovementSpeedOfUnits, HumanAIComponent.GetDesiredSpeedInFormation; recorded on Jan 1, 2027, 04:12 (18.7 and 11.7 m/s)
+  version: 1.4.8
+- id: mods.follow-when
+  kind: rule
+  says: It acts only for my own bodyguards, only on "follow me" with me as the one they follow, and only while I and the man both ride. Any other order, a dismount, my fall or an error ends it at once, and the game's own rules hold again.
+  because: [mods.follow-me]
+- id: mods.follow-storm
+  kind: rule
+  says: In a storm of a castle or town it does nothing, for either side. In a sally, at a siege camp and in the open it acts.
+  because: [mods.follow-me]
+  note: Settled while building, Jan 1, 2027. On and between walls there is no room for wings.
+- id: mods.follow-others
+  kind: rule
+  says: All other riders on "follow me" stay with the game's own places. Of them, whoever is behind his place in the group rides at his own full speed, as before.
+  because: [mods.follow-me]
+- id: mods.follow-places
+  kind: rule
+  says: Half of them ride on my left and half on my right, in rows one behind the other. The nearest row is as far behind me as the setting says, and no place lies in my lane.
+  uses: [mods.follow-back, mods.follow-lane]
+  because: [mods.follow-me, mods.follow-game-ahead]
+- id: mods.follow-front
+  kind: rule
+  says: What is behind me goes by the way I ride. When I stand, it is the way I rode last; before I have ridden at all, the way I look.
+  uses: [mods.follow-still]
+  because: [mods.follow-me]
+- id: mods.follow-turn
+  kind: rule
+  says: When I turn, the wings swing round with me at a limited pace. Until they are round a place may lie in front of me, but never in my lane.
+  uses: [mods.follow-turn-pace, mods.follow-lane]
+  because: [mods.follow-me]
+- id: mods.follow-sides
+  kind: rule
+  says: The two wings change sides with each other when that is clearly the shorter way for all of them together, and never while one of them is in a fight.
+  uses: [mods.follow-fight]
+  because: [mods.follow-me]
+- id: mods.follow-lane
+  kind: term
+  says: "My lane: the strip in front of me that I ride over in the next moments at my speed of now, as wide as the setting says, with me in its middle. When I stand I have none."
+  uses: [mods.follow-lane-width, mods.follow-lane-time, mods.follow-still]
+- id: mods.follow-way
+  kind: rule
+  says: Whoever is in my lane rides out of it to the nearer side. If the ground has no room there, to the other side; if neither has room, he rides on ahead of me. Who is in a fight stays in it.
+  uses: [mods.follow-lane, mods.follow-fight]
+  because: [mods.follow-me]
+- id: mods.follow-speed
+  kind: rule
+  says: A rider behind his place may ride as fast as he can. At his place he rides at my speed, and ahead of it slower than I until he has fallen back.
+  because: [mods.follow-me, mods.follow-game-pace]
+- id: mods.follow-ground
+  kind: rule
+  says: A place counts only if a horse can ride to it from me in a straight line, over ground it can walk on and inside the field. Whoever gets none rides behind me in file, on the way I came.
+  because: [mods.follow-me]
+  note: Settled while building, Jan 1, 2027. Where I have just ridden a horse can ride, also over a bridge, through a ford or a gate.
+- id: mods.follow-fight
+  kind: term
+  says: A bodyguard is in a fight while an enemy is as near to him as the setting says, or nearer.
+  uses: [mods.follow-fight-near]
+- id: mods.follow-switch
+  kind: rule
+  says: One word in a settings file, or a word in the console, switches it on or off at once, also in the middle of a battle. It is on when nothing is said. The log tells each change, and after a battle what it did and what it cost.
+  because: [mods.follow-me]
+- id: mods.follow-error
+  kind: rule
+  says: An error of its own ends it for that battle, with one entry in the log. The bodyguards then follow by the game's own rules.
+  because: [mods.follow-me]
+- id: mods.follow-list
+  kind: rule
+  says: While I or a bodyguard ride, a list beside the log gets a line a second for each of them, with his speed, his limit, what his horse could do, and how far he is from his place and from me.
+  because: [mods.follow-me]
+- id: mods.follow-back
+  kind: setting
+  says: How far behind me the nearest row of a wing rides.
+  value: 7
+  min: 3
+  max: 30
+  unit: metres
+  note: My choice of Jan 1, 2027 (4, 7 or 12).
+- id: mods.follow-lane-width
+  kind: setting
+  says: How wide my lane is.
+  value: 8
+  min: 4
+  max: 20
+  unit: metres
+- id: mods.follow-lane-time
+  kind: setting
+  says: How long ahead my lane reaches, at my speed of now.
+  value: 2
+  min: 0.5
+  max: 5
+  unit: seconds
+- id: mods.follow-fight-near
+  kind: setting
+  says: From this distance on an enemy makes it a fight.
+  value: 8
+  min: 2
+  max: 30
+  unit: metres
+- id: mods.follow-turn-pace
+  kind: setting
+  says: How fast the wings swing round with me at most.
+  value: 180
+  min: 45
+  max: 720
+  unit: degrees a second
+  note: The plan says "within about a second"; this is half a circle in one.
+- id: mods.follow-still
+  kind: setting
+  says: Slower than this I count as standing.
+  value: 1.5
+  min: 0.5
+  max: 4
+  unit: metres a second
