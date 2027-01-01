@@ -229,7 +229,7 @@
 - id: battle-loading
   what: The loading waits for the agent, and the enemy's men are set down where it says.
   owner: battle agent
-  entries: [battle-placing.thinks-early, battle-placing.waits, battle-placing.says-so, battle-placing.places, battle-placing.fits, battle-placing.no-place-named, battle-placing.blind, battle-placing.no-jumping, battle-placing.at-once, battle-placing.time-stands-still, battle-placing.ready-question, battle-placing.stuck-check, battle-placing.known-at-opening, battle-placing.enemy-first, battle-placing.zone-field, battle-placing.set-down, battle-placing.quiet-while-placing, battle-placing.stay-put, battle-placing.what-i-see, battle-placing.under-the-picture, battle-placing.engines-first, battle-placing.for-the-armies]
+  entries: [battle-placing.thinks-early, battle-placing.waits, battle-placing.says-so, battle-placing.places, battle-placing.fits, battle-placing.no-place-named, battle-placing.blind, battle-placing.no-jumping, battle-placing.at-once, battle-placing.time-stands-still, battle-placing.ready-question, battle-placing.stuck-check, battle-placing.known-at-opening, battle-placing.enemy-first, battle-placing.zone-field, battle-placing.set-down, battle-placing.quiet-while-placing, battle-placing.stay-put, battle-placing.what-i-see, battle-placing.under-the-picture, battle-placing.engines-first, battle-placing.for-the-armies, battle-placing.none-told, battle-placing.order-first, battle-placing.unused-told, battle-placing.as-i-can, battle-picture.zone-while-placing]
   outputs: [src/BannerlordAgents/Battle/BattleLead.cs, src/BannerlordAgents/Battle/BattleHold.cs, src/BannerlordAgents/Battle/BattleAgent.cs]
   tests: [tests/SmokeTest/BattleSafetyUnit.cs]
 - id: battle-siege
@@ -314,7 +314,7 @@
 - id: battle-retreat
   what: Which battles the agent may retreat from, what it is told of that, and a full retreat led to its end with the reserve kept out.
   owner: battle agent
-  entries: [battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.storm-saves, battle-retreat.broke-lost, battle-retreat.place-falls, battle-retreat.own-retreat, battle-retreat.reserve-stays-out, battle-retreat.sally-counts, battle-retreat.two-kinds, battle-retreat.open-to-the-death, battle-retreat.where-allowed, battle-retreat.with-garrison, battle-retreat.none-there, battle-retreat.told-at-start, battle-retreat.full, battle-retreat.called-off, battle-retreat.nobody-after, battle-retreat.led-off, battle-retreat.stands-alone, battle-retreat.late-comers, battle-retreat.last-fallen, battle-retreat.told-after, battle-game.result-stops-both, battle-game.general-runs-too, battle-game.retreat-stops-new-men, battle-orders.battle-over, battle-orders.retreat-told]
+  entries: [battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.storm-saves, battle-retreat.broke-lost, battle-retreat.place-falls, battle-retreat.own-retreat, battle-retreat.reserve-stays-out, battle-retreat.sally-counts, battle-retreat.two-kinds, battle-retreat.open-to-the-death, battle-retreat.where-allowed, battle-retreat.with-garrison, battle-retreat.none-there, battle-retreat.told-at-start, battle-retreat.full, battle-retreat.called-off, battle-retreat.nobody-after, battle-retreat.led-off, battle-retreat.stands-alone, battle-retreat.late-comers, battle-retreat.last-fallen, battle-retreat.told-after, battle-game.result-stops-both, battle-game.general-runs-too, battle-game.retreat-stops-new-men, battle-orders.battle-over, battle-orders.retreat-told, battle-retreat.on-my-screen]
   outputs: [src/BannerlordAgents/Battle/BattleRetreat.cs]
   tests: [tests/SmokeTest/BattleRetreatUnit.cs, tests/SmokeTest/BattleRetreatBench.cs]
 - id: battle-retreat-map
@@ -341,10 +341,17 @@
 - id: battle-attack
   what: As the attacker the enemy's agent attacks or retreats, and is asked for it when it stands idle.
   owner: battle agent
-  entries: [battle-attack.or-retreat, battle-attack.ai-attacks, battle-attack.told, battle-attack.not-known, battle-attack.under-way, battle-attack.march-nearer, battle-attack.nearer, battle-attack.enough-men, battle-attack.idle, battle-attack.idle-after, battle-attack.idle-losses, battle-attack.asked, battle-attack.acts, battle-attack.retreat-men, battle-attack.may-wait, battle-attack.march-is-wait, battle-attack.put-off, battle-attack.wait-most, battle-attack.waits-most, battle-attack.count-anew, battle-attack.told-again, battle-attack.asks-again, battle-attack.handed-over, battle-attack.leads-again, battle-attack.sally, battle-attack.no-asking, battle-attack.log, battle-talk.causes-more, battle-orders.given-back]
+  entries: [battle-attack.or-retreat, battle-attack.ai-attacks, battle-attack.told, battle-attack.not-known, battle-attack.under-way, battle-attack.march-nearer, battle-attack.nearer, battle-attack.enough-men, battle-attack.idle, battle-attack.idle-after, battle-attack.idle-losses, battle-attack.asked, battle-attack.acts, battle-attack.retreat-men, battle-attack.may-wait, battle-attack.march-is-wait, battle-attack.put-off, battle-attack.wait-most, battle-attack.waits-most, battle-attack.count-anew, battle-attack.told-again, battle-attack.asks-again, battle-attack.handed-over, battle-attack.leads-again, battle-attack.sally, battle-attack.no-asking, battle-attack.log, battle-talk.causes-more, battle-orders.given-back, battle-attack.luring-idle]
   outputs: [src/BannerlordAgents/Battle/BattleAttack.cs]
   tests: [tests/SmokeTest/BattleAttackUnit.cs, tests/BattleTests/AttackChecks.cs]
   references: [ontology/contracts/battle-attack.md]
+- id: battle-crossings
+  what: Narrow ways over ground nobody can cross are found, measured, told, drawn and can be named in orders, for both commanders.
+  owner: battle agent
+  entries: [battle-picture.crossing, battle-picture.crossing-narrow, battle-picture.crossing-detour, battle-picture.crossing-rocks, battle-picture.crossings-told, battle-picture.crossing-abreast, battle-picture.crossing-only, battle-picture.crossings-most, battle-picture.crossing-measured, battle-picture.crossing-no-kind, battle-picture.crossing-drawn, battle-picture.crossing-room, battle-picture.crossing-place, battle-spots.width-asked]
+  outputs: [src/Common/FieldCrossings.cs]
+  tests: [tests/BattleTests/CrossingChecks.cs]
+  references: [ontology/contracts/battle-crossings.md]
 - id: battle-plan
   what: The commander reads the plan its realm's agent has really written, short enough for the first message, with names beside the ids.
   owner: battle agent

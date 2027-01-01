@@ -111,8 +111,8 @@
  },
  "battle-attack.idle-after": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "d5fed27a8085ebf1"
+  "on": "2027-01-01",
+  "text": "986213c3e02ccb3d"
  },
  "battle-attack.idle-losses": {
   "by": "battle-agent",
@@ -128,6 +128,11 @@
   "by": "battle-agent",
   "on": "2026-12-30",
   "text": "e3f2938ad7e0704c"
+ },
+ "battle-attack.luring-idle": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "5a726ef0e63a3799"
  },
  "battle-attack.march-is-wait": {
   "by": "battle-agent",
@@ -196,13 +201,13 @@
  },
  "battle-attack.wait-most": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "37f70ea503854199"
+  "on": "2027-01-01",
+  "text": "fe44bced47177ffe"
  },
  "battle-attack.waits-most": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "8fe23a83f6986ce2"
+  "on": "2027-01-01",
+  "text": "dd99165ddba1eb77"
  },
  "battle-forming.captain-stays": {
   "by": "battle-agent",
@@ -1794,6 +1799,71 @@
   "on": "2026-12-25",
   "text": "1837140f94230e1b"
  },
+ "battle-picture.crossing": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "f310c487b9d1aff0"
+ },
+ "battle-picture.crossing-abreast": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "c96b9d8c9775aef5"
+ },
+ "battle-picture.crossing-detour": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "126524c99b4ee217"
+ },
+ "battle-picture.crossing-drawn": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "97f49a34d8c58ec6"
+ },
+ "battle-picture.crossing-measured": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "4cea62ecccf20fc5"
+ },
+ "battle-picture.crossing-narrow": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "974e86016bd7fbcc"
+ },
+ "battle-picture.crossing-no-kind": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "b6ae5330ce5eff34"
+ },
+ "battle-picture.crossing-only": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "01cb4c8724a8601a"
+ },
+ "battle-picture.crossing-place": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "9191a4e301347840"
+ },
+ "battle-picture.crossing-rocks": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "287522f42894d58b"
+ },
+ "battle-picture.crossing-room": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "fc5bddfa4686fbab"
+ },
+ "battle-picture.crossings-most": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "da11eacd671bc1d6"
+ },
+ "battle-picture.crossings-told": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "a9f844d9ce3ba91f"
+ },
  "battle-picture.edges-numbered": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -1959,6 +2029,16 @@
   "on": "2026-12-25",
   "text": "50c9e3eb4f9d72e0"
  },
+ "battle-picture.zone-while-placing": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "ca65cdb959f3a1bc"
+ },
+ "battle-placing.as-i-can": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "1f3618be5c2b6e81"
+ },
  "battle-placing.at-once": {
   "by": "battle-agent",
   "on": "2026-12-25",
@@ -2018,6 +2098,16 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "2a1203788e723e98"
+ },
+ "battle-placing.none-told": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "626253ac41ecf0ee"
+ },
+ "battle-placing.order-first": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "8f87004274d280fc"
  },
  "battle-placing.places": {
   "by": "battle-agent",
@@ -2083,6 +2173,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "7b4bfec2e827cc4c"
+ },
+ "battle-placing.unused-told": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "1eb5cb16436972fb"
  },
  "battle-placing.wait-least": {
   "by": "battle-agent",
@@ -2368,6 +2463,11 @@
   "by": "battle-agent",
   "on": "2026-12-30",
   "text": "ec59c4a9136de918"
+ },
+ "battle-retreat.on-my-screen": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "0cf47b44276aa82e"
  },
  "battle-retreat.open-to-the-death": {
   "by": "battle-agent",
@@ -4098,6 +4198,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "ff8254cf724955f7"
+ },
+ "battle-spots.width-asked": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "dcbd7224f3a1ae0c"
  },
  "battle-spots.within": {
   "by": "battle-agent",

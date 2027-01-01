@@ -116,10 +116,25 @@
   min: 5
   max: 200
   unit: metres
+- id: battle-picture.crossing-detour
+  kind: setting
+  says: "How much farther men must have to go from one end of such a piece to the other, when no crossing may be used, for it to count as one. Where there is no other way at all it always counts."
+  value: 150
+  min: 0
+  max: 2000
+  unit: metres
+  note: "Else every rock that stands near a river would make a crossing of the gap between them."
+- id: battle-picture.crossing-rocks
+  kind: setting
+  says: How far across a piece of ground nobody can cross must be at least to count here. A smaller one, a single rock, neither makes a crossing nor narrows one.
+  value: 30
+  min: 0
+  max: 200
+  unit: metres
 - id: battle-picture.crossings-told
   kind: rule
   says: "In the field both commanders, the enemy's and my lieutenant, are told of each crossing with their whole picture: where both ends lie, how long it is, and how wide at its narrowest. The enemy's hears it before it places its men."
-  uses: [battle-picture.crossing, battle-picture.crossing-narrow, battle-talk.whole-picture, battle-words.place]
+  uses: [battle-picture.crossing, battle-picture.crossing-narrow, battle-picture.crossing-detour, battle-talk.whole-picture, battle-words.place]
   because: [battle-picture.walkable]
   note: "From the second battle at the bridge, Dec 31, 2026. One rule for both sides, on the lieutenant's chat's advice: two that say the same would drift apart."
 - id: battle-picture.crossing-abreast

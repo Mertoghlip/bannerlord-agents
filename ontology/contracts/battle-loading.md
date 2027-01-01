@@ -62,6 +62,22 @@ internal sealed class BattleOptions
 - At first everything is as the table in docs/BATTLE-AGENT.md says: `Agent`, `Trial`, `Sieges`, `WaitUnplaced` and `AnyEnemy` off, the rest on.
 - `StaysOut`: switched off means out of everything. A field battle, also at a village or a siege camp and a sally from a gate: it may join. A storm, whoever storms: only with `Sieges`. An ambush out of a besieged place, a hideout, a battle at sea, the lords' hall: never.
 
+## Where nobody is set down (ticket B31; battle-placing.none-told, order-first, unused-told, as-i-can)
+
+`BattleWake.SetsDown` (`bool?`, JSON `sets_down`): `false` in the wake of the kind `field` when no place can be carried out: I place nobody in this battle (the game's placing phase is over as the armies stand there), or nothing waits for the answer, or `battle_place` is off. Else it is left out, and every text is as it was.
+
+With `sets_down` false:
+- `why`: `the field is loaded and both armies stand on it; nobody is set down in this battle, and the fight begins once you have answered`. Where nothing waits for the answer: `... and nothing waits for your answer`.
+- Neither the words nor the picture have the zone.
+- At the message's end, in place of `Asked: the plan. ...`: `Asked: the plan. Nobody is set down in this battle: your men begin from where they stand now, and "place" can't be used. "men" and "orders" are carried out when the fight begins. Answer with one JSON object and nothing outside it, "wake": 2.`
+
+Each place in an answer that sets nobody down is named with the next message, one line each:
+- with an order for the same formation in that answer: `archers: not set down at [42, -300], <why>; its order counts`
+- without one: `archers: not set down at [42, -300], <why>; it marches there instead`
+- with `battle_place` off: `archers: not set down at [42, -300], placing is switched off`. It doesn't march there either. This takes the place of `placing is switched off: your places were left out`.
+
+`<why>`: `nobody is set down in this battle`, or, where men could have been set down and the answer came too late, `the fight had begun`. The place stands as the answer had it (a name too).
+
 ## In the game (a reader checks it)
 
 - The program missing, or not there within a minute though it was started: nothing waits, and the game's AI leads. The program that was there and gives no sign of life any more: the loading stops waiting; in a fight the army goes back at once. It is started again, and is then woken with the whole picture.
