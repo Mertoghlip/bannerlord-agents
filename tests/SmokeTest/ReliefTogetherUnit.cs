@@ -244,7 +244,7 @@ namespace SmokeTest
                 };
                 Runner.ReleaseSink = (id, why) => { };
                 Runner.ThenSink = (id, then) => { };
-                foreach (Action step in GroupPieces.Steps(new Action[] { Settings, Sent, WhoComes, Guards, Storms, StormWithDefenders, GuardInAStorm, SiegeBegins, HeldThatVeryHour, OneAnswer, OddsAsked, OnlyWhoGoes, SameBattle, TheirSide, OneBattle, WithoutTheLate, InTime, OneClock, DefendersAskedOnce, OneReckoning, ManySieges, Elsewhere, LedByTheHuman })) step();
+                foreach (Action step in GroupPieces.Steps(new Action[] { Settings, Sent, WhoComes, Guards, Storms, StormWithDefenders, GuardInAStorm, SiegeBegins, HeldThatVeryHour, OneAnswer, OddsAsked, OnlyWhoGoes, SameBattle, TheirSide, OneBattle, WithoutTheLate, LateHimself, LateButTogether, LateInTheMiddle, LateOnTheWay, LateInManySieges, InTime, OneClock, DefendersAskedOnce, OneReckoning, ManySieges, Elsewhere, LedByTheHuman }, nameof(LateInManySieges))) step();
             }
 
             // ---------- the rules ----------
@@ -1215,11 +1215,6 @@ namespace SmokeTest
                 With("HoursBehind", 12, "together.without-the-late: with hours_behind at 12, a late one who would keep the defenders in", () =>
                     Late("with hours_behind at 12, 400 and 413 outside, 907 inside, a camp of 1,013, one of 53 behind, and before he is there an enemy of 211, with whom the defenders wouldn't come out", 1013, 600, 307, new[] { R(400, 4, "relieve", 1), R(413, 4.2, "relieve", 1), R(53, 15, "relieve", 1) }, () => Marching(211, 13.4), 2, 1720, 1013));
 
-                LateHimself();
-                LateButTogether();
-                LateInTheMiddle();
-                LateOnTheWay();
-                LateInManySieges();
             }
 
             /// <summary>

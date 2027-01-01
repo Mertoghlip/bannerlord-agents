@@ -125,11 +125,13 @@ namespace SmokeTest
                 Named("shelter", Shelters);
                 Named("over a load", Loaded);
                 Named("not one move without a hold", NotOneMove);
+                Named("not one move with others held", NotOneMoveMore);
+                Named("not one move about others", NotOneMoveAbout);
             }
 
             private void Named(string name, Action part)
             {
-                if (_only.Length > 0 && !_only.Any(name.Contains)) return;
+                if (_only.Length > 0 && !_only.Any(name.Contains) || !GroupPieces.Has(name, "not one move with others held", "not one move about others")) return;
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 try { RetreatRest.Reset(); part(); }
                 catch (Exception e) { Check(false, "contract, " + name + ": ended early: " + e.ToString().Replace("\r\n", " | ")); }
@@ -888,12 +890,18 @@ namespace SmokeTest
             }
 
             /// <summary>The same worlds over and over: where no order is held from me, not a move and not a word differs.</summary>
-            private void NotOneMove()
+            // in three steps, so that they can run side by side; the worlds played plainly are made once for those that run in the same program
+            private static string[] _plain;
+            private string[] Plain => _plain ?? (_plain = Enumerable.Range(0, 120).Select(s => Played(s, "")).ToArray());
+
+            private void NotOneMove() => NotOneMove(("", "played a second time, with an empty table"), ("others", "with two parties in the table that aren't there"));
+
+            private void NotOneMove(params (string how, string what)[] hows)
             {
-                const int worlds = 120;
-                string[] plain = Enumerable.Range(0, worlds).Select(s => Played(s, "")).ToArray();
-                int moves = plain.Sum(p => p.Split('\n').Length), mine = plain.Count(p => p.Contains(" " + Me));
-                foreach (var (how, what) in new[] { ("", "played a second time, with an empty table"), ("others", "with two parties in the table that aren't there"), ("over", "with everybody in the table, and their time was over an hour ago"), ("newer", "with everybody in the table, and every order answers a later message") })
+                int worlds = Plain.Length;
+                string[] plain = Plain;
+                int moves = plain.Sum(p => p.Split('\n').Length);
+                foreach (var (how, what) in hows)
                 {
                     int other = 0; string first = null;
                     for (int s = 0; s < worlds; s++)
@@ -910,8 +918,20 @@ namespace SmokeTest
                     }
                     Check(other == 0, "battle-retreat.rest-whom: " + worlds + " worlds by chance, " + moves + " moves and messages, " + what + ": not one move and not one word differs (" + other + " worlds differ" + (first == null ? "" : "; " + first) + ")");
                 }
+            }
+
+            private void NotOneMoveMore()
+            {
+                NotOneMove(("over", "with everybody in the table, and their time was over an hour ago"), ("newer", "with everybody in the table, and every order answers a later message"));
+                string[] plain = Plain;
+                int worlds = plain.Length, mine = plain.Count(p => p.Contains(" " + Me));
                 int held = Enumerable.Range(0, worlds).Count(s => Played(s, "held") != plain[s]);
                 Check(mine > 20 && held > 20, "this bench: in " + mine + " of these worlds somebody goes at me, and with a hold on every order " + held + " run otherwise: so a change would show");
+            }
+
+            private void NotOneMoveAbout()
+            {
+                const int worlds = 120;
                 // held, but I am nowhere near: only orders about others
                 int away = 0; string one = null;
                 for (int s = 0; s < worlds; s++)

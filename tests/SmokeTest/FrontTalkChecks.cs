@@ -25,7 +25,7 @@ namespace SmokeTest
         /// </summary>
         private static void FrontTalkChecks(string channel)
         {
-            FrontWords();
+            if (GroupPieces.First) FrontWords();
             // the hours it makes up wake the realms' own agents too, under no campaign's name: their wake numbers would go on from there in the groups after it
             string dir = Paths.Data("unknown");
             Dictionary<string, byte[]> Wakes() => Directory.GetFiles(dir, "pokes_*").ToDictionary(f => f, File.ReadAllBytes);
@@ -42,7 +42,7 @@ namespace SmokeTest
                 foreach (string f in Wakes().Keys.Where(f => !before.ContainsKey(f))) File.Delete(f);
                 foreach (KeyValuePair<string, byte[]> f in before) File.WriteAllBytes(f.Key, f.Value);
             }
-            Check(Wakes().Count == before.Count, "front: these checks leave nothing behind for others");
+            if (GroupPieces.First || Wakes().Count != before.Count) Check(Wakes().Count == before.Count, "front: these checks leave nothing behind for others");
         }
 
         private static void FrontWords()
@@ -116,7 +116,7 @@ namespace SmokeTest
                 Bridge.CampaignId = Campaign1;
                 World();
                 Ready();
-                foreach (Action part in GroupPieces.Steps(new Action[] { ShownAndBegun, NotOnAnOldYes, ByItsWatches, AnOrder, OnTheDoor, WithTheLimit, OverTheCard, NotAllAtOnce, WhatIOrder, CalledToMyArmy, InThePanel, TheLastLord, OneDies, TakenBackByTheButton, TakenBackInWords, AfterAFight, NoOrderAfterwards, ChangedMeanwhile, ChangedWhileItWaits, NotTwice, OneMessageForAnother, NoAnswer, Unreadable, Reports, AQuestion, ItEnds, Told, TheCardChanges, AChangeOfItsOwn, WithTheSave, ToldOverALoad, SavedWhileItWaits, DangerOverALoad, AnHour, OnTheWay, FromAnotherLoad, WithoutTheFile, InTheOrdersFile, TheWindow, NextOrders, OldSieges, WhatTheGameKnows, MineBesideAChange, MineBeforeTheAnswer, MineAfterwards, TakenBackWhileOneWaits, WaitingAtASave, AnsweredLater, FileWordsAreNoYes, RefusedAfterAReport, AnsweredMeanwhile, FileLost, MyYes, ADifferentOrder, AYesOutsideItsArea, AYesOverALoad, AYesTheGameRefuses, YesByNumber, NoYes, YesBothWays, YesToGold, YesToAnotherRealm, WithoutWhomIOrdered, AChangeWithoutWhomIOrdered, NobodyLeft, WaitingCardOverALoad, DoubledOverALoad, NotTheSameOrder, WrittenBeforeIt, NotABesiegedOne, WhatItReplaces, ANo, AfterTheFight, KeptForDanger, NotTakenAtTheSave, WithoutNumbers, ALateCard, OfAnotherGame, GoldIsNoOrder, OlderAndNewer, ToldNoMore, NoWordsOfMine, DueByItself, OnceMore, WhileItStandsStill, FirstLine, WithHim, HisArmyWithHim, TheWaitingCardToo, TheCardReachesOrders, OffByAChange, TheNextOne, MineAfterMyYes, InTheFrameOfASave, AllSinceTheLast, AStricterLimit, CutOffForGood, OnTheirWayToHim, MyArmy, MineWhileItWaits, MineAndTakenBack, WhatComesAfterItToo, TheLimitOfEach }))
+                foreach (Action part in GroupPieces.Steps(new Action[] { ShownAndBegun, NotOnAnOldYes, ByItsWatches, AnOrder, OnTheDoor, WithTheLimit, OverTheCard, NotAllAtOnce, WhatIOrder, CalledToMyArmy, InThePanel, TheLastLord, OneDies, TakenBackByTheButton, TakenBackInWords, AfterAFight, NoOrderAfterwards, ChangedMeanwhile, ChangedWhileItWaits, NotTwice, OneMessageForAnother, NoAnswer, Unreadable, Reports, AQuestion, ItEnds, Told, TheCardChanges, AChangeOfItsOwn, WithTheSave, ToldOverALoad, SavedWhileItWaits, DangerOverALoad, AnHour, OnTheWay, FromAnotherLoad, WithoutTheFile, InTheOrdersFile, TheWindow, NextOrders, OldSieges, WhatTheGameKnows, MineBesideAChange, MineBeforeTheAnswer, MineAfterwards, TakenBackWhileOneWaits, WaitingAtASave, AnsweredLater, FileWordsAreNoYes, RefusedAfterAReport, AnsweredMeanwhile, FileLost, MyYes, ADifferentOrder, AYesOutsideItsArea, AYesOverALoad, AYesTheGameRefuses, YesByNumber, NoYes, YesBothWays, YesToGold, YesToAnotherRealm, WithoutWhomIOrdered, AChangeWithoutWhomIOrdered, NobodyLeft, WaitingCardOverALoad, DoubledOverALoad, NotTheSameOrder, WrittenBeforeIt, NotABesiegedOne, WhatItReplaces, ANo, AfterTheFight, KeptForDanger, NotTakenAtTheSave, WithoutNumbers, ALateCard, OfAnotherGame, GoldIsNoOrder, OlderAndNewer, ToldNoMore, NoWordsOfMine, DueByItself, OnceMore, WhileItStandsStill, FirstLine, WithHim, HisArmyWithHim, TheWaitingCardToo, TheCardReachesOrders, OffByAChange, TheNextOne, MineAfterMyYes, InTheFrameOfASave, AllSinceTheLast, AStricterLimit, CutOffForGood, OnTheirWayToHim, MyArmy, MineWhileItWaits, MineAndTakenBack, WhatComesAfterItToo, TheLimitOfEach }, nameof(TheWindow), nameof(ANo)))
                 {
                     FrontTalk.GivenForTest = null;
                     _given.Clear();

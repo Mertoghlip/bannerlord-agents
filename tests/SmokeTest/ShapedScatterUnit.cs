@@ -32,7 +32,7 @@ namespace SmokeTest
 
             public void Run()
             {
-                foreach (Action part in GroupPieces.Steps(Parts()))
+                foreach (Action part in GroupPieces.Steps(Parts(), nameof(ByChance), nameof(WayOnFoot), nameof(RealMaps)))
                 {
                     var t = Stopwatch.StartNew();
                     // a part that throws doesn't stop the checks of the others
