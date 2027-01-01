@@ -31,6 +31,8 @@ namespace BannerlordAgents.Common
     ///
     /// How: ground at least as wide as `narrow` is what a disc of that width can lie on. What is left over are the narrow pieces. One that touches the wide ground at two places that aren't the
     /// same bank is a way through; where the way through it that stays widest is narrowest, it is measured. A piece counts only when men would have to go a good deal farther without it.
+    /// A single rock makes no crossing, and a pillar in one only takes its own width off. But what splits a way over more than half its length leaves two: the water between two bridges that lie
+    /// close together is no rock. No more width is ever told than there is ground to stand on.
     /// </summary>
     public sealed class FieldCrossings
     {
@@ -82,20 +84,25 @@ namespace BannerlordAgents.Common
             // the grid with one row of ground nobody can cross all round it, so that no neighbour is ever off it
             private readonly int _w, _h, _n;
             private readonly double _x0, _y0, _step;
-            private readonly bool[] _free;
+            // what somebody can stand on as the map has it; the same with single rocks filled; and which cells were filled
+            private readonly bool[] _real;
+            private bool[] _free;
+            private readonly bool[] _stone;
             private readonly int[] _four, _eight;
 
             internal Finder(byte[] walk, int nx, int ny, double x0, double y0, double step, IList<double[]> edge)
             {
                 _w = nx + 2; _h = ny + 2; _n = _w * _h;
                 _x0 = x0 - step; _y0 = y0 - step; _step = step;
-                _free = new bool[_n];
+                _real = new bool[_n];
+                _free = _real;
+                _stone = new bool[_n];
                 _four = new[] { 1, -1, _w, -_w };
                 _eight = new[] { 1, -1, _w, -_w, _w + 1, _w - 1, -_w + 1, -_w - 1 };
                 bool bounded = edge != null && edge.Count >= 3;
                 for (int y = 0; y < ny; y++)
                     for (int x = 0; x < nx; x++)
-                        if (walk[y * nx + x] != 0 && (!bounded || Inside(edge, x0 + x * step, y0 + y * step))) _free[(y + 1) * _w + x + 1] = true;
+                        if (walk[y * nx + x] != 0 && (!bounded || Inside(edge, x0 + x * step, y0 + y * step))) _real[(y + 1) * _w + x + 1] = true;
             }
 
             private double X(int i) => _x0 + i % _w * _step;
@@ -122,35 +129,27 @@ namespace BannerlordAgents.Common
                 internal FieldCrossing Told;
             }
 
+            // what the last search found: the narrow pieces, and how far each cell is from ground nobody can cross
+            private int[] _part;
+            private List<List<int>> _parts;
+            private float[] _d;
+
             internal void Run(FieldCrossings r, double[] start, double[] ahead, double narrow, double rocks, double detour, int most)
             {
-                FillRocks(rocks);
-                int from = Nearest(start);
+                FillRocks(rocks, narrow);
+                int from = Nearest(start, _free);
                 if (from < 0) return;
                 int[] walked = Ways(new List<int> { from }, i => _free[i]);
                 int all = 0, cut = 0;
                 for (int i = 0; i < _n; i++) if (_free[i]) { all++; if (walked[i] < 0) cut++; }
                 r.CutOff = cut * 20L >= all;
 
-                float[] d = Distances(i => !_free[i]);
-                double disc = (narrow / _step + 1) / 2;   // from the middle of a cell to the middle of the nearest one nobody can stand on, where the ground is as wide as that
-                float[] toWide = Distances(i => d[i] >= disc);
-                var wide = new bool[_n];
-                for (int i = 0; i < _n; i++) wide[i] = _free[i] && toWide[i] <= disc - 0.5;
-
-                // the narrow pieces, and where each touches the wide ground
-                var part = new int[_n];
-                List<List<int>> parts = Parts(i => _free[i] && !wide[i], part);
-                var pieces = new List<Piece>();
-                for (int k = 0; k < parts.Count; k++)
-                {
-                    List<List<int>> sides = Sides(parts[k], wide, narrow);
-                    if (sides.Count < 2) continue;
-                    foreach (Piece p in Through(k + 1, parts[k], part, sides, d)) { Measure(p); if (p.Width < narrow) pieces.Add(p); }
-                }
+                List<Piece> pieces = Search(narrow);
                 double l = Math.Sqrt(ahead[0] * ahead[0] + ahead[1] * ahead[1]);
                 foreach (Piece p in pieces) p.Off = Off(P(p.Way[p.Narrowest]), start, l > 1e-9 ? ahead[0] / l : 1, l > 1e-9 ? ahead[1] / l : 0);
                 pieces = pieces.OrderBy(p => p.Off).Take(PiecesMost).ToList();
+                List<List<int>> parts = _parts;
+                int[] part = _part;
 
                 // without all of them: how much farther would men have to go?
                 var closed = new bool[parts.Count + 1];
@@ -174,7 +173,7 @@ namespace BannerlordAgents.Common
                 {
                     Piece p = count[k];
                     if (Later(walked, p)) { p.Way.Reverse(); List<int> s = p.SideA; p.SideA = p.SideB; p.SideB = s; int last = p.Way.Count - 1, f = p.From; p.From = last - p.To; p.To = last - f; p.Narrowest = last - p.Narrowest; }
-                    p.Told = Made(p, k + 1, d);
+                    p.Told = Made(p, k + 1);
                 }
                 foreach (Piece p in count) OtherWays(p, count, land, Open, part, most);
                 r.Told = count.Take(most).Select(p => p.Told).ToList();
@@ -197,17 +196,83 @@ namespace BannerlordAgents.Common
 
             // ---------- the ground ----------
 
-            /// <summary>A single rock is no ground nobody can cross here: what is smaller than that across is filled.</summary>
-            private void FillRocks(double rocks)
+            /// <summary>All narrow ways through the ground as it is now (_free), each measured.</summary>
+            private List<Piece> Search(double narrow)
+            {
+                _d = Distances(i => !_free[i]);
+                double disc = (narrow / _step + 1) / 2;   // from the middle of a cell to the middle of the nearest one nobody can stand on, where the ground is as wide as that
+                float[] toWide = Distances(i => _d[i] >= disc);
+                var wide = new bool[_n];
+                for (int i = 0; i < _n; i++) wide[i] = _free[i] && toWide[i] <= disc - 0.5;
+                _part = new int[_n];
+                _parts = Parts(i => _free[i] && !wide[i], _part);
+                var pieces = new List<Piece>();
+                for (int k = 0; k < _parts.Count; k++)
+                {
+                    List<List<int>> sides = Sides(_parts[k], wide, narrow);
+                    if (sides.Count < 2) continue;
+                    // once a way is found it is shut at its narrowest: what still leads through is another one, with something between them
+                    var shut = new HashSet<int>();
+                    for (int turn = 0; turn < LanesMost; turn++)
+                    {
+                        List<Piece> more = Through(k + 1, sides, shut);
+                        if (more.Count == 0) break;
+                        foreach (Piece p in more)
+                        {
+                            Measure(p);
+                            Shut(p.Way[p.Narrowest], shut);
+                            if (p.Width < narrow) pieces.Add(p);
+                        }
+                    }
+                }
+                return pieces;
+            }
+
+            private const int LanesMost = 6;
+
+            /// <summary>
+            /// Single rocks are filled, so that none of them makes a crossing or moves one: the width they take is counted off (_stone). Not filled is what splits a narrow way over more than half its
+            /// length, such as the water between two bridges. To see that, the ways are looked for once with all of them filled, and wide enough that two bridges and what lies between them are one.
+            /// </summary>
+            private void FillRocks(double rocks, double narrow)
             {
                 if (!(rocks > 0)) return;
+                List<List<int>> small = Small(rocks);
+                if (small.Count == 0) return;
+                _free = (bool[])_real.Clone();
+                foreach (List<int> s in small) foreach (int c in s) _free[c] = true;
+                List<Piece> ways = Search(narrow + rocks);
+                foreach (List<int> s in small)
+                {
+                    if (ways.Any(p => Splits(s, p))) foreach (int c in s) _free[c] = false;
+                    else foreach (int c in s) _stone[c] = true;
+                }
+            }
+
+            /// <summary>It lies in this way and runs along more than half of it.</summary>
+            private bool Splits(List<int> rock, Piece p)
+            {
+                if (rock.Count(c => _part[c] == p.Part) * 2 < rock.Count) return false;
+                int first = int.MaxValue, last = -1;
+                foreach (int c in rock)
+                {
+                    int at = p.From;
+                    double least = double.PositiveInfinity;
+                    for (int i = p.From; i <= p.To; i++) { double far = Apart(c, p.Way[i]); if (far < least) { least = far; at = i; } }
+                    first = Math.Min(first, at); last = Math.Max(last, at);
+                }
+                return Along(p.Way, first, last) + _step > (Along(p.Way, p.From, p.To) + _step) / 2;
+            }
+
+            /// <summary>Pieces nobody can stand on that are less than so much across, each with its cells; not what touches the field's edge.</summary>
+            private List<List<int>> Small(double rocks)
+            {
+                var l = new List<List<int>>();
                 var seen = new bool[_n];
-                var cells = new List<int>();
                 for (int s = 0; s < _n; s++)
                 {
-                    if (_free[s] || seen[s]) continue;
-                    cells.Clear();
-                    cells.Add(s);
+                    if (_real[s] || seen[s]) continue;
+                    var cells = new List<int> { s };
                     seen[s] = true;
                     int x0 = int.MaxValue, x1 = -1, y0 = int.MaxValue, y1 = -1;
                     for (int k = 0; k < cells.Count; k++)
@@ -217,23 +282,24 @@ namespace BannerlordAgents.Common
                         foreach (int o in _eight)
                         {
                             int i = c + o;
-                            if (i < 0 || i >= _n || Math.Abs(i % _w - x) > 1 || _free[i] || seen[i]) continue;
+                            if (i < 0 || i >= _n || Math.Abs(i % _w - x) > 1 || _real[i] || seen[i]) continue;
                             seen[i] = true;
                             cells.Add(i);
                         }
                     }
-                    if (Math.Max(x1 - x0, y1 - y0) + 1 < rocks / _step && x0 > 0 && y0 > 0 && x1 < _w - 1 && y1 < _h - 1) foreach (int c in cells) _free[c] = true;
+                    if ((Math.Max(x1 - x0, y1 - y0) + 1) * _step < rocks && x0 > 0 && y0 > 0 && x1 < _w - 1 && y1 < _h - 1) l.Add(cells);
                 }
+                return l;
             }
 
             /// <summary>The cell nearest to a place where somebody can stand; -1 when there is none.</summary>
-            private int Nearest(double[] p)
+            private int Nearest(double[] p, bool[] ground)
             {
                 int at = -1;
                 double least = double.PositiveInfinity;
                 for (int i = 0; i < _n; i++)
                 {
-                    if (!_free[i]) continue;
+                    if (!ground[i]) continue;
                     double dx = X(i) - p[0], dy = Y(i) - p[1], far = dx * dx + dy * dy;
                     if (far < least) { least = far; at = i; }
                 }
@@ -343,7 +409,7 @@ namespace BannerlordAgents.Common
             }
 
             /// <summary>The ways through a narrow piece that stay widest: from all its sides at once the ground is taken in, the widest first, and where two of them meet they are joined.</summary>
-            private List<Piece> Through(int number, List<int> piece, int[] part, List<List<int>> sides, float[] d)
+            private List<Piece> Through(int number, List<List<int>> sides, HashSet<int> shut)
             {
                 var found = new List<Piece>();
                 var of = new Dictionary<int, int>();       // cell to side
@@ -355,10 +421,10 @@ namespace BannerlordAgents.Common
                         foreach (int o in _four)
                         {
                             int i = c + o;
-                            if (part[i] != number || of.ContainsKey(i)) continue;
+                            if (_part[i] != number || shut.Contains(i) || of.ContainsKey(i)) continue;
                             of[i] = s;
                             back[i] = -1;
-                            heap.Push(d[i], i);
+                            heap.Push(_d[i], i);
                         }
                 int[] one = Enumerable.Range(0, sides.Count).ToArray();
                 int Root(int s) { while (one[s] != s) s = one[s]; return s; }
@@ -369,12 +435,12 @@ namespace BannerlordAgents.Common
                     foreach (int o in _four)
                     {
                         int i = c + o;
-                        if (part[i] != number) continue;
+                        if (_part[i] != number || shut.Contains(i)) continue;
                         if (!of.TryGetValue(i, out int other))
                         {
                             of[i] = of[c];
                             back[i] = c;
-                            heap.Push(Math.Min(key, d[i]), i);
+                            heap.Push(Math.Min(key, _d[i]), i);
                             continue;
                         }
                         if (!done.Contains(i)) continue;
@@ -409,11 +475,22 @@ namespace BannerlordAgents.Common
                 p.Whole = Along(p.Way, 0, p.Way.Count - 1);
             }
 
-            /// <summary>Metres across the ground at a cell: to the nearest cell nobody can stand on, and on the other side straight away from it.</summary>
+            /// <summary>Metres across the ground at a cell, less what stands in between: to the nearest cell nobody can stand on, and on the other side straight away from it.</summary>
             private double Across(int c)
             {
+                if (!Chord(c, out double ux, out double uy, out double least, out double t)) return double.PositiveInfinity;
+                // t: where the last free cell ends, not the middle of the next one; the near one lies half a cell farther than where it begins
+                double blocked = 0;
+                for (double k = -least + 0.5; k <= t; k += 0.25) { int i = At((int)Math.Round(c % _w + ux * k), (int)Math.Round(c / _w + uy * k)); if (i >= 0 && _stone[i]) blocked += 0.25; }
+                return Math.Max(_step, (least + t - 0.5 - blocked) * _step);
+            }
+
+            /// <summary>The line across the ground through a cell: its direction, and how far it reaches on either side (in cells).</summary>
+            private bool Chord(int c, out double ux, out double uy, out double least, out double t)
+            {
+                ux = uy = t = 0;
                 int cx = c % _w, cy = c / _w, near = -1;
-                double least = double.PositiveInfinity;
+                least = double.PositiveInfinity;
                 for (int k = 1; k <= Math.Max(_w, _h) && k <= least; k++)
                     for (int a = -k; a <= k; a++)
                         foreach (int i in new[] { At(cx + a, cy - k), At(cx + a, cy + k), At(cx - k, cy + a), At(cx + k, cy + a) })
@@ -422,15 +499,28 @@ namespace BannerlordAgents.Common
                             double dx = i % _w - cx, dy = i / _w - cy, far = Math.Sqrt(dx * dx + dy * dy);
                             if (far < least) { least = far; near = i; }
                         }
-                if (near < 0) return double.PositiveInfinity;
-                double ux = (cx - near % _w) / least, uy = (cy - near / _w) / least, t = 0.5;
+                if (near < 0) return false;
+                ux = (cx - near % _w) / least; uy = (cy - near / _w) / least; t = 0.5;
                 while (true)
                 {
                     int i = At((int)Math.Round(cx + ux * t), (int)Math.Round(cy + uy * t));
                     if (i < 0 || !_free[i]) break;
                     t += 0.25;
                 }
-                return Math.Max(_step, (least + t - 0.5) * _step);   // t: where the last free cell ends, not the middle of the next one; the near one lies half a cell farther than where it begins
+                return true;
+            }
+
+            /// <summary>The whole line across the ground at a cell is shut, three cells thick, so that nobody slips through at a corner.</summary>
+            private void Shut(int c, HashSet<int> shut)
+            {
+                if (!Chord(c, out double ux, out double uy, out double least, out double t)) return;
+                for (double k = -least; k <= t + 1; k += 0.5)
+                    for (int ay = -1; ay <= 1; ay++)
+                        for (int ax = -1; ax <= 1; ax++)
+                        {
+                            int i = At((int)Math.Round(c % _w + ux * k) + ax, (int)Math.Round(c / _w + uy * k) + ay);
+                            if (i >= 0) shut.Add(i);
+                        }
             }
 
             private int At(int x, int y) => x < 0 || y < 0 || x >= _w || y >= _h ? -1 : y * _w + x;
@@ -443,19 +533,27 @@ namespace BannerlordAgents.Common
                 return sum;
             }
 
-            private FieldCrossing Made(Piece p, int number, float[] d)
+            private FieldCrossing Made(Piece p, int number)
             {
-                var c = new FieldCrossing { Name = "crossing " + number, Width = p.Width, Near = P(p.Way[p.From]), Far = P(p.Way[p.To]), Narrow = P(p.Way[p.Narrowest]), Length = Along(p.Way, p.From, p.To) };
+                var c = new FieldCrossing { Name = "crossing " + number, Width = p.Width, Near = Firm(p.Way[p.From]), Far = Firm(p.Way[p.To]), Narrow = Firm(p.Way[p.Narrowest]), Length = Along(p.Way, p.From, p.To) };
                 int mid = p.From;
                 while (mid < p.To && Along(p.Way, p.From, mid) < c.Length / 2) mid++;
-                c.Middle = P(p.Way[mid]);
+                c.Middle = Firm(p.Way[mid]);
                 int every = Math.Max(1, (int)Math.Round(4 / _step));
                 for (int i = p.From; ; i = Math.Min(p.To, i + every))
                 {
-                    c.Path.Add(new[] { X(p.Way[i]), Y(p.Way[i]), Math.Max(_step / 2, (d[p.Way[i]] - 0.5) * _step) });
+                    c.Path.Add(new[] { X(p.Way[i]), Y(p.Way[i]), Math.Max(_step / 2, (_d[p.Way[i]] - 0.5) * _step) });
                     if (i >= p.To) break;
                 }
                 return c;
+            }
+
+            /// <summary>The place, or where a rock stands on it the nearest one beside it on which somebody can stand.</summary>
+            private double[] Firm(int c)
+            {
+                if (_real[c]) return P(c);
+                int i = Nearest(P(c), _real);
+                return P(i < 0 ? c : i);
             }
 
             // ---------- other ways ----------
@@ -471,7 +569,8 @@ namespace BannerlordAgents.Common
                     // another one counts where it makes the way round shorter
                     foreach (Piece o in count)
                     {
-                        if (o == p || o.Part == p.Part) continue;
+                        if (o == p) continue;
+                        if (o.Part == p.Part) { if (land[o.SideA[0]] == a && land[o.SideB[0]] == a) others.Add(o); continue; }   // beside it, with something between them
                         int n = o.Way[o.Narrowest];
                         if (Apart(p.Way[p.From], n) + Apart(n, p.Way[p.To]) >= round) continue;
                         if (Between(p.SideA, p.SideB, i => open(i) || _free[i] && part[i] == o.Part) + 1 < wide) others.Add(o);

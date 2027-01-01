@@ -27,7 +27,7 @@ namespace BannerlordAgents.BattleRoom
             Directory.CreateDirectory(_root);
             try
             {
-                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, ForTheRealm, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays, Plans, PlanArrives, Words })
+                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, NarrowWays, NobodySetDown, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, ForTheRealm, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays, Plans, PlanArrives, Words })
                 {
                     try { test(); }
                     catch (Exception e) { Check(false, test.Method.Name + " broke off: " + e); }
@@ -41,6 +41,22 @@ namespace BannerlordAgents.BattleRoom
 
         /// <summary>What my lieutenant is told and how its messages read (LieutenantSelfTest.cs).</summary>
         private static void LieutenantSays() => LieutenantSelfTest.Run(NewRoot("lieutenant-says"), Check);
+
+        /// <summary>Crossings, on made-up ground (CrossingSelfTest.cs).</summary>
+        private static void NarrowWays() => CrossingSelfTest.Run(Check);
+
+        /// <summary>Where nobody is set down the message says so, and offers neither a zone nor "place" (battle-placing.none-told).</summary>
+        private static void NobodySetDown()
+        {
+            var b = new Battle(Path.Combine(_root, "20260101-000002"));
+            JObject w = Wake(b.Name, 1, "field"), no = (JObject)w.DeepClone();
+            no["sets_down"] = false;
+            b.Take(1, w);
+            string with = Page.Compose(b, 1, w, new Page.Extra { First = true }), without = Page.Compose(b, 1, no, new Page.Extra { First = true });
+            Check(with.Contains("Your zone, corner by corner") && with.Contains("\"place\" are carried out now"), "where men are set down all is as it was");
+            Check(!without.Contains("Your zone") && without.Contains("Nobody is set down in this battle") && without.Contains("\"place\" can't be used") && !without.Contains("places become marches") && without.Contains("(where they stand is not known before the fight begins)"), "where nobody is set down it is told so");
+            Check(with.Contains("Not known: the field's edge, heights, woods, water, crossings, where men can walk.") || with.Contains("crossings"), "crossings that can't be measured are not known");
+        }
 
         // ---------- the module's side, by hand ----------
 

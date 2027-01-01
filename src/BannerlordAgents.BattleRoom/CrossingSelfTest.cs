@@ -1,0 +1,118 @@
+using BannerlordAgents.Common;
+using Newtonsoft.Json.Linq;
+
+namespace BannerlordAgents.BattleRoom
+{
+    /// <summary>Crossings on made-up ground, a metre a cell: what counts as one, how wide it is, what is said of it and how it is drawn (contract battle-crossings).</summary>
+    internal static class CrossingSelfTest
+    {
+        private const int W = 400, H = 300;
+
+        /// <summary>The field is 400 by 300 m; the army stands at [200, 40] and looks up it. A river runs across between 140 and 170 but for where `over` holds.</summary>
+        private static byte[] Ground(Func<double, double, bool> blocked)
+        {
+            var walk = new byte[W * H];
+            for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) walk[y * W + x] = (byte)(blocked(x, y) ? 0 : 1);
+            return walk;
+        }
+
+        private static readonly List<double[]> Edge = new() { new[] { 0.0, 0 }, new[] { W - 1.0, 0 }, new[] { W - 1.0, H - 1 }, new[] { 0.0, H - 1 } };
+        private static FieldCrossings Find(Func<double, double, bool> blocked, int most = 5, double narrow = 40, double[] start = null)
+            => FieldCrossings.Find(Ground(blocked), W, H, 0, 0, 1, Edge, start ?? new[] { 200.0, 40 }, new[] { 0.0, 1 }, narrow, 30, 150, most);
+        private static bool River(double y) => y >= 140 && y < 170;
+        private static bool Near(double a, double b, double by) => Math.Abs(a - b) <= by;
+        private static string Is(FieldCrossings c) => string.Join("; ", c.Told.Select(x => x.Name + " " + Js.At(x.Near) + " to " + Js.At(x.Far) + ", " + x.Length.ToString("0.0") + " long, " + x.Width.ToString("0.0") + " wide, round " + x.Round + ", others " + string.Join("+", x.Others)))
+            + ", left out " + c.LeftOut + ", cut off " + c.CutOff;
+
+        internal static void Run(Action<bool, string> check)
+        {
+            FieldCrossings c = Find((x, y) => River(y) && !(x >= 200 && x < 213));
+            check(c.Told.Count == 1 && Near(c.Told[0].Width, 13, 1) && Near(c.Told[0].Length, 30, 6) && Near(c.Told[0].Near[1], 139, 4) && Near(c.Told[0].Far[1], 170, 4) && Near(c.Told[0].Narrow[0], 206, 2)
+                && c.Told[0].Only && !c.CutOff && c.LeftOut == 0, "one bridge 13 m wide: " + Is(c));
+            check(c.Told[0].Path.Count > 4 && c.Told[0].Path.All(p => p.Length == 3 && p[2] > 0) && Near(c.Told[0].Middle[1], 154.5, 4), "its way from end to end");
+            c = Find((x, y) => River(y) && !(x >= 200 && x < 203));
+            check(c.Told.Count == 1 && Near(c.Told[0].Width, 3, 1), "a bridge three metres wide: " + Is(c));
+
+            // the same bridge over a river that runs aslant, by several angles
+            foreach (double turn in new[] { 20.0, 45, 70 })
+            {
+                double s = Math.Sin(turn * Math.PI / 180), k = Math.Cos(turn * Math.PI / 180);
+                c = Find((x, y) => { double u = (x - 200) * k + (y - 155) * s, v = -(x - 200) * s + (y - 155) * k; return Math.Abs(v) < 15 && Math.Abs(u) > 6.5; });
+                check(c.Told.Count == 1 && Near(c.Told[0].Width, 13, 1.5) && Near(c.Told[0].Length, 30, 7), "aslant by " + turn + " degrees: " + Is(c));
+            }
+
+            c = Find((x, y) => River(y) && !(x >= 200 && x < 213) && !(x >= 270 && x < 276));
+            check(c.Told.Count == 2 && c.Told[0].Name == "crossing 1" && Near(c.Told[0].Width, 13, 1) && Near(c.Told[1].Width, 6, 1) && c.Told[0].Others.SequenceEqual(new[] { "crossing 2" }) && c.Told[1].Others.SequenceEqual(new[] { "crossing 1" })
+                && c.Told.All(x => x.Round == null && !x.Only), "two bridges, the one nearer to the line ahead first: " + Is(c));
+            c = Find((x, y) => River(y) && !(x % 60 >= 20 && x % 60 < 30), 3);
+            check(c.Told.Count == 3 && c.LeftOut > 0 && c.Told.All(x => x.Others.Count == 2 && x.OthersLeftOut == c.LeftOut), "more than are told: " + Is(c));
+
+            c = Find((x, y) => River(y) && x < 250 && !(x >= 100 && x < 110));
+            check(c.Told.Count == 1 && Near(c.Told[0].Width, 10, 1) && c.Told[0].Round is double r && r > 200 && !c.Told[0].Only, "a river that ends on the field leaves a way round: " + Is(c));
+            c = Find((x, y) => River(y) && x < 375);
+            check(c.Told.Count == 1 && Near(c.Told[0].Width, 25, 2) && c.Told[0].Only, "the gap between the river's end and the field's edge: " + Is(c));
+
+            check(Find((x, y) => false).Told.Count == 0 && !Find((x, y) => false).CutOff, "open ground has none");
+            check(Find((x, y) => River(y) && !(x >= 150 && x < 210)).Told.Count == 0, "a gap 60 m wide is none");
+            check(Find((x, y) => River(y) && !(x >= 150 && x < 210), narrow: 80).Told.Count == 1, "but it is when so much counts as narrow");
+            c = Find((x, y) => River(y));
+            check(c.Told.Count == 0 && c.CutOff, "a river without a bridge cuts part of the field off: " + Is(c));
+            c = Find((x, y) => River(y) && !(x >= 200 && x < 213) || Math.Abs(x - 100) < 25 && Math.Abs(y - 105) < 18);
+            check(c.Told.Count == 1 && Near(c.Told[0].Width, 13, 1), "a rock beside the river makes none of the gap between them: " + Is(c));
+            c = Find((x, y) => River(y) && !(x >= 200 && x < 213) || Math.Abs(x - 206) < 3 && Math.Abs(y - 155) < 3);
+            check(c.Told.Count == 1 && Near(c.Told[0].Width, 8, 1.5), "what a pillar on the bridge takes is off its width: " + Is(c));
+            bool Small(double y) => y >= 140 && y < 160;
+            c = Find((x, y) => Small(y) && !(x >= 190 && x < 199) && !(x >= 213 && x < 222));
+            check(c.Told.Count == 2 && c.Told.All(x => Near(x.Width, 9, 1) && x.Others.Count == 1 && x.Round == null), "two bridges of 9 m with 14 m of water between them are two: " + Is(c));
+            c = Find((x, y) => Small(y) && !(x >= 180 && x < 192) && !(x >= 212 && x < 224));
+            check(c.Told.Count == 2 && c.Told.All(x => Near(x.Width, 12, 1)), "also when they would be too wide together: " + Is(c));
+            c = Find((x, y) => y >= 120 && y < 190 && !(x >= 190 && x < 210) || Math.Abs(x - 200) < 3 && Math.Abs(y - 155) < 12);
+            check(c.Told.Count == 1 && Near(c.Told[0].Width, 15, 1.5), "what runs along a third of a long one only narrows it: " + Is(c));
+            c = Find((x, y) => y >= 120 && y < 190 && !(x >= 190 && x < 210) || Math.Abs(x - 200) < 3 && Math.Abs(y - 155) < 25);
+            check(c.Told.Count == 2 && c.Told.All(x => Near(x.Width, 7.5, 1.5) && x.Others.Count == 1), "what runs along most of it leaves two: " + Is(c));
+            c = Find((x, y) => River(y) && !(x >= 170 && x < 214) || Math.Abs(x - 192) < 3 && Math.Abs(y - 155) < 3);
+            check(c.Told.Count == 0, "a single rock in a wide gap makes no crossing: " + Is(c));
+            c = Find((x, y) => River(y) && !(x >= 200 && x < 213) || y >= 200 && y < 230 && !(x >= 80 && x < 100 && y < 222));
+            check(c.Told.Count == 1 && c.CutOff, "a bay is none: " + Is(c));
+            c = Find((x, y) => River(y) && !(x >= 200 && x < 213), start: new[] { 200.0, 155 });
+            check(c.Told.Count == 1, "a start nobody can stand on is moved to where somebody can: " + Is(c));
+            check(FieldCrossings.Find(null, 10, 10, 0, 0, 1, Edge, new[] { 0.0, 0 }, new[] { 1.0, 0 }).Told.Count == 0 && FieldCrossings.Find(new byte[9], 3, 3, 0, 0, 1, null, new[] { 0.0, 0 }, new[] { 1.0, 0 }).Told.Count == 0, "no walking ground, no crossings");
+
+            // what is read of them
+            var f = new Frame(200, 40, 0, 1);
+            FieldCrossings Made(int left, bool cut, params FieldCrossing[] l) => new() { Told = l.ToList(), LeftOut = left, CutOff = cut };
+            FieldCrossing One(int n, double width, double? round = null, int leftOut = 0, params string[] others) => new() { Name = "crossing " + n, Near = new[] { 200.0, 140 }, Far = new[] { 200.0, 170 }, Middle = new[] { 200.0, 155 }, Narrow = new[] { 200.0, 155 }, Length = 30.2, Width = width, Round = round, Others = others.ToList(), OthersLeftOut = leftOut };
+            const string size = "near end [100, 0], far end [130, 0], 30 m long, 9 m wide at its narrowest: 6 men abreast in a line, 12 in a shield wall. ", names = "Whether one is a bridge or a ford isn't known. In an order \"crossing 1\" can stand as a place, and so can \"crossing 1, near end\" and \"crossing 1, far end\".",
+                head = "Crossings, narrow ways with ground nobody can cross on both sides:", cutOff = "Part of the field can't be reached on foot from where you stood at the start.";
+            void Same(FieldCrossings m, string what, params string[] want) { List<string> got = Crossings.Lines(m, f); check(got.SequenceEqual(want), what + ": " + string.Join(" / ", got)); }
+            Same(Made(0, false), "none", "Crossings: none.");
+            Same(Made(0, true), "none, and cut off", "Crossings: none. " + cutOff);
+            Same(Made(0, false, One(1, 9.2)), "the only way", head, "- crossing 1: " + size + "There is no other way to the ground beyond it.", names);
+            Same(Made(2, true, One(1, 9.2, 640.4, 0, "crossing 2"), One(2, 9.2, null, 2, "crossing 1")), "others, a way round, some left out", head, "- crossing 1: " + size + "Crossing 2 leads there too. There is also a way round without a crossing, 640 m.",
+                "- crossing 2: " + size + "Crossing 1, and 2 more that aren't told here, lead there too.", "2 more crossings lie farther to the side.", cutOff, names);
+            Same(Made(1, false, One(1, 0.9, null, 1)), "one man wide, one left out", head, "- crossing 1: near end [100, 0], far end [130, 0], 30 m long, 1 m wide at its narrowest: 1 man abreast in a line, 1 in a shield wall. 1 crossing that isn't told here leads there too.", "1 more crossing lies farther to the side.", names);
+            check(Crossings.OtherWays(One(1, 9, 300)) == "There is a way round without a crossing, 300 m." && Crossings.OtherWays(One(1, 9, null, 0, "crossing 2", "crossing 3")) == "Crossings 2 and 3 lead there too.", "other ways");
+
+            // for the game
+            JObject j = Crossings.ForTheGame(Made(0, false, One(1, 9.2)), (x, y) => 3);
+            List<BannerlordAgents.Battle.BattleCrossing> back = BannerlordAgents.Battle.BattleCrossings.Read(j.ToString());
+            check(back.Count == 1 && back[0].Name == "crossing 1" && back[0].Near.SequenceEqual(new[] { 200.0, 140, 3 }) && back[0].Ahead.SequenceEqual(new[] { 0.0, 1 }) && back[0].Width == 9.2 && back[0].Lines.Count == 2
+                && back[0].Places().Select(p => p.Key).SequenceEqual(new[] { "crossing 1", "crossing 1, near end", "crossing 1, far end" }), "the game reads what was written for it: " + j.ToString(Newtonsoft.Json.Formatting.None));
+            check(BannerlordAgents.Battle.BattleCrossings.Read("{\"crossings\": [{\"name\": \"crossing 1\"}, 5, {\"near\": [1, 2, 3]}]}").Count == 0 && BannerlordAgents.Battle.BattleCrossings.Read("no").Count == 0 && BannerlordAgents.Battle.BattleCrossings.Read("{}").Count == 0, "what can't be read is left out");
+
+            // drawn
+            var map = new FieldMap { X0 = 0, Y0 = 0, Step = 1, Nx = W, Ny = H, Walk = Ground((x, y) => River(y) && !(x >= 200 && x < 213)) };
+            JObject wake = new() { ["kind"] = "field", ["frame"] = f.ToJson(), ["ground"] = new JObject { ["edge"] = new JArray(0, 0, W - 1, 0, W - 1, H - 1, 0, H - 1), ["zone"] = new JArray(100, 10, 300, 10, 300, 80, 100, 80) } };
+            var moment = new JObject { ["t"] = 1, ["own"] = new JArray(), ["theirs"] = new JArray() };
+            FieldCrossings real = Find((x, y) => River(y) && !(x >= 200 && x < 213));
+            Picture with = BattlePictures.Field(wake, moment, map, 672, false, real), without = BattlePictures.Field(wake, moment, map, 672);
+            PictureMark mark = with.Marks.SingleOrDefault(m => m.Kind == "crossing");
+            double[] at = f.FromMap(real.Told[0].Middle[0], real.Told[0].Middle[1]), there = with.ToPicture(at[0], at[1]);
+            check(mark != null && mark.Name == "crossing 1" && Near(mark.X, there[0], 2) && Near(mark.Y, there[1], 2) && !with.NotKnown.Contains("crossings") && without.NotKnown.Contains("crossings") && !with.NotKnown.Contains("bridges"), "a crossing in the picture");
+            bool Zone(JObject w) => BattlePictures.Field(w, moment, map, 672).Marks.Any(m => m.Kind == "zone");
+            JObject Of(string kind, params (string k, JToken v)[] more) { var w = (JObject)wake.DeepClone(); w["kind"] = kind; foreach ((string k, JToken v) in more) w[k] = v; return w; }
+            check(Zone(wake) && !Zone(Of("field", ("sets_down", false))) && !Zone(Of("fight")) && !Zone(Of("event")) && Zone(Of("words")) && !Zone(Of("words", ("fight", true))), "the zone is drawn only while men can be set down");
+            check(FieldCrossings.Beside(map.Walk, W, H, 0, 0, 1, 206, 155, 0, 1) is double w1 && Near(w1, 13, 1.5) && FieldCrossings.Beside(map.Walk, W, H, 0, 0, 1, 206, 60, 0, 1) >= 200 && FieldCrossings.Beside(map.Walk, W, H, 0, 0, 1, 20, 155, 0, 1) == 0, "how wide men can stand side by side");
+        }
+    }
+}
