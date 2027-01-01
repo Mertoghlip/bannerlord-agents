@@ -43,6 +43,33 @@ namespace BannerlordAgents
             return c == null ? null : Lord(id, c.Name);
         }
 
+        // ---------- who is under orders against me (battle-word.moves-nobody, named-lords) ----------
+
+        /// <summary>Orders that leave the one their lord holds in force.</summary>
+        private static readonly HashSet<string> Beside = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "adjust", "add", "wages", "boost", "gift", "grain" };
+
+        /// <summary>
+        /// The lords of this agent's realm whose orders lead them at me on its newest hour, but for those who get another order in the same answer (orders: that answer's). Empty before the realm's first
+        /// hour. him: my name. Helper.
+        /// </summary>
+        internal static List<BattleWordOrder> UnderOrders(RealmAgent a, IEnumerable<AgentChannel.AgentOrder> orders, out string him)
+        {
+            him = null;
+            Snapshot s = a?.Latest;
+            if (s?.Watched == null || s.WatchedSees == null || !s.HumanPlays) return new List<BattleWordOrder>();
+            try
+            {
+                var anew = new HashSet<string>((orders ?? Enumerable.Empty<AgentChannel.AgentOrder>()).Where(o => o.Unread == null && o.Lord != null && !Beside.Contains((o.Do ?? "").Trim()))
+                                                .Select(o => o.Lord.Trim().Trim('[', ']').Trim()), StringComparer.OrdinalIgnoreCase);
+                return Runner.AgainstHim(s, anew, out him);
+            }
+            catch (Exception e)
+            {
+                Diag.Error("the lords under orders against the player, for the answer to a word", e);   // the word stands all the same
+                return new List<BattleWordOrder>();
+            }
+        }
+
         // ---------- a save and a load ----------
 
         /// <summary>The words of the save just loaded, until the helper has put them into the realms' books: which game they belong to, its campaign, and the field of the save's file (null: none).</summary>

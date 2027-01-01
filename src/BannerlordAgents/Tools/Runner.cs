@@ -1670,6 +1670,29 @@ namespace BannerlordAgents.Tools
             return Rests(t, w) && MoveNow(t, out his) && AtHim(t, his, w);
         }
 
+        /// <summary>
+        /// The lords of this realm whose orders lead them at the human player on this hour, for the answer to a word to their commander (battle-word.moves-nobody, named-lords): the order names him, or one
+        /// of the army he rides in, and can attack, or its move now goes at one of them, at his siege, at the place he is in or the village he is at. Also while its lord is kept from it or rests. Of what
+        /// the realm doesn't see nothing is given away. anew: lords who get another order just now, as the answer writes them. him: his name.
+        /// </summary>
+        internal static List<BattleWordOrder> AgainstHim(Snapshot s, ISet<string> anew, out string him)
+        {
+            World w = WorldFor(s);
+            him = w.Name(s.PlayerParty);
+            bool seen = w.InView(s.PlayerParty);
+            var l = new List<BattleWordOrder>();
+            foreach (ToolInstance t in InForceOf(w))
+            {
+                if (t.Finished || t.Left || Lifted(t) || t.Order.Lord == null || new[] { t.Order.Lord, t.Order.Party, t.Order.LordName }.Any(x => x != null && anew.Contains(x))) continue;
+                bool names = t.Def.States.Values.Any(x => x.Do?.Verb == "engage") && w.IsHis(t.Order.Target);
+                bool goes = MoveNow(t, out Move m) && (Strikes(t, m) && w.IsHis(m.Party)
+                                                       || seen && (m.Verb == "defend" && w.HeBesieges(m.Place) || m.Verb == "besiege" && w.HeIsIn(m.Place) || m.Verb == "raid" && w.HeIsAt(m.Place)));
+                if (!names && !goes) continue;
+                l.Add(new BattleWordOrder { Lord = t.Order.Lord, Name = t.Order.LordName, Do = t.Def.Name, Until = Rests(t, w) ? w.Party(t.Order.Party).RestsTill : double.NaN });
+            }
+            return l;
+        }
+
         private static bool AtHim(ToolInstance t, Move m, World w) => m.Verb == "defend" ? w.HeBesieges(m.Place) : m.Verb == "raid" ? w.HeIsAt(m.Place) : Strikes(t, m) && w.HisSide().Contains(m.Party);
 
         // until when his order's own step at the player was last held back, whether it was at the last look, and what a rule said of a step that rests (its state, and the words before they are filled in):

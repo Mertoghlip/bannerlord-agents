@@ -92,7 +92,7 @@ internal sealed class BattleWordWho { public string Id, Kind, Name; public doubl
 internal sealed class BattleWordBook
 {
     internal const int Most = 12, Longest = 1000;       // battle-word.most, longest
-    internal sealed class Taken { public string Who, Status, Reason; }   // Status: "kept", "changed", "ended" or "refused"
+    internal sealed class Taken { public string Who, Status, Reason, Kind, For; }   // Status: "kept", "changed", "ended" or "refused"; Kind, For: whom a kept or changed one is for
     /// hours: the campaign's hour now. load, campaign, poke: written beside the word.
     internal Taken Take(JToken word, double hours, string load, string campaign, int poke, Func<string, BattleWordWho> who);
     /// The words in force at that hour: a finished list of finished words, which any thread may read and nobody changes.
@@ -100,7 +100,11 @@ internal sealed class BattleWordBook
     internal JArray Export(double hours);
     internal void Import(JArray kept, string campaign);  // null: none; what stood before is gone
     internal string Page(double hours);
+    /// The sentence of section 3 on the lords under orders against me; null for none. him: my name.
+    internal static string UnderOrders(string him, IEnumerable<BattleWordOrder> lords);
 }
+/// A lord whose order leads him at me now. Do: the order's name. Until: the hour until which it rests after a retreat, else NaN.
+internal sealed class BattleWordOrder { public string Lord, Name, Do; public double Until; }
 ```
 
 **Refused.** `Reason` is all of these that hold, in this order, joined with `; `:
@@ -137,8 +141,8 @@ One line for each word, as for a watch: in `receipts.log`, in the next message o
 - For kept and changed, last, when words of more than one kind (lord, place, realm) are in force now: `. Of several that fit a battle the one for its leading lord counts, then the one for its place, then the one for the realm`
 - When `say` was cut, right after what stands now: `. "say" had 1,240 characters, and 1,000 are the most: it was cut where "(cut here)" stands`. It comes before the parts nobody knows.
 - For kept and changed, at the very end, when lords of the realm are under orders against me just then (`battle-word.moves-nobody`, `named-lords`): `. A word moves nobody on the map. Under orders against <my name> now: Khamûl [lord_3_1] (engage), Uvatha [lord_3_4] (hunt, resting until Autumn 5, 1089, 14:00)`. In brackets stands the order's name as the agent writes it in `do`. They stand in the order of their names.
-  - Under orders against me is a lord whose order in force names my party, or one of the army I ride in, as its target, or whose move now leads him at one of these, to the relief of a place I besiege, or to raid a village I am at. That holds also while he shelters, buys food, helps another or rests after a retreat. Parties other than my own, and my siege or my being at a place, count only while that realm sees me.
-  - An order that is over, one of a lord who got another order in the same answer (`adjust` is none), and a lord without an order of the agent's aren't named.
+  - Under orders against me is a lord whose order in force names my party, or one of the army I ride in, as its target and can attack (one that can only follow or watch me doesn't count), or whose move now leads him at one of these, to the relief of a place I besiege, to the siege of one I am in, or to raid a village I am at. That holds also while he shelters, buys food, helps another or rests after a retreat. Parties other than my own, and my siege or my being at a place, count only while that realm sees me.
+  - An order that is over, one of a lord who got another order in the same answer (`adjust`, `add`, `wages`, `boost`, `gift` and `grain` are none, for they leave his order in force), and a lord without an order of the agent's aren't named.
   - A word for a lord names only him. Of the other words kept or changed in one answer the first names them all, and the later ones say nothing of it.
   - Before the realm's first hour after a load nothing is said of it.
 - For ended: `ended, as you asked`.

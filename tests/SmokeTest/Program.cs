@@ -270,6 +270,7 @@ namespace SmokeTest
             OwnToolTests(root, agentDir);
             DiplomacyTests(root, agentDir);
             AlliesTests(root, agentDir);
+            WordOrdersTests(root, agentDir);   // Jan 1, 2027: a word too long, and who is under orders against me
             NewsTests(root);
             WakeTests(root);
             WatchTests(root);
