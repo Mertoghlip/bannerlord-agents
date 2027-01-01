@@ -396,6 +396,7 @@ namespace BannerlordAgents.WarRoom
                     if (newest > _lastAnswered && text != null && MayAsk())
                     {
                         if (!WakeStands("Wake #" + newest, newest, out PokeMeta meta)) continue;
+                        int calls = _calls, noted = _noted;
                         // war room 0.22.5: the busy mark from taking the wake up to its answer written (the game keeps the steady pace while it is there)
                         BusyEnter("wake");
                         try
@@ -408,14 +409,15 @@ namespace BannerlordAgents.WarRoom
                             {
                                 Say("A strategy review " + Math.Round(ReviewOverdue(wakeHours)) + " in-game hours overdue sits before routine wake #" + newest + ".");
                                 try { if (!Review(ReviewDue(wakeHours) ?? "your strategy review is overdue")) _reviewFailedAt = DateTime.Now; }
-                                catch (Exception e) when (Disk.Refused(e) || e is InvalidOperationException || e is JsonException) { _reviewFailedAt = DateTime.Now; Say("Strategy review: " + e.Message + "; tried again in five minutes."); }
+                                catch (Exception e) { _reviewFailedAt = DateTime.Now; Say("Strategy review: " + Fault(e) + "; tried again in five minutes."); }
                                 continue;   // the wake is answered next
                             }
                             Wake(newest, when, text, meta);
                         }
-                        catch (Exception e) when (e is IOException || e is InvalidOperationException || e is JsonException || e is UnauthorizedAccessException)
+                        catch (Exception e)
                         {
-                            if (!SayFailed("Wake #" + newest, newest, e)) { KeepUnsentNews(NoAnswerNote("wake #" + newest, e.Message)); _talk?.Save(); }
+                            bool paid = _calls != calls;
+                            if (!SayFailed("Wake #" + newest, newest, e, calls, noted)) { KeepUnsentNews(paid ? BrokeOffNote("wake #" + newest) : NoAnswerNote("wake #" + newest, e.Message)); _talk?.Save(); }
                         }
                         finally
                         {
@@ -432,16 +434,16 @@ namespace BannerlordAgents.WarRoom
                         ChronicleIfDue(stop);
                         WriteDue();
                     }
-                    catch (Exception e) when (e is IOException || e is InvalidOperationException || e is JsonException || e is UnauthorizedAccessException)
+                    catch (Exception e)
                     {
                         _reviewFailedAt = _handoverFailedAt = DateTime.Now;
-                        Say("Continuous: " + e.Message + "; tried again in five minutes.");
+                        Say("Continuous: " + Fault(e) + "; tried again in five minutes.");
                     }
                     if (waitingSaid != _lastAnswered) { Say("Waiting for the next wake (last answered #" + _lastAnswered + (_talk != null && _talk.Started ? "; the conversation holds " + _talk.Tokens.ToString("N0", CultureInfo.InvariantCulture) + " tokens" : "") + ")."); waitingSaid = _lastAnswered; }
                     SaveAgain();
                     stop.WaitHandle.WaitOne(250);
                 }
-                catch (Exception e) when (Disk.Refused(e)) { GoOn(e, stop); }
+                catch (Exception e) { GoOn(e, stop); }
             }
             _pokeWatch?.Dispose();
             _savedAgain = DateTime.MinValue;
@@ -628,6 +630,10 @@ namespace BannerlordAgents.WarRoom
             return "Your last message (" + what + ") got no answer: " + (read ? "your answer could not be read" : "the call failed before you replied") + (p.Length > 0 ? " (" + p.TrimEnd('.') + ")" : "")
                    + ", so nothing of it was carried out.";
         }
+
+        /// <summary>The same when the message was asked and our own program broke off before its answer had reached the game (memory.goes-on): whether there was a reply isn't known here, so it isn't said.</summary>
+        internal static string BrokeOffNote(string what) =>
+            "Your last message (" + what + ") never brought an answer to the game: the program that passes your answers on broke off while it was being handled, so nothing of it was carried out.";
 
         /// <summary>
         /// The lords a wake names as left with no order (the module's "lords_no_order" line, Dec 7, KNOWN-FAULTS 17): put to the agent by the wake itself, so they count as asked about
