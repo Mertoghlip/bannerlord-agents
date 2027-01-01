@@ -62,7 +62,7 @@ namespace BannerlordAgents.BattleRoom
             else
             {
                 Lines(sb, WordHead, word);
-                Sent(sb, b.Fresh(n, "their_orders") ? Js.Lines(b.About["their_orders"]) : new List<string>(), b.FreshPlan(n) ? x.Plan : null, b.Storms);
+                Sent(sb, b.Fresh(n, "their_orders") ? Js.Lines(b.About["their_orders"]) : new List<string>(), b.FreshPlan(n) ? x.Plan : null, !b.MayRetreat);
             }
             if (kind == "opening")
             {
@@ -116,17 +116,17 @@ namespace BannerlordAgents.BattleRoom
             if (S("walls") is string walls) sb.Append("Walls: ").Append(walls).Append(".\n");
             if (S("engines") is string engines) sb.Append("Engines: ").Append(engines).Append(".\n");
             if (word != null) Lines(sb, WordHead, word);
-            Sent(sb, Js.Lines(a["their_orders"]), plan, b.Storms);
+            Sent(sb, Js.Lines(a["their_orders"]), plan, !b.MayRetreat);
         }
 
-        /// <summary>What the realm's agent wants: what it had its lords doing, and its plan. storm: a plan can't bring a retreat from one (battle-retreat.storm-to-the-death).</summary>
-        private static void Sent(StringBuilder sb, List<string> orders, string plan, bool storm)
+        /// <summary>What the realm's agent wants: what it had its lords doing, and its plan. toTheEnd: a plan can't bring a retreat either (battle-retreat.every-battle).</summary>
+        private static void Sent(StringBuilder sb, List<string> orders, string plan, bool toTheEnd)
         {
             Lines(sb, "WHAT YOUR REALM'S AGENT HAD ITS LORDS DOING ON THE CAMPAIGN MAP", orders);
-            if (!string.IsNullOrWhiteSpace(plan)) sb.Append("\nTHE PLAN OF YOUR REALM'S AGENT FOR THE CAMPAIGN\n").Append(plan.Trim()).Append('\n').Append(storm ? PlanInAStorm + "\n" : "");
+            if (!string.IsNullOrWhiteSpace(plan)) sb.Append("\nTHE PLAN OF YOUR REALM'S AGENT FOR THE CAMPAIGN\n").Append(plan.Trim()).Append('\n').Append(toTheEnd ? NoneByPlan + "\n" : "");
         }
 
-        internal const string PlanInAStorm = "There is no \"retreat\" in this battle, also where this plan speaks of drawing off.";
+        internal const string NoneByPlan = "There is no \"retreat\" in this battle, also where this plan speaks of drawing off.";
 
         private static void Lords(StringBuilder sb, string who, JToken lords, string men, JToken count)
         {

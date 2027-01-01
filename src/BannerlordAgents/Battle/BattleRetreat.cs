@@ -4,7 +4,8 @@ namespace BannerlordAgents.Battle
 {
     /// <summary>
     /// Which battles the enemy's agent may retreat from, and what running and losing bring there (ontology area battle-retreat). What it is offered, what is refused and what it is told
-    /// all follow from Not(kind, side, siege). No game types.
+    /// all follow from Not(kind, side, siege). Since Jan 2, 2027, no battle allows one (battle-retreat.every-battle): nothing in the game sets open any more. What is
+    /// built for a retreat in the open lies still behind it (battle-retreat.lies-still), and only the checks wake it. No game types.
     /// </summary>
     internal static class BattleRetreat
     {
@@ -14,12 +15,12 @@ namespace BannerlordAgents.Battle
 
         /// <summary>
         /// Null: it may retreat, and that saves its army on the map. Else why it can't, in words for it. kind, side and siege as BattleAbout has them; what isn't known means no retreat.
-        /// open: retreats in the open are switched on.
+        /// open: for the checks alone, a retreat in the open is allowed.
         /// </summary>
-        internal static string Not(string kind, string side, bool siege, bool open = true)
+        internal static string Not(string kind, string side, bool siege, bool open = false)
         {
             bool attacker = BattleText.Same(side, "attacker");
-            if (siege) return attacker ? InAStorm : BattleGarrison.NoRetreat;   // battle-retreat.storm-to-the-death, battle-siege.to-the-death
+            if (siege) return attacker ? InAStorm : BattleGarrison.NoRetreat;   // battle-siege.to-the-death
             if (!attacker || !open) return InTheOpen;
             if (BattleText.Same(kind, BattleKinds.Sally)) return WithAGarrison;
             return BattleText.Same(kind, BattleKinds.Field) || BattleText.Same(kind, BattleKinds.Village) || BattleText.Same(kind, BattleKinds.Camp) ? null : InTheOpen;
@@ -47,7 +48,7 @@ namespace BannerlordAgents.Battle
 
         /// <summary>What running and losing bring on the map, in whole sentences for the agent: facts and the rule, no advice. kind, side and siege as BattleAbout has them.</summary>
         /// <remarks>open: as for Not. attack: something is asked of an attacker, and he is told so first.</remarks>
-        internal static string Means(string kind, string side, bool siege, bool open = true, bool attack = true)
+        internal static string Means(string kind, string side, bool siege, bool open = false, bool attack = true)
         {
             bool may = Not(kind, side, siege, open) == null;
             return (attack && BattleAttack.Attacker(kind, side, siege) ? BattleAttack.You + (may ? " You attack and try to take the field, or you retreat. " : " You attack and try to take the field. ") : "") + Brings(kind, side, siege, may);
@@ -55,6 +56,9 @@ namespace BannerlordAgents.Battle
 
         /// <summary>What a lost storm brings the stormers (battle-retreat.storm-lost).</summary>
         internal const string StormLost = "When it is lost, the fallen and those who panicked and ran are gone, the wounded are taken prisoner, and your lords are caught or get away without a party; the siege is over. Only when men of yours never came in does it go on, with them, the wounded and your lords.";
+
+        /// <summary>What a lost battle in the open brings (battle-retreat.army-gone, lords-away). Its realm's agent reads the same words.</summary>
+        internal const string OpenLost = "When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more.";
 
         private static string Brings(string kind, string side, bool siege, bool may)
         {
@@ -69,8 +73,7 @@ namespace BannerlordAgents.Battle
                     + "Gone are the fallen, those who were knocked down, for they become prisoners, those who panic and run, about half of your food and goods, some gold and much of your men's courage, and the prisoners you had. A lord who was knocked down stays with his party while it has a healthy man left. "
                     + "When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in."
                     + (camp ? " If the siege there is yours, it is over either way." : "");
-            return "This battle is fought to the end: there is no \"retreat\" here. When you lose it, your whole army is gone from the map: the men who fell, those who ran and those who never came in. "
-                + "Of your lords the wounded are caught, of the others about one in four; whoever gets away has no party any more."
+            return "This battle is fought to the end: there is no \"retreat\" here. " + OpenLost
                 + (sally && attacker ? " Men of a besieged castle or town fight on your side, and it falls with this battle." : !attacker && (sally || camp) ? " Your siege is over then." : "");
         }
     }

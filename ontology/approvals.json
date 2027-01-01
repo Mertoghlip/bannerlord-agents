@@ -81,8 +81,8 @@
  },
  "battle-attack.asked": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "1999badbe4ccbc5d"
+  "on": "2027-01-02",
+  "text": "f417bc3290b8e9e9"
  },
  "battle-attack.asks-again": {
   "by": "battle-agent",
@@ -101,8 +101,8 @@
  },
  "battle-attack.handed-over": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "acec73e4dfbc02e2"
+  "on": "2027-01-02",
+  "text": "d653f77c598a0365"
  },
  "battle-attack.idle": {
   "by": "battle-agent",
@@ -111,8 +111,8 @@
  },
  "battle-attack.idle-after": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "d5fed27a8085ebf1"
+  "on": "2027-01-02",
+  "text": "c34246dc587686c4"
  },
  "battle-attack.idle-losses": {
   "by": "battle-agent",
@@ -121,8 +121,8 @@
  },
  "battle-attack.leads-again": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "d62264944de79f21"
+  "on": "2027-01-02",
+  "text": "620e6899457181b7"
  },
  "battle-attack.log": {
   "by": "battle-agent",
@@ -131,8 +131,8 @@
  },
  "battle-attack.march-is-wait": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "e7df9489708650b3"
+  "on": "2027-01-02",
+  "text": "6fabc0db83d9b81d"
  },
  "battle-attack.march-nearer": {
   "by": "battle-agent",
@@ -161,8 +161,8 @@
  },
  "battle-attack.or-retreat": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "13a25d1a5a6c2b6d"
+  "on": "2027-01-02",
+  "text": "4d7fa1d76b6ceeb5"
  },
  "battle-attack.put-off": {
   "by": "battle-agent",
@@ -182,12 +182,12 @@
  "battle-attack.told": {
   "by": "battle-agent",
   "on": "2027-01-02",
-  "text": "b62d2073effa928b"
+  "text": "c4f02884d053caa0"
  },
  "battle-attack.told-again": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "72fc2143a1768d71"
+  "on": "2027-01-02",
+  "text": "c9419d3ea5823d0d"
  },
  "battle-attack.under-way": {
   "by": "battle-agent",
@@ -2289,6 +2289,11 @@
   "on": "2026-12-30",
   "text": "a3246f3578ebd100"
  },
+ "battle-retreat.every-battle": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "5c2c7b827b6561be"
+ },
  "battle-retreat.fails-as-before": {
   "by": "battle-agent",
   "on": "2026-12-30",
@@ -2329,6 +2334,11 @@
   "on": "2026-12-30",
   "text": "34b7217aea17731b"
  },
+ "battle-retreat.lies-still": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "58a98fbd947845fe"
+ },
  "battle-retreat.lord-dead": {
   "by": "battle-agent",
   "on": "2026-12-30",
@@ -2354,6 +2364,11 @@
   "on": "2026-12-30",
   "text": "c13b7f63ca661629"
  },
+ "battle-retreat.next-men-go-on": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "c7a9e447f64eb98b"
+ },
  "battle-retreat.no-lord-no-party": {
   "by": "battle-agent",
   "on": "2026-12-30",
@@ -2364,6 +2379,11 @@
   "on": "2026-12-28",
   "text": "7dcada5bc34e5de6"
  },
+ "battle-retreat.nobody-leads-off": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "ce41e428d127c4a9"
+ },
  "battle-retreat.nobody-stands": {
   "by": "battle-agent",
   "on": "2027-01-02",
@@ -2372,17 +2392,22 @@
  "battle-retreat.none-there": {
   "by": "battle-agent",
   "on": "2027-01-02",
-  "text": "4b13bc0362655a59"
+  "text": "538d46e5283dee13"
  },
  "battle-retreat.notes-mended": {
   "by": "battle-agent",
   "on": "2027-01-02",
-  "text": "59251870c66c3438"
+  "text": "2d724367d352afc8"
+ },
+ "battle-retreat.open-plan": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "8fd9b5ca4ec9acaf"
  },
  "battle-retreat.open-to-the-death": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "43bbee92884555b0"
+  "on": "2027-01-02",
+  "text": "065aca653a02195a"
  },
  "battle-retreat.own-retreat": {
   "by": "battle-agent",
@@ -2444,6 +2469,11 @@
   "on": "2026-12-28",
   "text": "b9279e182036cbe5"
  },
+ "battle-retreat.stops-at-the-edge": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "bd86535720f029c2"
+ },
  "battle-retreat.storm-lost": {
   "by": "battle-agent",
   "on": "2027-01-02",
@@ -2459,11 +2489,6 @@
   "on": "2026-12-28",
   "text": "1937572905981c01"
  },
- "battle-retreat.storm-to-the-death": {
-  "by": "battle-agent",
-  "on": "2027-01-02",
-  "text": "f317477dcee4ec3e"
- },
  "battle-retreat.told-after": {
   "by": "battle-agent",
   "on": "2026-12-30",
@@ -2471,13 +2496,13 @@
  },
  "battle-retreat.told-at-start": {
   "by": "battle-agent",
-  "on": "2026-12-28",
-  "text": "2961d12fa4421f10"
+  "on": "2027-01-02",
+  "text": "92b008d9abae9fd3"
  },
  "battle-retreat.two-kinds": {
   "by": "battle-agent",
-  "on": "2026-12-28",
-  "text": "7ff0380ba5b5ea79"
+  "on": "2027-01-02",
+  "text": "b5620dcc5b4e549b"
  },
  "battle-retreat.what-i-get": {
   "by": "battle-agent",
@@ -2487,7 +2512,7 @@
  "battle-retreat.where-allowed": {
   "by": "battle-agent",
   "on": "2027-01-02",
-  "text": "8a1f84eb14490796"
+  "text": "52eaad0e5b2c39c5"
  },
  "battle-retreat.with-garrison": {
   "by": "battle-agent",
@@ -3739,11 +3764,6 @@
   "on": "2026-12-26",
   "text": "950722efbf8f444b"
  },
- "battle-siege.next-men-go-on": {
-  "by": "battle-agent",
-  "on": "2027-01-02",
-  "text": "22d7cd0d48f97c56"
- },
  "battle-siege.no-hurry": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -3762,7 +3782,7 @@
  "battle-siege.nobody-gives-up": {
   "by": "battle-agent",
   "on": "2027-01-02",
-  "text": "05fa19d027d845f5"
+  "text": "63e966495e5c57f8"
  },
  "battle-siege.off-at-first": {
   "by": "battle-agent",
@@ -3883,11 +3903,6 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "2b9e945c5208d27a"
- },
- "battle-siege.stops-at-the-edge": {
-  "by": "battle-agent",
-  "on": "2027-01-02",
-  "text": "d470d0e6814f4169"
  },
  "battle-siege.storm-charge": {
   "by": "battle-agent",
@@ -4592,7 +4607,7 @@
  "battle-word.no-retreat-there": {
   "by": "battle-agent",
   "on": "2027-01-02",
-  "text": "8d82dd13dc949c44"
+  "text": "d382b09d8f18ea87"
  },
  "battle-word.nobody-waits": {
   "by": "battle-agent",
@@ -4681,8 +4696,8 @@
  },
  "battle-word.word": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "5ed422a3fa306252"
+  "on": "2027-01-02",
+  "text": "91fdd2a4b6798e45"
  },
  "battle-words.agent": {
   "by": "command-center",

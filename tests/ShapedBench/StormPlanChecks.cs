@@ -6,7 +6,7 @@ using TaleWorlds.MountAndBlade;
 
 namespace ShapedBench
 {
-    /// <summary>A storm is given up by nobody (contract battle-retreat, section 6): BattleStormPlan on the game's own siege plan, made up without an army. What its formations then do isn't in it.</summary>
+    /// <summary>A battle is given up by nobody (contract battle-retreat, section 6): BattleStormPlan on the game's own siege plan, made up without an army. What its formations then do isn't in it.</summary>
     internal static class StormPlanChecks
     {
         private const BindingFlags Any = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
@@ -56,16 +56,42 @@ namespace ShapedBench
             finally { BattleStormPlan.Served = was; BattleStormPlan.Wished = wasWished; }
         }
 
-        /// <summary>BattleStormEnd on the game's own look whether the battle is over: the look itself isn't made, only what it leaves behind, the time at which somebody last stood.</summary>
+        /// <summary>BattleOpenPlan on the game's own plan for leading an army off in the open.</summary>
+        internal static void InTheOpen()
+        {
+            bool there = BattleOpenPlan.Install();
+            Check.That("the game's plan for a retreat in the open is as I know it", there && BattleOpenPlan.Fault == "", BattleOpenPlan.Fault);
+            Check.That("its answer is watched, once", Harmony.GetPatchInfo(typeof(TacticCoordinatedRetreat).GetMethod("GetTacticWeight", Any))?.Postfixes.Count == 1 && BattleOpenPlan.Install());
+            var plan = SavedChecks.Bare<TacticCoordinatedRetreat>();
+            var team = SavedChecks.Bare<Team>();
+            SavedChecks.Set(plan, "Team", team);
+            Func<Team, bool> was = BattleOpenPlan.Served;
+            float Suits(float byTheGame) { var with = new object[] { plan, byTheGame }; typeof(BattleOpenPlan).GetMethod("After", Any).Invoke(null, with); return (float)with[1]; }
+            try
+            {
+                Team asked = null;
+                BattleOpenPlan.Served = t => { asked = t; return true; };
+                Check.That("while the agent serves it suits less than nothing, and it is asked for the plan's own side", Suits(2.4f) < 0f && ReferenceEquals(asked, team));
+                BattleOpenPlan.Served = t => false;
+                Check.That("else as well as the game has it", Suits(2.4f) == 2.4f);
+                BattleOpenPlan.Served = null;
+                Check.That("nobody to ask: the same", Suits(2.4f) == 2.4f);
+                BattleOpenPlan.Served = t => throw new InvalidOperationException("made up");
+                Check.That("an error of ours is kept from the game", Suits(2.4f) == 2.4f);
+            }
+            finally { BattleOpenPlan.Served = was; }
+        }
+
+        /// <summary>BattleNextMen on the game's own look whether the battle is over: the look itself isn't made, only what it leaves behind, the time at which somebody last stood.</summary>
         internal static void TheEnd()
         {
             MadeBattle.Ready();
-            Func<int> was = BattleStormEnd.StillToCome; Action<bool, int> wasWaits = BattleStormEnd.Waits;
+            Func<int> was = BattleNextMen.StillToCome; Action<bool, int> wasWaits = BattleNextMen.Waits;
             try
             {
-                bool there = BattleStormEnd.Install();
-                Check.That("the game's look at the end is as I know it", there && BattleStormEnd.Fault == "", BattleStormEnd.Fault);
-                Check.That("it is watched, once", Harmony.GetPatchInfo(typeof(BattleEndLogic).GetMethod("CheckIsEnemySideRetreatingOrOneSideDepleted", Any))?.Postfixes.Count == 1 && BattleStormEnd.Install());
+                bool there = BattleNextMen.Install();
+                Check.That("the game's look at the end is as I know it", there && BattleNextMen.Fault == "", BattleNextMen.Fault);
+                Check.That("it is watched, once", Harmony.GetPatchInfo(typeof(BattleEndLogic).GetMethod("CheckIsEnemySideRetreatingOrOneSideDepleted", Any))?.Postfixes.Count == 1 && BattleNextMen.Install());
                 var b = new MadeBattle(true);
                 var time = new MissionTimeTracker();
                 SavedChecks.Set(b.Mission, "MissionTimeTracker", time);
@@ -74,8 +100,8 @@ namespace ShapedBench
                 FieldInfo last = typeof(BattleEndLogic).GetField("_enemySideNotYetRetreatingTime", Any);
                 float Since() => ((MissionTime)last.GetValue(end)).ElapsedSeconds;
                 int come = 300; var said = new System.Collections.Generic.List<string>();
-                BattleStormEnd.StillToCome = () => come;
-                BattleStormEnd.Waits = (w, n) => said.Add(w + " " + n);
+                BattleNextMen.StillToCome = () => come;
+                BattleNextMen.Waits = (w, n) => said.Add(w + " " + n);
                 // a second goes by, the game looks, and finds somebody or not
                 void Look(bool stands, int times = 1)
                 {
@@ -83,10 +109,10 @@ namespace ShapedBench
                     {
                         time.Tick(1); MadeBattle.Set(b.Mission, "_cachedMissionTime", b.Mission.CurrentTime + 1);
                         if (stands) last.SetValue(end, MissionTime.Now);
-                        typeof(BattleStormEnd).GetMethod("After", Any).Invoke(null, new object[] { end });
+                        typeof(BattleNextMen).GetMethod("After", Any).Invoke(null, new object[] { end });
                     }
                 }
-                BattleStormEnd.Begin();
+                BattleNextMen.Begin();
                 Look(false, 5);
                 Check.That("before the game has ever looked nothing is touched", ((MissionTime)last.GetValue(end)).NumberOfTicks == 0 && said.Count == 0);
                 Look(true, 3);
@@ -103,11 +129,11 @@ namespace ShapedBench
                 Look(true); MadeBattle.Set(b.Mission, "_missionEnded", true); Look(false, 30);
                 Check.That("once the battle is decided nothing is touched or said", Since() > 29f && said.Count == 0, Since() + " " + string.Join(", ", said));
                 MadeBattle.Set(b.Mission, "_missionEnded", false);
-                BattleStormEnd.StillToCome = () => throw new InvalidOperationException("made up");
+                BattleNextMen.StillToCome = () => throw new InvalidOperationException("made up");
                 Look(true); Look(false, 3);
                 Check.That("an error of ours is kept from the game", Since() > 2.5f);
             }
-            finally { BattleStormEnd.StillToCome = was; BattleStormEnd.Waits = wasWaits; BattleStormEnd.Begin(); MadeBattle.Over(); }
+            finally { BattleNextMen.StillToCome = was; BattleNextMen.Waits = wasWaits; BattleNextMen.Begin(); MadeBattle.Over(); }
         }
     }
 }

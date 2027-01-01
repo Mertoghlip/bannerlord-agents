@@ -688,12 +688,12 @@ namespace BannerlordAgents.BattleRoom
 
         /// <summary>
         /// What a text says only to some agents, within one line: {{retreat:...}} to those that may retreat, {{no retreat:...}} to those that fight to the end, and of these {{garrison:...}} to
-        /// the one in a stormed castle, {{storm:...}} to the one that storms it ({{no storm:...}} to all others), and {{in the open:...}} to the others. {{retreat or storm:...}}: to either.
+        /// the one in a stormed castle, {{storm:...}} to the one that storms it, and {{in the open:...}} to the others. {{retreat or storm:...}}: to either.
         /// </summary>
-        private static readonly Regex ForSome = new Regex(@"\{\{(retreat or storm|retreat|no retreat|garrison|storm|no storm|in the open):(.*?)\}\}");
+        private static readonly Regex ForSome = new Regex(@"\{\{(retreat or storm|retreat|no retreat|garrison|storm|in the open):(.*?)\}\}");
 
         private static string For(bool garrison, bool retreat, bool storm, string text)
-            => string.Join("\n", text.Split('\n').Select(l => (was: l, now: ForSome.Replace(l, m => (m.Groups[1].Value switch { "retreat" => retreat, "retreat or storm" => retreat || storm, "no retreat" => !retreat, "garrison" => garrison, "storm" => storm, "no storm" => !storm, _ => !retreat && !garrison && !storm }) ? m.Groups[2].Value : ""))).Where(l => l.now.Length > 0 || l.was.Length == 0).Select(l => l.now));
+            => string.Join("\n", text.Split('\n').Select(l => (was: l, now: ForSome.Replace(l, m => (m.Groups[1].Value switch { "retreat" => retreat, "retreat or storm" => retreat || storm, "no retreat" => !retreat, "garrison" => garrison, "storm" => storm, _ => !retreat && !garrison && !storm }) ? m.Groups[2].Value : ""))).Where(l => l.now.Length > 0 || l.was.Length == 0).Select(l => l.now));
 
         /// <summary>Lines that hold for one way of new men alone begin with {{behind}} or {{old way}}: those of the way of this battle stay, without the mark.</summary>
         internal static string OneWay(string text, bool behind)
@@ -705,7 +705,7 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>garrison: it commands a stormed castle's garrison, which fights to the end (battle-siege.told-to-the-end). retreat: it may retreat (battle-retreat.where-allowed); a garrison never may.</summary>
         /// <remarks>attack: the numbers of what is asked of an attacker (about.attack, contract battle-attack); null when nothing is, and then not a word of it stands there.</remarks>
         /// <remarks>newMen: they come behind their formation (contract battle-new-men), else the game's old way.</remarks>
-        /// <remarks>storm: it storms a castle or town, which is fought to the end too (battle-retreat.storm-to-the-death); then retreat counts for nothing.</remarks>
+        /// <remarks>storm: it storms a castle or town, which is fought to the end too (battle-retreat.every-battle); then retreat counts for nothing.</remarks>
         internal static string Instructions(string language, bool garrison = false, bool retreat = true, JObject attack = null, bool newMen = false, bool storm = false)
         {
             storm &= !garrison; retreat &= !garrison && !storm;

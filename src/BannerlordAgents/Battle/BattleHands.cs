@@ -84,7 +84,7 @@ namespace BannerlordAgents.Battle
             public bool Handful;
             /// <summary>Told to stop, it stands on along its line, whoever gave it that line (battle-shaped.ends).</summary>
             public bool Lined;
-            /// <summary>Falling back in a storm, it has come to the field's edge and was halted there (StopAtTheEdge).</summary>
+            /// <summary>Falling back, it has come to the field's edge and was halted there (StopAtTheEdge).</summary>
             public bool AtEdge;
             /// <summary>Men came into an empty formation by themselves, and the agent doesn't know of it yet: neither a wake nor a look of its own has shown it.</summary>
             public bool New;
@@ -668,7 +668,8 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>Why the agent's army has no "retreat" in this battle (battle-retreat.none-there); null when it may retreat. My lieutenant's men always may.</summary>
-        private string NoRetreat => Book != null ? null : (Castle != null ? BattleRetreat.Not(BattleKinds.Storm, Castle.Storms ? "attacker" : "defender", true) : BattleRetreat.Not(About?.Kind, About?.Side, false, About?.OpenRetreat != false)) ?? AtAllCosts;
+        private string NoRetreat => Book != null ? null : ByBattle ?? AtAllCosts;
+        private string ByBattle => Castle != null ? BattleRetreat.Not(BattleKinds.Storm, Castle.Storms ? "attacker" : "defender", true) : BattleRetreat.Not(About?.Kind, About?.Side, false, About?.OpenRetreat == true);
 
         /// <summary>BattleWord.NoRetreat once the fight has begun under a word that says "at all costs"; else null. Where the battle allows no retreat its own reason goes before it.</summary>
         internal string AtAllCosts;
