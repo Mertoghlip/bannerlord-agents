@@ -48,7 +48,7 @@ public sealed class FieldCrossings
 - For the game: `crossings.json` in the battle's folder, written once, before the message that tells of them goes out. Also when there are none (an empty list), not when they aren't known.
 
 ```json
-{"crossings": [{"name": "crossing 1", "near": [827.1, 914.0, 2.9], "far": [867.3, 930.2, 3.4], "middle": [847.0, 922.1, 3.2], "ahead": [-0.93, -0.37], "width": 13.1, "lines": ["43 m long, 13 m wide at its narrowest", "8 men abreast in a line, 17 in a shield wall"]}]}
+{"crossings": [{"name": "crossing 1", "near": [512.4, 300.0, 2.9], "far": [512.9, 330.1, 3.4], "middle": [512.6, 315.1, 3.2], "ahead": [0.02, 1.0], "width": 9.2, "lines": ["30 m long, 9 m wide at its narrowest", "6 men abreast in a line, 12 in a shield wall"]}]}
 ```
 
 `near`, `far`, `middle`: x, y and the height at which men stand there. `ahead`: the direction from near to far.
@@ -59,13 +59,13 @@ In THE GROUND, wherever that part stands, after the line `Ground nobody can cros
 
 ```text
 Crossings, narrow ways with ground nobody can cross on both sides:
-- crossing 1: near end [222, 4], far end [186, -11], 43 m long, 13 m wide at its narrowest: 8 men abreast in a line, 17 in a shield wall. There is no other way to the ground beyond it.
+- crossing 1: near end [140, 12], far end [170, 12], 30 m long, 9 m wide at its narrowest: 6 men abreast in a line, 12 in a shield wall. There is no other way to the ground beyond it.
 - crossing 2: ...: 2 men abreast in a line, 5 in a shield wall. Crossing 3 leads there too. There is also a way round without a crossing, 640 m.
 2 more crossings lie farther to the side.
 Whether one is a bridge or a ford isn't known. In an order "crossing 1" can stand as a place, and so can "crossing 1, near end" and "crossing 1, far end".
 ```
 
-- Men abreast: the width divided by 1.52 m and by 0.76 m, rounded down, at least 1.
+- Men abreast: the width (as measured, not as rounded for reading) divided by 1.52 m and by 0.76 m, rounded down, at least 1. In the example it is 9.2 m.
 - After the numbers one of: `There is no other way to the ground beyond it.`; else first the others (`Crossing 2 leads there too.`, `Crossings 2 and 3 lead there too.`, and with some left out `, and 2 more that aren't told here`; only left out ones: `2 crossings that aren't told here lead there too.`), then the way round when there is one.
 - `1 more crossing lies farther to the side.`
 - None, and nothing cut off: `Crossings: none.` None, and `CutOff`: `Crossings: none. Part of the field can't be reached on foot from where you stood at the start.` With crossings told and `CutOff`, that last sentence follows as a line of its own.
@@ -74,7 +74,7 @@ Whether one is a bridge or a ford isn't known. In an order "crossing 1" can stan
 
 In the picture each crossing told is drawn over the hatching as the ground it is, with its name; a mark of the kind `crossing`. `Picture.NotKnown` has `water` and, only when they aren't known, `crossings`; `bridges` is out of it, but for a field with the game's own survey, which stays as it was.
 
-**Spots** (battle-spots.width-asked): when the question names a width, `Room for all 9 men, 4 m wide` becomes `Room for all 9 men in the 4 m of width you asked for; side by side the ground there is 13 m wide`. The second half only when the walking ground is known: how far men can stand side by side through that spot, across the way the block faces, up to 200 m (`more than 200 m`). Without a width in the question the words are as they were.
+**Spots** (battle-spots.width-asked): when the question names a width, `Room for all 9 men, 4 m wide` becomes `Room for all 9 men in the 4 m of width you asked for; side by side the ground there is 9 m wide`. The second half only when the walking ground is known: how far men can stand side by side through that spot, across the way the block faces, up to 200 m (`more than 200 m`). Without a width in the question the words are as they were.
 
 ## 4. In the game
 
