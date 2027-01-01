@@ -1,4 +1,6 @@
-# Contract: battle-attack (as the attacker the enemy's agent attacks or retreats)
+# Contract: battle-attack (as the attacker the enemy's agent attacks)
+
+**Since 0.45.1 no battle allows a retreat** (battle-retreat.every-battle): in the game the words "without a retreat" are the ones that are read, and what stands here of an answer that retreats lies still.
 
 What the builders and the tester agree on: names, shapes and the wording of what is read. What must happen is in the entries (area battle-attack). Meant is always the enemy's agent; nothing here holds for my lieutenant, and nothing he reads or is told changes. Classes without game types stand in `src/BannerlordAgents/Battle/BattleAttack.cs`, namespace `BannerlordAgents.Battle`. Times are the battle's own, in seconds. Nothing here throws.
 
@@ -115,7 +117,7 @@ In `battle.txt`, read as each battle opens:
 
 | Key | What | As it comes | Limits |
 |---|---|---|---|
-| `battle_attack` | the enemy's agent is asked for an attack or a retreat when it stands idle as the attacker | on | on, off |
+| `battle_attack` | the enemy's agent is asked for an attack when it stands idle as the attacker | on | on, off |
 | `battle_attack_idle` | seconds without an attack after which it is asked | 180 | 60 to 900 |
 | `battle_attack_losses` | percent of all my men that must be lost in that time for it not to count as idle | 2 | 1 to 20 |
 | `battle_attack_wait` | seconds one wait may last | 180 | 30 to 600 |

@@ -116,7 +116,7 @@ namespace SmokeTest
                 if (_noProgram != null) o.Room = _noProgram;
                 bool storm = _kindSaid == null ? castle != null : _kindSaid.StartsWith("storm", StringComparison.Ordinal);
                 var about = new BattleAbout { Kind = _kindSaid ?? (storm ? "siege" : "field battle"), Siege = storm, Side = _theirs.Side == BattleSideEnum.Attacker ? "attacker" : "defender", Realm = "Mordor" };
-                Set(about, "OpenRetreat", true);   // as battle.txt has it
+                if (_mayRetreat) Set(about, "OpenRetreat", true);   // in the game nothing sets it (battle-retreat.every-battle); a check may, for what lies still
                 if (_asksAttack != null) { Type of = typeof(BattleAbout).GetField("Attack", All)?.FieldType ?? typeof(BattleAbout).GetProperty("Attack", All).PropertyType; Set(about, "Attack", of.IsAssignableFrom(typeof(JObject)) ? _asksAttack.DeepClone() : Filled(of, _asksAttack)); }
                 Set(e, "About", about);
                 _agent = (BattleAgent)Activator.CreateInstance(typeof(BattleAgent), All, null, new[] { e }, null);
@@ -141,6 +141,7 @@ namespace SmokeTest
             }
             private string[] _moreOptions = new string[0]; // more lines of battle.txt
             private JObject _asksAttack;                  // the numbers by which it is asked for an attack or a retreat when it stands idle as the attacker; null: it isn't asked
+            private bool _mayRetreat;                     // this battle allows a retreat: only for the checks on what lies still (battle-retreat.lies-still)
             private string _noProgram;                    // where the battle room's program would lie
             private Action _afterAgent;                   // the game's own parts that run after the agent in the same frame
             private void Beats(int n = 1)
@@ -357,10 +358,10 @@ namespace SmokeTest
                 int before = FieldOf().Moment(true, true, null).Fallen;
                 Fell(horse, me);
                 _check(FieldOf().Moment(true, true, null).Fallen == before, "battle-talk.the-score: a horse that falls is no man (" + before + ", then " + FieldOf().Moment(true, true, null).Fallen + ")");
-                _kindSaid = "field battle";
-                try { Theirs(null, true); } finally { _kindSaid = null; }   // where it attacks in the open it may retreat (battle-retreat.where-allowed)
+                _kindSaid = "field battle"; _mayRetreat = true;
+                try { Theirs(null, true); } finally { _kindSaid = null; _mayRetreat = false; }
                 Begins("{'wake': 1, 'orders': [{'formation': 'infantry', 'do': 'retreat', 'why': 'away'}, {'formation': 'archers', 'do': 'stop', 'why': 'hold'}]}");
-                _check(Now1("infantry").Retreats == true && Now1("archers").Retreats != true, "contract, a formation: it attacks in the open, and its order is a retreat: that is known, and of the other one it isn't so (" + Now1("infantry").Retreats + ", " + Now1("archers").Retreats + ")");
+                _check(Now1("infantry").Retreats == true && Now1("archers").Retreats != true, "contract, a formation: where a check lets it retreat, its order is one: that is known, and of the other one it isn't so (" + Now1("infantry").Retreats + ", " + Now1("archers").Retreats + ")");
             }
 
             /// <summary>A formation dies out and the next wave fills it: that is a new one, nothing of the old one's losses is told of it.</summary>

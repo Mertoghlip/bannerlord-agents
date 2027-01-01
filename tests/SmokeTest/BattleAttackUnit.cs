@@ -736,21 +736,22 @@ namespace SmokeTest
                 foreach (var (what, kind, siege) in new[] { ("a field battle", Field, false), ("at a village", Village, false), ("at my siege camp", Camp, false), ("a garrison comes out", Sally, false), ("it storms a castle or town", Storm, true) })
                 {
                     bool may = BattleRetreat.Not(kind, "attacker", siege) == null;
-                    string got = BattleRetreat.Means(kind, "attacker", siege), without = BattleRetreat.Means(kind, "attacker", siege, true, false), begin = Begins + (may ? OrRetreat : OnlyAttack) + " ";
+                    string got = BattleRetreat.Means(kind, "attacker", siege), without = BattleRetreat.Means(kind, "attacker", siege, attack: false), begin = Begins + (may ? OrRetreat : OnlyAttack) + " ";
                     Check(got != null && got.StartsWith(begin, StringComparison.Ordinal), "battle-attack.told: " + what + ": it is told that it is the attacker, that I needn't come, and what it does (" + Q(got?.Substring(0, Math.Min(got.Length, begin.Length + 30))) + ")");
                     Check(got == begin + without && !without.Contains("attacker"), "contract 5: " + what + ": with battle_attack off these sentences are left out, and the others stay");
                     string defends = BattleRetreat.Means(kind, "defender", siege);
-                    Check(!defends.Contains("You are the attacker") && defends == BattleRetreat.Means(kind, "defender", siege, true, false), "battle-attack.told: " + what + ", and it defends: nothing of it (" + Q(defends.Split('.')[0]) + ")");
+                    Check(!defends.Contains("You are the attacker") && defends == BattleRetreat.Means(kind, "defender", siege, attack: false), "battle-attack.told: " + what + ", and it defends: nothing of it (" + Q(defends.Split('.')[0]) + ")");
                 }
-                // no retreat in the open, by the switch
+                // where a check allows a retreat in the open
                 foreach (string kind in new[] { Field, Village, Camp })
                 {
-                    string no = BattleRetreat.Not(kind, "attacker", false, false), told = BattleRetreat.Means(kind, "attacker", false, false), off = BattleRetreat.Means(kind, "attacker", false, false, false);
-                    Check(no == BattleRetreat.InTheOpen, "contract battle-retreat 1: battle_retreat_open is off: " + kind + ": there is none, as before (" + Q(no) + ")");
-                    Check(told == Begins + OnlyAttack + " " + off && off == BattleRetreat.Means(kind, "defender", false, false, false).Replace(" Your siege is over then.", ""), "contract battle-retreat 1: and it is told of a fight to the death (" + Q(told) + ")");
+                    string got = BattleRetreat.Means(kind, "attacker", false, true), without = BattleRetreat.Means(kind, "attacker", false, true, false);
+                    Check(BattleRetreat.Not(kind, "attacker", false, true) == null && got == Begins + OrRetreat + " " + without, "battle-retreat.lies-still: " + kind + ", and a check allows a retreat: it is told that it attacks or retreats (" + Q(got?.Substring(0, Math.Min(got.Length, 190))) + ")");
+                    string told = BattleRetreat.Means(kind, "attacker", false), off = BattleRetreat.Means(kind, "attacker", false, false, false);
+                    Check(BattleRetreat.Not(kind, "attacker", false) == BattleRetreat.InTheOpen && told == Begins + OnlyAttack + " " + off && !told.Contains("you retreat") && off.Replace(" If the siege there is yours, it is over then.", "") == BattleRetreat.Means(kind, "defender", false).Replace(" Your siege is over then.", ""), "battle-retreat.every-battle: " + kind + ": as the game has it there is none, and it is told of a fight to the death (" + Q(told) + ")");
                 }
-                Check(BattleRetreat.Not(Storm, "attacker", true, false) == BattleRetreat.InAStorm && BattleRetreat.Not(Storm, "attacker", true, true) == BattleRetreat.InAStorm && BattleRetreat.Not(Storm, "defender", true, false) == BattleGarrison.NoRetreat && BattleRetreat.Not(Sally, "attacker", false, false) != null, "contract battle-retreat 1: the switch changes nothing in a storm, and a sally has none either way");
-                Check(BattleRetreat.Means(Storm, "attacker", true, false) == BattleRetreat.Means(Storm, "attacker", true), "contract battle-retreat 1: nor what is told of a storm");
+                Check(BattleRetreat.Not(Storm, "attacker", true, true) == BattleRetreat.InAStorm && BattleRetreat.Not(Storm, "attacker", true) == BattleRetreat.InAStorm && BattleRetreat.Not(Storm, "defender", true, true) == BattleGarrison.NoRetreat && BattleRetreat.Not(Sally, "attacker", false, true) != null, "contract battle-retreat 1: in a storm and in a sally there is none either way");
+                Check(BattleRetreat.Means(Storm, "attacker", true, true) == BattleRetreat.Means(Storm, "attacker", true), "contract battle-retreat 1: and what is told of a storm is the same");
             }
 
             // ---------- 6. the numbers ----------
@@ -782,10 +783,11 @@ namespace SmokeTest
                     string under = Changed(key + " = " + (low - 1)), over = Changed(key + " = " + (high + 1));
                     Check((Has(under, low) || under == "nothing") && (Has(over, high) || over == "nothing"), rule + ": " + key + ": nothing beyond that is taken (" + under + "; " + over + ")");
                 }
-                foreach (string key in new[] { "battle_attack", "battle_retreat_open" })
+                foreach (string key in new[] { "battle_attack" })
                     Check(Changed(key + " = off") == "False" && Changed(key + " = on") == "nothing", "contract: " + key + " is on as it comes, and can be switched off (" + Changed(key + " = off") + "; " + Changed(key + " = on") + ")");
                 string written = BattleOptions.Read(new string[0]).Written();
-                Check(new[] { "battle_attack", "battle_attack_idle", "battle_attack_losses", "battle_attack_wait", "battle_attack_waits", "battle_retreat_open", "battle_retreat_rest" }.All(k => Regex.IsMatch(written, "(?m)^\\s*" + k + "\\s*=")), "contract: the file as it is written has a line for each of the seven");
+                Check(new[] { "battle_attack", "battle_attack_idle", "battle_attack_losses", "battle_attack_wait", "battle_attack_waits", "battle_retreat_rest" }.All(k => Regex.IsMatch(written, "(?m)^\\s*" + k + "\\s*=")), "contract: the file as it is written has a line for each of the six");
+                Check(!written.Contains("battle_retreat_open") && new[] { "on", "off" }.All(v => Changed("battle_retreat_open = " + v) == "nothing"), "battle-retreat.where-allowed: battle_retreat_open is gone: the file as it is written has no line for it, and one with it changes nothing (" + Changed("battle_retreat_open = on") + ", " + Changed("battle_retreat_open = off") + ")");
             }
         }
     }

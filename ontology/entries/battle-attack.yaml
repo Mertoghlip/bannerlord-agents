@@ -1,9 +1,9 @@
 # As the attacker: What is asked of the enemy's agent when its army is the one that attacks.
 - id: battle-attack.or-retreat
   kind: decision
-  says: As the attacker the enemy's agent attacks and tries to take the field, or it retreats. It doesn't stand and wait for me to come.
-  uses: [battle-retreat.two-kinds]
-  note: "My words, Dec 30, 2026, in the middle of a battle at a bridge, in the command center's chat: \"I am currently defending the bridge against the battle agent. It is simply not attacking even though it is the attacker. It should know that when it is the aggressor, it should either attack and try to take the field or retreat.\""
+  says: As the attacker the enemy's agent attacks and tries to take the field. It doesn't stand and wait for me to come.
+  uses: [battle-retreat.every-battle]
+  note: "My words, Dec 30, 2026, in the middle of a battle at a bridge, in the command center's chat: \"I am currently defending the bridge against the battle agent. It is simply not attacking even though it is the attacker. It should know that when it is the aggressor, it should either attack and try to take the field or retreat.\" The retreat in them is gone since my words of Jan 2, 2027 (battle-retreat.every-battle)."
 - id: battle-attack.ai-attacks
   kind: fact
   says: As the attacker the game's own AI never chooses to defend. It attacks along the whole front, shoots while it advances, or charges. A lord skilled in tactics may also draw it back when it is badly beaten.
@@ -12,7 +12,7 @@
   version: 1.4.8
 - id: battle-attack.told
   kind: rule
-  says: "As the attacker the agent is told so at the start and in each later conversation: I needn't come to it, waiting takes no field, it attacks or, where it may, retreats, and what it does before an attack is there to prepare one."
+  says: "As the attacker the agent is told so at the start and in each later conversation: I needn't come to it, waiting takes no field, it attacks, and what it does before an attack is there to prepare one."
   uses: [battle-attack.or-retreat, battle-retreat.told-at-start]
   note: "Gathering men, falling back and shooting are allowed as preparation. It is told facts and the rule, no advice."
 - id: battle-attack.not-known
@@ -50,7 +50,7 @@
   note: Settled by the command center on Dec 30, 2026.
 - id: battle-attack.idle-after
   kind: setting
-  says: How long an attacker may stand idle before the agent is asked for an attack or a retreat.
+  says: How long an attacker may stand idle before the agent is asked for an attack.
   value: 180
   min: 60
   max: 900
@@ -65,13 +65,13 @@
   unit: percent
 - id: battle-attack.asked
   kind: rule
-  says: When the attacker stands idle, the agent is woken, and that is the cause. It is asked for an attack or a retreat, and only for an attack where it may not retreat. Code gives no order.
+  says: When the attacker stands idle, the agent is woken, and that is the cause. It is asked for an attack. Code gives no order.
   uses: [battle-attack.idle, battle-attack.or-retreat, battle-talk.causes, battle-retreat.where-allowed]
 - id: battle-attack.acts
   kind: rule
   says: An answer attacks when after it an attack is under way with enough of the agent's men. It retreats when after it a set share of its men on the field is on a retreat, so that a rearguard can cover the others.
   uses: [battle-attack.under-way, battle-attack.enough-men, battle-attack.retreat-men]
-  note: A retreat is made only as a full one all the same.
+  note: The second sentence lies still while no battle allows a retreat (battle-retreat.lies-still).
 - id: battle-attack.retreat-men
   kind: setting
   says: The share of the agent's men on the field that must be on a retreat for an answer to count as one that retreats.
@@ -85,7 +85,7 @@
   uses: [battle-attack.asked, battle-attack.wait-most, battle-attack.waits-most]
 - id: battle-attack.march-is-wait
   kind: rule
-  says: An answer to such a question that only marches nearer with enough men uses up one of these waits. When none is left, it counts as one that neither attacks nor retreats. Marches it orders unasked use up nothing.
+  says: An answer to such a question that only marches nearer with enough men uses up one of these waits. When none is left, it counts as one that doesn't attack. Marches it orders unasked use up nothing.
   uses: [battle-attack.asked, battle-attack.may-wait, battle-attack.march-nearer]
   note: "Settled by the command center on Dec 30, 2026, on the tester's finding: else twenty metres forward and back again would do for ever."
 - id: battle-attack.put-off
@@ -112,7 +112,7 @@
   uses: [battle-attack.idle, battle-attack.may-wait]
 - id: battle-attack.told-again
   kind: rule
-  says: "When such an answer neither attacks nor retreats, and doesn't wait as it may, the agent is told so and is asked again after a set time. It is told what follows then."
+  says: "When such an answer doesn't attack, and doesn't wait as it may, the agent is told so and is asked again after a set time. It is told what follows then."
   uses: [battle-attack.asked, battle-attack.may-wait, battle-attack.asks-again]
 - id: battle-attack.asks-again
   kind: setting
@@ -123,12 +123,12 @@
   unit: seconds
 - id: battle-attack.handed-over
   kind: rule
-  says: If that answer brings neither as well, the game's own AI takes the army over, as it does for a commander who falls silent. The agent is told of this from the start.
+  says: If that answer brings no attack as well, the game's own AI takes the army over, as it does for a commander who falls silent. The agent is told of this from the start.
   uses: [battle-attack.told-again, battle-orders.given-back, battle-attack.ai-attacks]
   note: "Settled by the command center on Dec 30, 2026, in my stead: an attacker who neither attacks nor retreats commands nothing, and the game's AI attacks."
 - id: battle-attack.leads-again
   kind: rule
-  says: After that the agent leads again only with an answer that attacks or retreats. Any other changes nothing, and it is told why.
+  says: After that the agent leads again only with an answer that attacks. Any other changes nothing, and it is told why.
   uses: [battle-attack.handed-over, battle-attack.acts]
 - id: battle-attack.sally
   kind: rule

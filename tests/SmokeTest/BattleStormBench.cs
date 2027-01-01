@@ -19,8 +19,8 @@ namespace SmokeTest
     internal static partial class Program
     {
         /// <summary>
-        /// No retreat in a storm: the enemy's agent storms my castle on the game's own types, and its army can't be sent off the field, by no kind of order and by no detour, while the game's own siege plan stands beside it and
-        /// would give the storm up. Written from the entries and contracts alone; each check begins with the id of the entry it tests, or with "contract" and its section.
+        /// Every battle of the enemy's agent is fought to the death (battle-retreat.every-battle), on the game's own types: its army can't be sent off the field, by no kind of order and by no detour, while the game's own plans stand
+        /// beside it and would lead it off, in a storm and in the open. Written from the entries and contracts alone; each check begins with the id of the entry it tests, or with "contract" and its section.
         /// </summary>
         private static void BattleStormBenchTests(string root)
         {
@@ -63,10 +63,10 @@ namespace SmokeTest
                 TheirsReady();
                 RetreatReady();
                 StormReady();
-                foreach (Action part in new Action[] { StormPlanOfTheGame, StormPlanHeld, StormEndWaits, StormRefuses, StormChangedOrders, StormToEverybody, StormDetours, StormMyHand, StormIdle, StormIdleAsksNoRetreat, StormPanics, StormNobodyStands, StormFallsBack, FallsBackElsewhere, StormNobodyServes })
+                foreach (Action part in new Action[] { StormPlanOfTheGame, StormPlanHeld, StormEndWaits, StormRefuses, StormChangedOrders, StormToEverybody, StormDetours, StormMyHand, StormIdle, StormIdleAsksNoRetreat, StormPanics, StormNobodyStands, FallsBack, FallsBackElsewhere, StormNobodyServes, OpenPlanOfTheGame, OpenDetours, OpenMyHand, SaidAsItServes })
                     try { _kindSaid = null; part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
-                    finally { _kindSaid = null; _asksAttack = null; _moreOptions = new string[0]; _breaksIn = false; _powerLeft = null; _edge = null; RetreatKeys.Down.Clear(); }
+                    finally { _kindSaid = null; _mayRetreat = false; _asksAttack = null; _moreOptions = new string[0]; _breaksIn = false; _powerLeft = null; _edge = null; RetreatKeys.Down.Clear(); }
             }
 
             // ---------- the bench ----------
@@ -89,10 +89,13 @@ namespace SmokeTest
                 try { ours = typeof(BattleAgent).Assembly.GetTypes(); } catch (ReflectionTypeLoadException e) { ours = e.Types.Where(t => t != null).ToArray(); }
                 bool Counts(Type t) => t != null && (typeof(TacticComponent).IsAssignableFrom(t) || typeof(TeamAIComponent).IsAssignableFrom(t) || typeof(BehaviorComponent).IsAssignableFrom(t) || t == typeof(FormationAI));
                 h.Patch(AccessTools.Method(typeof(Mission), "IsPositionInsideBoundaries"), prefix: new HarmonyMethod(typeof(Field).GetMethod("InsideTheEdge", All)));
+                h.Patch(AccessTools.Method(typeof(TacticCoordinatedRetreat), "TickOccasionally"), prefix: new HarmonyMethod(typeof(Field).GetMethod("Skip", All)));   // which plan is chosen counts here, not how it would go about it
+                h.Patch(AccessTools.Method(typeof(TeamAIComponent), "CheckIsDefenseApplicable"), prefix: new HarmonyMethod(typeof(Field).GetMethod("Skip", All)));
                 h.Patch(AccessTools.Method(typeof(TacticComponent), "StopUsingAllMachines"), prefix: new HarmonyMethod(typeof(Field).GetMethod("CrewsCalledOff", All)));
                 _check(BattleStormPlan.Install() && BattleStormPlan.Fault == "", "contract 6: our hand on the game's siege plan is laid, and it finds the plan it knows (" + (BattleStormPlan.Fault ?? "null") + ")");
-                _check(BattleStormEnd.Install() && BattleStormEnd.Fault == "", "contract 6: and that on the game's look whether anybody stands (" + (BattleStormEnd.Fault ?? "null") + ")");
-                foreach (Type t in ours.Where(t => t.Namespace == "BannerlordAgents.Battle" && t != typeof(BattleStormPlan) && t != typeof(BattleStormEnd)))
+                _check(BattleOpenPlan.Install() && BattleOpenPlan.Fault == "" && BattleOpenPlan.Never < 0, "contract 6: and that on the plan that leads an army off in the open (" + (BattleOpenPlan.Fault ?? "null") + ")");
+                _check(BattleNextMen.Install() && BattleNextMen.Fault == "", "contract 6: and that on the game's look whether anybody stands (" + (BattleNextMen.Fault ?? "null") + ")");
+                foreach (Type t in ours.Where(t => t.Namespace == "BannerlordAgents.Battle" && t != typeof(BattleStormPlan) && t != typeof(BattleNextMen) && t != typeof(BattleOpenPlan)))
                     try { if (Targets(t).Any(Counts)) { h.CreateClassProcessor(t).Patch(); _ourPatches++; } } catch (Exception) { }
             }
             private int _ourPatches;
@@ -310,7 +313,7 @@ namespace SmokeTest
                 try { Fresh(); Quietly(() => Soldiers(true)); } finally { _holds = false; }
                 _agent = null; _afterAgent = null;
                 Set(_m, "_cachedMissionTime", 0f);
-                if (begin) BattleStormEnd.Begin();
+                if (begin) BattleNextMen.Begin();
                 EndOfTheGame();
                 for (int t = 1; t <= seconds; t++)
                 {
@@ -325,32 +328,41 @@ namespace SmokeTest
 
             private void StormEndWaits()
             {
-                const string rule = "battle-siege.next-men-go-on: ";
-                Func<int> still = BattleStormEnd.StillToCome; Action<bool, int> waits = BattleStormEnd.Waits;
+                const string rule = "battle-retreat.next-men-go-on: ";
+                Func<int> still = BattleNextMen.StillToCome; Action<bool, int> waits = BattleNextMen.Waits;
                 var told = new List<string>();
                 try
                 {
-                    _check(BattleStormEnd.Longest == 60f, "contract 6: sixty seconds at most (" + BattleStormEnd.Longest + ")");
-                    BattleStormEnd.Waits = (on, n) => told.Add((on ? "waits for " : "has waited long enough for ") + n);
+                    _check(BattleNextMen.Longest == 60f, "contract 6: sixty seconds at most (" + BattleNextMen.Longest + ")");
+                    BattleNextMen.Waits = (on, n) => told.Add((on ? "waits for " : "has waited long enough for ") + n);
                     // the game's own measure on this bench: eight seconds without anybody who stands
-                    BattleStormEnd.StillToCome = null;
+                    BattleNextMen.StillToCome = null;
                     double plain = CountsAsRunning(200, t => t <= 20);
                     _check(plain >= 28 && plain <= 30, "battle-retreat.nobody-stands: on this bench the game ends the battle some eight seconds after the last of them who stood (" + plain + " s, the last stood at 20)");
-                    BattleStormEnd.StillToCome = () => 0;
+                    BattleNextMen.StillToCome = () => 0;
                     double none = CountsAsRunning(200, t => t <= 20);
                     _check(none == plain && told.Count == 0, rule + "nobody is still to come, or no agent serves: it ends as the game has it (" + none + " s, without us " + plain + "; " + string.Join(", ", told) + ")");
-                    BattleStormEnd.StillToCome = () => 120;
+                    BattleNextMen.StillToCome = () => 120;
                     double waited = CountsAsRunning(300, t => t <= 20);
                     _check(waited >= 80 && waited <= 80 + 8 + 3, rule + "a hundred and twenty of its men are still to come, and nobody stands: the battle isn't ended for sixty seconds, and then it is (" + waited + " s, the last stood at 20)");
                     _check(told.FirstOrDefault() == "waits for 120" && told.LastOrDefault() == "has waited long enough for 120" && told.Count == 2, "contract 6: that it waits is told, and that it has waited long enough, each once (" + string.Join(", ", told.Take(6)) + (told.Count > 6 ? " ... " + told.Count : "") + ")");
                     told.Clear();
                     double again = CountsAsRunning(300, t => t <= 20 || t >= 50 && t <= 55);
                     _check(again >= 115 && again <= 115 + 8 + 3, rule + "the next come in after thirty seconds and fall: the sixty seconds begin anew with the last who stood (" + again + " s, the last stood at 55)");
+                    void Leaves(Team t1) => Quietly(() => { Agent a = t1.ActiveAgents.First(); ((System.Collections.IList)Of(typeof(Team), "_activeAgents").GetValue(t1)).Remove(a); a.Formation = null; });
+                    void Comes(Team t1) => Quietly(() => Set(Man(t1, I, 200, 5), "IsRunningAway", true));
+                    double runs = CountsAsRunning(500, t => t <= 20, each: t => { if (t > 20 && t <= 200 && t % 30 == 0) Leaves(_theirs); });
+                    _check(runs >= 240 && runs <= 240 + 8 + 3, rule + "all of them run, and every half minute one gets off the field, the last at 180: new men find room only so, and the sixty seconds begin anew with each (" + runs + " s)");
+                    double comes = CountsAsRunning(500, t => t <= 20, each: t => { if (t == 70 || t == 120) Comes(_theirs); });
+                    _check(comes >= 180 && comes <= 180 + 8 + 3, rule + "one comes at 70 and one at 120, and both run at once: the sixty seconds begin anew with each (" + comes + " s)");
+                    double ours = CountsAsRunning(500, t => t <= 20, each: t => { if (t > 20 && t <= 200 && t % 30 == 0) { Leaves(_mine); Comes(_mine); } });
+                    _check(ours >= 80 && ours <= 80 + 8 + 3, rule + "men of mine who come and go count for nothing (" + ours + " s)");
+                    told.Clear();
                     int left = 120;
-                    BattleStormEnd.StillToCome = () => left;
+                    BattleNextMen.StillToCome = () => left;
                     double came = CountsAsRunning(300, t => t <= 20, each: t => left = t < 40 ? 120 : 0);
                     _check(came >= 40 && came <= 40 + 8 + 2, rule + "nobody stands, and from the fortieth second on nobody is still to come either: it ends as the game has it (" + came + " s)");
-                    BattleStormEnd.StillToCome = () => 120;
+                    BattleNextMen.StillToCome = () => 120;
                     double gone = CountsAsRunning(300, t => true, each: t => { if (t == 21) Quietly(() => { foreach (Agent a in _theirs.ActiveAgents.ToList()) { ((System.Collections.IList)Of(typeof(Team), "_activeAgents").GetValue(_theirs)).Remove(a); a.Formation = null; } }); });
                     _check(gone >= 80 && gone <= 80 + 8 + 3, rule + "the same when all of them have fallen or left (" + gone + " s)");
                     double dead = CountsAsRunning(100, t => t <= 20, () => (bool)Of(typeof(BattleEndLogic), "_isEnemySideDepleted").GetValue(_end), each: t => _spawner.Depleted = s => t >= 30 && s == _theirs.Side);
@@ -362,7 +374,7 @@ namespace SmokeTest
                     double next = CountsAsRunning(300, t => t <= 5);
                     _check(next >= 65 && next <= 65 + 8 + 3, "contract 6: the next battle has sixty seconds of its own (" + next + " s, the last stood at 5)");
                 }
-                finally { BattleStormEnd.StillToCome = still; BattleStormEnd.Waits = waits; }
+                finally { BattleNextMen.StillToCome = still; BattleNextMen.Waits = waits; }
             }
 
             // ---------- no order does it ----------
@@ -581,27 +593,23 @@ namespace SmokeTest
             /// <summary>The same in a battle of the agent's: the storm waits for its next men, a battle in the open doesn't.</summary>
             private void StormNobodyStands()
             {
-                foreach (bool storm in new[] { true, false })
+                foreach (var (what, begins, waits1) in new (string, Action, bool)[]
                 {
-                    if (storm) Storms(NobodyAway);
-                    else
-                    {
-                        LogBegins();
-                        _kindSaid = "field battle";
-                        try { Theirs(() => RetreatWaves(120, 340), true); } finally { _kindSaid = null; }
-                        Until(() => Last != null, Long);
-                        Starts(NobodyAway);
-                    }
+                    ("a storm of the agent's", () => Storms(NobodyAway), true), ("it attacks in the open", () => Open1("field battle", true), true), ("it defends in the open", () => Open1("field battle", false), true), ("it comes at my siege camp", () => Open1(CampKind, true), true),
+                    ("it comes out of a besieged place", () => Open1(SallyKind, true), true), ("its own walls are stormed", () => Open1(StormKind, false, () => Castle(true)), true), ("a check lets it retreat in the open", () => { _mayRetreat = true; try { Open1("field battle", true); } finally { _mayRetreat = false; } }, false)
+                })
+                {
+                    begins();
                     EndOfTheGame();
                     LooksWhoStands();
                     Quietly(() => Runs2(_theirs, true));
                     Screen.Clear();
                     float from = _m.CurrentTime, at = -1, said = -1;
                     for (int i = 0; i < 1000 && at < 0; i++) { Beats(); Clock(); if (i % 20 == 0) Alive(); if (i % 10 == 0) { LooksWhoStands(); if (_end.IsEnemySideRetreating) at = _m.CurrentTime - from; } if (said < 0 && Screen.Any(s => s.Contains(MoreOnTheirWay))) said = _m.CurrentTime - from; }
-                    if (storm) _check(said >= 1 && said <= 4 && Screen.Count(s => s.Contains(MoreOnTheirWay)) == 1, "contract 6: when it has waited some two seconds I read on the screen that more of them are on their way, once (after " + N0(said) + " s; " + All0(Screen) + ")");
-                    else _check(said < 0, "contract 6: in the open nothing of it is on the screen (" + All0(Screen) + ")");
-                    if (storm) _check(at >= 59 && at <= 60 + 8 + 4, "battle-siege.next-men-go-on: a storm of the agent's: nobody of it stands, and 340 are still to come: the battle waits for them for sixty seconds, not for ever (" + N0(at) + " s)");
-                    else _check(at >= 7 && at <= 12, "contract 6: the same in the open, where it attacks: it ends as the game has it (" + N0(at) + " s)");
+                    if (waits1) _check(said >= 1 && said <= 4 && Screen.Count(s => s.Contains(MoreOnTheirWay)) == 1, "contract 6: " + what + ": when it has waited some two seconds I read on the screen that more of them are on their way, once (after " + N0(said) + " s; " + All0(Screen) + ")");
+                    else _check(said < 0, "contract 6: " + what + ": nothing of it is on the screen (" + All0(Screen) + ")");
+                    if (waits1) _check(at >= 59 && at <= 60 + 8 + 4, "battle-retreat.next-men-go-on: " + what + ": nobody of it stands, and men are still to come: the battle waits for them for sixty seconds, not for ever (" + N0(at) + " s)");
+                    else _check(at >= 7 && at <= 12, "contract 6: " + what + ": it ends as the game has it (" + N0(at) + " s)");
                 }
                 // the battle is decided while it waits
                 Storms(NobodyAway);
@@ -613,13 +621,25 @@ namespace SmokeTest
                 Declared();
                 float decided = _m.CurrentTime, over = -1;
                 for (int i = 0; i < 300 && over < 0; i++) { Beats(); Clock(); if (i % 20 == 0) Alive(); if (i % 10 == 0) { LooksWhoStands(); if (_end.IsEnemySideRetreating) over = _m.CurrentTime - decided; } }
-                _check(waits && over >= 0 && over <= 12, "battle-siege.next-men-go-on: it waits, and after twenty seconds the battle is decided: from then on nothing is changed (" + (waits ? "" : "it didn't wait; ") + "over " + N0(over) + " s later)");
+                _check(waits && over >= 0 && over <= 12, "battle-retreat.next-men-go-on: it waits, and after twenty seconds the battle is decided: from then on nothing is changed (" + (waits ? "" : "it didn't wait; ") + "over " + N0(over) + " s later)");
             }
             private const string MoreOnTheirWay = "More of the enemy's men are still on their way: the battle isn't over yet.";
 
+            /// <summary>Another battle of the agent's, in which it leads and everybody stands; men of both sides are still to come.</summary>
+            private void Open1(string kind, bool attacks, Action more = null, string plan = NobodyAway)
+            {
+                LogBegins();
+                Screen.Clear();
+                _kindSaid = kind;
+                try { Theirs(() => { more?.Invoke(); RetreatWaves(attacks ? 120 : 340, attacks ? 340 : 120); }, attacks); } finally { _kindSaid = null; }
+                Until(() => Last != null, Long);
+                Set(_m, "InputManager", new RetreatKeys(Of(typeof(Mission), "InputManager").FieldType).GetTransparentProxy());
+                if (plan != null) Starts(plan);
+            }
+
             // ---------- falling back at the field's edge ----------
 
-            private const string AtTheEdge = "it has come to the field's edge, and a storm has no \"retreat\"; it holds its ground", RightBehind = "the field's edge is right behind it, and a storm has no \"retreat\"";
+            private const string AtTheEdge = "it has come to the field's edge, and there is no \"retreat\" in this battle; it holds its ground", RightBehind = "the field's edge is right behind it, and there is no \"retreat\" in this battle";
             private const string Back = "{'formation': 'infantry', 'do': 'fall back', 'target': 'their infantry', 'why': 'back'}";
             private static Vec2 MiddleOf(IEnumerable<Agent> men) { Vec2 s = Vec2.Zero; int n = 0; foreach (Agent a in men) { s += a.Position.AsVec2; n++; } return n == 0 ? s : s * (1f / n); }
             /// <summary>The field ends so many metres behind the middle of its infantry, seen from my infantry. Or only a strip is outside.</summary>
@@ -632,14 +652,21 @@ namespace SmokeTest
             private bool BacksI => Does(_theirs.GetFormation(I)) == "FallBack";
             private string LastTold(int after) => string.Join(" | ", Wakes().Where(x => (int)x["n"] > after).Select(x => Texts(x["why"]) + " " + Texts(x["last"]) + " " + Texts(x["changes"])));
 
-            private void StormFallsBack()
+            private void FallsBack()
             {
-                const string rule = "battle-siege.stops-at-the-edge: ";
-                foreach (var (what, from, to) in new[] { ("14 m behind its middle the field ends", 14f, 1e6f), ("5 m behind it", 5f, 1e6f), ("only a strip from 5 to 10 m behind it lies outside", 5f, 10f) })
+                const string rule = "battle-retreat.stops-at-the-edge: ";
+                string[] quiet = { "battle_quiet_most = 30" };
+                foreach (var (what, from, to, begins) in new (string, float, float, Action)[]
                 {
-                    Storms(NobodyAway);
+                    ("a storm, 14 m behind its middle the field ends", 14f, 1e6f, () => Storms(NobodyAway)), ("a storm, 5 m behind it", 5f, 1e6f, () => Storms(NobodyAway)), ("a storm, only a strip from 5 to 10 m behind it lies outside", 5f, 10f, () => Storms(NobodyAway)),
+                    ("it attacks in the open, 14 m behind it", 14f, 1e6f, () => Open1("field battle", true)), ("it defends in the open, 5 m behind it", 5f, 1e6f, () => Open1("field battle", false)), ("at my siege camp, 5 m behind it", 5f, 1e6f, () => Open1(CampKind, true)),
+                    ("it comes out of a besieged place, 5 m behind it", 5f, 1e6f, () => Open1(SallyKind, true)), ("its own walls are stormed, 5 m behind it", 5f, 1e6f, () => Open1(StormKind, false, () => Castle(true)))
+                })
+                {
+                    _moreOptions = quiet;
+                    try { begins(); } finally { _moreOptions = new string[0]; }
                     EdgeBehind(60);
-                    WokenByTheGate();
+                    Woken();
                     Answers("{'wake': " + Last["n"] + ", 'orders': [" + Back + "]}");
                     bool began = Until(() => BacksI, Long);
                     Runs(40);
@@ -654,14 +681,13 @@ namespace SmokeTest
                     Runs(30);
                     _check(began && on && still, rule + "the field ends 60 m behind it, and then 16.5 m: it goes on falling back (" + began + ", " + on + ", " + still + "; " + How(I) + ")");
                     _check(!BacksI && Does(_theirs.GetFormation(I)) != "Retreat" && !_theirs.GetFormation(I).IsAIControlled, rule + what + ": it stops, and stays under the agent's orders (" + How(I) + ")");
-                    if (Last == null || (int)Last["n"] == had) { GateFalls(_inner); Next(had, Long); }
+                    if ((int)Last["n"] == had) Woken();
                     string told = LastTold(had);
                     _check(told.Contains(" ended: " + AtTheEdge), "contract 6: " + what + ": and it is told why, word for word (" + told + ")");
                     had = (int)Last["n"];
                     Answers("{'wake': " + had + ", 'orders': [" + Back + "]}");
                     Waits1(700);
-                    Quietly(() => { Set(_leftWall, "IsBreachedWall", true); foreach (SiegeLane l in TeamAISiegeComponent.SiegeLanes) l.RefreshLane(); });
-                    Next(had, Long);
+                    Woken();
                     told = LastTold(had);
                     _check(!BacksI && told.Contains(RightBehind), rule + what + ": told to fall back there, it is refused, with the reason (" + How(I) + "; " + told + ")");
                 }
@@ -708,23 +734,25 @@ namespace SmokeTest
                 _check(backs && BacksI && !_theirs.GetFormation(I).IsAIControlled, "contract 6: whether that place is outside can't be told: it counts as inside (" + How(I) + ")");
             }
 
-            /// <summary>In the open, for a garrison and for my own men falling back stays as it was.</summary>
+            /// <summary>It is given this as soon as something wakes it: twelve of its archers fall.</summary>
+            private void Woken2(string order)
+            {
+                int had = (int)Last["n"];
+                foreach (Agent a in MenOf(_theirs.GetFormation(R)).Take(9).ToList()) Fell(a, _me);
+                if (Next(had, Long) == null) { _check(false, "contract, woken: nine of its ten archers have fallen"); return; }
+                Answers("{'wake': " + Last["n"] + ", 'orders': [" + order + "]}");
+                Waits1(700);
+            }
+            /// <summary>For my own men falling back stays as it was, and where a check allows a retreat.</summary>
             private void FallsBackElsewhere()
             {
-                foreach (var (what, begins) in new (string, Action)[]
-                {
-                    ("in the open, where it attacks", () => { _kindSaid = "field battle"; try { Theirs(null, true); } finally { _kindSaid = null; } }), ("in the open, where it defends", () => { _kindSaid = "field battle"; try { Theirs(null); } finally { _kindSaid = null; } }),
-                    ("where its own walls are stormed", () => { _kindSaid = StormKind; try { Theirs(() => Castle(true)); } finally { _kindSaid = null; } })
-                })
-                {
-                    _waves = null;
-                    begins();
-                    Until(() => Last != null, Long);
-                    EdgeBehind(5);
-                    Starts("{'wake': 1, 'orders': [" + Back + ", {'formation': 'archers', 'do': 'stop', 'why': 'hold'}]}");
-                    Runs(40);
-                    _check(BacksI && !Told1().Contains("field's edge"), "contract 6: " + what + ": right at the edge it is told to fall back, and does, as before (" + How(I) + "; " + Told1() + ")");
-                }
+                // where a check allows a retreat falling back stays what the game makes of it
+                _mayRetreat = true;
+                try { _edge = null; Open1("field battle", true); } finally { _mayRetreat = false; }
+                EdgeBehind(5);
+                Woken2(Back);
+                Runs(40);
+                _check(BacksI && !Told1().Contains("field's edge"), "contract 6: a check lets it retreat in the open: right at the edge it is told to fall back, and does, as the game has it (" + How(I) + "; " + Told1() + ")");
                 foreach (bool storming in new[] { true, false })
                 {
                     Siege(storming);
@@ -736,6 +764,136 @@ namespace SmokeTest
                     _check(Does(F(I)) == "FallBack" && !said.Contains("field's edge"), "contract 6: my lieutenant, where I " + (storming ? "storm" : "hold") + " a castle: nothing of it is for my men (" + Does(F(I)) + "; " + said + ")");
                 }
                 _now = null;
+            }
+
+            // ---------- the game's own plan in the open ----------
+
+            /// <summary>Any other plan: it suits an army a little, always.</summary>
+            private sealed class SomePlan : TacticComponent
+            {
+                public SomePlan(Team t) : base(t) { }
+                protected override float GetTacticWeight() => 0.01f;
+                protected override void ManageFormationCounts() { }
+                public override void TickOccasionally() { }
+            }
+            private TacticCoordinatedRetreat _open; private TeamAIGeneral _chooser;
+            /// <summary>In the open the game's AI chooses among its plans every five seconds. Here it has two: some other one, and the one that leads its army off, which suits it better the weaker it is.</summary>
+            private void PlansInTheOpen(Team team)
+            {
+                _open = new TacticCoordinatedRetreat(team);
+                _chooser = Bare<TeamAIGeneral>();
+                Fill(_chooser);
+                Set(_chooser, "Mission", _m); Set(_chooser, "Team", team);
+                Set(_chooser, "_availableTactics", new List<TacticComponent> { new SomePlan(team), _open });
+                _powerLeft = 1;
+            }
+            private static float Weight(TacticComponent plan) => (float)typeof(TacticComponent).GetMethod("GetTacticWeight", All).Invoke(plan, null);
+            /// <summary>The game's own choice, twice, as it stands now: is it the plan that leads the army off?</summary>
+            private bool LeadsOff { get { Quietly(() => { for (int i = 0; i < 2; i++) typeof(TeamAIComponent).GetMethod("MakeDecision", All).Invoke(_chooser, null); }); return Of(typeof(TeamAIComponent), "_currentTactic").GetValue(_chooser) is TacticCoordinatedRetreat; } }
+            private string Weighs() => "leading off weighs " + Weight(_open).ToString("0.00", CultureInfo.InvariantCulture) + ", and the game's choice is " + (Of(typeof(TeamAIComponent), "_currentTactic").GetValue(_chooser)?.GetType().Name ?? "none");
+
+            private void OpenPlanOfTheGame()
+            {
+                Func<Team, bool> served = BattleOpenPlan.Served;
+                try
+                {
+                    BattleOpenPlan.Served = null;
+                    Fresh(); Quietly(() => Soldiers(true)); _agent = null; _afterAgent = null;
+                    PlansInTheOpen(_theirs);
+                    float whole = Weight(_open); _powerLeft = 0.25f; float weak = Weight(_open); bool off = LeadsOff; string plain = Weighs();
+                    _check(off && weak > 0, "battle-retreat.open-plan: on this bench the game's AI would lead an army off of which a quarter is left (whole " + whole.ToString("0.00", CultureInfo.InvariantCulture) + "; then " + plain + ")");
+                    var asked = new List<Team>();
+                    BattleOpenPlan.Served = t => { asked.Add(t); return t == _theirs; };
+                    foreach (float left in new[] { 1f, 0.5f, 0.25f, 0.05f, 0.001f })
+                    {
+                        _powerLeft = left;
+                        PlansInTheOpen(_theirs); _powerLeft = left;
+                        float w = Weight(_open);
+                        _check(w == BattleOpenPlan.Never && w < 0 && !LeadsOff, "battle-retreat.nobody-leads-off: the agent serves, and " + (left * 100).ToString("0.#", CultureInfo.InvariantCulture) + " percent of its strength is left: that plan weighs less than any other (" + Weighs() + ")");
+                    }
+                    _check(asked.Count > 0 && asked.All(t => t == _theirs), "contract 6: it is asked about the plan's own side");
+                    // it is that plan already, and then the agent serves
+                    BattleOpenPlan.Served = t => false; PlansInTheOpen(_theirs); _powerLeft = 0.25f; bool had1 = LeadsOff;
+                    BattleOpenPlan.Served = t => t == _theirs; bool still1 = LeadsOff;
+                    _check(had1 && !still1, "battle-retreat.nobody-leads-off: the game has chosen that plan already when the agent serves: at its next choice it takes another (" + Weighs() + ")");
+                    PlansInTheOpen(_mine); _powerLeft = 0.25f;
+                    _check(LeadsOff, "contract 6: my own army's plan is left alone meanwhile (" + Weighs() + ")");
+                    PlansInTheOpen(_theirs); _powerLeft = 0.25f;
+                    BattleOpenPlan.Served = t => false;
+                    _check(Math.Abs(Weight(_open) - weak) < 1e-4, "contract 6: the agent serves no longer: the plan has its own weight again (" + Weighs() + ")");
+                }
+                finally { BattleOpenPlan.Served = served; }
+            }
+
+            private void OpenDetours()
+            {
+                foreach (var (battle, kind, attacks) in new[] { ("it attacks in the open", "field battle", true), ("at my siege camp, from outside", CampKind, true), ("it defends in the open", "field battle", false), ("it comes out of a besieged place", SallyKind, true) })
+                    foreach (var (what, plan, goes) in new (string, string, Action)[]
+                    {
+                        ("it has never answered", null, () => Runs(60)), ("it leads", NobodyAway, () => Runs(5)),
+                        ("a wake stays unanswered for over a minute", NobodyAway, () => { Woken(); Runs(700); }),
+                        ("its program is gone", NobodyAway, ProgramIsGone),
+                        ("no further answer can come, the plan is used up", NobodyAway, () => { Stops(_files, "plan"); Until(() => Screen.Any(s => s.Contains(HasStopped)), Long); Waits1(400); }),
+                        ("two answers in a row are lost", NobodyAway, () => { Woken(); Refuses(); Waits1(500); Woken(); Refuses(); Waits1(700); }),
+                        ("our own code fails, until the agent is out", NobodyAway, () => { _breaksIn = true; try { Runs(400); Waits1(700); } finally { _breaksIn = false; } Runs(20); })
+                    }.Where(x => battle == "it attacks in the open" || x.Item1 == "it has never answered" || x.Item1.StartsWith("a wake")))
+                    {
+                        _noProgram = Path.Combine(_dir, "nowhere", "none.exe"); _moreOptions = new[] { "battle_quiet_most = 30" };
+                        try { Open1(kind, attacks, null, plan); } finally { _noProgram = null; _moreOptions = new string[0]; }
+                        goes();
+                        bool led = what == "it leads";
+                        PlansInTheOpen(_theirs);
+                        _powerLeft = 0.25f;
+                        string rule = "battle-retreat.nobody-leads-off: " + battle + ", and " + what + ": ";
+                        _check(GivenBack1 == !led, "battle-orders.given-back: " + battle + ", and " + what + ": its army is " + (led ? "its own" : "the game's") + " (" + How() + ")");
+                        _check(!LeadsOff && Weight(_open) < 0, rule + "a quarter of its strength is left, and the game's AI would lead it off: that plan can't be chosen (" + Weighs() + ")");
+                        PlansInTheOpen(_mine); _powerLeft = 0.25f;
+                        _check(LeadsOff, "contract 6: " + battle + ", and " + what + ": for my own army it can (" + Weighs() + ")");
+                    }
+                // the same where a check allows a retreat: nothing is installed for that battle
+                _mayRetreat = true;
+                try { Open1("field battle", true); } finally { _mayRetreat = false; }
+                PlansInTheOpen(_theirs); _powerLeft = 0.25f;
+                _check(LeadsOff, "contract 6: where a check allows a retreat the game's AI has all its plans (" + Weighs() + ")");
+            }
+
+            private void OpenMyHand()
+            {
+                foreach (var (what, hand) in new (string, Action)[]
+                {
+                    ("I press Ctrl and Delete", () => { RetreatKeys.Down.Add(InputKey.LeftControl); RetreatKeys.Down.Add(InputKey.Delete); Beats(2); RetreatKeys.Down.Clear(); }),
+                    ("I change sides", () => { foreach (var (o, name, team) in new (object, string, Team)[] { (_m.Teams, "_playerTeam", _theirs), (_m.Teams, "PlayerEnemy", _mine) }) Set(o, name, team); })
+                })
+                    foreach (bool out1 in new[] { false, true })
+                    {
+                        Open1("field battle", true);
+                        if (out1) { _breaksIn = true; try { foreach (Agent a in MenOf(_theirs.GetFormation(R)).Take(9).ToList()) Fell(a, _me); Runs(400); Waits1(700); } finally { _breaksIn = false; } Runs(20); }
+                        PlansInTheOpen(_theirs); _powerLeft = 0.25f;
+                        bool held = !LeadsOff;
+                        hand();
+                        Runs(20);
+                        bool leads1 = LeadsOff;
+                        string weighs = Weighs();
+                        PlansInTheOpen(_mine); _powerLeft = 0.25f;
+                        _check(LeadsOff, "contract 6: " + what + ": nor is the army held that was mine before (" + Weighs() + ")");
+                        _check(held && GivenBack1 && leads1, "contract 6: in the open, " + (out1 ? "the agent is out for good after errors of ours, and then " : "") + what + ": from then on the game's AI may lead its army off as ever (" + (held ? "" : "it could before; ") + How() + "; " + weighs + ")");
+                    }
+            }
+
+            /// <summary>The log says it as the agent is attached.</summary>
+            private void SaidAsItServes()
+            {
+                const string line = "the battle agent: this battle is fought to the end, there is no retreat in it, and the game's own AI doesn't lead its army off either";
+                foreach (var (what, begins, says) in new (string, Action, bool)[]
+                {
+                    ("a storm", () => Storms(null), true), ("it attacks in the open", () => Open1("field battle", true, null, null), true), ("it defends in the open", () => Open1("field battle", false, null, null), true), ("its own walls are stormed", () => Open1(StormKind, false, () => Castle(true), null), true),
+                    ("a check lets it retreat", () => { _mayRetreat = true; try { Open1("field battle", true, null, null); } finally { _mayRetreat = false; } }, false)
+                })
+                {
+                    begins();
+                    int n = LoggedSoon("this battle is fought to the end", says ? 1 : 0).Count, whole = Logged(System.Text.RegularExpressions.Regex.Escape(line)).Count;
+                    _check(says ? n == 1 && whole == 1 : n == 0, "contract 6, the log: " + what + ": " + (says ? "as the agent is attached it says that there is no retreat, and that the game's AI doesn't lead its army off either, once" : "nothing of it") + " (" + n + ", " + whole + "; " + LogSays() + ")");
+                }
             }
 
             // ---------- a storm without an agent ----------

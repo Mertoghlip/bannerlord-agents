@@ -116,6 +116,7 @@ namespace BattleTests
         /// <summary>A text of the old way: word for word what it was, but for losses(x) and the strike's setting.</summary>
         private static void Old(string text, string of, bool mine)
         {
+            if (!mine && !of.StartsWith("where it may")) text = RetreatChecks.BeforeTheWiderRule(text);
             Check(text != null && RetreatChecks.Mark(Rest(text)) == Marks[of], "battle-talk.new-men-way: the old way, " + of + ": every line but those of the functions and of the strike is word for word what it was" + NewMark + RetreatChecks.Mark(Rest(text)));
             string[] f = Split(text).Where(IsFunctions).ToArray(), b = Split(text).Where(IsBeaten).ToArray(), t = Split(text).Where(IsTell).ToArray();
             string put = f.Length == 1 ? PutIn(Functions, f[0]) : null;

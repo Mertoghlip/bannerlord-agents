@@ -79,7 +79,7 @@ namespace BattleTests
             foreach (string language in new[] { "English", "German" })
                 foreach (var (what, garrison, retreat) in Texts)
                 {
-                    string text = RetreatChecks.Text(language, garrison, retreat), mark = RetreatChecks.Mark(text), of = what + ", " + language;
+                    string text = RetreatChecks.Text(language, garrison, retreat), mark = RetreatChecks.Mark(retreat && !garrison ? text : RetreatChecks.BeforeTheWiderRule(text)), of = what + ", " + language;
                     Check(mark == Marks[of], "contract battle-attack 5: " + of + ": without the attacker's part the text is word for word what it was. If it was changed on purpose, this mark takes the old one's place in this file: " + mark);
                     Check(!Part1(text).Any(), "contract battle-attack 5: " + of + ": and has no such part");
                 }
@@ -201,21 +201,21 @@ namespace BattleTests
                 foreach (JObject attack in new[] { null, Odd() })
                 {
                     using var t = new Talking("enemy");
-                    string one = t.Ask(Wakes(f.Case, 1, "opening", attack, false)), want = (attack == null ? "" : Begins + OnlyAttack) + death.Means;
-                    Check(RetreatChecks.Wrong(one, want) == null, "contract battle-retreat 1: battle_retreat_open is off: " + f.What + ": it is told of a fight to the death (" + RetreatChecks.Fine(one, want) + ")");
+                    string one = t.Ask(Wakes(f.Case, 1, "opening", attack, false)), want = (attack == null ? "" : Begins + OnlyAttack) + death.Means + (f.Case.Kind == "battle at a siege camp" ? " If the siege there is yours, it is over then." : "");
+                    Check(RetreatChecks.Wrong(one, want) == null, "battle-retreat.every-battle: about.open_retreat is false: " + f.What + ": it is told of a fight to the death (" + RetreatChecks.Fine(one, want) + ")");
                     Check(Same(Given(t), RetreatChecks.Text("English", false, false, attack)), "contract battle-retreat 1: " + f.What + ": and its text offers no retreat (" + Which(Given(t)) + ")");
                 }
             using (var t = new Talking("enemy"))
             {
-                string one = t.Ask(Wakes(storm, 1, "opening", null, false));
+                string one = t.Ask(Wakes(storm, 1, "opening", null, true));
                 Check(Same(Given(t), RetreatChecks.Text("English", false, false, null, true)), "contract battle-retreat 1: and has the stormer's text (" + Which(Given(t)) + ")");
-                Check(RetreatChecks.Wrong(one, storm.Means) == null, "contract battle-retreat 1: a storm has no switch: with battle_retreat_open off it is told the same (" + RetreatChecks.Fine(one, storm.Means) + ")");
+                Check(RetreatChecks.Wrong(one, storm.Means) == null, "contract battle-retreat 1: a storm has no retreat either where a check allows one in the open: it is told the same (" + RetreatChecks.Fine(one, storm.Means) + ")");
             }
             using (var t = new Talking("enemy"))
             {
-                Fight f = Fights().First(x => x.Case.Kind == "field battle");
+                Fight f = Fights().First(x => x.Case.Kind == "field battle" && x.May);
                 string one = t.Ask(Wakes(f.Case, 1, "opening", null, true));
-                Check(RetreatChecks.Wrong(one, f.Case.Means) == null, "contract battle-retreat 1: and with the switch on it is as without a word on it (" + RetreatChecks.Fine(one, f.Case.Means) + ")");
+                Check(RetreatChecks.Wrong(one, f.Case.Means) == null, "battle-retreat.lies-still: where a check allows one it is told of it (" + RetreatChecks.Fine(one, f.Case.Means) + ")");
             }
         }
 

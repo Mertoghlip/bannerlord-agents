@@ -150,7 +150,7 @@ namespace BattleTests
                 Check(text.Contains("in German.") == (language == "German"), "contract: the rule on the language it writes in stays, " + language);
             }
             // it is the same text otherwise
-            string garrison = Reads("English", true) ?? "", other = Reads("English", false);
+            string garrison = RetreatChecks.BeforeTheWiderRule(Reads("English", true)) ?? "", other = Reads("English", false);
             string[] lost = Sentences(other).Except(Sentences(garrison)).Where(s => !Regex.IsMatch(s, @"\bretreat\w*\b|\bkeep\b|lords' hall|\brun(s|ning)?\b", RegexOptions.IgnoreCase)).ToArray();
             Check(garrison.Length > 0 && lost.Length <= 3, "contract: it lacks nothing else that is said for other battles (" + lost.Length + " sentences: " + Words(lost.Select(Short)) + ")");
         }
