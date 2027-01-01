@@ -330,9 +330,9 @@
   note: "My yes of Jan 1, 2027, in the command center's chat: \"You can install the new version for my game\". It stood in the contract from the beginning, but until 0.46.0 nothing was ever told."
 - id: battle-lieutenant.changes-from
   kind: rule
-  says: "For its changes a message counts as answered when its answer was used: carried out, or shown to me because it came late. One that comes after I was told that none came, or after newer words of mine, is thrown away and doesn't count."
+  says: "For its changes a message counts as answered when its answer reached me, also one without an order or too late to be carried out. An answer that comes after I was told that none came, or after newer words of mine, is thrown away and doesn't count."
   uses: [battle-lieutenant.told-changes, battle-lieutenant.words-answered, battle-lieutenant.newer-words, battle-lieutenant.answer-old]
-  note: "Settled by the lieutenant's chat and the command center on Jan 1, 2027. So no change is ever left out: after an answer that was thrown away the next message counts from the last one that was used, and may tell a thing twice."
+  note: "Settled by the lieutenant's chat and the command center on Jan 1, 2027. So no change is ever left out: after an answer that was thrown away the next message counts from the last one that reached me, and may tell a thing twice."
 - id: battle-lieutenant.hidden-not-new
   kind: rule
   says: Enemies whom the game hid from me until the fight began are not told as new or as joined when they are first seen.
