@@ -132,11 +132,11 @@
   kind: rule
   says: Each enemy realm's agent can look up that every battle I fight in person is fought to the end, since its commander has no retreat, and what is left of its army when it loses one in the open or a storm. It reads facts, no advice, and not where I am.
   uses: [battle-retreat.where-allowed, battle-talk.knows-facts-only, besiege.storm-to-the-end]
-  because: [battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.storm-lost, battle-retreat.storm-lost-others]
+  because: [battle-retreat.every-battle, battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.storm-lost, battle-retreat.storm-lost-others]
   note: "My words of Jan 2, 2027: \"Actually - make it so that it is impossible to retreat from any battle. All battles should be to the death going forward.\" The instructions of the realms' agents say it too."
 - id: reports.odds-to-the-end
   kind: rule
   says: What an enemy realm's agent is told of a battle with me before it is fought, reckoned by the rules of battles the game works out by itself, says that no army of its realm retreats from me and that one that loses in the open is gone from the map.
   uses: [reports.to-the-end]
   because: [battle-retreat.own-retreat, battle-retreat.army-gone]
-  note: "Jan 2, 2027. Those rules let a beaten side retreat, and until then the answers said that its men get away, also in a battle with me. My own lieutenant reads the same sentence in its answers, for it is as true from my side."
+  note: "Jan 2, 2027. Those rules let a beaten side retreat, and until then the answers said that its men get away, also in a battle with me. So far only what the game writes of it says so (module 0.45.1). The agents' own program answers such questions as well, and says it from its next version on."

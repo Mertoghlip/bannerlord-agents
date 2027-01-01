@@ -54,7 +54,7 @@ namespace SmokeTest
             Snapshot p = World("castle_men", "orcs", null);
             string look = InPerson.Section(p, "orcs") ?? "", mine = InPerson.Section(p, "player_k") ?? "";
             Check(look.Contains("- " + InPerson.OpenLost) && look.Contains("- " + InPerson.StormLost) && InPerson.OpenLost.Contains("your commander has no retreat") && InPerson.OpenLost.EndsWith(BannerlordAgents.Battle.BattleRetreat.OpenLost)
-                  && BannerlordAgents.Battle.BattleRetreat.Means("field battle", "attacker", false, false).Contains(BannerlordAgents.Battle.BattleRetreat.OpenLost), "reports.to-the-end: every enemy realm can look up that no battle I fight in person has a retreat, and what one lost in the open leaves, in the words its commander reads");
+                  && BannerlordAgents.Battle.BattleRetreat.Means("field battle", "attacker", false).Contains(BannerlordAgents.Battle.BattleRetreat.OpenLost), "reports.to-the-end: every enemy realm can look up that no battle I fight in person has a retreat, and what one lost in the open leaves, in the words its commander reads");
             string here = InPerson.Section(World("castle_men", "orcs", "castle_men"), "orcs") ?? "";
             Check(look == here, "reports.to-the-end: the same wherever I am");
             Check(look.Contains(InPerson.StormLost) && InPerson.StormLost.Contains("When it is lost") && !mine.Contains("fought to the end"), "besiege.storm-to-the-end: every enemy realm can look up what such a storm is and what a lost one leaves; my own realm's page is as it was");
