@@ -9,7 +9,7 @@ namespace BannerlordAgents.Common
     {
         /// <summary>"crossing 1".</summary>
         public string Name;
-        /// <summary>Its two ends. Near: the one fewer metres on foot from the start.</summary>
+        /// <summary>Its two ends. Near: the one fewer metres on foot from the start; where neither can be reached from there, the one nearer in a straight line.</summary>
         public double[] Near, Far;
         /// <summary>On it, halfway between the ends; and where it is narrowest.</summary>
         public double[] Middle, Narrow;
@@ -172,7 +172,7 @@ namespace BannerlordAgents.Common
                 for (int k = 0; k < count.Count; k++)
                 {
                     Piece p = count[k];
-                    if (Later(walked, p)) { p.Way.Reverse(); List<int> s = p.SideA; p.SideA = p.SideB; p.SideB = s; int last = p.Way.Count - 1, f = p.From; p.From = last - p.To; p.To = last - f; p.Narrowest = last - p.Narrowest; }
+                    if (Later(walked, p, start)) { p.Way.Reverse(); List<int> s = p.SideA; p.SideA = p.SideB; p.SideB = s; int last = p.Way.Count - 1, f = p.From; p.From = last - p.To; p.To = last - f; p.Narrowest = last - p.Narrowest; }
                     p.Told = Made(p, k + 1);
                 }
                 foreach (Piece p in count) OtherWays(p, count, land, Open, part, most);
@@ -180,11 +180,16 @@ namespace BannerlordAgents.Common
                 r.LeftOut += Math.Max(0, count.Count - most);
             }
 
-            /// <summary>The end at its last cell is nearer to the start on foot than the one at its first.</summary>
-            private static bool Later(int[] walked, Piece p)
+            /// <summary>
+            /// The end at its last cell is the near one, and not that at its first: it is fewer metres on foot from the start. One that can be reached goes before one that can't; where neither can, or both
+            /// are as far, the one nearer in a straight line.
+            /// </summary>
+            private bool Later(int[] walked, Piece p, double[] start)
             {
                 int a = walked[p.Way[p.From]], b = walked[p.Way[p.To]];
-                return b >= 0 && (a < 0 || b < a);
+                if (a != b && (a >= 0 || b >= 0)) return b >= 0 && (a < 0 || b < a);
+                double Straight(int c) { double dx = X(c) - start[0], dy = Y(c) - start[1]; return dx * dx + dy * dy; }
+                return Straight(p.Way[p.To]) < Straight(p.Way[p.From]);
             }
 
             /// <summary>How far a place lies from the line straight ahead; one behind the start as far as it is from the start.</summary>

@@ -10,7 +10,7 @@ What the builders and the tester agree on: names, shapes and the wording of what
 public sealed class FieldCrossing
 {
     public string Name;              // "crossing 1"
-    public double[] Near, Far;       // x, y on the map: its two ends. Near: the one fewer metres on foot from the start
+    public double[] Near, Far;       // x, y on the map: its two ends. Near: the one fewer metres on foot from the start (see Near and far)
     public double[] Middle;          // on it, halfway between the ends
     public double[] Narrow;          // on it, where it is narrowest
     public double Length;            // metres along it from end to end
@@ -45,6 +45,7 @@ public sealed class FieldCrossings
 - `Near`, `Far`, `Middle` and `Narrow` are places somebody can stand on: where a pillar stands on one, the nearest such place beside it.
 - **Width:** exact to a step or so, also aslant. A dead end, a bay and a corner of the field are no crossings.
 - **Order and names:** by the distance of `Narrow` from the straight line through `start` along `ahead`, the nearest first; numbered from 1 in that order. `Others` names only those told.
+- **Near and far:** near is the end that is fewer metres on foot from `start` (from the nearest point where somebody can stand, when nobody can stand on `start` itself). When only one end can be reached on foot from there, that one is near. When neither can, or both are as far on foot, near is the one closer to `start` in a straight line.
 - **Ends:** where it opens: the first point along it, from either side, at which it is at most 5 m wider than at its narrowest.
 
 ## 2. In the battle room

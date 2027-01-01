@@ -76,6 +76,9 @@ namespace BannerlordAgents.BattleRoom
             check(c.Told.Count == 1 && c.CutOff, "a bay is none: " + Is(c));
             c = Find((x, y) => River(y) && !(x >= 200 && x < 213), start: new[] { 200.0, 155 });
             check(c.Told.Count == 1, "a start nobody can stand on is moved to where somebody can: " + Is(c));
+            // the army stands below a first river without a bridge, the crossing lies over a second one: neither end can be reached
+            c = Find((x, y) => y >= 90 && y < 100 || y >= 180 && y < 210 && !(x >= 200 && x < 213));
+            check(c.Told.Count == 1 && c.CutOff && Near(c.Told[0].Near[1], 179, 4) && Near(c.Told[0].Far[1], 210, 4), "where neither end can be reached the nearer in a straight line is near: " + Is(c));
             check(FieldCrossings.Find(null, 10, 10, 0, 0, 1, Edge, new[] { 0.0, 0 }, new[] { 1.0, 0 }).Told.Count == 0 && FieldCrossings.Find(new byte[9], 3, 3, 0, 0, 1, null, new[] { 0.0, 0 }, new[] { 1.0, 0 }).Told.Count == 0, "no walking ground, no crossings");
 
             // what is read of them
