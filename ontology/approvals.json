@@ -4521,8 +4521,8 @@
  },
  "battle-word.limits": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "8837ecff97c4f6f7"
+  "on": "2027-01-01",
+  "text": "76628e0b34876bc3"
  },
  "battle-word.longest": {
   "by": "battle-agent",
@@ -4543,6 +4543,16 @@
   "by": "battle-agent",
   "on": "2026-12-30",
   "text": "d78b74d583fb9828"
+ },
+ "battle-word.moves-nobody": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "d89ae00425f083d2"
+ },
+ "battle-word.named-lords": {
+  "by": "battle-agent",
+  "on": "2027-01-01",
+  "text": "796e87e32d4b490a"
  },
  "battle-word.no-file": {
   "by": "battle-agent",
