@@ -30,15 +30,29 @@ namespace SmokeTest
             public readonly Action<Ground> Run;
             /// <summary>Parts whose story this one goes on from, by name: run before it, their own checks said only when one fails.</summary>
             public readonly string[] Needs;
-            /// <summary>It measures time, so nothing else may run beside it. And: it needs much memory.</summary>
-            public readonly bool Alone, Big;
+            /// <summary>It measures time, so nothing else may run beside it. And: about how much memory it needs, in GB, when that is more than 2; 0 otherwise.</summary>
+            public readonly bool Alone;
+            public readonly int Big;
+            /// <summary>Checks the run in one go doesn't have; it leaves this part out.</summary>
+            public readonly bool More;
             /// <summary>Two parts with the same word never run side by side: they would fight over something outside their folders. Null: none.</summary>
             public readonly string Apart;
             /// <summary>How long it usually takes, for whoever hasn't measured it yet.</summary>
             public readonly int Seconds;
-            public string Marks => Alone || Big || Apart != null ? string.Join(",", new[] { Alone ? "alone" : null, Big ? "big" : null, Apart == null ? null : "apart-" + Apart }.Where(x => x != null)) : "-";
+            /// <summary>Which piece of a long group this is, told by its name: "their-agent.2" is 2 (GroupPieces); 0: the whole group. And how many there are, by this list.</summary>
+            public int Piece => int.TryParse(Name.Split('.').Last(), out int n) ? n : 0;
+            public int Of => Piece == 0 ? 0 : Parts.Count(p => p.Name.StartsWith(Name.Split('.')[0] + ".", StringComparison.Ordinal));
 
-            public Part(string name, Action<Ground> run, string needs = null, bool alone = false, bool big = false, string apart = null, int seconds = 1)
+            /// <summary>Runs it, with what it needs told.</summary>
+            public void Go(Ground g)
+            {
+                GroupPieces.Set(Piece, Of);
+                try { Run(g); }
+                finally { GroupPieces.Set(0, 0); }
+            }
+            public string Marks => string.Join(",", new[] { Alone ? "alone" : null, More ? "more" : null, Big > 0 ? "big-" + Big : null, Apart == null ? null : "apart-" + Apart }.Where(x => x != null).DefaultIfEmpty("-"));
+
+            public Part(string name, Action<Ground> run, string needs = null, bool alone = false, bool more = false, int big = 0, string apart = null, int seconds = 1)
             {
                 Apart = apart;
                 Name = name;
@@ -46,6 +60,7 @@ namespace SmokeTest
                 Needs = needs?.Split(' ') ?? new string[0];
                 Alone = alone;
                 Big = big;
+                More = more;
                 Seconds = seconds;
             }
         }
@@ -133,6 +148,7 @@ namespace SmokeTest
             new Part("my-formations", g => MyFormationsUnitTests(g.Root)),   // the same on the game's own formations and order menu
             new Part("recorder-counts", g => RecorderCountsTests(g.Root)),
             new Part("recorder-ground", g => RecorderGroundTests(g.Root)),
+            new Part("recorder-broken", g => RecorderBrokenTests(g.Root), more: true, big: 8),
             new Part("battle-runner", g => BattleRunnerUnitTests()),
             new Part("battle-siege-orders", g => BattleSiegeOrdersUnitTests()),   // Dec 26: my lieutenant in sieges: a siege's signs and the orders made of them
             new Part("battle-mine-siege", g => BattleMineSiegeUnitTests()),   // and what I am told of men on their way there
@@ -159,7 +175,12 @@ namespace SmokeTest
             new Part("zone", g => ZoneTests(g.Root)),
             new Part("left-at-load", g => LeftAtLoadTests(g.Root)),
             new Part("ways-closed-ground", g => WaysClosedGroundTests(g.Root)),   // Dec 28: a way that ends in water is answered at once, all others as before
-            new Part("chronicle-load", g => ChronicleLoadTests(g.Root)),   // Dec 28: how the realms' histories are read after a load, while orders go on and reports wait
+            new Part("chronicle-load.1", g => ChronicleLoadTests(g.Root)),   // Dec 28: how the realms' histories are read after a load, while orders go on and reports wait
+            new Part("chronicle-load.2", g => ChronicleLoadTests(g.Root)),
+            new Part("chronicle-load.3", g => ChronicleLoadTests(g.Root)),
+            new Part("chronicle-load.4", g => ChronicleLoadTests(g.Root)),
+            new Part("chronicle-load.5", g => ChronicleLoadTests(g.Root)),
+            new Part("chronicle-load.6", g => ChronicleLoadTests(g.Root)),
             new Part("grain-gift", g => GrainGiftTests(g.Root)),   // Dec 30: gifts of grain, on the way, turned round, over a save
             new Part("storm-held", g => StormHeldTests(g.Root)),   // Dec 30: what an agent is told of a siege of its own whose storm is held
             new Part("my-grain", g => MyGrainTests(g.Root)),   // Dec 30: grain from my own inventory, in three questions or by my lieutenant on my word
@@ -177,11 +198,17 @@ namespace SmokeTest
             new Part("retreat-rest", g => RetreatRestTests(g.Root)),   // Dec 30: an army that has retreated from me keeps away from me for a while
             new Part("front-wakes", g => FrontWakesUnitTests(g.Root)),   // Dec 30: what wakes a front I handed to my lieutenant, how many answers it may use, and the game slowing down for a danger
             new Part("front-card", g => FrontCardUnitTests(g.Root)),   // Dec 30: the card of a front handed to my lieutenant: how it begins, changes and ends, and which orders it lets through
-            new Part("front-talk", g => FrontTalkUnitTests(g.Root)),   // Dec 30: a front I hand over to my lieutenant, in the game: my yes, its orders and mine, taking it back, its reports, saves
+            new Part("front-talk.1", g => FrontTalkUnitTests(g.Root)),   // Dec 30: a front I hand over to my lieutenant, in the game: my yes, its orders and mine, taking it back, its reports, saves
+            new Part("front-talk.2", g => FrontTalkUnitTests(g.Root)),
+            new Part("front-talk.3", g => FrontTalkUnitTests(g.Root)),
+            new Part("front-talk.4", g => FrontTalkUnitTests(g.Root)),
             new Part("lieutenant-answers", g => LieutenantAnswersTests(g.Root)),   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
             new Part("one-order-ends", g => OneOrderEndsUnitTests(g.Root)),   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
-            new Part("line-asked", g => LineAskedUnitTests(g.Root)),
+            new Part("line-asked.1", g => LineAskedUnitTests(g.Root)),
+            new Part("line-asked.2", g => LineAskedUnitTests(g.Root)),
+            new Part("line-asked.3", g => LineAskedUnitTests(g.Root)),
             new Part("broken-answer", g => BrokenAnswerTests(g.Root)),
+            new Part("broken-answer-lieutenant", g => BrokenLieutenantChecks(g.Root)),
             new Part("shaped-places", g => ShapedPlacesUnitTests()),   // the places along a line I draw on open ground
             new Part("shaped-walls", g => ShapedWallsUnitTests(g.Root)),   // Dec 27: the line I draw on a castle's wall, and its shooting stations
             new Part("shaped-scatter", g => ShapedScatterUnitTests(g.Root)),
@@ -192,7 +219,7 @@ namespace SmokeTest
             new Part("last-files", g => LastFiles(g), needs: "first-hours"),
         };
 
-        /// <summary>A line for each part: its name, its marks ("alone", "big", "apart-(word)", or "-"), its usual seconds, tabs between. Contract whole-test.</summary>
+        /// <summary>A line for each part: its name, its marks ("alone", "more", "big-(GB)", "apart-(word)", or "-"), its usual seconds, tabs between. Contract whole-test.</summary>
         private static int ListParts()
         {
             foreach (Part p in Parts) Console.WriteLine(p.Name + "\t" + p.Marks + "\t" + p.Seconds);
@@ -214,10 +241,11 @@ namespace SmokeTest
                 foreach (string need in part.Needs)
                 {
                     _before = need;
-                    Parts.First(p => p.Name == need).Run(g);
+                    Parts.First(p => p.Name == need).Go(g);
                 }
                 _before = null;
-                part.Run(g);
+                part.Go(g);
+                if (_passed + _failures == 0 && !part.More) Check(false, "a part checks something: " + name + " said nothing");
                 Soonest(false);
             }
             catch (Exception e) { _before = null; Check(false, "the part " + name + " broke off: " + e); }
@@ -231,11 +259,11 @@ namespace SmokeTest
         private static int RunAll(string root)
         {
             Ground g = Begin(root);
-            foreach (Part p in Parts)
+            foreach (Part p in Parts.Where(p => !p.More))
             {
                 var clock = Stopwatch.StartNew();
                 int passed = _passed, failed = _failures;
-                p.Run(g);
+                p.Go(g);
                 Console.WriteLine("-- part " + p.Name + ": " + (_passed - passed) + " passed, " + (_failures - failed) + " failed, " + Seconds(clock) + " s");
             }
             Soonest(true);
@@ -265,6 +293,8 @@ namespace SmokeTest
             foreach (Part p in Parts)
             {
                 if (!p.Name.All(c => c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.')) Check(false, "a part's name has small letters, digits, - and . only: " + p.Name);
+                if (p.Piece > 0 && !Enumerable.Range(1, p.Of).All(i => Parts.Any(x => x.Name == p.Name.Split('.')[0] + "." + i))) Check(false, "the pieces of a group are numbered from 1 on: " + p.Name);
+                if (p.Piece == 0 && p.Name.Contains(".")) Check(false, "a point in a name stands before the number of a piece: " + p.Name);
                 foreach (string n in p.Needs)
                     if (!Parts.TakeWhile(x => x != p).Any(x => x.Name == n)) Check(false, "what " + p.Name + " needs stands before it: " + n);
             }

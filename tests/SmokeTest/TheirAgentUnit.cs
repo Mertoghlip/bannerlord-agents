@@ -71,7 +71,7 @@ namespace SmokeTest
             public void RunTheirs()
             {
                 TheirsReady();
-                foreach (Action part in new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, OnAWall, TheLoadingWaits, TheLoadingWaitsAtACastle, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, ToTheDeath, ItsEngineWaits, NobodyWorksItAlone, TheEndOfIt, MapUnreadable, Recorded, StopInTheFight, StopWithAnAnswer, StopWhileLoading, StopUnderThePicture, MyLieutenantStops, BothStop, MyNumbersForThem })
+                foreach (Action part in GroupPieces.Steps(new Action[] { FirstMessage, ItsPlan, ItsLosses, ItsGeneral, ItArrives, OnlySomeArrive, BySiegeEngines, WhoFled, TheNextWave, NewMen, StillToCome, OnAWall, TheLoadingWaits, TheLoadingWaitsAtACastle, NearestOfBoth, ItsCastle, ItsEngine, BesideInTheCastle, ToTheDeath, ItsEngineWaits, NobodyWorksItAlone, TheEndOfIt, MapUnreadable, Recorded, StopInTheFight, StopWithAnAnswer, StopWhileLoading, StopUnderThePicture, MyLieutenantStops, BothStop, MyNumbersForThem }))
                     try { part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
             }

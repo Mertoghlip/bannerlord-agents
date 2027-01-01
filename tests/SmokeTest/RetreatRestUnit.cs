@@ -130,9 +130,11 @@ namespace SmokeTest
             private void Named(string name, Action part)
             {
                 if (_only.Length > 0 && !_only.Any(name.Contains)) return;
+                var clock = System.Diagnostics.Stopwatch.StartNew();
                 try { RetreatRest.Reset(); part(); }
                 catch (Exception e) { Check(false, "contract, " + name + ": ended early: " + e.ToString().Replace("\r\n", " | ")); }
                 finally { RetreatRest.Reset(); Fresh(); }
+                Console.WriteLine("-- step " + name + ": " + clock.ElapsedMilliseconds + " ms");
             }
 
             // ---------- the table ----------

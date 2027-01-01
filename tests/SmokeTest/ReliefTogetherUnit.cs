@@ -244,29 +244,7 @@ namespace SmokeTest
                 };
                 Runner.ReleaseSink = (id, why) => { };
                 Runner.ThenSink = (id, then) => { };
-                Settings();
-                Sent();
-                WhoComes();
-                Guards();
-                Storms();
-                StormWithDefenders();
-                GuardInAStorm();
-                SiegeBegins();
-                HeldThatVeryHour();
-                OneAnswer();
-                OddsAsked();
-                OnlyWhoGoes();
-                SameBattle();
-                TheirSide();
-                OneBattle();
-                WithoutTheLate();
-                InTime();
-                OneClock();
-                DefendersAskedOnce();
-                OneReckoning();
-                ManySieges();
-                Elsewhere();
-                LedByTheHuman();
+                foreach (Action step in GroupPieces.Steps(new Action[] { Settings, Sent, WhoComes, Guards, Storms, StormWithDefenders, GuardInAStorm, SiegeBegins, HeldThatVeryHour, OneAnswer, OddsAsked, OnlyWhoGoes, SameBattle, TheirSide, OneBattle, WithoutTheLate, InTime, OneClock, DefendersAskedOnce, OneReckoning, ManySieges, Elsewhere, LedByTheHuman })) step();
             }
 
             // ---------- the rules ----------

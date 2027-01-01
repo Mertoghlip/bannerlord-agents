@@ -32,7 +32,7 @@ namespace SmokeTest
 
             public void Run()
             {
-                foreach (Action part in Parts())
+                foreach (Action part in GroupPieces.Steps(Parts()))
                 {
                     var t = Stopwatch.StartNew();
                     // a part that throws doesn't stop the checks of the others
@@ -474,7 +474,7 @@ namespace SmokeTest
             private const string Stage = "level_1 siege";
             private Ask On(string where, double x, double y, double z = 8, int men = 60, double reach = 80) => new Ask { G = _keep, C = _castle, Where = where, X = x, Y = y, Z = z, Men = men, Reach = reach };
 
-            private IEnumerable<Action> Parts() => new Action[] { Reading, OnMyWalls, ByChance, WayOnFoot, TheGate, GapsAndSlits, WhatOthersSee, EveryWall, FarAndWideAndGone, TheStairsOpening, HowMany, WhereTheOrderIs, OrdersOnAStair, OrdersInTheYard, AHillInTheYard, OtherFormations, SameAgain, FacingTheEnemy, FacingAWay, Bites, RealMaps };
+            private Action[] Parts() => new Action[] { Reading, OnMyWalls, ByChance, WayOnFoot, TheGate, GapsAndSlits, WhatOthersSee, EveryWall, FarAndWideAndGone, TheStairsOpening, HowMany, WhereTheOrderIs, OrdersOnAStair, OrdersInTheYard, AHillInTheYard, OtherFormations, SameAgain, FacingTheEnemy, FacingAWay, Bites, RealMaps };
 
             private void Reading()
             {

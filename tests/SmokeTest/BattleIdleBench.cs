@@ -56,7 +56,7 @@ namespace SmokeTest
             {
                 TheirsReady();
                 RetreatReady();
-                foreach (Action part in new Action[] { IdleToTheEnd, IdleThenAttacks, IdleRetreats, IdleDefender, IdleSwitchedOff })
+                foreach (Action part in GroupPieces.Steps(new Action[] { IdleToTheEnd, IdleThenAttacks, IdleRetreats, IdleDefender, IdleSwitchedOff }))
                     try { _kindSaid = null; part(); }
                     catch (Exception e) { _check(false, "contract 7: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                     finally { _kindSaid = null; _asksAttack = null; _breaksIn = false; RetreatKeys.Down.Clear(); }
