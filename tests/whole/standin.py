@@ -1,6 +1,6 @@
 """A stand-in for a test program, for trying the runner without the real test. Its parts stand in the JSON file that WHOLE_STANDIN names:
 {"check": 0, "parts": [{"name": "a", "marks": "-", "usual": 1, "seconds": 0.5, "pass": 3, "fail": 0, "does": "..."}]}
-does: nothing, or one of: break, hang, miscount, code, memory <GB>, work (keeps a core busy), child (leaves a process behind), over <why> (passes something over), once (fails only the first time), utf8, writes."""
+does: nothing, or one of: break, hang, miscount, code, memory <GB>, work (keeps a core busy), child (leaves a process behind), over <why> (passes something over), proud (starts a process that asks for a high priority), once (fails only the first time), utf8, writes."""
 import json
 import os
 import subprocess
@@ -23,6 +23,9 @@ def part(p):
         mark = os.path.join(os.path.dirname(os.environ["WHOLE_STANDIN"]), p["name"] + ".been")
         if not os.path.exists(mark): open(mark, "w").close(); bad += 1; ok -= 1
     if what == "child": out("child %d" % subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"]).pid)
+    if what == "proud":
+        say = "import ctypes; k = ctypes.windll.kernel32; k.GetCurrentProcess.restype = ctypes.c_void_p; h = ctypes.c_void_p(k.GetCurrentProcess()); k.SetPriorityClass(h, 0x80); print('priority', hex(k.GetPriorityClass(h)))"
+        out(subprocess.run([sys.executable, "-c", say], stdout=subprocess.PIPE, creationflags=subprocess.HIGH_PRIORITY_CLASS).stdout.decode("ascii").strip())
     if what == "over": out("  passed over: " + " ".join(does[1:]))
     if what == "writes": open(os.path.join(os.environ["TEMP"], "left.txt"), "w").close()
     for i in range(ok): out("  pass: %s holds, check %d of %s%s" % (p["name"], i + 1, ok, " at Ashúrz" if what == "utf8" else ""))

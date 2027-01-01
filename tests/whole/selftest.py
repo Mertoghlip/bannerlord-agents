@@ -2,6 +2,8 @@
     python -I tests/whole/selftest.py"""
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -11,6 +13,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import compare  # noqa: E402
+import computer  # noqa: E402
 
 failures = 0
 FREE = {"cores": 24, "busy": 0, "memory_gb": 60, "ram_gb": 60, "game": None}
@@ -104,6 +107,50 @@ def over():
     check(r.code == 1 and r.row("greedy")["why"] == "broke off without its last line" and "MemoryError" in open(os.path.join(r.work, "parts", "greedy.txt"), encoding="utf-8").read(), "a part that wants more than it may have is refused it")
 
 
+def whose_game():
+    """A copy of ping under a name of its own stands for the game."""
+    folder, was, local = tempfile.mkdtemp(prefix="whole-"), computer.GAME, os.environ.get("LOCALAPPDATA")
+    exe, ap = os.path.join(folder, "whole-test-game.exe"), os.path.join(folder, "BannerlordAgents", "autopilot")
+    shutil.copy(os.path.join(os.environ["SystemRoot"], "System32", "PING.EXE"), exe); os.makedirs(ap)
+    computer.GAME, os.environ["LOCALAPPDATA"] = re.compile("^whole-test-game$"), folder
+    start = lambda: subprocess.Popen([exe, "-n", "60", "127.0.0.1"], stdout=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+    says = lambda pid, auto: write(os.path.join(ap, "status.json"), {"pid": pid, "autopilot": auto})
+    games = []
+    try:
+        check(computer.Computer.game() is None, "no game, nothing of a run: nobody plays")
+        write(os.path.join(ap, "on.json"), {"pid": 1})
+        check(computer.Computer.game() == "run", "no game, but the switch of a run is there: it is starting its game again")
+        os.remove(os.path.join(ap, "on.json"))
+        says(1, True); games.append(start()); time.sleep(0.3)
+        check(computer.Computer.game() == "mine", "a game that hasn't said anything is mine")
+        says(games[0].pid, True); check(computer.Computer.game() == "run", "one that says its autopilot plays is a test run")
+        says(games[0].pid, False); check(computer.Computer.game() == "mine", "one that says it doesn't is mine")
+        says(games[0].pid, True); os.utime(os.path.join(ap, "status.json"), (time.time() - 3600,) * 2)
+        check(computer.Computer.game() == "mine", "what was said before this game began says nothing about it")
+        says(games[0].pid, True); games.append(start()); time.sleep(0.3)
+        check(computer.Computer.game() == "mine", "with a second game beside the run it is mine")
+    finally:
+        for g in games: g.kill(); g.wait()
+        computer.GAME, os.environ["LOCALAPPDATA"] = was, local
+    check(computer.Computer.game() in (None, "run", "mine"), "and on this computer now: %s" % computer.Computer.game())
+
+
+def stops():
+    r = Run([{"name": "a", "does": "proud"}])
+    check("priority 0x4000" in r.out, "what a part starts can't raise its priority: " + next((l for l in r.out.splitlines() if l.startswith("priority")), "nothing said"))
+    folder = tempfile.mkdtemp(prefix="whole-"); plan = os.path.join(folder, "plan.json"); write(plan, {"parts": [{"name": "long", "seconds": 120}]}); write(os.path.join(folder, "room.json"), FREE)
+    owner = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(2)"])
+    began = time.time()
+    done = subprocess.run([sys.executable, "-I", os.path.join(HERE, "run.py"), "--exe", os.path.join(HERE, "standin.py"), "--work", os.path.join(folder, "w"), "--room", os.path.join(folder, "room.json"), "--while", str(owner.pid)],
+                          env=dict(os.environ, WHOLE_STANDIN=plan), stdout=subprocess.PIPE)
+    check(done.returncode == 5 and b"STOPPED" in done.stdout and time.time() - began < 20, "when whoever started it is gone, it ends with its parts (%d)" % done.returncode)
+    r = Run([{"name": "a", "pass": 2}, {"name": "b", "pass": 2, "does": "code"}], "--quiet", "--way", "both")
+    check(r.code == 4 and r.result["agree"] is False and "broke off (1):\n    b: exit code 7" in r.out, "both ways don't agree when a part broke off, though all its checks are there")
+    check(Run([{"name": "a", "pass": 2}], "--quiet", "--way", "both").result["agree"] is True, "and agree when nothing did")
+    r = Run([{"name": "a"}], "--quiet", "--times", os.path.join(tempfile.mkdtemp(prefix="whole-"), "no", "such", "folder", "times.json"))
+    check(r.code == 0 and "could not be kept" in r.out and r.last() == "ALL CHECKS PASSED", "the result stands although the times can't be written")
+
+
 def room():
     r = Run(many(9, 0.5), "--quiet", room={"cores": 6, "busy": 1.5})
     check(r.most() == 3 and "cores" in r.why() and [e["part"] for e in r.starts][:3] == ["p.9", "p.8", "p.7"], "6 cores, 1.5 busy, 1 left over: 3 side by side (%d)" % r.most())
@@ -141,6 +188,6 @@ def names():
 
 
 sys.stdout.reconfigure(encoding="utf-8")
-for group in (names, whole, bad, calls, over, room): group()
+for group in (names, whole, bad, calls, over, whose_game, stops, room): group()
 print("\nALL CHECKS PASSED" if not failures else "\n%d CHECK(S) FAILED" % failures)
 sys.exit(1 if failures else 0)

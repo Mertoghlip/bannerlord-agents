@@ -54,7 +54,8 @@ def pairs(one, other, key):
 
 
 class Comparison:
-    def __init__(self, old, parts):
+    """broken: what broke off on either side, in words; checks that were never come to can't be compared."""
+    def __init__(self, old, parts, broken=()):
         a, b = [[(name(t), ok, t) for ok, t in checks(x)] for x in (old, parts)]
         self.old, self.parts = len(a), len(b)
         # a check that failed in both first, so that of several with one name the failed ones meet
@@ -67,12 +68,13 @@ class Comparison:
         self.failed_old = [x[2] for x, y in both if not x[1] and y[1]]
         self.failed_parts = [y[2] for x, y in both if x[1] and not y[1]]
         self.only_old, self.only_parts = [c[2] for c in self.only_old], [c[2] for c in self.only_parts]
-        self.agree = self.old > 0 and not (self.only_old or self.only_parts or self.failed_old or self.failed_parts)
+        self.broken = list(broken)
+        self.agree = self.old > 0 and not (self.broken or self.only_old or self.only_parts or self.failed_old or self.failed_parts)
 
     def words_of_it(self):
         if self.agree: out = ["BOTH WAYS AGREE: %d checks, %s of them failed in both" % (self.parts, len(self.failed_both) or "none")]
         else: out = ["BOTH WAYS DON'T AGREE: %d checks in the old way, %d in the parts" % (self.old, self.parts)]
-        for what, lines in (("only in the old way", self.only_old), ("only in the parts", self.only_parts), ("failed only in the old way", self.failed_old), ("failed only in the parts", self.failed_parts)):
+        for what, lines in (("broke off", self.broken), ("only in the old way", self.only_old), ("only in the parts", self.only_parts), ("failed only in the old way", self.failed_old), ("failed only in the parts", self.failed_parts)):
             if lines: out += ["%s (%d):" % (what, len(lines))] + ["    " + l for l in lines]
         if self.words: out += ["the same with other words (%d):" % len(self.words)] + [l for x, y in self.words for l in ("    old:   " + x, "    parts: " + y)]
         return "\n".join(out)

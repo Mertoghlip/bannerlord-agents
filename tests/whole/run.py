@@ -1,15 +1,16 @@
 """The whole test: all checks as many small parts side by side, as many as the computer has room for (contract ontology/contracts/whole-test.md).
     python -I tests/whole/run.py --exe <program> --work <folder> [--way sliding|old|both] [--times <file>] [--control <folder>] [--only <part>[,<part>...]]
-                                 [--quiet] [--set <setting>=<number>]... [--room <file>] [--wait <minutes>]
-Exit code 0: clean; 1: something failed; 3: what failed has passed alone; 4: the parts aren't the whole, or both ways don't agree; 97: no room in time; 2: wrong call."""
+                                 [--quiet] [--set <setting>=<number>]... [--room <file>] [--wait <minutes>] [--while <process id>]
+Exit code 0: clean; 1: something failed; 3: what failed has passed alone; 4: the parts aren't the whole, or both ways don't agree; 5: the runner was stopped or broke off itself;
+97: no room in time; 2: wrong call."""
 import argparse
 import json
 import os
 import re
 import shutil
-import subprocess
 import sys
 import time
+import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import compare  # noqa: E402
@@ -22,6 +23,7 @@ BIG = re.compile(r"big(-\d+)?")
 LAST = re.compile(r"PART (\S+): (\d+) passed, (\d+) failed, (\d+(?:\.\d+)?) s$")
 PASSED, FAILED, ALONE = "passed", "failed", "failed beside others, passed alone"
 UNKNOWN_GB, BIG_GB = 1.0, 3.0
+OLD_USUAL, OLD_HANGS = 1200, 3600   # the old way: its usual seconds, and those after which it counts as hanging
 
 
 class Stop(Exception):
@@ -106,6 +108,7 @@ class Test:
         for folder in ("parts", "t"):
             shutil.rmtree(os.path.join(self.work, folder), ignore_errors=True)
             os.makedirs(os.path.join(self.work, folder), exist_ok=True)
+        self.owner, self.note, self.result = computer.Process(o.owner) if o.owner else None, None, None
         self.events = open(os.path.join(self.work, "events.jsonl"), "w", encoding="utf-8", newline="\n")
         self.computer, self.running, self.done, self.again = computer.Computer(o.room), [], {}, {}
         self.began = self.looked = time.monotonic()
@@ -122,12 +125,37 @@ class Test:
 
     def ask(self, what):
         folder = os.path.join(self.work, "t", "ask"); os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "said.txt")
+        try:
+            code = self.alone([what], folder, path, 300)
+            if code is None: raise Stop(4, "the program doesn't answer " + what)
+            return code, compare.read(path).replace("\r\n", "\n")
+        finally: shutil.rmtree(folder, ignore_errors=True)
+
+    def alone(self, words, folder, path, longest):
+        """Runs the program with these words and nothing else; gives its exit code, None when it took too long."""
         env = {k: v for k, v in os.environ.items() if k.upper() not in ("TEMP", "TMP", "BANNERLORD_AGENTS_ROOT")}
         env["TEMP"] = env["TMP"] = folder
-        try: r = subprocess.run(self.program + [what], cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300, creationflags=subprocess.CREATE_NO_WINDOW)
-        except subprocess.TimeoutExpired: raise Stop(4, "the program doesn't answer " + what)
-        finally: shutil.rmtree(folder, ignore_errors=True)
-        return r.returncode, r.stdout.decode("utf-8-sig", "replace")
+        began = time.monotonic()
+        with open(path, "wb") as out: box = computer.Container(self.program + words, folder, env, out)
+        try:
+            while box.ended() is None and time.monotonic() - began < longest: self.goes_on(); time.sleep(0.05)
+            return box.ended()
+        finally: box.close()
+
+    def goes_on(self):
+        """Whoever started this test holds the turn for it; without him another one may already have begun."""
+        if self.owner and self.owner.gone(): raise Stop(5, "STOPPED: the process that started this test is gone")
+
+    def until_room(self, part):
+        """Waits until this one may begin while nothing runs."""
+        while True:
+            why = self.may(part, self.look())
+            self.waits(why)
+            if not why: return
+            at = time.monotonic()
+            while time.monotonic() < at + self.set["look-every"]: self.goes_on(); time.sleep(0.05)
+            self.held[why] = self.held.get(why, 0.0) + time.monotonic() - at
 
     def parts(self):
         if not self.o.only:
@@ -171,7 +199,7 @@ class Test:
         for o in over: passed[o["part"]].append(compare.name(o["what"]))
         for r in self.done.values():
             if r["state"] == PASSED: known[r["name"]] = {k: r[k] for k in ("seconds", "cores", "memory_gb")}
-        new = self.o.times + ".new"
+        new = "%s.%d.new" % (self.o.times, os.getpid())
         with open(new, "w", encoding="utf-8") as f: json.dump({"parts": known, "passed_over": passed}, f, indent=1, sort_keys=True)
         os.replace(new, self.o.times)
 
@@ -201,12 +229,13 @@ class Test:
     def may(self, part, now):
         """Why this part can't begin now; None when it can. What holds for every part comes first."""
         if self.control("heavy.hold") is not None: return "on hold"
-        if now["game"] == "mine": return "my own game"
+        plays = self.computer.plays()
+        if plays == "mine": return "my own game"
         slots = self.control("heavy.slots")
         try: one = slots is not None and int(slots.split()[0]) <= 1
         except (ValueError, IndexError): one = False
         if self.running:
-            if one or now["game"]: return "one part at a time"
+            if one or plays: return "one part at a time"
             if len(self.running) >= self.set["most"]: return "the most allowed"
             if now["cores"] - now["busy"] - sum(r.needs_cores() for r in self.running) - self.set["cores-left"] < part.cores: return "cores"
         for what, left in (("memory_gb", "memory-left"), ("ram_gb", "ram-left")):
@@ -249,7 +278,7 @@ class Test:
             elif not queue and not one: why = "the last parts"
             self.waits(why)
             until = time.monotonic() + self.set["look-every"]
-            while time.monotonic() < until and not any(r.over() for r in self.running): time.sleep(0.05)
+            while time.monotonic() < until and not any(r.over() for r in self.running): self.goes_on(); time.sleep(0.05)
             at = time.monotonic(); seconds = at - last; last = at
             held = counts_as or why
             if held: self.held[held] = self.held.get(held, 0.0) + seconds
@@ -266,6 +295,7 @@ class Test:
     # ---------------------------------------------------------------- both ways
 
     def sliding(self):
+        self.until_room(Part(0, "the list of parts", [], 1, {}))
         parts = self.parts()
         self.drain([p for p in parts if not p.alone], self.done)
         self.drain([p for p in parts if p.alone], self.done, one=True, counts_as="parts that run alone")
@@ -275,7 +305,9 @@ class Test:
             if self.again[p.name]["state"] == PASSED: self.done[p.name]["state"] = ALONE
         rows, texts, known = [self.done[p.name] for p in parts], {p.name: self.lines(p.name) for p in parts}, self.times("passed_over")
         joined, over = "".join(texts.values()), [o for p in parts for o in self.over(p.name, texts[p.name], known)]
-        self.keep_times(over)
+        # the result stands whether or not this can be written
+        try: self.keep_times(over)
+        except OSError as e: self.note = "What each part needed could not be kept: %s" % e
         self.more = [p.name for p in parts if p.more]
         head = "THE WHOLE TEST, %d parts" % len(parts) if not self.o.only else "ONLY THESE PARTS, %d of %d: %s" % (len(parts), self.all, ", ".join(p.name for p in parts))
         return self.finish("sliding", head, rows, joined, over)
@@ -288,25 +320,17 @@ class Test:
         """The program without arguments: one process, one story."""
         folder, path = os.path.join(self.work, "t", "old"), os.path.join(self.work, "old.txt")
         os.makedirs(folder, exist_ok=True)
-        last = None
-        while True:
-            now = self.look()
-            last = self.may(Part(0, "old", [], 1200, {}), now)
-            self.waits(last)
-            if not last: break
-            time.sleep(self.set["look-every"])
-        env = {k: v for k, v in os.environ.items() if k.upper() not in ("TEMP", "TMP", "BANNERLORD_AGENTS_ROOT")}
-        env["TEMP"] = env["TMP"] = folder
+        self.until_room(Part(0, "the old way", [], OLD_USUAL, {}))
         began = time.monotonic()
-        with open(path, "wb") as out: box = computer.Container(self.program, folder, env, out)
-        try: code = box.process.wait()
-        finally: box.close()
-        text = compare.read(path)
+        code = self.alone([], folder, path, OLD_HANGS)
+        text = compare.read(path).replace("\r\n", "\n")
         found = list(compare.checks(text))
         failed = [t for ok, t in found if not ok]
-        if not found or code != (1 if failed else 0): failed.append("the old way broke off (exit code %s)" % code)
+        why = "stopped after %d s" % OLD_HANGS if code is None else "no check in its lines" if not found else "exit code %s" % code if code != (1 if failed else 0) else None
+        if why: failed.append("the old way broke off (%s)" % why)
         row = {"name": "the old way", "state": FAILED if failed else PASSED, "passed": sum(ok for ok, _ in found), "failed": len(failed), "checks": failed, "seconds": round(time.monotonic() - began, 1),
                "began": round(began - self.began, 1), "folder": folder if failed else None}
+        if why: row["why"] = why
         if not failed: shutil.rmtree(folder, ignore_errors=True)
         return row, text
 
@@ -331,15 +355,20 @@ class Test:
             out.append("Held back by: %s." % (", ".join("%s %.0f s%s" % (k, v, " (%s)" % self.last_part if k == "the last parts" else "") for k, v in held.items()) or "nothing"))
         result["passed_over"] = over
         if over: out += ["Passed over:"] + ["    %s: %s%s" % (o["part"], o["what"], " (new)" if o["new"] else "") for o in over]
+        if self.note: out.append(self.note)
         result["parts"] = rows
+        self.result = result
         last = "ALL CHECKS PASSED" if code == 0 else "%d CHECK(S) FAILED" % sum(r["failed"] for r in bad) if bad else "NOT CLEAN: %d CHECK(S) FAILED BESIDE OTHERS AND PASSED ALONE" % failed
         if over: last += ", %d PASSED OVER: %s" % (len(over), ", ".join(dict.fromkeys(o["part"] for o in over)))
         words = "\n".join(out + ["", last]) + "\n"
-        with open(os.path.join(self.work, "result.json"), "w", encoding="utf-8") as f: json.dump(result, f, ensure_ascii=False, indent=1)
+        self.keep_result()
         with open(os.path.join(self.work, "whole.txt"), "w", encoding="utf-8", newline="\n") as f: f.write(joined + words)
         if not self.o.quiet: print(joined, end="")
         print(words, end="", flush=True)
         return code
+
+    def keep_result(self):
+        with open(os.path.join(self.work, "result.json"), "w", encoding="utf-8") as f: json.dump(self.result, f, ensure_ascii=False, indent=1)
 
     def run(self):
         if self.o.way == "old":
@@ -348,9 +377,12 @@ class Test:
         if self.o.way == "sliding": return self.sliding()
         row, text = self.old()
         print("The old way: %d passed, %d failed, %.0f s" % (row["passed"], row["failed"], row["seconds"]), flush=True)
-        self.began = time.monotonic()
+        self.began, self.held = time.monotonic(), {}
         code = self.sliding()
-        c = compare.Comparison(text, compare.without(compare.read(os.path.join(self.work, "whole.txt")), self.more))
+        c = compare.Comparison(text, compare.without(compare.read(os.path.join(self.work, "whole.txt")), self.more),
+                               ["%s: %s" % (r["name"], r["why"]) for r in [row] + self.result["parts"] if "why" in r])
+        self.result["agree"] = c.agree
+        self.keep_result()
         print("\n" + c.words_of_it(), flush=True)
         return code if c.agree else 4
 
@@ -364,7 +396,8 @@ class Test:
 def main(argv):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     a = argparse.ArgumentParser(prog="run.py", description="The whole test, as many small parts side by side as there is room for.")
-    a.add_argument("--exe", required=True); a.add_argument("--work", required=True); a.add_argument("--way", choices=("sliding", "old", "both"), default="sliding")
+    a.add_argument("--exe", required=True); a.add_argument("--work", required=True); a.add_argument("--way", type=str.lower, choices=("sliding", "old", "both"), default="sliding")
+    a.add_argument("--while", dest="owner", type=int)
     for name in ("--times", "--control", "--only", "--room"): a.add_argument(name)
     a.add_argument("--quiet", action="store_true"); a.add_argument("--set", action="append", default=[]); a.add_argument("--wait", type=float, default=60)
     o, test = a.parse_args(argv), None
@@ -375,6 +408,14 @@ def main(argv):
     except Stop as s:
         print(s, flush=True)
         return s.code
+    except KeyboardInterrupt:
+        print("\nSTOPPED", flush=True)
+        return 5
+    except Exception:
+        # never one of the codes that say something about the checks
+        traceback.print_exc(file=sys.stdout)
+        print("\nNOT FINISHED: the runner itself broke off", flush=True)
+        return 5
     finally:
         if test: test.close()
 
