@@ -54,7 +54,7 @@ namespace ShapedBench
             Same("a share", BattleWord.Told(Word("place", "town_V2", "Osgiliath", share: 40.25), true, names), "For battles at or near Osgiliath, given " + When(Now) + ".", "You are to retreat once 40.3 percent of all your men are lost." + all + lost, binds);
             Same("both", BattleWord.Told(Word(men: 3000, share: 40), true, null).Skip(1), "You are to retreat once 3000 of your men or 40 percent of them all are lost, whichever comes first." + all + lost, binds);
             Same("losses where no retreat is", BattleWord.Told(Word(men: 3000, share: 40), false, null).Skip(1), "It names losses at which to retreat (3000 men or 40 percent), but in this battle there is no \"retreat\", so that doesn't hold.", binds);
-            foreach (bool may in new[] { true, false }) Same("at all costs", BattleWord.Told(Word(costs: true), may, null).Skip(1), "At all costs: in this battle you have no \"retreat\".", binds);
+            foreach (bool may in new[] { true, false }) Same("at all costs", BattleWord.Told(Word(costs: true), may, null).Skip(1), may ? "At all costs: in this battle you have no \"retreat\"." : "It says to win at all costs. That changes nothing: there is no \"retreat\" in this battle.", binds);
             BattleWord a = Word(say: "Hold.", until: 1100), later = Word(say: "Hold.", hours: 1010, until: 1200);
             Check.That("the same but for its dates is no change", BattleWord.Same(a, later) && BattleWord.Same(null, null) && !BattleWord.Same(a, null) && !BattleWord.Same(null, a) && !BattleWord.Same(a, Word(say: "Hold!")) && !BattleWord.Same(a, Word("lord", "lord_1", "X", "Hold."))
                 && !BattleWord.Same(a, Word(say: "Hold.", costs: true)) && !BattleWord.Same(a, Word(say: "Hold.", men: 1)) && BattleWord.Changed(a, later, true, null) == null);
@@ -130,10 +130,10 @@ namespace ShapedBench
             BattleWordBook.Taken Take(string word, double h = Now) => b.Take(JToken.Parse(word), h, "L1", "camp", 12, Who);
             void Is(string word, string who, string status, string reason) { BattleWordBook.Taken t = Take(word); Check.That("a word: " + status, t.Who == who && t.Status == status && t.Reason == reason, t.Who + ": " + t.Status + ": " + t.Reason); }
             const string until = "until you change or end it", order = ". Of several that fit a battle the one for its leading lord counts, then the one for its place, then the one for the realm";
-            Is("{\"for\": \"[lord_3_1]\", \"say\": \" Take\\r\\nthe\\nbridge. \", \"losses_men\": \"3000\", \"losses_percent\": 40, \"until\": 48}", "Khamûl [lord_3_1]", "kept", "\"Take the bridge.\"; retreat once 3,000 men or 40 percent are lost; until " + When(Now + 48));
-            Is("{\"for\": \"party_9\", \"losses_men\": 3000}", "Khamûl [lord_3_1]", "changed", "retreat once 3,000 men are lost; " + until);
-            Is("{\"for\": \"town_V2\", \"at_all_costs\": \"true\", \"losses\": 5, \"why\": \"x\", \"say\": null}", "Osgiliath [town_V2]", "kept", "at all costs, no retreat; " + until + ". Nobody knows these parts, and they are left out: \"losses\", \"why\"" + order);
-            Is("{\"for\": \"Realm\", \"losses_percent\": 12.5, \"at_all_costs\": false}", "the whole realm", "kept", "retreat once 12.5 percent of the men are lost; " + until + order);
+            Is("{\"for\": \"[lord_3_1]\", \"say\": \" Take\\r\\nthe\\nbridge. \", \"losses_men\": \"3000\", \"losses_percent\": 40, \"until\": 48}", "Khamûl [lord_3_1]", "kept", "\"Take the bridge.\"; retreat once 3,000 men or 40 percent are lost, which doesn't hold: no battle against him has a retreat; until " + When(Now + 48));
+            Is("{\"for\": \"party_9\", \"losses_men\": 3000}", "Khamûl [lord_3_1]", "changed", "retreat once 3,000 men are lost, which doesn't hold: no battle against him has a retreat; " + until);
+            Is("{\"for\": \"town_V2\", \"at_all_costs\": \"true\", \"losses\": 5, \"why\": \"x\", \"say\": null}", "Osgiliath [town_V2]", "kept", "at all costs, which changes nothing: no battle against him has a retreat; " + until + ". Nobody knows these parts, and they are left out: \"losses\", \"why\"" + order);
+            Is("{\"for\": \"Realm\", \"losses_percent\": 12.5, \"at_all_costs\": false}", "the whole realm", "kept", "retreat once 12.5 percent of the men are lost, which doesn't hold: no battle against him has a retreat; " + until + order);
             Is("{\"for\": \"town_V2\", \"end\": true, \"say\": 5}", "Osgiliath [town_V2]", "ended", "ended, as you asked");
             Is("{\"for\": \"town_V2\", \"end\": true}", "Osgiliath [town_V2]", "refused", "no word of yours is in force for Osgiliath [town_V2]");
             Is("\"Take the bridge.\"", "?", "refused", "write each word as an object, for example {\"for\": \"realm\", \"say\": \"Take the bridge.\"}");
@@ -144,7 +144,7 @@ namespace ShapedBench
             Is("{\"for\": \"lord_3_1\", \"say\": \"" + new string('x', 1240) + "\"}", "Khamûl [lord_3_1]", "refused", "\"say\" has 1,240 characters, and 1,000 are the most");
             Check.That("what stood before a refused one stands on", b.Standing(Now).Count == 2 && b.Standing(Now)[0].LossesMen == 3000 && b.Standing(Now)[0].For == "lord_3_1" && b.Standing(Now)[0].Hours == Now && b.Standing(Now)[0].Poke == 12);
             string page = b.Page(Now);
-            Check.That("the page, lords first", page == "YOUR WORDS TO THE COMMANDER WHO LEADS YOUR ARMIES AGAINST THE HUMAN PLAYER (2 of 12)\n- Khamûl [lord_3_1]: retreat once 3,000 men are lost; " + until + ". Given " + When(Now) + ".\n- the whole realm: retreat once 12.5 percent of the men are lost; " + until + ". Given " + When(Now) + "."
+            Check.That("the page, lords first", page == "YOUR WORDS TO THE COMMANDER WHO LEADS YOUR ARMIES AGAINST THE HUMAN PLAYER (2 of 12)\n- Khamûl [lord_3_1]: retreat once 3,000 men are lost, which doesn't hold: no battle against him has a retreat; " + until + ". Given " + When(Now) + ".\n- the whole realm: retreat once 12.5 percent of the men are lost, which doesn't hold: no battle against him has a retreat; " + until + ". Given " + When(Now) + "."
                 && new BattleWordBook().Page(Now) == null, page);
 
             // at the most there can be, and time that is up
@@ -245,7 +245,7 @@ namespace ShapedBench
         private static Part Attacker(string kind = BattleKinds.Field)
         {
             var p = new Part(false);
-            var about = new BattleAbout { Kind = kind, Side = "attacker", TheirMen = 4000, Hours = Now, LeaderId = "lord_3_1", Names = new Dictionary<string, string>() };
+            var about = new BattleAbout { Kind = kind, Side = "attacker", OpenRetreat = true, TheirMen = 4000, Hours = Now, LeaderId = "lord_3_1", Names = new Dictionary<string, string>() };
             p.B.Hands.About = about;
             MadeBattle.Set(p.Agent, "_about", about);
             typeof(BattleAgent).GetField("<Said>k__BackingField", Any).SetValue(p.Agent, new BattleSaid());

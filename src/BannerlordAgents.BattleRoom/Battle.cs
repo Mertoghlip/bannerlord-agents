@@ -173,10 +173,12 @@ namespace BannerlordAgents.BattleRoom
         public bool Siege => Js.Yes(Ground?["siege"]) || Js.Yes(About["siege"]);
         /// <summary>The agent of this battle holds a castle or town that is stormed.</summary>
         public bool Garrison => Siege && Js.Str(About["side"]) == "defender";
+        /// <summary>It storms a castle or town: that is fought to the end (battle-retreat.every-battle).</summary>
+        public bool Storms => Siege && BattleText.Same(Js.Str(About["side"]), "attacker");
         /// <summary>The agent of this battle may retreat (battle-retreat.where-allowed).</summary>
         public bool MayRetreat => BattleRetreat.Not(Js.Str(About["kind"]), Js.Str(About["side"]), Siege, OpenRetreat) == null;
-        /// <summary>A retreat in the open leaves its army on the map; false only when that is switched off.</summary>
-        public bool OpenRetreat => About["open_retreat"] == null || Js.Yes(About["open_retreat"]);
+        /// <summary>A retreat in the open is allowed: only a check sets that (battle-retreat.lies-still).</summary>
+        public bool OpenRetreat => Js.Yes(About["open_retreat"]);
         /// <summary>New men come behind their formation, a mod of mine brings them (contract battle-new-men).</summary>
         public bool NewMenBehind => Js.Str(About["new_men"]) == BattleNewMen.Behind;
         /// <summary>What is asked of it as the attacker, in numbers; null when nothing is (contract battle-attack, section 6).</summary>
