@@ -28,6 +28,8 @@ namespace SmokeTest
 
         private static int Main(string[] args)
         {
+            // into a pipe or a file the letters go as they are, with no mark at the start (contract whole-test)
+            if (Console.IsOutputRedirected) Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush = true });
             if (args.Length > 0 && args[0] == "--spin") return Spin();
             // whatever runs below writes into a folder of its own, never the game's (Dec 25: short runs of mine wrote into the real one while a test run played); those that make one themselves replace it
             if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BANNERLORD_AGENTS_ROOT")))
@@ -60,17 +62,20 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--newspokes") return NewsPokes(args);
             if (args.Length > 2 && args[0] == "--chat") return ChatAtLoad(args);
             if (args.Length > 1 && args[0] == "--otherchats") return OtherChatsCheck(args);   // 0.31.1: the talks in other saves, old reading against new, on real records
+            if (args.Length > 0 && args[0] == "--parts") return ListParts();   // the parts the whole test can be run in, side by side (Parts.cs)
+            if (args.Length > 0 && args[0] == "--parts-check") return CheckParts();
             string root = Path.Combine(Path.GetTempPath(), "BannerlordAgents-smoketest");
             if (args.Length > 0 && args[0] == "--siege-order") return SiegeOrderAlone(root + "-siege", args.Length > 1 ? args[1] : null);   // the siege order's checks alone, in seconds
             try { Directory.Delete(root, true); } catch { /* first run */ }
             Environment.SetEnvironmentVariable("BANNERLORD_AGENTS_ROOT", root);
-            return Run(root);   // a separate method, so nothing of the module is touched before the folder is set
+            // separate methods, so nothing of the module is touched before the folder is set
+            return args.Length > 0 && args[0] == "--part" ? RunPart(args.Length > 1 ? args[1] : "", root) : RunAll(root);
         }
 
+        /// <summary>What every part starts from: the older definitions some checks were written for, a log folder, and the settings of a made-up game. Nothing of a story has happened yet.</summary>
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static int Run(string root)
+        private static Ground Begin(string root)
         {
-            const string campaign = "smoketest";
             Check(Paths.Root == root, "the test writes to its own folder, never the game's (" + Paths.Root + ")");
             // 0.21.4: every pruned "soonest" list of the look-ups and facts made during the test is checked against ordering all of them (end of the test)
             Facts.CheckSoonest = true;
@@ -84,13 +89,20 @@ namespace SmokeTest
             Library.DangerHours.Default = 0;
             Diag.StartLaunch();
             Check(Diag.SessionDir != null && Diag.SessionDir.StartsWith(root), "a log folder for this launch: " + Diag.SessionDir);
-            string dir = Paths.Data(campaign);
+            string dir = Paths.Data("smoketest");
             Settings.Notify = false;
             string agentDir = Path.Combine(root, "agent");
             Settings.Agent = "shadow";
             Settings.AgentDir = agentDir;
             Live.CampaignRunning = true;
+            return new Ground { Root = root, Dir = dir, AgentDir = agentDir };
+        }
 
+        /// <summary>The first hours of a made-up game: what the realm of the orcs is told, its agent's answers, the chronicle, and who wakes it.</summary>
+        private static void FirstHours(Ground g)
+        {
+            const string campaign = "smoketest";
+            string dir = g.Dir, agentDir = g.AgentDir;
             // the channel already holds pokes up to #57 from an earlier session, and an answer file written back then
             Directory.CreateDirectory(Path.Combine(agentDir, "orders"));
             File.WriteAllText(Path.Combine(agentDir, "pokes.log"), "#56 | Summer 1, 1085, 10:00 | earlier\r\n#57 | Summer 1, 1085, 11:00 | earlier\r\n");
@@ -248,10 +260,13 @@ namespace SmokeTest
             Check(Brain.PokesWatched == pokesBefore + 2, "until coming within reach of an orc holding, though never out of view");
             string cutPokes = Read(Path.Combine(dir, "pokes_orcs.jsonl"));
             Check(cutPokes.Contains("\"party\":\"lord_far\"") && cutPokes.Contains("\"party\":\"lord_drifter\""), "each of those pokes names its lord");
+        }
 
-            ToolTests(dir, agentDir);
-            DashboardTests(root, dir);
-
+        /// <summary>An enemy army is history, then an earlier save of that game is loaded.</summary>
+        private static void EarlierSave(Ground g)
+        {
+            const string campaign = "smoketest";
+            string dir = g.Dir, agentDir = g.AgentDir;
             // an enemy army in view is history; then an earlier save is loaded, and the chronicle forgets what came after it
             Files.FlushAll();
             Check(Read(Path.Combine(agentDir, "chronicle.txt")).Contains("Enemy army in view: Theoden"), "an enemy army coming into view goes into the chronicle");
@@ -263,109 +278,12 @@ namespace SmokeTest
             Check(Chronicle.Count < linesBefore && !cut.Contains("Theoden") && !cut.Contains("ransomed") && cut.Contains("Orc Village is being raided") && cut.Contains("taken prisoner by Galenor"),
                   "loading an earlier save cuts the chronicle back to its date, and keeps what came before (" + linesBefore + " lines, then " + Chronicle.Count + ")");
             Check(Read(Path.Combine(dir, "chronicle_orcs.jsonl")).Contains("Theoden"), "but the campaign's own file keeps every line, for the saves whose history it is (0.9.1)");
+        }
 
-            TwoRealmsTests(root, agentDir);
-            HelperTests(root, agentDir);
-            RecordTests(root, agentDir);
-            LanguageTests(root, agentDir);
-            OwnToolTests(root, agentDir);
-            DiplomacyTests(root, agentDir);
-            AlliesTests(root, agentDir);
-            NewsTests(root);
-            WakeTests(root);
-            WatchTests(root);
-            DefendTests(root, agentDir);
-            Fixes0250Tests(root);
-            EngageJoin0251Tests();
-            FallenJoinTests();
-            CatchUpRuleTests();
-            Garrisons0320Tests();
-            Garrisons0321Tests();
-            GarrisonsClearZeroTests();
-            NewHoldingChecks();   // Dec 25: a castle or town just come to my realm keeps its men until an order speaks of them (plans.new-holding)
-            Hideouts0330Tests();
-            SiegeOrderTests();
-            SiegeDoorTests(root);
-            SupplyEndsTests();   // Dec 24: how a supply order ends on the game's side (the entries supply.ends and supply.next)
-            OrderAgainTests();   // Dec 24: back to the place an order left him standing at, and the same order given again
-            RecruitDaysTests();   // Dec 24: the recruit order's longest time, its own rule in recruit.json
-            CampAttackedChecks();   // Dec 30: a battle at a siege camp of ours, which has no place of its own when it is outside the walls
-            WithinReachChecks();   // Dec 30: who counts as within reach of a place, and what a load brings back of it
-            SaveExitTests(root);
-            BattleRecord0340Tests(root);
-            BattleRecord0341Tests(root);
-            PagesOnRequest0300Tests(root);
-            ChancesTests(root);
-            RecorderStrikersTests(root);
-            BattleWakesUnitTests();
-            BattleTalkSiegesUnitTests();
-            BattleSafetyUnitTests(root);
-            BattleFormingUnitTests();
-            BattleSpotsUnitTests();
-            BattleSideUnitTests();   // Dec 25: my lieutenant in a battle I fight: how much of it runs where
-            BattleMarksUnitTests();
-            BattleMySideUnitTests();   // whose men they are, and my own hand
-            LieutenantBattleUnitTests(root);   // the talk, the box and the pace
-            MyFormationsUnitTests(root);   // the same on the game's own formations and order menu
-            RecorderCountsTests(root);
-            RecorderGroundTests(root);
-            BattleRunnerUnitTests();
-            BattleSiegeOrdersUnitTests();   // Dec 26: my lieutenant in sieges: a siege's signs and the orders made of them
-            BattleMineSiegeUnitTests();   // and what I am told of men on their way there
-            MySiegeUnitTests(root);   // the same on a castle of the game's own parts: whose men and machines they are
-            EveryOrderUnitTests(root);   // every formation, my guards among them, with every order it may get
-            BattleFirstBattleUnitTests();   // Dec 26: what my first battle against the agent changes
-            TheirAgentUnitTests(root);   // the enemy's agent on the game's own types, from its first message to the end
-            BattleRetreatBenchTests(root);   // Dec 28: where the enemy's agent may retreat, and its whole army on a retreat, on the same bench
-            BattleIdleBenchTests(root);   // Dec 30: the enemy's agent attacks me and stands idle, on the same bench
-            BattleStopsUnitTests(root);   // what I read when a limit ends an agent in a battle, and my own numbers for my formations
-            BattleRetreatUnitTests();   // Dec 28: which battles the enemy's agent may retreat from, and a full retreat led to its end
-            BattleSavedUnitTests();   // Dec 30: what a retreat made in the open leaves of the army on the map
-            BattleAttackUnitTests();   // Dec 30: as the attacker the enemy's agent attacks or retreats, and is asked for it when it stands idle
-            DaleUnitTests();   // what the storm of Dale changed: engines that wait, a garrison that fights to the end
-            BattleLinesUnitTests();   // what I read of a line my lieutenant gave, and what in an order had no use
-            SimpleOrdersTests(root);
-            TenOrdersTests(root);
-            RelieveOrderTests(root);
-            ReliefTogetherUnitTests(root);
-            OrderAnyTests(root);
-            OrderHarassTests(root);
-            OrderDefendTests(root);
-            OrderBesiegeTests(root);
-            ZoneTests(root);
-            LeftAtLoadTests(root);
-            WaysClosedGroundTests(root);   // Dec 28: a way that ends in water is answered at once, all others as before
-            ChronicleLoadTests(root);   // Dec 28: how the realms' histories are read after a load, while orders go on and reports wait
-            GrainGiftTests(root);   // Dec 30: gifts of grain, on the way, turned round, over a save
-            StormHeldTests(root);   // Dec 30: what an agent is told of a siege of its own whose storm is held
-            MyGrainTests(root);   // Dec 30: grain from my own inventory, in three questions or by my lieutenant on my word
-            InsideASiegeTests(root);   // Dec 30: an order given to a lord inside a besieged holding, and who may go out of it
-            OrderNewsTests(root);   // Dec 30: the order news my lieutenant gets with each message, drawn together, and what I see of it
-            SaferCountTests(root);   // Dec 30: who could be at a place within a day, a limit held against them, and the enemy hosts
-            SaferOptionsTests(root);   // Dec 30: a limit for pulling back, the food for the way home, a relief that asks and an army that stands ready
-            OrderStartsTests(root);   // Dec 30: the numbers my lieutenant's orders start with where they name none
-            OrdersBegunTests(root);   // Dec 30: an order, a gathering or a storm that hasn't begun, and a lord who can't come any more
-            BattleWordUnitTests();   // Dec 30: a realm's agent gives its commander a word for battles against me
-            StormToTheEndTests();   // Jan 2, 2027: a storm I defend in person is fought to the end
-            BattleWordChannelTests(root);
-            BattleNewMenTests();
-            BattleReportUnitTests(root);   // Dec 30: and learns from it why a battle went as it did
-            RetreatRestTests(root);   // Dec 30: an army that has retreated from me keeps away from me for a while
-            FrontWakesUnitTests(root);   // Dec 30: what wakes a front I handed to my lieutenant, how many answers it may use, and the game slowing down for a danger
-            FrontCardUnitTests(root);   // Dec 30: the card of a front handed to my lieutenant: how it begins, changes and ends, and which orders it lets through
-            FrontTalkUnitTests(root);   // Dec 30: a front I hand over to my lieutenant, in the game: my yes, its orders and mine, taking it back, its reports, saves
-            LieutenantAnswersTests(root);   // after which answers my lieutenant goes on hearing me in a battle, and what I read when it is gone
-            OneOrderEndsUnitTests(root);   // our own code fails at one of my lieutenant's orders in a battle: only that one ends
-            LineAskedUnitTests(root);
-            BrokenAnswerTests(root);
-            ShapedPlacesUnitTests();   // the places along a line I draw on open ground
-            ShapedWallsUnitTests(root);   // Dec 27: the line I draw on a castle's wall, and its shooting stations
-            ShapedScatterUnitTests(root);
-            ShapedMenUnitTests(root);   // the men of a shaped formation: who goes where, each his own place on a wall, the settings
-            ShapedOrdersUnitTests(root);   // a line along points or places, as both agents give it, on the game's own formations too
-            ShapedSupplyUnitTests(root);   // stones and arrow barrels: who sets out, which formation throws, their switch
-            SupplyCastleUnitTests(root);   // the same two on the game's own castle: an error ends only them, a garrison goes to no barrel, a pile somebody was ordered to stays his
-
+        /// <summary>Whole files swapped in, and the flight recorder's own files at the end of a launch in which something happened.</summary>
+        private static void LastFiles(Ground g)
+        {
+            string root = g.Root;
             // whole-file writes are swapped in
             string swap = Path.Combine(root, "swap.txt");
             Files.Overwrite(swap, "first");
@@ -389,12 +307,6 @@ namespace SmokeTest
             Check(Read(Path.Combine(Diag.SessionDir, "story.log")).Contains("poke:"), "the readable story is written into this launch's folder too");
             Diag.EndLaunch("the smoke test ended");
             Check(!File.Exists(Path.Combine(Diag.SessionDir, "running.marker")), "a clean end removes the running marker");
-            Check(Facts.SoonestChecked > 50 && Facts.SoonestDiffer == 0, "the pruned soonest lists pick the very lords and holdings ordering them all does (" + Facts.SoonestChecked + " checked, " + Facts.SoonestDiffer + " different)");
-            Facts.CheckSoonest = false;
-
-            Console.WriteLine(_failures == 0 ? "\nALL CHECKS PASSED" : "\n" + _failures + " CHECK(S) FAILED");
-            Console.WriteLine("files: " + root);
-            return _failures == 0 ? 0 : 1;
         }
 
         /// <summary>
@@ -2050,9 +1962,6 @@ namespace SmokeTest
 
             Settings.AgentDirs.Remove("dg");
             Settings.AgentDir = agentDir;
-            FolderAgentsTests(root, agentDir);
-            LieutenantTests(root, agentDir);
-            SaveHistoryTests(agentDir);
         }
 
         /// <summary>
@@ -2060,9 +1969,9 @@ namespace SmokeTest
         /// player's party is, fresh look-ups, no pokes in its channel, the player's own record kept); the player's words written
         /// for it; and the rule that it never acts unasked.
         /// </summary>
-        private static void LieutenantTests(string root, string agentDir)
+        private static void LieutenantTests(Ground g)
         {
-            string orcs = Path.Combine(root, "agents", "orcs"), lt = Path.Combine(root, "agents", "lieutenant");
+            string orcs = Path.Combine(g.Root, "agents", "orcs"), lt = Path.Combine(g.Root, "agents", "lieutenant");
             Directory.CreateDirectory(lt);
             File.WriteAllText(Path.Combine(lt, "agent.txt"), "realm = player_k\nmode = live\nlords = all\nchannel = warroom\nkind = lieutenant\n");
             AgentConfig lc = AgentConfig.Read(lt);
@@ -2128,25 +2037,8 @@ namespace SmokeTest
             Check(LieutenantRules.Gate(true, 2, 0, false) == "carry" && LieutenantRules.Gate(true, 2, 3, false) == "carry+propose" && LieutenantRules.Gate(false, 0, 3, false) == "propose"
                   && LieutenantRules.Gate(true, 0, 3, false) == "propose" && LieutenantRules.Gate(false, 0, 0, true) == "drop" && LieutenantRules.Gate(false, 0, 0, false) == "none",
                   "the lieutenant gives the orders the player's words agreed to, and what he wanted changed waits beside them as the new proposal");
-            LieutenantLoadTests(channel);
-            LieutenantGoldTests(channel);
-            LieutenantGrainChecks(channel);
-            LieutenantWakesTests();
-            FrontWakesChecks();   // Dec 30: what wakes a front in my lieutenant's hands, when it looks, and how it is read
-            LieutenantBattleChecks();
-            LieutenantBattleGameChecks();
-            LieutenantLinesTests();   // Dec 26: a line my lieutenant gave, what became of men sent somewhere, and what in an order had no use
-            BuildingGoldTests(channel);
-            RefusedSentHeldChecks(channel);
-            GarrisonWhoOrdersChecks(channel);
-            ProposalsAndNextChecks(channel);
-            LieutenantNewsChecks(channel);   // Dec 30: what the game says of orders reaches my lieutenant whole, and me the grave kind
-            RulersOwnOrderChecks();   // Dec 25: what I do by hand with a lord my lieutenant orders (orders.rulers-waiting, orders.ruler-first)
-            FrontTalkChecks(channel);   // Dec 30: a front in my lieutenant's hands in the game: its messages and answers, my own orders, its reports, the window, saves, taking it back
-            FrontCardChecks();   // Dec 30: a front handed to my lieutenant: its card, how it begins and ends, and which orders it allows
-            CatchUpLieutenantTests(Seated, channel);
-            Settings.AgentFolders.Clear();
-            Settings.AgentDir = agentDir;
+            g.Channel = channel;   // for the parts that go on from here (Parts.cs)
+            g.Seated = Seated;
         }
 
         /// <summary>
@@ -2865,10 +2757,16 @@ namespace SmokeTest
             using (var sr = new StreamReader(fs)) return sr.ReadToEnd();
         }
 
+        /// <summary>While a part's beginning or a part it needs runs before it (Parts.cs): whose checks these are. They are said and counted only when one fails.</summary>
+        private static string _before;
+        private static int _passed;
+
         private static void Check(bool ok, string what)
         {
-            Console.WriteLine((ok ? "  pass: " : "  FAIL: ") + what);
-            if (!ok) _failures++;
+            if (ok && _before != null) return;
+            // one check, one line: whoever counts them counts lines (contract whole-test)
+            Console.WriteLine((ok ? "  pass: " : "  FAIL: ") + (_before != null ? "before this part, in " + _before + ": " : "") + (what ?? "").Replace("\r\n", "\n").Replace("\n", " \\n "));
+            if (ok) _passed++; else _failures++;
         }
 
         private static Snapshot World(double hours, bool playerSeen, params PartyRow[] extra)
