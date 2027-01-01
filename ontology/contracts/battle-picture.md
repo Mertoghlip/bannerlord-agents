@@ -26,10 +26,11 @@ namespace BannerlordAgents.BattleRoom
     internal static class BattlePictures
     {
         /// The field with everything the wake holds. map may be null (its files couldn't be read or trusted): then what only the files know is not known.
-        internal static Picture Field(JObject wake, JObject moment, FieldMap map, int side);
+        /// crossings: what Battle.Crossings() gave; null: not known (contract battle-crossings, section 3). named: every place's name is written on it.
+        internal static Picture Field(JObject wake, JObject moment, FieldMap map, int side, bool named = false, FieldCrossings crossings = null);
 
         /// One formation as it stands: every man a dot with the way he faces, its width and depth in metres, the ground under it, its neighbours by name.
-        internal static Picture Formation(JObject wake, JObject moment, string name, IList<double[]> men, FieldMap map, int side);
+        internal static Picture Formation(JObject wake, JObject moment, string name, IList<double[]> men, FieldMap map, int side, FieldCrossings crossings = null);
     }
 }
 ```
