@@ -56,6 +56,16 @@
   kind: rule
   says: When an answer never reached the game, the agent is told so with its next message, also after its program was started again.
   note: "For my lieutenant: lieutenant.never-reached."
+- id: memory.goes-on
+  kind: rule
+  says: No fault in a message, an answer or a file ends an agent's program. The log says what went wrong, that message counts as not answered, and the agent is asked the next one.
+  uses: [memory.never-reached, memory.rests]
+  note: "Jan 1, 2027. A rival's program ended in a test run on Dec 31 at an answer that couldn't be read. That run had the frozen tools. In my own games that fault was mended on Dec 26; since this entry no other kind of fault ends a program either. A paid answer lost this way counts for the rest the agent takes (memory.rests)."
+- id: memory.part-twice
+  kind: rule
+  says: "An answer in which the same part stands twice can't be read. The agent is told what was wrong and asked for it once more, as after any other that can't be read. It is never guessed which of the two counts."
+  uses: [memory.goes-on]
+  note: So since Dec 26, 2026; written down Jan 1, 2027. If the same answer holds another whole one before it, that one is taken.
 - id: memory.news-most
   kind: setting
   says: How much older news the first message after an outage brings at most.

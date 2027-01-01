@@ -26,6 +26,40 @@
   kind: rule
   says: What waited is written from the newest hour as soon as the clock stops. My lieutenant's part is always brought up to date before my words go to it.
   uses: [reports.light]
+- id: reports.checked
+  kind: rule
+  says: Each report for a realm's agent is looked through for lords, castles and towns that realm has no way to know of. One that is found raises an alarm, and the report goes out all the same.
+  uses: [orders.sight]
+  note: So for long; written down Jan 1, 2027. The screen only says that there was one, never the line.
+- id: reports.both-know
+  kind: rule
+  says: What stands in a letter or a joint plan between two realms is known to both of them. Names in it raise no alarm in a report for either, and still do in one for any other realm.
+  uses: [reports.checked]
+  note: "Jan 1, 2027. On Dec 31 all nine such alarms were names out of a realm's own joint plan."
+- id: reports.none-for-mine
+  kind: rule
+  says: In a game I play no wake report is written for my own realm, because nobody reads one. My lieutenant gets the news as before, and the record keeps when it came and what it was about.
+  uses: [reports.light, reports.moves-first]
+  because: [reports.mine-cost]
+  note: "Jan 1, 2027. What my lieutenant reads is brought up to date just before it is asked, as before (reports.caught-up). In a run nobody plays every realm has an agent who reads its reports, and nothing changes."
+- id: reports.mine-cost
+  kind: fact
+  says: The wake reports of my own realm, which nobody read, took about 1.25 seconds each and 103 of the 246 seconds the helper spent on reports that evening.
+  known_from: seen
+  where: "the reporting steps in trace.jsonl, session 20261231-003654: 83 of 104 rounds had one"
+  version: module 0.45.0, map_speed 0.5
+- id: reports.orders-timed
+  kind: rule
+  says: Each in-game hour the log says how long working out the orders took, by kind of order and by part of the work, such as help, shelter, food and the order's own rules.
+  uses: [reports.moves-first]
+  because: [reports.orders-cost]
+  note: Jan 1, 2027. It changes nothing in the game and is there to find what can be made faster.
+- id: reports.orders-cost
+  kind: fact
+  says: With the map on fast an in-game hour lasts about 0.48 seconds. The helper needs 0.31 seconds for the urgent part of each hour, and 0.28 of them are the orders of all realms.
+  known_from: seen
+  where: "orders_ms and orders_total_ms in trace.jsonl, session 20261231-003654, middle values"
+  version: module 0.45.0, map_speed 0.5
 - id: reports.how-old
   kind: fact
   says: At 4 times the usual speed the rivals' reports were 1.3 in-game hours old when written, 2.4 at most. At about 16 times they were usually 5 hours old, and 16 at most.
