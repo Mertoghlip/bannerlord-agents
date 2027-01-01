@@ -6,12 +6,13 @@ import sys
 
 NUMBER = re.compile(r"\d+(?:[.,:]\d+)*")
 TEMP = re.compile(r"[A-Za-z]:[\\/](?:[^\\/:*?\"<>|\r\n]+[\\/])*(?:Temp|t)[\\/][^\s\"'<>|,;)]*", re.I)
-BEGINNING = re.compile(r" \(|: ")
+SAME = 60   # so many letters at the beginning make two names the same check, when not all of them agree
 
 
 def checks(text):
     """The checks of an output, in its order: whether each passed, and its text."""
-    for line in text.lstrip("\ufeff").splitlines():
+    for line in text.lstrip("\ufeff").split("\n"):   # not splitlines: a check's own words can hold other signs that Python takes for the end of a line
+        line = line.rstrip("\r")
         if line.startswith("  pass: "): yield True, line[8:]
         elif line.startswith("  FAIL: "): yield False, line[8:]
 
@@ -21,9 +22,7 @@ def name(text):
     return "".join(c if ord(c) < 128 else "?" for c in NUMBER.sub("#", text)).rstrip()
 
 
-def beginning(called):
-    at = BEGINNING.search(called, 20)
-    return called[:at.start()] if at else called
+def beginning(called): return called[:SAME]
 
 
 def pairs(one, other, key):

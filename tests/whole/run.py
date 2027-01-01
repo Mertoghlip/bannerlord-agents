@@ -74,10 +74,10 @@ class Running:
 
 def judge(name, text, code, hung):
     """What a part's lines, its last one and its exit code say together."""
-    lines = text.rstrip().splitlines()
+    lines = text.rstrip().split("\n")
     found = [(ok, t) for ok, t in compare.checks(text)]
     passed, failed = sum(ok for ok, _ in found), [t for ok, t in found if not ok]
-    last = LAST.match(lines[-1]) if lines else None
+    last = LAST.match(lines[-1].rstrip("\r"))
     why = what = None
     if hung is not None: why, what = "stopped after %g s" % hung, "hung"
     elif not last or last[1] != name: why, what = "broke off without its last line", "broke off"

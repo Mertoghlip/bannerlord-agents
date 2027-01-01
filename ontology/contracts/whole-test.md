@@ -112,7 +112,7 @@ Held back by: cores 41 s, the last parts 20 s (front-talk.2), parts that run alo
 `--way both` ends with the comparison; `python -I tests/whole/compare.py <old output> <whole.txt>` makes it from two files.
 
 - A check's name is its text with every run of digits (also with points or commas between them) put as `#`, every folder below a TEMP as `<temp>`, and every letter outside ASCII as `?`.
-- First the same names are taken off both sides, as often as they stand there. What is left is matched by its beginning, up to the first ` (` or `: ` after twenty letters: the same check with other words in it. What is still left is missing or new.
+- First the same names are taken off both sides, as often as they stand there. What is left is matched by its first 60 letters (all of them when it has fewer): the same check with other words in it. What is still left is missing or new.
 - It prints `BOTH WAYS AGREE: 27690 checks, 2 of them failed in both` or `BOTH WAYS DON'T AGREE`, and then, each with its lines, `only in the old way`, `only in the parts`, `failed only in the old way`, `failed only in the parts`. Same checks with other words are listed under `the same with other words` and don't count against it.
 
 ## 5. What the chats call

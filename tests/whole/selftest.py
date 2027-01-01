@@ -112,12 +112,15 @@ def room():
 
 
 def names():
-    old = "  pass: the first look took 12.5 ms\n  pass: 3 pokes, got 3\n  FAIL: a wall at Ashúrz (4 men)\n  pass: what it says of a lord who is gone: Bolg left\nALL\n"
-    new = "  FAIL: a wall at Ash\u00farz (9 men)\n  pass: 7 pokes, got 7\n  pass: the first look took 3 ms\n  pass: what it says of a lord who is gone: nothing at all\nPART x: 3 passed, 1 failed, 0.1 s\n"
+    old = "  pass: the first look took 12.5 ms\n  pass: 3 pokes, got 3\n  FAIL: a wall at Ashúrz (4 men)\n  pass: memory.report-waits: what it says of a lord who is gone when a report is asked for: Bolg left\nALL\n"
+    new = "  FAIL: a wall at Ash\u00farz (9 men)\n  pass: 7 pokes, got 7\n  pass: the first look took 3 ms\n  pass: memory.report-waits: what it says of a lord who is gone when a report is asked for: nothing at all\nPART x: 3 passed, 1 failed, 0.1 s\n"
     c = compare.Comparison(old, new)
     check(c.agree and len(c.words) == 1 and len(c.failed_both) == 1, "other numbers and other words behind the beginning are the same check")
     c = compare.Comparison(old, new.replace("  pass: 7 pokes, got 7\n", "") + "  pass: something nobody knew\n")
     check(not c.agree and c.only_old == ["3 pokes, got 3"] and c.only_parts == ["something nobody knew"], "a missing check and a new one are named")
+    c = compare.Comparison("  pass: memory.report-waits: the first thing\n", "  pass: memory.report-waits: another thing\n")
+    check(not c.agree and not c.words, "two checks of one rule are not the same check")
+    check(len(list(compare.checks("  pass: a\x0b  pass: b\u2028c\r\n  FAIL: d\n"))) == 2, "only the end of a line ends a check")
     check(compare.Comparison(old, new.replace("FAIL", "pass")).failed_old == ["a wall at Ashúrz (4 men)"], "one that fails only in one way is named")
     check(not compare.Comparison("", "").agree, "nothing agrees with nothing")
 
