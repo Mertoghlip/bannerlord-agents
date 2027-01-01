@@ -490,3 +490,239 @@
   uses: [mods.new-men-nobody]
   because: [mods.new-men-storm]
   note: "Settled by the chat for my own game on Dec 30, 2026; the command center reads my words the same way: without a man inside there is no perimeter left to break. The game calls a side beaten after four seconds without a standing man (BattleEndLogic), even with thousands waiting."
+- id: mods.follow-me
+  kind: decision
+  says: On "follow me" my bodyguards ride in two wings, on the left and right behind me, with an open lane between them. None is held to the pace of the group, and whoever is in my way makes way.
+  note: "My words, Jan 1, 2027, on the plan with four choices (wings, 7 m, making way, bodyguards only): \"I like the follow plan, the chat can build it.\" And before it: \"when I tell my cavalry or my bodyguards to follow me, I always end up running into them and it feels like they simply can't go as fast as I do even though they have the same horse and riding skills.\""
+- id: mods.follow-game-ahead
+  kind: fact
+  says: While I ride, the game puts the places of riders on "follow me" two seconds of my riding ahead of me, and their line turns with me at once. While I stand they lie behind me.
+  known_from: read
+  where: MovementOrder.GetPositionAuxFollow, FacingOrder; recordings of Dec 27 and 28, 2026
+  version: 1.4.8
+- id: mods.follow-game-pace
+  kind: fact
+  says: The game holds a line on "follow me" to four fifths of its riders' average top speed, and whoever is ahead of his place in the group lower still. Nothing holds me.
+  known_from: read
+  where: ArrangementOrder, Formation.CacheMovementSpeedOfUnits, HumanAIComponent.GetDesiredSpeedInFormation; recorded on Jan 1, 2027, 04:12 (18.7 and 11.7 m/s)
+  version: 1.4.8
+- id: mods.follow-when
+  kind: rule
+  says: It acts only for my own bodyguards, only on "follow me" with me as the one followed, and only while I and the man both ride; not while the armies are set up. Any other order, a dismount, my fall or an error ends it at once, and the game's rules hold.
+  because: [mods.follow-me]
+- id: mods.follow-storm
+  kind: rule
+  says: In a storm of a castle or town it does nothing, for either side. In a sally, at a siege camp and in the open it acts.
+  because: [mods.follow-me]
+  note: Settled while building, Jan 1, 2027. On and between walls there is no room for wings.
+- id: mods.follow-others
+  kind: rule
+  says: All other riders on "follow me" stay with the game's own places. Of them, whoever is behind his place in the group rides at his own full speed, as before.
+  because: [mods.follow-me]
+- id: mods.follow-places
+  kind: rule
+  says: Half of them ride on my left and half on my right, in rows one behind the other. The nearest row is as far behind me as the setting says, and no place lies in my lane. When men fall, the gaps are closed once nobody is in a fight.
+  uses: [mods.follow-back, mods.follow-lane]
+  because: [mods.follow-me, mods.follow-game-ahead]
+- id: mods.follow-front
+  kind: rule
+  says: What is behind me goes by the way I ride. When I stand or back my horse, it is the way I rode last, also when nobody followed me then. Before I have ridden at all it is the way I look as they begin to follow.
+  uses: [mods.follow-still]
+  because: [mods.follow-me]
+- id: mods.follow-turn
+  kind: rule
+  says: When I turn, the wings swing round with me at a limited pace. Until they are round a place may lie in front of me, but never in my lane.
+  uses: [mods.follow-turn-pace, mods.follow-lane]
+  because: [mods.follow-me]
+- id: mods.follow-sides
+  kind: rule
+  says: The two wings change sides with each other when that is clearly the shorter way for all of them together. While one of them is in a fight, nobody changes his wing or his row.
+  uses: [mods.follow-fight]
+  because: [mods.follow-me]
+- id: mods.follow-lane
+  kind: term
+  says: "My lane: the strip in front of me that I ride over in the next moments at my speed of now, as wide as the setting says, with me in its middle. When I stand I have none."
+  uses: [mods.follow-lane-width, mods.follow-lane-time, mods.follow-still]
+- id: mods.follow-way
+  kind: rule
+  says: Whoever is in my lane rides out of it to the nearer side. If the ground has no room there, to the other side; if neither has room, on ahead of me; and if there is no ground there either, to his place. Who is in a fight isn't told to make way.
+  uses: [mods.follow-lane, mods.follow-fight]
+  because: [mods.follow-me]
+- id: mods.follow-speed
+  kind: rule
+  says: A rider behind his place rides as fast as he can and still be down to my speed there. Ahead of it he rides slower than I until he has fallen back. When I stand or ride at a walk, each rides to his place at a pace of his own, from any side.
+  because: [mods.follow-me, mods.follow-game-pace]
+- id: mods.follow-ground
+  kind: rule
+  says: A place counts only if a horse can ride to it from me in a straight line, on walking ground inside the field. Whoever gets none rides behind me in file, on the way I came or straight on from its beginning, else he stays where he is.
+  uses: [mods.follow-ground-wait]
+  because: [mods.follow-me]
+  note: Settled while building, Jan 1, 2027. Where I have just ridden a horse can ride, also over a bridge, through a ford or a gate.
+- id: mods.follow-fight
+  kind: term
+  says: A bodyguard is in a fight while an enemy is as near to him as the setting says, or nearer, and not on another level.
+  uses: [mods.follow-fight-near]
+- id: mods.follow-fight-stay
+  kind: rule
+  says: While I ride on, a bodyguard in a fight keeps to his place in his wing like all the others. Only while I stand or ride at a walk may he stay with the enemy he fights.
+  uses: [mods.follow-fight, mods.follow-still]
+  because: [mods.follow-me]
+  note: Settled while building, Jan 1, 2027. Falling behind is what I complained about; near an enemy the game would leave him far behind me.
+- id: mods.follow-switch
+  kind: rule
+  says: One word in a settings file, or a word in the console, switches it on or off at once, also in the middle of a battle. It is on when nothing is said. The log tells each change, and after a battle what it did and what it cost.
+  because: [mods.follow-me]
+- id: mods.follow-error
+  kind: rule
+  says: An error of its own ends it for that battle, with one entry in the log. The bodyguards then follow by the game's own rules.
+  because: [mods.follow-me]
+- id: mods.follow-list
+  kind: rule
+  says: While I or a bodyguard ride, a list beside the log gets a line a second for each of them, with his speed, his limit, what his horse could do, and how far he is from his place and from me.
+  because: [mods.follow-me]
+- id: mods.follow-back
+  kind: setting
+  says: How far behind me the nearest row of a wing rides.
+  value: 7
+  min: 3
+  max: 30
+  unit: metres
+  note: My choice of Jan 1, 2027 (4, 7 or 12).
+- id: mods.follow-lane-width
+  kind: setting
+  says: How wide my lane is.
+  value: 8
+  min: 4
+  max: 20
+  unit: metres
+- id: mods.follow-lane-time
+  kind: setting
+  says: How long ahead my lane reaches, at my speed of now.
+  value: 2
+  min: 0.5
+  max: 5
+  unit: seconds
+- id: mods.follow-fight-near
+  kind: setting
+  says: From this distance on an enemy makes it a fight.
+  value: 8
+  min: 2
+  max: 30
+  unit: metres
+- id: mods.follow-turn-pace
+  kind: setting
+  says: How fast the wings swing round with me at most.
+  value: 180
+  min: 45
+  max: 720
+  unit: degrees a second
+  note: The plan says "within about a second"; this is half a circle in one.
+- id: mods.follow-ground-wait
+  kind: setting
+  says: So long a bodyguard whose place the ground refuses keeps the point he had last, before he rides in file.
+  value: 0.5
+  min: 0
+  max: 3
+  unit: seconds
+  note: Settled while building, Jan 1, 2027. A rock between us for a moment would else send him into file and back.
+- id: mods.follow-still
+  kind: setting
+  says: Slower than this I count as standing.
+  value: 1.5
+  min: 0.5
+  max: 4
+  unit: metres a second
+- id: mods.push-shared
+  kind: fact
+  says: Two soldiers who touch are both moved apart, the lighter one farther. How many stand behind a man doesn't count by itself, only through those who touch each other.
+  known_from: read
+  where: "The engine at +0x68d94f, +0x68db81 (one divided by each body's mass) and +0x622460 (mass: weight of the creature by its size, plus armour and weapons, for a mount its rider too)"
+  version: 1.4.8
+- id: mods.push-strength
+  kind: fact
+  says: "Between enemies the engine also weighs how fast each man himself walks: one who presses slowly counts more than one who stands, one who runs counts less. Whoever counts more gives way less than half as far."
+  known_from: read
+  where: "The engine at +0x6730af (the value from his own speed: 1.0 standing, up to 2.25 at 0.7 m/s, 0.75 above 1 m/s) and +0x68e1dd (0.43 for the stronger one, differences up to 0.001 ignored)"
+  version: 1.4.8
+- id: mods.push-number
+  kind: fact
+  says: One number of the engine says how much a slow press counts. It is read afresh for every man on foot at every step, and nothing else uses it. The game's own call for changing it does nothing.
+  known_from: read
+  where: "The engine at +0xDAA1AC, entry 71 of its list: humanoid_collision_resistance_multiplier_sp, 5 in native_parameters.xml; read only at +0x6730c1. The empty call is override_native_parameter, +0x47bd0"
+  version: 1.4.8
+- id: mods.push-friends
+  kind: fact
+  says: Among friends whoever I lead, on foot or mounted, shoves the others aside and loses no speed by it. A rider led by the game's AI normally doesn't shove back.
+  known_from: read
+  where: The engine at +0x67cb90 (who shoves), +0x68e1a1 (the shares) and +0x67dbc0 (who loses speed)
+  version: 1.4.8
+- id: mods.push-holds
+  kind: rule
+  says: In a battle a man on foot who stands counts as much against an enemy as one who presses slowly. One who runs in still counts less than the man who stands, and of two who run the slower one counts more. It holds for both sides alike.
+  uses: [mods.push-number, mods.push-press]
+  because: [mods.push-strength]
+  note: "My yes on Jan 1, 2027: \"Lets do it that way, build, install, and enable the standing-soldier fix as well before restarting my game.\" Read from the engine's code and tried on a copy of the engine, not proven in a battle. The price: the enemy's standing lines give way less to my men too. Two more things change with it: of two men who run at each other the slower one is the stronger (between about 1.1 and 2.9 m/s; before, both counted the same), and a man who presses against a horse at a gallop gives way 97% instead of 85%, as a standing man does already."
+- id: mods.push-holds-safe
+  kind: rule
+  says: The engine's number is changed only in field battles, storms and sallies, and only when the engine is the one I read and holds the game's own number. Otherwise everything stays as it is. In a battle the log then says why.
+  uses: [mods.push-holds]
+  because: [mods.push-number]
+  note: "My yes on Jan 1, 2027: \"Lets do it that way, build, install, and enable the standing-soldier fix as well before restarting my game.\" Read from the engine's code and tried on a copy of the engine, not proven in a battle. Not in towns, taverns, talks, hideouts, arenas or on ships."
+- id: mods.push-holds-switch
+  kind: rule
+  says: I can switch it on and off while I play, or let it change by turns for a test; it begins with the test. Switched off, before its file could be read, and after each battle, the game's own number is back. Each change stands in the log.
+  uses: [mods.push-holds, mods.push-test-turn]
+  note: "My yes on Jan 1, 2027: \"Lets do it that way, build, install, and enable the standing-soldier fix as well before restarting my game.\" Read from the engine's code and tried on a copy of the engine, not proven in a battle. The file is push_holds.txt (on, off, test); in the console tfaomfix.push_holds. A file that can't be read in the middle of a battle changes nothing: what held goes on."
+- id: mods.push-watch
+  kind: rule
+  says: Once a second of a battle a list says, for each formation on foot with enemies close before it, how fast the men of its front want to walk, how far they are from their places, and whether the change was on.
+  uses: [mods.push-watch-near, mods.push-watch-men, mods.push-slow-from, mods.push-slow-to]
+  because: [mods.push-strength]
+  note: "My yes on Jan 1, 2027: \"Lets do it that way, build, install, and enable the standing-soldier fix as well before restarting my game.\" Read from the engine's code and tried on a copy of the engine, not proven in a battle. The file push_<date>_<time>.csv beside the log. The battle chat reads it together with its recordings. Who charges has no place of his own; his speed is counted all the same. Who rides in a formation on foot isn't counted."
+- id: mods.push-press
+  kind: setting
+  says: How much a slow press counts. At the game's own five it beats the man who stands; this small it doesn't, and whoever runs in still counts less.
+  value: 0.0035
+  min: 0
+  max: 5
+  note: "My yes on Jan 1, 2027: \"Lets do it that way, build, install, and enable the standing-soldier fix as well before restarting my game.\" Read from the engine's code and tried on a copy of the engine, not proven in a battle. Zero would take away what a standing man has over one who runs in; below zero runners would count far too much. The engine ignores differences up to 0.001."
+- id: mods.push-test-turn
+  kind: setting
+  says: In a test the change is on and off by turns, each so long.
+  value: 60
+  min: 10
+  max: 600
+  unit: seconds
+  note: "My yes on Jan 1, 2027: \"Lets do it that way, build, install, and enable the standing-soldier fix as well before restarting my game.\" Read from the engine's code and tried on a copy of the engine, not proven in a battle."
+- id: mods.push-watch-near
+  kind: setting
+  says: A formation is on the list while an enemy is nearer than this to its front.
+  value: 10
+  min: 1
+  max: 50
+  unit: metres
+  note: "My yes on Jan 1, 2027: \"Lets do it that way, build, install, and enable the standing-soldier fix as well before restarting my game.\" Read from the engine's code and tried on a copy of the engine, not proven in a battle. And no more than three metres higher or lower."
+- id: mods.push-watch-men
+  kind: setting
+  says: At most so many men of a formation's front are looked at each second.
+  value: 30
+  min: 1
+  max: 200
+  unit: men
+  note: "My yes on Jan 1, 2027: \"Lets do it that way, build, install, and enable the standing-soldier fix as well before restarting my game.\" Read from the engine's code and tried on a copy of the engine, not proven in a battle."
+- id: mods.push-slow-from
+  kind: setting
+  says: Below this speed of his own a man counts as standing in the list.
+  value: 0.3
+  min: 0
+  max: 5
+  unit: metres a second
+  note: "My yes on Jan 1, 2027: \"Lets do it that way, build, install, and enable the standing-soldier fix as well before restarting my game.\" Read from the engine's code and tried on a copy of the engine, not proven in a battle."
+- id: mods.push-slow-to
+  kind: setting
+  says: Up to this speed of his own a man counts as pressing in the list, above it as running.
+  value: 1.1
+  min: 0
+  max: 5
+  unit: metres a second
+  note: "My yes on Jan 1, 2027: \"Lets do it that way, build, install, and enable the standing-soldier fix as well before restarting my game.\" Read from the engine's code and tried on a copy of the engine, not proven in a battle."
