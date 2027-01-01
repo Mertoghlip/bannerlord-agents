@@ -49,7 +49,7 @@ namespace SmokeTest
                 Check(got == NotMine, "battle-retreat.made: mine broke while it ran, and the battle is declared won for it: no retreat (" + Q(got) + ")");
                 got = BattleSaved.NotMade(null, true, true, true, true);
                 Check(got == Storm, "battle-retreat.storm-saves: a storm called off stays the game's own business (" + Q(got) + ")");
-                got = BattleSaved.NotMade(BattleRetreat.Not("sally from a besieged place", "attacker", false), false, true, true, true);
+                got = BattleSaved.NotMade(BattleRetreat.Not("sally from a besieged place", "attacker", false, true), false, true, true, true);
                 Check(got == BattleRetreat.WithAGarrison, "battle-retreat.with-garrison: a garrison fought beside it: none is made, and the reason is that (" + Q(got) + ")");
                 got = BattleSaved.NotMade(InTheOpen, false, true, true, true);
                 Check(got == InTheOpen, "battle-retreat.open-to-the-death: it defended in the open: none is made, whatever its men did (" + Q(got) + ")");
