@@ -112,7 +112,7 @@
   note: "Settled by the battle agent's chat on Dec 30, 2026, with the command center: the two contradict each other, and nobody could say in the fight which of them was meant."
 - id: battle-word.no-retreat-there
   kind: rule
-  says: Where a battle allows no retreat, losses in a word don't hold. The commander is told so with the word and isn't woken for them, and the report tells its realm's agent.
+  says: Where a battle allows no retreat, no word brings one. Losses in it don't hold and wake nobody, nor does a text count that says to draw off. The commander reads that with the word, and its realm's agent in the report.
   uses: [battle-word.losses, battle-retreat.where-allowed, battle-report.word-kept]
   note: Settled by the battle agent's chat on Dec 30, 2026, with the command center.
 - id: battle-word.refused

@@ -12,7 +12,7 @@
   version: 1.4.8
 - id: battle-attack.told
   kind: rule
-  says: "As the attacker the agent is told so at the start and in each later conversation: I needn't come to it, waiting takes no field, it attacks or retreats, and what it does before an attack is there to prepare one."
+  says: "As the attacker the agent is told so at the start and in each later conversation: I needn't come to it, waiting takes no field, it attacks or, where it may, retreats, and what it does before an attack is there to prepare one."
   uses: [battle-attack.or-retreat, battle-retreat.told-at-start]
   note: "Gathering men, falling back and shooting are allowed as preparation. It is told facts and the rule, no advice."
 - id: battle-attack.not-known

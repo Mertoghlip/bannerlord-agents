@@ -20,6 +20,26 @@
   where: PlayerEncounter.ContinueBattle, MapEvent.FinishBattleAndKeepSiegeEvent; the storms of Sirannon and Gwígar, Dec 27, 2026
   version: 1.4.8
   note: "Sirannon: 7,488 men, 3,887 fell, 2,327 ran, 1,269 never came in. The next battle began with 3,667. That the wounded and the lords stay is only read."
+- id: battle-retreat.storm-lost
+  kind: fact
+  says: When a storm is lost with nobody healthy left, the army is gone from the map and the siege is over. The fallen and those who ran in panic are gone, the wounded are prisoners, the lords are caught or get away without a party.
+  known_from: seen
+  where: PlayerEncounter (after the battle), MapEvent.CaptureDefeatedPartyMembers, MapEventSide; the storm of Erebor, Jan 1, 2027
+  version: 1.4.8
+  note: "Erebor: 4,951 fell, 14 parties were destroyed, the siege ended, 7 of 14 lords were caught. What becomes of men who panic is only read, no storm has ended that way. The wounded are also those who were hurt before the storm."
+- id: battle-retreat.storm-lost-others
+  kind: fact
+  says: When a storm is lost while men of the stormers never came in, these stay, with the lords and the wounded, and the siege goes on with them.
+  known_from: read
+  where: PlayerEncounter.ContinueBattle, MapEvent.FinishBattleAndKeepSiegeEvent
+  version: 1.4.8
+- id: battle-retreat.nobody-stands
+  kind: fact
+  says: When for some seconds no man of a side is on the field except those who run, the game counts that side as retreating, also with men still to come. It never takes that back, and the battle ends.
+  known_from: read
+  where: BattleEndLogic.CheckIsEnemySideRetreatingOrOneSideDepleted
+  version: 1.4.8
+  note: "The seconds are the time between two looks for new men and 3 more."
 - id: battle-retreat.broke-lost
   kind: fact
   says: A man who has lost all heart and runs off the field is struck from his party for good. One who runs on an order, with heart left, stays in it.
@@ -72,12 +92,16 @@
   uses: [battle-retreat.two-kinds, battle-attack.or-retreat]
   because: [battle-retreat.army-gone]
   note: "My answer, Dec 28, 2026, in the command center's chat, to the question: \"Do you want battles in the open fought to the death, or should the enemy be able to retreat there?\": \"Should be to the death. Once the build is done, save the test and launch my game.\" My words of Dec 30 changed that for the attacker: \"It should know that when it is the aggressor, it should either attack and try to take the field or retreat.\""
+- id: battle-retreat.storm-to-the-death
+  kind: decision
+  says: When the enemy's agent storms a castle or town that I defend, it may not retreat and can't. The storm is fought to the end.
+  note: "My words, Jan 2, 2027, in the command center's chat: \"please make it so that in battles where the agent is storming a castle, it is no longer able to nor allowed to retreat.\" A town counts like a castle. Until then a storm was one of the battles that allowed a retreat."
 - id: battle-retreat.where-allowed
   kind: rule
-  says: "The agent may retreat when it storms a castle or town, and when its army attacks me in the open: in the field, at a bridge or ford, at a village, or at my siege camp from outside. Every other battle it commands is a fight to the death."
+  says: "The agent may retreat only when its army attacks me in the open: in the field, at a bridge or ford, at a village, or at my siege camp from outside. Every other battle it commands is a fight to the death."
   uses: [battle-retreat.two-kinds, battle-retreat.open-to-the-death, battle-siege.to-the-death, battle-attack.or-retreat]
-  because: [battle-retreat.army-gone, battle-retreat.storm-saves, battle-retreat.own-retreat]
-  note: "To the death: when it defends, in the open or on its own walls, and in every sally, whichever side comes out."
+  because: [battle-retreat.storm-to-the-death, battle-retreat.army-gone, battle-retreat.own-retreat]
+  note: "To the death: when it storms a castle or town, when it defends, in the open or on its own walls, and in every sally, whichever side comes out."
 - id: battle-retreat.with-garrison
   kind: rule
   says: When a garrison fights beside the army that comes to relieve it, there is no retreat for either. The agent is told why.
@@ -86,7 +110,7 @@
   note: Settled by the battle agent's chat on Dec 30, 2026, on a word of the command center. The game would let the place fall through the retreat.
 - id: battle-retreat.none-there
   kind: rule
-  says: "In a fight to the death in the open the same holds as for a stormed garrison: 'retreat' is neither offered nor accepted, a next order that gives it is left out, and a written order with such a step can't be started."
+  says: "In every fight to the death the same holds as for a stormed garrison: 'retreat' is neither offered nor accepted, a next order that gives it is left out, and a written order with such a step can't be started. Men who panic still run by themselves."
   uses: [battle-retreat.where-allowed, battle-siege.no-retreat-there]
 - id: battle-retreat.told-at-start
   kind: rule
@@ -227,5 +251,6 @@
   because: [battle-retreat.army-gone]
 - id: battle-retreat.notes-mended
   kind: rule
-  says: "Where the agent's own notes hold an older rule to be true, they are put right from outside, marked as such: that battles in the open are always to the death, or that an attacker does best to wait for me."
+  says: "Where the agent's own notes hold an older rule to be true, they are put right from outside, marked as such: that battles in the open are always to the death, that an attacker does best to wait for me, or that an army can retreat from a storm."
   uses: [battle-retreat.where-allowed, battle-attack.or-retreat, battle-after.lessons-mended]
+  because: [battle-retreat.storm-to-the-death]

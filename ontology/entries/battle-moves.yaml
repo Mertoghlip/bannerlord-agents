@@ -30,6 +30,13 @@
   known_from: read
   where: MovementOrder.GetPositionAux
   version: 1.4.8
+- id: battle-moves.fall-back-flight
+  kind: fact
+  says: When the point a falling-back formation makes for lies outside the field, the game sends all its men off the field. They count as men who ran on an order.
+  known_from: read
+  where: MovementOrder.TickOccasionally, MovementOrder.RetreatAux
+  version: 1.4.8
+  note: "The point lies 7 m behind the middle of its men. Not seen in a battle yet."
 - id: battle-moves.stop
   kind: fact
   says: "Stop: every man stands where he is at that moment, without forming up."

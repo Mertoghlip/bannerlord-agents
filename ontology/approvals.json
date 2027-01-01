@@ -181,8 +181,8 @@
  },
  "battle-attack.told": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "486508883de1a197"
+  "on": "2027-01-02",
+  "text": "b62d2073effa928b"
  },
  "battle-attack.told-again": {
   "by": "battle-agent",
@@ -1123,6 +1123,11 @@
   "by": "command-center",
   "on": "2026-12-25",
   "text": "2573f68122253258"
+ },
+ "battle-moves.fall-back-flight": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "e24b7152c9c5fbfa"
  },
  "battle-moves.follow": {
   "by": "command-center",
@@ -2359,15 +2364,20 @@
   "on": "2026-12-28",
   "text": "7dcada5bc34e5de6"
  },
+ "battle-retreat.nobody-stands": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "be8ddd0344698de6"
+ },
  "battle-retreat.none-there": {
   "by": "battle-agent",
-  "on": "2026-12-28",
-  "text": "8220d7337de4856a"
+  "on": "2027-01-02",
+  "text": "4b13bc0362655a59"
  },
  "battle-retreat.notes-mended": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "ec59c4a9136de918"
+  "on": "2027-01-02",
+  "text": "59251870c66c3438"
  },
  "battle-retreat.open-to-the-death": {
   "by": "battle-agent",
@@ -2434,10 +2444,25 @@
   "on": "2026-12-28",
   "text": "b9279e182036cbe5"
  },
+ "battle-retreat.storm-lost": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "1e4993e82c088df3"
+ },
+ "battle-retreat.storm-lost-others": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "de604dfc1fcaf9be"
+ },
  "battle-retreat.storm-saves": {
   "by": "battle-agent",
   "on": "2026-12-28",
   "text": "1937572905981c01"
+ },
+ "battle-retreat.storm-to-the-death": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "f317477dcee4ec3e"
  },
  "battle-retreat.told-after": {
   "by": "battle-agent",
@@ -2461,8 +2486,8 @@
  },
  "battle-retreat.where-allowed": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "a01ccd747ab52003"
+  "on": "2027-01-02",
+  "text": "8a1f84eb14490796"
  },
  "battle-retreat.with-garrison": {
   "by": "battle-agent",
@@ -3714,6 +3739,11 @@
   "on": "2026-12-26",
   "text": "950722efbf8f444b"
  },
+ "battle-siege.next-men-go-on": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "22d7cd0d48f97c56"
+ },
  "battle-siege.no-hurry": {
   "by": "battle-agent",
   "on": "2026-12-26",
@@ -3728,6 +3758,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "e240812afc6131d9"
+ },
+ "battle-siege.nobody-gives-up": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "05fa19d027d845f5"
  },
  "battle-siege.off-at-first": {
   "by": "battle-agent",
@@ -3848,6 +3883,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "2b9e945c5208d27a"
+ },
+ "battle-siege.stops-at-the-edge": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "d470d0e6814f4169"
  },
  "battle-siege.storm-charge": {
   "by": "battle-agent",
@@ -4551,8 +4591,8 @@
  },
  "battle-word.no-retreat-there": {
   "by": "battle-agent",
-  "on": "2026-12-30",
-  "text": "05e6ca5328871f84"
+  "on": "2027-01-02",
+  "text": "8d82dd13dc949c44"
  },
  "battle-word.nobody-waits": {
   "by": "battle-agent",
