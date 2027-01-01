@@ -44,6 +44,8 @@ namespace BattleTests
                 Program.Part("battle-picture.crossing-detour: a way round", WayRound);
                 Program.Part("contract battle-crossings 1: no crossings", NoCrossings);
                 Program.Part("battle-picture.crossings-most: which are told, and in what order", InOrder);
+                Program.Part("contract battle-crossings 1: all of them are gone into", AllOfThem);
+                Program.Part("battle-picture.crossing-time: how long it may take", InTime);
                 Program.Part("battle-picture.crossing-place: near and far", NearAndFar);
                 Program.Part("contract battle-crossings 1: near, where nobody gets there", NearWhenNobodyGetsThere);
                 Program.Part("contract battle-crossings 1: ground that can't be reached", CutOff);
@@ -56,9 +58,12 @@ namespace BattleTests
                     Program.Part("battle-picture.crossing-room: not known, " + side, () => NotKnown(side));
                     Program.Part("battle-picture.crossing-room: once for a battle, " + side, () => Once(side));
                 }
+                Program.Part("battle-picture.crossing-room: my lieutenant's, while the battle loads", WhileItLoads);
+                Program.Part("battle-picture.crossing-measured: ground that is shut", ShutGround);
                 Program.Part("battle-picture.crossing-room: what the game is handed", ForTheGame);
                 Program.Part("contract battle-crossings 2: the settings", TheSettings);
                 Program.Part("battle-picture.crossing-drawn: the picture", Drawn);
+                Program.Part("battle-picture.crossing-drawn: a picture of a part of the field", DrawnInPart);
             }
             finally
             {
@@ -108,12 +113,14 @@ namespace BattleTests
             }
 
             /// <summary>What was found, or null and why.</summary>
+            /// <summary>The longest it may take; 0: no limit.</summary>
+            public double Seconds;
             public FieldCrossings Find(out string threw)
             {
                 threw = null;
                 Lay();
                 double[] s = Map(Start[0], Start[1]), a = { Ahead[0] * Cos - Ahead[1] * Sin, Ahead[0] * Sin + Ahead[1] * Cos };
-                try { return FieldCrossings.Find(Walk, Nx, Ny, X0, Y0, Step, Edge.ToList(), s, a, Narrow, Rocks, Detour, Most); }
+                try { return FieldCrossings.Find(Walk, Nx, Ny, X0, Y0, Step, Edge.ToList(), s, a, Narrow, Rocks, Detour, Most, Seconds); }
                 catch (Exception x) { threw = "it threw " + x.GetType().Name + ": " + x.Message; return null; }
             }
 
@@ -212,6 +219,7 @@ namespace BattleTests
             Holds(r?.Told != null, "it gives a result");
             if (r?.Told == null) return new FieldCrossings { Told = new List<FieldCrossing>() };
             Holds(r.Told.Count <= f.Most && r.LeftOut >= 0 && (r.LeftOut == 0 || r.Told.Count == f.Most), "at most `most` are told, and some are left out only when that many are told");
+            Holds(r.Ways >= r.Told.Count + r.LeftOut && r.Took >= 0 && r.Took < 120, "it says how many narrow ways it went into, no fewer than count, and how long that took");
             string[] names = r.Told.Select(c => c.Name).ToArray();
             Holds(names.SequenceEqual(Enumerable.Range(1, names.Length).Select(i => "crossing " + i)), "they are numbered from 1 in their order");
             double a = Math.Sqrt(f.Ahead[0] * f.Ahead[0] + f.Ahead[1] * f.Ahead[1]), before = -1;
@@ -663,6 +671,44 @@ namespace BattleTests
                 }
         }
 
+        /// <summary>However many there are, each is gone into: what is told of the others and of a way round goes by all of them.</summary>
+        private static void AllOfThem()
+        {
+            double[] at = Enumerable.Range(0, 30).Select(i => -377.0 + 26 * i).ToArray();
+            var f = new Field { Half = 410, Start = new[] { 20.0, 4 }, Open = River(140, 180, at.Select(v => (v, 6.0)).ToArray()) };
+            FieldCrossings r = Look(f, "thirty bridges over one river");
+            Check(r.Told.Count == 5 && r.LeftOut == 25 && r.Ways >= 30 && r.Told.All(c => c.Others.Count == 4 && c.OthersLeftOut == 25 && !c.Only && c.Round == null), "contract battle-crossings 1, all of them: of thirty bridges five are told and twenty-five counted, and none of them is called the only way" + End(f, r, null));
+            // the only other way leads over one that isn't told: that is no way round
+            f = new Field { Most = 1, Open = River(140, 180, (10, 8), (-110, 8)) };
+            r = Look(f, "two bridges, one of them told");
+            Check(r.Told.Count == 1 && r.LeftOut == 1 && r.Told[0].OthersLeftOut == 1 && r.Told[0].Round == null && !r.Told[0].Only, "contract battle-crossings 1, all of them: a way over a crossing that isn't told is counted as such, and is no way round" + End(f, r, null));
+        }
+
+        /// <summary>A search that runs out of time tells nothing at all; nothing else ever does.</summary>
+        private static void InTime()
+        {
+            var rnd = new Random(20270104);
+            double[] at = Enumerable.Range(0, 12).Select(i => -440.0 + 80 * i).ToArray();
+            var rocks = Enumerable.Range(0, 150).Select(_ => (rnd.Next(2) == 0 ? 30.0 + rnd.Next(400) : 560.0 + rnd.Next(400), (double)rnd.Next(-470, 470), 4.0 + rnd.Next(30), 4.0 + rnd.Next(30))).ToArray();
+            Func<double, double, bool> river = River(470, 510, at.Select(v => (v, 9.0)).ToArray());
+            // the rocks are laid out once: each point asks only those of its own row
+            var rows = Enumerable.Range(-60, 121).ToDictionary(k => k, k => rocks.Where(q => Math.Abs(q.Item2 - 10 * k) <= q.Item4 / 2 + 11).ToArray());
+            bool Open(double u, double v) => river(u, v) && !(rows.TryGetValue((int)Math.Round(v / 10), out var near) && near.Any(q => Math.Abs(u - q.Item1) < q.Item3 / 2 && Math.Abs(v - q.Item2) < q.Item4 / 2));
+            Field Large(double seconds) => new Field { Length = 980, Half = 490, Turn = 17, Most = 20, Start = new[] { 60.0, 5 }, Open = Open, Seconds = seconds };
+            Field f = Large(10);
+            FieldCrossings r = f.Find(out string threw);
+            Check(threw == null && r?.Told != null, "battle-picture.crossing-time: a field of a kilometre each way with twelve bridges and a hundred and fifty rocks is measured within the ten seconds it may take (" + (threw ?? (r == null ? "it ran out" : N(r.Took) + " s, " + r.Ways + " ways, " + (r.Told.Count + r.LeftOut) + " crossings")) + ")");
+            if (r?.Told != null) Check(at.All(v => r.Told.Any(c => Math.Abs(f.Own(c.Narrow)[1] - v) < 4)) || r.LeftOut > 0, "battle-picture.crossing-time: and no bridge is missing (" + r.Told.Count + " told, " + r.LeftOut + " more)");
+            f = Large(0.0001);
+            r = f.Find(out threw);
+            Check(threw == null && r == null, "battle-picture.crossing-time: with a ten-thousandth of a second it is given up, and nothing is told, no half a search either (" + (threw ?? (r == null ? "null" : (r.Told?.Count ?? 0) + " told")) + ")");
+            var small = new Field { Open = River(140, 170, (12, 9)) };
+            FieldCrossings free = small.Find(out _);
+            small.Seconds = 60;
+            FieldCrossings limited = small.Find(out _);
+            Check(free?.Told?.Count == 1 && limited?.Told?.Count == 1 && free.Told[0].Width == limited.Told[0].Width && free.Told[0].Length == limited.Told[0].Length, "contract battle-crossings 1: a limit that isn't reached changes nothing");
+        }
+
         private static void NearAndFar()
         {
             foreach ((string what, double[] start, bool other) in new[]
@@ -968,6 +1014,86 @@ namespace BattleTests
             Check(wrong == null, "battle-picture.crossing-room: the next battle is measured anew (" + (wrong == null ? "" : wrong + ": ") + Short1(Said(next)) + ")");
         }
 
+        private static JObject FieldFile(JObject ground) => new JObject { ["frame"] = Wake(1, "field", null)["frame"].DeepClone(), ["ground"] = ground.DeepClone() };
+        private static void LayField(Talking t, string text)
+        {
+            Directory.CreateDirectory(t.Folder);
+            string to = Path.Combine(t.Folder, "field.json");
+            File.WriteAllText(to + ".tmp", text);
+            File.Move(to + ".tmp", to, true);
+        }
+        private static bool Comes(Talking t, int ms)
+        {
+            var since = System.Diagnostics.Stopwatch.StartNew();
+            while (since.ElapsedMilliseconds < ms) { t.Room.Step(); if (Handed(t) != null) return true; System.Threading.Thread.Sleep(5); }
+            return Handed(t) != null;
+        }
+        private static string LogOf(Talking t) => string.Concat(Directory.GetFiles(t.Dir, "log*.txt", SearchOption.AllDirectories).Select(f => Js.ReadText(f) ?? ""));
+
+        /// <summary>He is asked nothing while the battle loads. The game writes the field down for his room, and it measures the crossings then, before I have said a word.</summary>
+        private static void WhileItLoads()
+        {
+            JObject ground = Land(Over(0, 144));
+            using (var t = new Talking("lieutenant"))
+            {
+                t.Ask(Wake(1, "opening", null));
+                int asked = t.Messages.Count;
+                Check(!Comes(t, 700), "contract battle-crossings 2: as long as the game hasn't written the field down nothing is measured");
+                LayField(t, FieldFile(ground).ToString());
+                bool came = Comes(t, 20000);
+                Check(came && Handed(t).Count == 1 && t.Messages.Count == asked, "battle-picture.crossing-room: both armies stand there and the game has written field.json: the crossings are measured and handed to the game, and nobody is asked for it (" + (came ? "there" : "not there") + ", " + (t.Messages.Count - asked) + " messages)");
+                if (!came) return;
+                string path = Path.Combine(t.Folder, Written);
+                File.SetLastWriteTimeUtc(path, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+                string m = t.Ask(Mine(2, ground)), wrong = WrongWords(Said(m), new[] { 144.0 }, new[] { Tail() }, null, false, Handed(t));
+                Check(wrong == null && File.GetLastWriteTimeUtc(path).Year == 2026 && File.GetLastWriteTimeUtc(path).Month == 1, "battle-picture.crossing-room: my first words bring what was measured then, and it isn't measured or written anew (" + (wrong == null ? "" : wrong + ": ") + Short1(Said(m)) + ")");
+                string log = LogOf(t), line = log.Split('\n').FirstOrDefault(l => l.Contains("the crossings of "))?.Trim();
+                Check(line != null && Regex.IsMatch(line, "the crossings of " + Regex.Escape(t.Battle) + @": crossing 1, \d+ m long, \d+ m wide at its narrowest; \d+ narrow ways? looked at in \d+(\.\d+)? s") && log.Split(new[] { "the crossings of " }, StringSplitOptions.None).Length == 2, "contract battle-crossings 2: the log has one line for it, in the contract's words (" + (line ?? "no such line") + ")");
+            }
+            // my words come while it measures: they wait for the end of it
+            using (var t = new Talking("lieutenant"))
+            {
+                t.Ask(Wake(1, "opening", null));
+                LayField(t, FieldFile(ground).ToString());
+                string m = t.Ask(Mine(2, ground));
+                Check(WrongWords(Said(m), new[] { 144.0 }, new[] { Tail() }, null, false, Handed(t)) == null, "contract battle-crossings 2: words that come while it measures wait for the end of it, and have the crossings (" + Short1(Said(m)) + ")");
+            }
+            // a file that can't be read, one of a field without a map, and one of a storm
+            using (var t = new Talking("lieutenant"))
+            {
+                t.Ask(Wake(1, "opening", null));
+                LayField(t, "{\"frame\": {\"x\": ");
+                string m = t.Ask(Mine(2, ground));
+                Check(WrongWords(Said(m), new[] { 144.0 }, new[] { Tail() }, null, false, Handed(t)) == null, "contract battle-crossings 2: field.json can't be read: they are measured with the first message that has the ground (" + Short1(Said(m)) + ")");
+            }
+            using (var t = new Talking("lieutenant"))
+            {
+                t.Ask(Wake(1, "opening", null));
+                LayField(t, FieldFile(Ground(null)).ToString());
+                Check(!Comes(t, 1500), "contract battle-crossings 2: a field without a map's files: nothing is known, and the game gets no file");
+            }
+        }
+
+        /// <summary>The ground is read as the map itself is: what the message names as shut can't be walked on, a bridge too.</summary>
+        private static void ShutGround()
+        {
+            JObject Bridge(params int[] shut)
+            {
+                var g = new SpotChecks.Mesh();
+                foreach ((double x0, double x1) in new[] { (10.0, 160.0), (192.0, 310.0) }) foreach ((double y0, double y1) in new[] { (10.0, 144.0), (144.0, 152.0), (152.0, 310.0) }) g.Quad(x0, y0, x1, y1, Rise(x0), Rise(x1));
+                g.Quad(160, 144, 192, 152, Rise(160), Rise(192), 7);
+                string folder = New("field");
+                new SpotChecks.Land { Height = (x, y) => Rise(x), Ground = g }.Write(folder);
+                JObject ground = Ground(folder);
+                foreach (JArray p in ground["points"]) p[2] = Rise((double)p[0]);
+                ground["closed"] = new JArray(shut.Cast<object>().ToArray());
+                return ground;
+            }
+            string open = First("enemy", Bridge(), out JArray file), shut = First("enemy", Bridge(7), out JArray none);
+            Check(WrongWords(Said(open), new[] { 144.0 }, new[] { Tail() }, null, false, file) == null, "this check's own map: a bridge of a group of its own, open: one crossing (" + Short1(Said(open)) + ")");
+            Check(Said(shut).SequenceEqual(new[] { None + " " + Unreached }) && none?.Count == 0, "contract battle-crossings 2: the same bridge, its ground named as shut: no crossing, and the other bank can't be reached (" + Short1(Said(shut)) + ")");
+        }
+
         private static void ForTheGame()
         {
             // the bridge's floor lies 6 m high, over ground of 3 to 4 m, with a ramp at either end
@@ -996,8 +1122,8 @@ namespace BattleTests
             foreach ((string whose, Settings fresh) in new[] { ("the enemy's", new Settings()), ("my lieutenant's", Role.For("lieutenant").Fresh()) })
             {
                 string text = fresh.Text();
-                string[] missing = new[] { "crossing_narrow = 40", "crossing_rocks = 30", "crossing_detour = 150", "crossings_most = 5" }.Where(s => !Regex.IsMatch(text, "(?m)^" + s.Replace(" = ", @"\s*=\s*") + @"(?![\d.])")).ToArray();
-                Check(missing.Length == 0, "contract battle-crossings 2: " + whose + " settings have the four numbers, as the entries give them (missing: " + Words(missing) + ")");
+                string[] missing = new[] { "crossing_narrow = 40", "crossing_rocks = 30", "crossing_detour = 150", "crossings_most = 5", "crossing_seconds = 10" }.Where(s => !Regex.IsMatch(text, "(?m)^" + s.Replace(" = ", @"\s*=\s*") + @"(?![\d.])")).ToArray();
+                Check(missing.Length == 0, "contract battle-crossings 2: " + whose + " settings have the five numbers, as the entries give them (missing: " + Words(missing) + ")");
             }
             foreach (string side in new[] { "enemy", "lieutenant" })
             {
@@ -1014,6 +1140,40 @@ namespace BattleTests
         }
 
         // ---------------------------------------------------------------- the picture
+
+        /// <summary>A close look at one formation shows only the crossings of which something lies in it, each where it can be seen.</summary>
+        private static void DrawnInPart()
+        {
+            foreach (double degrees in new[] { 0.0, 140 })
+            {
+                var f = new PictureChecks.Frame(400, 300, degrees);
+                JObject wake = PictureChecks.Wake(f, "fight"), fight = PictureChecks.Fight(f);
+                FieldMap map = PictureChecks.Map(f);
+                var men = Enumerable.Range(0, 60).Select(i => { double[] p = f.Map(-30 - i / 20 * 2, 41 + i % 20 * 3); return new[] { p[0], p[1], degrees * Math.PI / 180, 0.0 }; }).Cast<double[]>().ToList();
+                Picture bare = BattlePictures.Formation(wake, fight, "archers", men, map, 1008);
+                if (bare == null) { Check(false, "this check's own formation is drawn, " + f); continue; }
+                // what ground the picture shows, in the army's own metres
+                double wide = bare.Side * bare.MetresPerPoint, a0 = bare.ToPicture(0, 0)[1] * bare.MetresPerPoint - wide / 2, b0 = wide / 2 - bare.ToPicture(0, 0)[0] * bare.MetresPerPoint;
+                FieldCrossing Way(int n, double a1, double b1, double a2, double b2) => new FieldCrossing
+                {
+                    Name = "crossing " + n, Near = f.Map(a1, b1), Far = f.Map(a2, b2), Middle = f.Map((a1 + a2) / 2, (b1 + b2) / 2), Narrow = f.Map((a1 + a2) / 2, (b1 + b2) / 2), Length = Math.Sqrt((a1 - a2) * (a1 - a2) + (b1 - b2) * (b1 - b2)), Width = 8, Others = new List<string>(),
+                    Path = Enumerable.Range(0, 41).Select(i => { double[] p = f.Map(a1 + (a2 - a1) * i / 40, b1 + (b2 - b1) * i / 40); return new[] { p[0], p[1], 4.0 }; }).ToList()
+                };
+                double h = wide / 2;
+                FieldCrossing whole = Way(1, a0 + 0.5 * h, b0 - 0.2 * h, a0 + 0.8 * h, b0 - 0.2 * h), far = Way(2, a0 + 4 * h, b0, a0 + 5 * h, b0), part = Way(3, a0 - 0.5 * h, b0 + 0.6 * h, a0 - 0.5 * h, b0 + 2.6 * h);
+                Picture p3 = BattlePictures.Formation(wake, fight, "archers", men, map, 1008, new FieldCrossings { Told = new List<FieldCrossing> { whole, far, part } });
+                PictureMark[] marks = p3.Marks.Where(m => m.Kind == "crossing").ToArray();
+                string all = Words(marks.Select(m => m.Name + " at " + N(m.X) + ", " + N(m.Y)));
+                Check(Math.Abs(p3.MetresPerPoint - bare.MetresPerPoint) < 0.001 && marks.Select(m => m.Name).SequenceEqual(new[] { "crossing 1", "crossing 3" }), "battle-picture.crossing-drawn: a close look has the crossing that lies in it and the one of which a part does, and not the one far off, " + f + " (" + all + ")");
+                if (marks.Length != 2) continue;
+                double[] one = p3.ToPicture(a0 + 0.65 * h, b0 - 0.2 * h);
+                Check(Math.Abs(marks[0].X - one[0]) <= 3 && Math.Abs(marks[0].Y - one[1]) <= 3, "contract battle-crossings 3: the one that lies in it is marked at its middle, " + f + " (" + all + ")");
+                // of the other the middle lies outside: the point of its path in the picture that is nearest to it
+                double[] edge = p3.ToPicture(a0 - 0.5 * h, b0 + h);
+                double step = 2 * h / 40 / p3.MetresPerPoint;
+                Check(marks[1].X <= p3.Side && marks[1].X >= edge[0] - step - 3 && Math.Abs(marks[1].Y - edge[1]) <= 3, "contract battle-crossings 3: the other one, whose middle lies outside, where its path leaves the picture, " + f + " (" + all + "; the picture is " + p3.Side + " points wide)");
+            }
+        }
 
         private static void Drawn()
         {

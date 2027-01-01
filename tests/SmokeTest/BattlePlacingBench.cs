@@ -196,7 +196,7 @@ namespace SmokeTest
             {
                 TheirsReady();
                 RetreatReady();
-                foreach (Action part in new Action[] { ToldThatNobodyIs, ToldNothingWhereMenAre, EachPlaceNamed, NoMarchWhenOff, TooLateForPlaces, ToACrossing, MyLieutenantToACrossing, WhatHasChanged })
+                foreach (Action part in new Action[] { ToldThatNobodyIs, ToldNothingWhereMenAre, EachPlaceNamed, NoMarchWhenOff, TooLateForPlaces, ToACrossing, MyLieutenantToACrossing, TheFieldForHisRoom, WhatHasChanged })
                     try { _kindSaid = null; part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                     finally { _kindSaid = null; _least = null; _placesNobody = false; _moreOptions = new string[0]; _roomThere = false; RetreatKeys.Down.Clear(); }
@@ -378,6 +378,23 @@ namespace SmokeTest
                 Until(() => Does(f) == "Move", Long);
                 w = Next(k, Long);
                 _check(Lasts(w).Contains("infantry: not set down at crossing 1, near end, " + Nobody1 + "; it marches there instead") && Nearest(f, Near2), "contract battle-loading: the place stands in the line as the answer had it, a name too (" + All0(Lasts(w)) + "; " + AtCrossing(f) + ")");
+            }
+
+            /// <summary>My lieutenant is asked nothing while the battle loads. So the game writes the field down for his room as soon as both armies stand on it; not in a storm.</summary>
+            private void TheFieldForHisRoom()
+            {
+                foreach (string what in new[] { "in the open", "before the fight, while I place my men", "in a storm" })
+                {
+                    _roomThere = true;
+                    if (what == "in a storm") Siege(true); else Army(what == "in the open");
+                    string file = Path.Combine(_lieutenantFolder, "field.json");
+                    var since = System.Diagnostics.Stopwatch.StartNew();
+                    while (!File.Exists(file) && since.ElapsedMilliseconds < (what == "in a storm" ? 1500 : 5000)) { Alive(); Frames(1); Thread.Sleep(5); }
+                    JObject f = File.Exists(file) ? JObject.Parse(Whole(file)) : null;
+                    if (what == "in a storm") { _check(f == null, "contract battle-crossings 2: " + what + ": no field.json is written (" + (f == null ? "none" : f.ToString(Newtonsoft.Json.Formatting.None).Substring(0, 120)) + ")"); continue; }
+                    JToken x = f?["frame"]?["x"], ax = f?["frame"]?["ax"];
+                    _check(x != null && ax != null && f["ground"] is JObject && f["ground"]["edge"] is JArray && f["ground"]["scene"] != null, "contract battle-crossings 2: " + what + ": both armies stand there, and field.json has the frame and the ground, in the shapes of a wake (" + (f == null ? "not there" : string.Join(", ", f.Properties().Select(p => p.Name)) + "; ground: " + string.Join(", ", (f["ground"] as JObject)?.Properties().Select(p => p.Name) ?? new string[0])) + ")");
+                }
             }
 
             /// <summary>The whole way, from my words to the file the battle room reads: what has changed on the game's own field since the last message it answered, and nothing of an enemy who was hidden from me.</summary>
