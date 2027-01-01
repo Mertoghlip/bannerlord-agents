@@ -808,6 +808,9 @@ namespace BannerlordAgents
             return GameBattle.ByUnseenMorale("field", false, 1f, mine, theirs, false);
         }
 
+        /// <summary>Behind what is reckoned of a battle with the human player in person: what the rules above say of a side that retreats, or of who is left of a beaten one, isn't so there.</summary>
+        internal const string NoRetreatFromHim = " He fights in person, so no army of yours retreats from him, whatever these rules say: one that loses to him in the open is gone from the map.";
+
         /// <summary>"In the field, by the game's battle rules: Bolg alone (139 men) would lose to it in about 3 hours (...); Bolg, Othrod and Ufza together ..."</summary>
         public static string FieldOddsText(Tools.World w, IList<PartyRow> soonest, PartyRow enemy)
         {
@@ -815,6 +818,8 @@ namespace BannerlordAgents
             int men = w.KnownMen(enemy.Id) ?? 0;
             double strength = w.KnownStrength(enemy.Id) ?? 0;
             if (men <= 0 || strength <= 0) return null;
+            // these rules let a beaten side retreat; a battle the human player fights in person doesn't (Jan 2, 2027, reports.odds-to-the-end)
+            bool his = w.InPerson(enemy.Id);
             string One(IList<PartyRow> side)
             {
                 BattleOutcome[] runs = FieldOdds(side, men, strength, out BattleSide mine, w.KnownSpread(enemy.Id), w.KnownForces(enemy.Id));
@@ -829,7 +834,7 @@ namespace BannerlordAgents
                 // what the loser keeps (0.11.6), and that a side which retreats gets away with its lords
                 int loserLeft = win ? o.DefendersLeft : o.AttackersLeft;
                 string rest = (loserLeft > 0 ? Text.N(loserLeft) : "none") + (win ? " of its " + Text.N(men) : " of your " + Text.N((int)mine.Men)) + " left"
-                              + (o.How == "retreat" ? (win ? " (it gets away with its lords)" : " (they get away)") : "");
+                              + (o.How == "retreat" ? (win ? " (it gets away with its lords)" : his ? "" : " (they get away)") : "");
                 return head + (win ? " would beat it" : " would lose to it") + how + " in " + GameBattle.HoursRange(runs) + ", " + Text.N(win ? o.AttackersLeft : o.DefendersLeft)
                        + (win ? " of yours" : " of its men") + " still standing and " + rest;
             }
@@ -837,7 +842,7 @@ namespace BannerlordAgents
             string first = One(soonest.Take(1).ToList());
             if (first != null) parts.Add(first);
             if (soonest.Count > 1) { string all = One(soonest); if (all != null) parts.Add(all); }
-            return parts.Count == 0 ? null : "If they fought in the field, by the game's battle rules (two rounds an hour; nobody leaves a battle once in it): " + string.Join("; ", parts) + ".";
+            return parts.Count == 0 ? null : "If they fought in the field, by the game's battle rules (two rounds an hour; nobody leaves a battle once in it): " + string.Join("; ", parts) + "." + (his ? NoRetreatFromHim : "");
         }
 
         // a village's health at the last two hours it was looked at, to measure a raid's pace (worker only)

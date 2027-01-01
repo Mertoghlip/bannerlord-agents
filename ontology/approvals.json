@@ -8819,6 +8819,11 @@
   "on": "2026-12-26",
   "text": "fe006867b7df720d"
  },
+ "reports.odds-to-the-end": {
+  "by": "campaign-agents",
+  "on": "2027-01-02",
+  "text": "14b0d3e360df6318"
+ },
  "reports.picture-most": {
   "by": "campaign-agents",
   "on": "2026-12-26",
@@ -8828,6 +8833,11 @@
   "by": "campaign-agents",
   "on": "2026-12-26",
   "text": "fed3a6abf41cf301"
+ },
+ "reports.to-the-end": {
+  "by": "campaign-agents",
+  "on": "2027-01-02",
+  "text": "edc8d176cf255038"
  },
  "reserve.away": {
   "by": "command-center",

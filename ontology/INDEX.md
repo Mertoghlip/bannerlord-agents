@@ -94,7 +94,7 @@ Written by `onto.py index`; don't edit. An id is the bold word and a name after 
 
 **relieve.** afterwards, ask-hours (setting), asks, close-by (setting), ends, enemy-hours (setting), first-word, gives-up, held-by-limit, new-camp-leader, no-siege-came, no-siege-yet, no-turning-back, our-side (term), out-of-reach, pull-back (setting), strike-at (setting), strikes, their-side (term), told-beforehand, told-numbers, told-when-striking, wait-hours (setting), wait-starts-again, waits-in-place, where
 
-**reports.** behind (setting), caught-up, host (term), host-days (setting), host-far, host-grew, host-kept, host-lords (setting), host-march (setting), host-named, host-near (setting), host-sample (setting), host-strength (setting), host-whose, hosts-most (setting), how-old (fact), light, moves-first, newest, no-room (fact), picture-most (setting), thinking-time (fact)
+**reports.** behind (setting), caught-up, host (term), host-days (setting), host-far, host-grew, host-kept, host-lords (setting), host-march (setting), host-named, host-near (setting), host-sample (setting), host-strength (setting), host-whose, hosts-most (setting), how-old (fact), light, moves-first, newest, no-room (fact), odds-to-the-end, picture-most (setting), thinking-time (fact), to-the-end
 
 **reserve.** away (setting), cant, goes-back, keep (setting), station
 

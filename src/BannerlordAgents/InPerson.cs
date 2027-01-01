@@ -109,8 +109,12 @@ namespace BannerlordAgents
         internal static string StormIf(Snapshot s)
             => s?.PlayerParty != null && s.HumanPlays && s.PartyById.TryGetValue(s.PlayerParty, out PartyRow p) ? "If " + (p.Name ?? "the human player") + " defends it in person, a storm is fought to the end: your commander has no retreat there." : null;
 
-        /// <summary>The same for every enemy realm, with what such a storm leaves of its army when it is lost, in the words its commander reads (battle-retreat.storm-lost).</summary>
-        internal const string StormLost = "A storm on a castle or town he defends in person is fought to the end: your commander has no retreat there. " + Battle.BattleRetreat.StormLost;
+        /// <summary>
+        /// The same for every enemy realm, of every battle he fights in person, and what such a battle leaves of its army when it is lost, in the words its commander reads (Jan 2, 2027,
+        /// reports.to-the-end). Facts, no advice, and nothing of where he is.
+        /// </summary>
+        internal const string OpenLost = "In the open every battle he fights in person is fought to the end: your commander has no retreat there, and losses named in a word for it don't hold. " + Battle.BattleRetreat.OpenLost,
+                              StormLost = "So is a storm on a castle or town he defends in person, and the same holds there. " + Battle.BattleRetreat.StormLost;
 
         /// <summary>The report's few lines (YOUR ENEMY, THE HUMAN PLAYER, or the same for his own realm): who he is, the rule, his record in one line.</summary>
         public static List<string> Lines(Snapshot s, string fid)
@@ -128,6 +132,7 @@ namespace BannerlordAgents
             lines.Add(who + ", of " + Views.FactionName(s, p.Faction) + ", is commanded in person by a human player. " + Rule(false)
                       + " Lords of yours sent at him close in and wait about 6 from him, then strike together. In a battle he fights in person he is worth about a quarter more than his strength:"
                       + " at even strength he wins, with yours a quarter above his it could go either way, and above that you will probably win; his record moves that bar.");
+            lines.Add(OpenLost);
             lines.Add(StormLost);
             lines.Add(Summary(For(fid), p.Name ?? "He") + " Every one, and what your realm saw him do: " + "lookups/" + LookupName + ".txt" + ".");
             return lines;

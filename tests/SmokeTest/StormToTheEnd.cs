@@ -53,7 +53,23 @@ namespace SmokeTest
             Check(ours.Length > 0 && !ours.Contains("fought to the end"), "besiege.storm-to-the-end: nor with a siege of a place of its own: " + ours.Length + " characters");
             Snapshot p = World("castle_men", "orcs", null);
             string look = InPerson.Section(p, "orcs") ?? "", mine = InPerson.Section(p, "player_k") ?? "";
+            Check(look.Contains("- " + InPerson.OpenLost) && look.Contains("- " + InPerson.StormLost) && InPerson.OpenLost.Contains("your commander has no retreat") && InPerson.OpenLost.EndsWith(BannerlordAgents.Battle.BattleRetreat.OpenLost)
+                  && BannerlordAgents.Battle.BattleRetreat.Means("field battle", "attacker", false, false).Contains(BannerlordAgents.Battle.BattleRetreat.OpenLost), "reports.to-the-end: every enemy realm can look up that no battle I fight in person has a retreat, and what one lost in the open leaves, in the words its commander reads");
+            string here = InPerson.Section(World("castle_men", "orcs", "castle_men"), "orcs") ?? "";
+            Check(look == here, "reports.to-the-end: the same wherever I am");
             Check(look.Contains(InPerson.StormLost) && InPerson.StormLost.Contains("When it is lost") && !mine.Contains("fought to the end"), "besiege.storm-to-the-end: every enemy realm can look up what such a storm is and what a lost one leaves; my own realm's page is as it was");
+            // what is reckoned of a battle with me lets nobody of theirs get away
+            PartyRow weak = Camp("orcs");
+            weak.Men = 200; weak.Strength = 250; weak.Morale = 60;
+            Snapshot f = ToolWorld(69010, weak, Me(null));
+            f.WatchedSees["main_party"] = new Sighting { Party = "main_party", By = "Azog", Distance = 2f };
+            f.SettlementById["castle_men"].Besieger = null;
+            string Odds() => Forecast.FieldOddsText(BannerlordAgents.Tools.Runner.WorldFor(f), new List<PartyRow> { f.PartyById["p_camp"] }, f.PartyById["main_party"]) ?? "";
+            string odds = Odds();
+            f.HumanPlays = false;
+            string plain = Odds();
+            Check(odds.Contains("would lose to it") && odds.EndsWith(Forecast.NoRetreatFromHim) && !odds.Contains("they get away") && plain.Contains("would lose to it") && !plain.Contains("retreats from him"),
+                  "reports.odds-to-the-end: what is reckoned of a battle with me says that no army of theirs retreats from me: " + odds + " / with nobody in person: " + plain);
             p.HumanPlays = false;
             Check(InPerson.Section(p, "orcs") == null, "besiege.storm-to-the-end: nothing of it where nobody plays in person");
         }
