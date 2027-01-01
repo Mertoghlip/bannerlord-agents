@@ -554,7 +554,7 @@
   because: [mods.follow-me, mods.follow-game-pace]
 - id: mods.follow-ground
   kind: rule
-  says: A place counts only if a horse can ride to it from me in a straight line, over ground it can walk on and inside the field. Whoever gets none rides behind me in file, on the way I came or straight on from its beginning. If there is no ground either, he stays where he is.
+  says: A place counts only if a horse can ride to it from me in a straight line, on walking ground inside the field. Whoever gets none rides behind me in file, on the way I came or straight on from its beginning, else he stays where he is.
   because: [mods.follow-me]
   note: Settled while building, Jan 1, 2027. Where I have just ridden a horse can ride, also over a bridge, through a ford or a gate.
 - id: mods.follow-fight
