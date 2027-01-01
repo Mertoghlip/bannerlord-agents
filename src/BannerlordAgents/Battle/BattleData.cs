@@ -251,6 +251,8 @@ namespace BannerlordAgents.Battle
         public List<string> Word;
         /// <summary>Once the losses in the word are reached, for the wakes after the one that said so; else null.</summary>
         public string WordPassed;
+        /// <summary>False in the wake that shows the field when no place can be carried out in this battle; else null (battle-placing.none-told).</summary>
+        public bool? SetsDown;
         public BattleAbout About;
         public BattleFrameOfReference Frame;
         public BattleGround Ground;

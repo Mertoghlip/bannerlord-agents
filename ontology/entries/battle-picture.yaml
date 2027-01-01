@@ -126,11 +126,20 @@
   note: "Else every rock that stands near a river would make a crossing of the gap between them."
 - id: battle-picture.crossing-rocks
   kind: setting
-  says: How far across a piece of ground nobody can cross must be at least to count here. A smaller one, a single rock, neither makes a crossing nor narrows one.
+  says: How far across a piece of ground nobody can cross must be at least to make a crossing of the gap beside it. A smaller one, a single rock, makes none.
   value: 30
   min: 0
   max: 200
   unit: metres
+- id: battle-picture.crossing-ground
+  kind: rule
+  says: No more width is ever told than there is ground to stand on. What stands in a crossing, such as a pillar, is taken off its width.
+  uses: [battle-picture.crossing-measured]
+  note: "The tester's finding, settled with the command center on Jan 1, 2027."
+- id: battle-picture.crossing-split
+  kind: rule
+  says: What splits a way over more than half its length leaves two crossings, each told as another way to the same ground. So two bridges close together are never told as one.
+  uses: [battle-picture.crossing-ground, battle-picture.crossing-only, battle-picture.crossing-rocks]
 - id: battle-picture.crossings-told
   kind: rule
   says: "In the field both commanders, the enemy's and my lieutenant, are told of each crossing with their whole picture: where both ends lie, how long it is, and how wide at its narrowest. The enemy's hears it before it places its men."

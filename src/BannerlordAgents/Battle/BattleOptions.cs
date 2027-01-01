@@ -24,7 +24,7 @@ namespace BannerlordAgents.Battle
         public bool OpenRetreat = true;
         /// <summary>As the attacker it is asked for an attack or a retreat when it stands idle (contract battle-attack, section 6).</summary>
         public bool Attack = true;
-        public double AttackIdle = 180, AttackLosses = 2, AttackWait = 180, AttackWaits = 2;
+        public double AttackIdle = BattleAttackNumbers.After, AttackLosses = 2, AttackWait = BattleAttackNumbers.Wait, AttackWaits = BattleAttackNumbers.Waits;
         internal BattleAttackNumbers AttackNumbers() => new BattleAttackNumbers { IdleAfter = AttackIdle, IdleLosses = AttackLosses, WaitMost = AttackWait, WaitsMost = (int)Math.Round(AttackWaits) };
         public string Room = "";
         public MyLevel Lieutenant = MyLevel.Off, LieutenantSieges = MyLevel.Orders;

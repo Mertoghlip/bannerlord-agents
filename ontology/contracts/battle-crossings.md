@@ -35,8 +35,14 @@ public sealed class FieldCrossings
 }
 ```
 
-- **Which pieces count:** walking ground narrower than `narrow` with ground nobody can cross on both sides, whose ends lie on wider ground. Pieces of blocked ground less than `rocks` across (the longer side of the smallest upright rectangle round them) count as walking ground. A piece counts only if the way from one end to the other over none of these pieces is at least `detour` metres longer than the piece itself, or if there is none.
+- **Which pieces count:** walking ground narrower than `narrow` with ground nobody can cross on both sides, whose ends lie on wider ground. A single rock makes no crossing: whether there is one is asked as if blocked pieces less than `rocks` across (the longer side of the smallest upright rectangle round them) were walking ground, but for those that split a way (next point). A piece counts only if the way from one end to the other over none of these pieces is at least `detour` metres longer than the piece itself, or if there is none.
+- **What stands in a way** (battle-picture.crossing-ground, crossing-split):
+  - A blocked piece less than `rocks` across that lies in a way and runs along at most half of it, a pillar or a hole, leaves one crossing. What it takes of the narrowest place is taken off `Width`: a bridge 13 m wide with a pillar of 3 m has 10.
+  - One that runs along more than half of the way splits it: two crossings, each with the other in `Others`. So two bridges of 9 m with 14 m of water between them, over a river 20 m wide, are two of 9 m. A piece `rocks` across or more always splits.
+  - That holds too where the two together would be wider than `narrow`: two bridges of 12 m with 20 m between them are two crossings.
+  - `Width` is never more than the ground there is across the narrowest place. Should a split not be seen (the banks are too shallow to tell), it is one crossing with the widths of both added and nothing of what lies between.
 - **Two bridges side by side** are two crossings, each with the other in `Others`. One bridge is one crossing, however its banks look.
+- `Near`, `Far`, `Middle` and `Narrow` are places somebody can stand on: where a pillar stands on one, the nearest such place beside it.
 - **Width:** exact to a step or so, also aslant. A dead end, a bay and a corner of the field are no crossings.
 - **Order and names:** by the distance of `Narrow` from the straight line through `start` along `ahead`, the nearest first; numbered from 1 in that order. `Others` names only those told.
 - **Ends:** where it opens: the first point along it, from either side, at which it is at most 5 m wider than at its narrowest.
@@ -72,7 +78,7 @@ Whether one is a bridge or a ford isn't known. In an order "crossing 1" can stan
 - Not known (no walking ground, or an error): `crossings` stands in the line `Not known:`. `bridges` no longer does: that line has `water` alone.
 - In a storm none of this is said.
 
-In the picture each crossing told is drawn over the hatching as the ground it is, with its name; a mark of the kind `crossing`. `Picture.NotKnown` has `water` and, only when they aren't known, `crossings`; `bridges` is out of it, but for a field with the game's own survey, which stays as it was.
+In the picture each crossing told is drawn over the hatching as the ground it is, with its name; a mark of the kind `crossing`, its `Name` and `Text` the crossing's name, at its `Middle`. The three methods of contract battle-picture have one more last parameter for it, `FieldCrossings crossings = null`; null: not known. `Picture.NotKnown` has `water` and, only when they aren't known, `crossings`; `bridges` is out of it, but for a field with the game's own survey, which stays as it was.
 
 **Spots** (battle-spots.width-asked): when the question names a width, `Room for all 9 men, 4 m wide` becomes `Room for all 9 men in the 4 m of width you asked for; side by side the ground there is 9 m wide`. The second half only when the walking ground is known: how far men can stand side by side through that spot, across the way the block faces, up to 200 m (`more than 200 m`). Without a width in the question the words are as they were.
 
@@ -89,5 +95,5 @@ internal static class BattleCrossings
 ```
 
 - `BattleChannel.Take(out List<BattleCrossing> l)`: once, as soon as the file is there. Both the enemy's commander's part and my lieutenant's take it before any answer.
-- Each gives three places for orders, beside the spots and like them: its name (the middle; the way from near to far; as wide as its narrowest when the order names no width), and its two ends (no width of their own; they look along the crossing, away from it at the far end, toward it at the near end).
+- Each gives three places for orders, beside the spots and like them: its name (the middle; as wide as its narrowest where the order says `"width": "fit"`), and its two ends (no width of their own). Without a facing the men look the way from near to far at all three.
 - `BattleMarkBook.Keep(IEnumerable<MyMark>)`: the same three as marks with `Lines`, shown only when `Show` names them. `Show(names)` gives back the names it doesn't know; when it knows none of the names given, what is marked stays as it is. `Mark(...)` of my side passes them on. An empty list takes all marks away, as before. `SpotsMost` holds for spots and crossings together.

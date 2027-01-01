@@ -88,8 +88,8 @@ None of it shows on my screen, and my lieutenant hears nothing of it. The log ha
 | `battle_least_gap`, `battle_quiet_most`, `battle_silence` | 20, 120, 60 | seconds: when it is woken, and when it counts as silent |
 | `battle_lost_share`, `battle_army_share`, `battle_least_lost` | 0.25, 0.15, 10 | heavy losses since the last wake: the share of a formation, the share of the whole army, and so many men at least. They wake it each time anew |
 | `battle_attack` | on | the agent is asked for an attack or a retreat when it stands idle as the attacker |
-| `battle_attack_idle`, `battle_attack_losses` | 180, 2 | it counts as idle after so many seconds without an attack, unless I have lost so many percent of my men in that time |
-| `battle_attack_wait`, `battle_attack_waits` | 180, 2 | how many seconds one wait may last, and how many there may be between two attacks |
+| `battle_attack_idle`, `battle_attack_losses` | 60, 2 | it counts as idle after so many seconds without an attack, unless I have lost so many percent of my men in that time |
+| `battle_attack_wait`, `battle_attack_waits` | 60, 1 | how many seconds one wait may last, and how many there may be between two attacks |
 | `battle_retreat_open` | on | an army that attacks me in the open may retreat, and what is left of it stays on the map. off: to the death, as in 0.44 |
 | `battle_retreat_rest` | 12 | for so many hours an army that retreated keeps away from me (0 to 72) |
 | `battle_room`, `battle_room_fresh` | empty, 15 | the battle room's program if it lies elsewhere; seconds without a sign of life until it counts as gone |
@@ -205,6 +205,8 @@ Its settings are in `battleroom.txt` in the battle folder, written with their de
 | `looks_most` | 3 | looks the agent may take for one answer; each is one more request to the model |
 | `spots_most` | 6 | how often it may ask for spots for one answer |
 | `spots_tried`, `spots_shown`, `spot_points` | 24, 5, 8 | places looked at in the game; spots told; at how many places a target is looked at |
+| `crossing_narrow`, `crossings_most` | 40, 5 | a way over ground nobody can cross that is narrower than this (metres) is a crossing; how many are told |
+| `crossing_rocks`, `crossing_detour` | 30, 150 | a rock less than this across makes no crossing; how much farther men must have to go without it (metres) |
 | `tokens_most` | 150000 | a conversation longer than this isn't carried on: the next wake begins a new one that is told everything and its own notes |
 | `claude_path` | empty | the newest Claude Code in VS Code's extension folder |
 | `language` | English | of its notes |

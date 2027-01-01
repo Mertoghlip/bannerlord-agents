@@ -174,6 +174,11 @@ namespace BannerlordAgents.Battle
                 return;
             }
             if (_channel.TakeTrouble() is string trouble) { Log.Line(Who + ": " + trouble); if (!BattleAgent.Here && BattleAgent.Untold(trouble)) Ui.Say(trouble, Colors.Yellow); }
+            if (_spots != null && _channel.Take(out List<BattleCrossing> crossings))
+            {
+                foreach (BattleCrossing c in crossings) _spots.Keep(c, _ground);
+                _book.Keep(crossings.SelectMany(BattleMarkBook.Of));
+            }
             Pressed();
             if (_over) { TalkEnds(false); return; }
             if (_failedElsewhere != null) { string what = _failedElsewhere; _failedElsewhere = null; throw new InvalidOperationException("an error while " + what); }
@@ -479,7 +484,7 @@ namespace BannerlordAgents.Battle
         /// <summary>What came with a stop is read before it: a last answer still counts (battle-safety.last-answer).</summary>
         public bool Answer(out BattleReply r) { if (_before.Count == 0) return _channel.Take(out r); r = _before.Dequeue(); return true; }
         private readonly Queue<BattleReply> _before = new Queue<BattleReply>();
-        public void Mark(List<string> spots) => _book.Show(spots);
+        public List<string> Mark(List<string> names) => _book.Show(names);
         public List<string> Marks => _there ? _book.Said(_field.Frame) : new List<string>();
 
         /// <summary>As my lieutenant sees it.</summary>

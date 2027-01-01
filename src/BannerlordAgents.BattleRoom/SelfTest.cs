@@ -27,7 +27,7 @@ namespace BannerlordAgents.BattleRoom
             Directory.CreateDirectory(_root);
             try
             {
-                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, ForTheRealm, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays, Plans, PlanArrives, Words })
+                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, NarrowWays, NobodySetDown, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, ForTheRealm, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays, Plans, PlanArrives, Words })
                 {
                     try { test(); }
                     catch (Exception e) { Check(false, test.Method.Name + " broke off: " + e); }
@@ -41,6 +41,22 @@ namespace BannerlordAgents.BattleRoom
 
         /// <summary>What my lieutenant is told and how its messages read (LieutenantSelfTest.cs).</summary>
         private static void LieutenantSays() => LieutenantSelfTest.Run(NewRoot("lieutenant-says"), Check);
+
+        /// <summary>Crossings, on made-up ground (CrossingSelfTest.cs).</summary>
+        private static void NarrowWays() => CrossingSelfTest.Run(Check);
+
+        /// <summary>Where nobody is set down the message says so, and offers neither a zone nor "place" (battle-placing.none-told).</summary>
+        private static void NobodySetDown()
+        {
+            var b = new Battle(Path.Combine(_root, "20260101-000002"));
+            JObject w = Wake(b.Name, 1, "field"), no = (JObject)w.DeepClone();
+            no["sets_down"] = false;
+            b.Take(1, w);
+            string with = Page.Compose(b, 1, w, new Page.Extra { First = true }), without = Page.Compose(b, 1, no, new Page.Extra { First = true });
+            Check(with.Contains("Your zone, corner by corner") && with.Contains("\"place\" are carried out now"), "where men are set down all is as it was");
+            Check(!without.Contains("Your zone") && without.Contains("Nobody is set down in this battle") && without.Contains("\"place\" can't be used") && !without.Contains("places become marches") && without.Contains("(where they stand is not known before the fight begins)"), "where nobody is set down it is told so");
+            Check(with.Contains("Not known: the field's edge, heights, woods, water, crossings, where men can walk.") || with.Contains("crossings"), "crossings that can't be measured are not known");
+        }
 
         // ---------- the module's side, by hand ----------
 
@@ -204,7 +220,7 @@ namespace BannerlordAgents.BattleRoom
             b.Take(2, f);
             b.Take(3, e);
             Picture p = BattlePictures.Field(b.Whole(f), (JObject)f["moment"], null, 1008);
-            Check(p.Side == 1008 && p.Png.Length > 5000 && p.NotKnown.SequenceEqual(new[] { "heights", "woods", "water", "bridges", "where men can walk", "where their formations stand" }), "what isn't known without a map: " + string.Join(", ", p.NotKnown));
+            Check(p.Side == 1008 && p.Png.Length > 5000 && p.NotKnown.SequenceEqual(new[] { "heights", "woods", "water", "crossings", "where men can walk", "where their formations stand" }), "what isn't known without a map: " + string.Join(", ", p.NotKnown));
             Check(!p.Marks.Any(m => m.Kind == "theirs") && p.Marks.Count(m => m.Kind == "own") == 2 && p.Marks.Count(m => m.Kind == "zone") == 1 && p.Marks.Count(m => m.Kind == "edge") == 1, "the marks before the fight");
             p = BattlePictures.Field(b.Whole(e), (JObject)e["moment"], null, 680);
             PictureMark mark = p.Marks.First(m => m.Kind == "own" && m.Name == "archers");
@@ -266,7 +282,7 @@ namespace BannerlordAgents.BattleRoom
             double[] wood = p.ToPicture(150, 100), stone = p.ToPicture(180, -18);
             Check(p.Marks.Any(m => m.Kind == "wood" && Math.Abs(m.X - wood[0]) < 40 && Math.Abs(m.Y - wood[1]) < 40), "the wood is where its trees are");
             Check(p.Marks.Any(m => m.Kind == "blocked" && Math.Abs(m.X - stone[0]) < 20 && Math.Abs(m.Y - stone[1]) < 20), "ground nobody can cross is marked");
-            Check(p.NotKnown.SequenceEqual(new[] { "heights", "water", "bridges" }), "what a map without heights leaves open");
+            Check(p.NotKnown.SequenceEqual(new[] { "heights", "water", "crossings" }), "what a map without heights leaves open");
             p = BattlePictures.Formation(b.Whole(e), (JObject)e["moment"], "infantry", new List<double[]> { new[] { 500.0, 500, 0, 0 }, new[] { 498.0, 503, 1.5, 1 } }, map, 672);
             Check(p != null && p.Marks.Any(m => m.Kind == "words" && m.Text.Contains("60 m wide")) && !p.NotKnown.Contains("its single men"), "a formation from close by");
             p = BattlePictures.Formation(b.Whole(e), (JObject)e["moment"], "their infantry", new List<double[]> { new[] { 650.0, 490, 0, 0 } }, null, 672);
@@ -1049,7 +1065,7 @@ namespace BannerlordAgents.BattleRoom
             Check(BattleAttack.Of(new[] { f(25, "a"), f(75, "") }) == BattleActs.Attacks && BattleAttack.Of(new[] { f(24, "a"), f(76, "") }) == BattleActs.Neither && BattleAttack.Of(new[] { f(10, "a"), f(15, "m"), f(75, "") }) == BattleActs.Marches
                 && BattleAttack.Of(new[] { f(75, "r"), f(25, "a") }) == BattleActs.Retreats && BattleAttack.Of(new[] { f(74, "r"), f(26, "") }) == BattleActs.Neither && BattleAttack.Of(null) == BattleActs.Neither, "what an answer comes to");
 
-            var i = new BattleIdle();
+            var i = new BattleIdle(180);
             for (int t = 0; t < 180; t++) i.Look(t, 1000, 0, 0, 0, 4000, 0);
             Check(i.Stand == BattleStanding.Stands && i.Look(180, 1000, 0, 0, 0, 4000, 0) == BattleStanding.Idle && i.For == 180, "after three minutes it stands idle");
             Check(i.Look(181, 1000, 0, 300, 0, 4000, 0) == BattleStanding.Moves && i.For == 180 && i.Look(182, 1000, 0, 0, 750, 4000, 0) == BattleStanding.Moves && i.Look(183, 1000, 200, 60, 0, 4000, 0) == BattleStanding.Moves && i.Look(184, 1000, 0, 0, 0, 4000, 0) == BattleStanding.Idle && i.For == 181, "a march and a retreat only stop the clock");
@@ -1060,7 +1076,7 @@ namespace BannerlordAgents.BattleRoom
                 told = "you are the attacker, and this was neither an attack nor a retreat. In 60 s you are asked again; if that answer brings neither, the game's own AI takes your army over";
             const BattleStanding idle = BattleStanding.Idle, fights = BattleStanding.Fights, moves = BattleStanding.Moves;
             BattleWaits w(double s) => new BattleWaits { For = "the new men", Seconds = s };
-            var q = new BattleAsking(true);
+            var q = new BattleAsking(true, 180, 2);
             Check(q.Look(0, BattleStanding.Stands, false, 5) == null && q.Look(1, idle, true, 180) == null && q.Look(2, idle, false, 180) == a && q.Look(3, idle, false, 181) == null, "asked once");
             Check(q.Answered(10, BattleActs.Neither, w(120), true) == BattleAsked.Waits && q.Waited == 1 && q.Told == null && q.Look(129, idle, false, 300) == null && q.Look(130, moves, false, 300) == null && q.Look(131, idle, false, 300) == "your wait is over (\"the new men\"): attack, or retreat", "a wait, and the question when it is over");
             Check(q.Answered(140, BattleActs.Marches, null, true) == BattleAsked.Marches && q.Waited == 2 && q.Look(150, idle, false, 180) == a, "a march on a question is a wait too");
@@ -1073,7 +1089,7 @@ namespace BannerlordAgents.BattleRoom
             Check(q.Look(0, idle, false, 180) == "you are the attacker, and for 180 s there was no attack: attack" && q.Answered(1, BattleActs.Neither, w(10), true) == BattleAsked.ToldAgain
                 && q.Told == "you have waited 0 times since your last attack, and that is all there is; you are the attacker, and this was no attack. In 60 s you are asked again; if that answer brings none, the game's own AI takes your army over"
                 && q.Look(61, idle, false, 240) == "still no attack: if this answer brings none, the game's own AI takes your army over", "without a retreat it is asked for an attack alone");
-            q = new BattleAsking(true);
+            q = new BattleAsking(true, 180, 2);
             q.Look(0, idle, false, 180);
             Check(q.Answered(0, BattleActs.Neither, w(500), true) == BattleAsked.Waits && q.Told == "you may wait 180 s at most: you are asked again then" && q.Look(180, idle, false, 360) != null, "a longer wait is cut");
 

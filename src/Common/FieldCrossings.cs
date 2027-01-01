@@ -1,0 +1,697 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace BannerlordAgents.Common
+{
+    /// <summary>A narrow way with ground nobody can cross on both sides: a bridge, a ford, a gap between rocks (ontology battle-picture.crossing). Places are metres on the map.</summary>
+    public sealed class FieldCrossing
+    {
+        /// <summary>"crossing 1".</summary>
+        public string Name;
+        /// <summary>Its two ends. Near: the one fewer metres on foot from the start.</summary>
+        public double[] Near, Far;
+        /// <summary>On it, halfway between the ends; and where it is narrowest.</summary>
+        public double[] Middle, Narrow;
+        /// <summary>Metres along it from end to end, and across it at its narrowest.</summary>
+        public double Length, Width;
+        /// <summary>From Near to Far, every few metres: x, y, and half the width there.</summary>
+        public List<double[]> Path = new List<double[]>();
+        /// <summary>The names of the other crossings told that lead to the same ground, and how many more do that aren't told.</summary>
+        public List<string> Others = new List<string>();
+        public int OthersLeftOut;
+        /// <summary>Metres on foot from end to end over no crossing at all; null when there is no such way.</summary>
+        public double? Round;
+        /// <summary>No other way at all.</summary>
+        public bool Only => Others.Count == 0 && OthersLeftOut == 0 && Round == null;
+    }
+
+    /// <summary>
+    /// The crossings of a field, found and measured on its walking ground (contract battle-crossings, section 1). No game types, and nothing here throws on a field without walking ground.
+    ///
+    /// How: ground at least as wide as `narrow` is what a disc of that width can lie on. What is left over are the narrow pieces. One that touches the wide ground at two places that aren't the
+    /// same bank is a way through; where the way through it that stays widest is narrowest, it is measured. A piece counts only when men would have to go a good deal farther without it.
+    /// A single rock makes no crossing, and a pillar in one only takes its own width off. But what splits a way over more than half its length leaves two: the water between two bridges that lie
+    /// close together is no rock. No more width is ever told than there is ground to stand on.
+    /// </summary>
+    public sealed class FieldCrossings
+    {
+        /// <summary>The nearest to the line straight ahead of the start first.</summary>
+        public List<FieldCrossing> Told = new List<FieldCrossing>();
+        public int LeftOut;
+        /// <summary>At least a twentieth of the walking ground can't be reached on foot from the start.</summary>
+        public bool CutOff;
+
+        /// <summary>An end lies where the way is at most so much wider than at its narrowest (metres).</summary>
+        private const double Opens = 5;
+        /// <summary>No more pieces than these are gone into, the nearest to the line ahead first.</summary>
+        private const int PiecesMost = 24, CountMost = 12;
+
+        /// <summary>
+        /// walk: nx * ny, row by row (y outer), 0 where nobody can stand. edge: the corners of the field; what lies outside counts as ground nobody can cross. start: where the army of the one who is
+        /// told stood at the start; ahead: which way it looks.
+        /// </summary>
+        public static FieldCrossings Find(byte[] walk, int nx, int ny, double x0, double y0, double step, IList<double[]> edge, double[] start, double[] ahead,
+            double narrow = 40, double rocks = 30, double detour = 150, int most = 5)
+        {
+            var r = new FieldCrossings();
+            if (walk == null || nx < 3 || ny < 3 || walk.Length < nx * ny || !(step > 0) || start == null || start.Length < 2 || ahead == null || ahead.Length < 2) return r;
+            new Finder(walk, nx, ny, x0, y0, step, edge).Run(r, start, ahead, narrow, rocks, detour, Math.Max(0, most));
+            return r;
+        }
+
+        /// <summary>How far men can stand side by side through this point, across the way (dx, dy) they look, up to `most` metres; 0 where nobody can stand.</summary>
+        public static double Beside(byte[] walk, int nx, int ny, double x0, double y0, double step, double x, double y, double dx, double dy, double most = 200)
+        {
+            double l = Math.Sqrt(dx * dx + dy * dy);
+            if (walk == null || walk.Length < nx * ny || !(step > 0) || !(l > 1e-9)) return 0;
+            bool Free(double px, double py)
+            {
+                int ix = (int)Math.Round((px - x0) / step), iy = (int)Math.Round((py - y0) / step);
+                return ix >= 0 && iy >= 0 && ix < nx && iy < ny && walk[iy * nx + ix] != 0;
+            }
+            if (!Free(x, y)) return 0;
+            double ux = -dy / l, uy = dx / l, go = step / 2, far = 0;
+            foreach (int side in new[] { 1, -1 })
+                for (double t = go; far < most && Free(x + side * ux * t, y + side * uy * t); t += go) far += go;
+            return Math.Min(most, far);
+        }
+
+        // ---------------------------------------------------------------- the work
+
+        private sealed class Finder
+        {
+            // the grid with one row of ground nobody can cross all round it, so that no neighbour is ever off it
+            private readonly int _w, _h, _n;
+            private readonly double _x0, _y0, _step;
+            // what somebody can stand on as the map has it; the same with single rocks filled; and which cells were filled
+            private readonly bool[] _real;
+            private bool[] _free;
+            private readonly bool[] _stone;
+            private readonly int[] _four, _eight;
+
+            internal Finder(byte[] walk, int nx, int ny, double x0, double y0, double step, IList<double[]> edge)
+            {
+                _w = nx + 2; _h = ny + 2; _n = _w * _h;
+                _x0 = x0 - step; _y0 = y0 - step; _step = step;
+                _real = new bool[_n];
+                _free = _real;
+                _stone = new bool[_n];
+                _four = new[] { 1, -1, _w, -_w };
+                _eight = new[] { 1, -1, _w, -_w, _w + 1, _w - 1, -_w + 1, -_w - 1 };
+                bool bounded = edge != null && edge.Count >= 3;
+                for (int y = 0; y < ny; y++)
+                    for (int x = 0; x < nx; x++)
+                        if (walk[y * nx + x] != 0 && (!bounded || Inside(edge, x0 + x * step, y0 + y * step))) _real[(y + 1) * _w + x + 1] = true;
+            }
+
+            private double X(int i) => _x0 + i % _w * _step;
+            private double Y(int i) => _y0 + i / _w * _step;
+            private double[] P(int i) => new[] { X(i), Y(i) };
+            private double Apart(int a, int b) { double dx = a % _w - b % _w, dy = a / _w - b / _w; return Math.Sqrt(dx * dx + dy * dy) * _step; }
+
+            private static bool Inside(IList<double[]> edge, double x, double y)
+            {
+                bool inside = false;
+                for (int i = 0, j = edge.Count - 1; i < edge.Count; j = i++)
+                    if (edge[i][1] > y != edge[j][1] > y && x < (edge[j][0] - edge[i][0]) * (y - edge[i][1]) / (edge[j][1] - edge[i][1]) + edge[i][0]) inside = !inside;
+                return inside;
+            }
+
+            /// <summary>A way through a narrow piece, from the wide ground on one side to that on the other.</summary>
+            private sealed class Piece
+            {
+                internal int Part;                       // which narrow piece it goes through
+                internal List<int> SideA, SideB;         // cells of the wide ground where it begins and ends
+                internal List<int> Way;                  // cell by cell
+                internal double Width, Whole, Off;       // at its narrowest; metres along all of it; how far from the line straight ahead
+                internal int Narrowest, From, To;        // places in Way
+                internal FieldCrossing Told;
+            }
+
+            // what the last search found: the narrow pieces, and how far each cell is from ground nobody can cross
+            private int[] _part;
+            private List<List<int>> _parts;
+            private float[] _d;
+
+            internal void Run(FieldCrossings r, double[] start, double[] ahead, double narrow, double rocks, double detour, int most)
+            {
+                FillRocks(rocks, narrow);
+                int from = Nearest(start, _free);
+                if (from < 0) return;
+                int[] walked = Ways(new List<int> { from }, i => _free[i]);
+                int all = 0, cut = 0;
+                for (int i = 0; i < _n; i++) if (_free[i]) { all++; if (walked[i] < 0) cut++; }
+                r.CutOff = cut * 20L >= all;
+
+                List<Piece> pieces = Search(narrow);
+                double l = Math.Sqrt(ahead[0] * ahead[0] + ahead[1] * ahead[1]);
+                foreach (Piece p in pieces) p.Off = Off(P(p.Way[p.Narrowest]), start, l > 1e-9 ? ahead[0] / l : 1, l > 1e-9 ? ahead[1] / l : 0);
+                pieces = pieces.OrderBy(p => p.Off).Take(PiecesMost).ToList();
+                List<List<int>> parts = _parts;
+                int[] part = _part;
+
+                // without all of them: how much farther would men have to go?
+                var closed = new bool[parts.Count + 1];
+                foreach (Piece p in pieces) closed[p.Part] = true;
+                var count = new List<Piece>();
+                foreach (Piece p in pieces)
+                {
+                    double round = Between(p.SideA, p.SideB, i => _free[i] && !closed[part[i]]);
+                    if (double.IsInfinity(round) || round - p.Whole >= detour) count.Add(p);
+                }
+                if (count.Count > CountMost) { r.LeftOut = count.Count - CountMost; count = count.Take(CountMost).ToList(); }
+                if (count.Count == 0) return;
+
+                // what hangs together when only those that count are closed
+                closed = new bool[parts.Count + 1];
+                foreach (Piece p in count) closed[p.Part] = true;
+                bool Open(int i) => _free[i] && !closed[part[i]];
+                var land = new int[_n];
+                Parts(Open, land);
+                for (int k = 0; k < count.Count; k++)
+                {
+                    Piece p = count[k];
+                    if (Later(walked, p)) { p.Way.Reverse(); List<int> s = p.SideA; p.SideA = p.SideB; p.SideB = s; int last = p.Way.Count - 1, f = p.From; p.From = last - p.To; p.To = last - f; p.Narrowest = last - p.Narrowest; }
+                    p.Told = Made(p, k + 1);
+                }
+                foreach (Piece p in count) OtherWays(p, count, land, Open, part, most);
+                r.Told = count.Take(most).Select(p => p.Told).ToList();
+                r.LeftOut += Math.Max(0, count.Count - most);
+            }
+
+            /// <summary>The end at its last cell is nearer to the start on foot than the one at its first.</summary>
+            private static bool Later(int[] walked, Piece p)
+            {
+                int a = walked[p.Way[p.From]], b = walked[p.Way[p.To]];
+                return b >= 0 && (a < 0 || b < a);
+            }
+
+            /// <summary>How far a place lies from the line straight ahead; one behind the start as far as it is from the start.</summary>
+            private static double Off(double[] p, double[] start, double ax, double ay)
+            {
+                double x = p[0] - start[0], y = p[1] - start[1];
+                return x * ax + y * ay < 0 ? Math.Sqrt(x * x + y * y) : Math.Abs(x * ay - y * ax);
+            }
+
+            // ---------- the ground ----------
+
+            /// <summary>All narrow ways through the ground as it is now (_free), each measured.</summary>
+            private List<Piece> Search(double narrow)
+            {
+                _d = Distances(i => !_free[i]);
+                double disc = (narrow / _step + 1) / 2;   // from the middle of a cell to the middle of the nearest one nobody can stand on, where the ground is as wide as that
+                float[] toWide = Distances(i => _d[i] >= disc);
+                var wide = new bool[_n];
+                for (int i = 0; i < _n; i++) wide[i] = _free[i] && toWide[i] <= disc - 0.5;
+                _part = new int[_n];
+                _parts = Parts(i => _free[i] && !wide[i], _part);
+                var pieces = new List<Piece>();
+                for (int k = 0; k < _parts.Count; k++)
+                {
+                    List<List<int>> sides = Sides(_parts[k], wide, narrow);
+                    if (sides.Count < 2) continue;
+                    // once a way is found it is shut at its narrowest: what still leads through is another one, with something between them
+                    var shut = new HashSet<int>();
+                    for (int turn = 0; turn < LanesMost; turn++)
+                    {
+                        List<Piece> more = Through(k + 1, sides, shut);
+                        if (more.Count == 0) break;
+                        foreach (Piece p in more)
+                        {
+                            Measure(p);
+                            Shut(p.Way[p.Narrowest], shut);
+                            if (p.Width < narrow) pieces.Add(p);
+                        }
+                    }
+                }
+                return pieces;
+            }
+
+            private const int LanesMost = 6;
+
+            /// <summary>
+            /// Single rocks are filled, so that none of them makes a crossing or moves one: the width they take is counted off (_stone). Not filled is what splits a narrow way over more than half its
+            /// length, such as the water between two bridges. To see that, the ways are looked for once with all of them filled, and wide enough that two bridges and what lies between them are one.
+            /// </summary>
+            private void FillRocks(double rocks, double narrow)
+            {
+                if (!(rocks > 0)) return;
+                List<List<int>> small = Small(rocks);
+                if (small.Count == 0) return;
+                _free = (bool[])_real.Clone();
+                foreach (List<int> s in small) foreach (int c in s) _free[c] = true;
+                List<Piece> ways = Search(narrow + rocks);
+                foreach (List<int> s in small)
+                {
+                    if (ways.Any(p => Splits(s, p))) foreach (int c in s) _free[c] = false;
+                    else foreach (int c in s) _stone[c] = true;
+                }
+            }
+
+            /// <summary>It lies in this way and runs along more than half of it.</summary>
+            private bool Splits(List<int> rock, Piece p)
+            {
+                if (rock.Count(c => _part[c] == p.Part) * 2 < rock.Count) return false;
+                int first = int.MaxValue, last = -1;
+                foreach (int c in rock)
+                {
+                    int at = p.From;
+                    double least = double.PositiveInfinity;
+                    for (int i = p.From; i <= p.To; i++) { double far = Apart(c, p.Way[i]); if (far < least) { least = far; at = i; } }
+                    first = Math.Min(first, at); last = Math.Max(last, at);
+                }
+                return Along(p.Way, first, last) + _step > (Along(p.Way, p.From, p.To) + _step) / 2;
+            }
+
+            /// <summary>Pieces nobody can stand on that are less than so much across, each with its cells; not what touches the field's edge.</summary>
+            private List<List<int>> Small(double rocks)
+            {
+                var l = new List<List<int>>();
+                var seen = new bool[_n];
+                for (int s = 0; s < _n; s++)
+                {
+                    if (_real[s] || seen[s]) continue;
+                    var cells = new List<int> { s };
+                    seen[s] = true;
+                    int x0 = int.MaxValue, x1 = -1, y0 = int.MaxValue, y1 = -1;
+                    for (int k = 0; k < cells.Count; k++)
+                    {
+                        int c = cells[k], x = c % _w, y = c / _w;
+                        x0 = Math.Min(x0, x); x1 = Math.Max(x1, x); y0 = Math.Min(y0, y); y1 = Math.Max(y1, y);
+                        foreach (int o in _eight)
+                        {
+                            int i = c + o;
+                            if (i < 0 || i >= _n || Math.Abs(i % _w - x) > 1 || _real[i] || seen[i]) continue;
+                            seen[i] = true;
+                            cells.Add(i);
+                        }
+                    }
+                    if ((Math.Max(x1 - x0, y1 - y0) + 1) * _step < rocks && x0 > 0 && y0 > 0 && x1 < _w - 1 && y1 < _h - 1) l.Add(cells);
+                }
+                return l;
+            }
+
+            /// <summary>The cell nearest to a place where somebody can stand; -1 when there is none.</summary>
+            private int Nearest(double[] p, bool[] ground)
+            {
+                int at = -1;
+                double least = double.PositiveInfinity;
+                for (int i = 0; i < _n; i++)
+                {
+                    if (!ground[i]) continue;
+                    double dx = X(i) - p[0], dy = Y(i) - p[1], far = dx * dx + dy * dy;
+                    if (far < least) { least = far; at = i; }
+                }
+                return at;
+            }
+
+            /// <summary>What hangs together (side by side, not by corners). of: the number of each cell's part, from 1; 0 for the others.</summary>
+            private List<List<int>> Parts(Func<int, bool> holds, int[] of)
+            {
+                var l = new List<List<int>>();
+                for (int s = 0; s < _n; s++)
+                {
+                    if (of[s] != 0 || !holds(s)) continue;
+                    var cells = new List<int> { s };
+                    of[s] = l.Count + 1;
+                    for (int k = 0; k < cells.Count; k++)
+                        foreach (int o in _four)
+                        {
+                            int i = cells[k] + o;
+                            if (of[i] != 0 || !holds(i)) continue;   // holds is false on the rim, so i is never off the grid
+                            of[i] = l.Count + 1;
+                            cells.Add(i);
+                        }
+                    l.Add(cells);
+                }
+                return l;
+            }
+
+            /// <summary>From the middle of each cell to the middle of the nearest one that holds, in cells (Felzenszwalb and Huttenlocher: by columns, then by rows).</summary>
+            private float[] Distances(Func<int, bool> holds)
+            {
+                const double Far = 1e12;
+                var g = new double[_n];
+                for (int i = 0; i < _n; i++) g[i] = holds(i) ? 0 : Far;
+                int most = Math.Max(_w, _h);
+                var f = new double[most];
+                var v = new int[most];
+                var z = new double[most + 1];
+                void Line(int first, int step, int count)
+                {
+                    for (int q = 0; q < count; q++) f[q] = g[first + q * step];
+                    int k = 0;
+                    v[0] = 0; z[0] = double.NegativeInfinity; z[1] = double.PositiveInfinity;
+                    for (int q = 1; q < count; q++)
+                    {
+                        double s;
+                        while (true)
+                        {
+                            s = (f[q] + (double)q * q - (f[v[k]] + (double)v[k] * v[k])) / (2.0 * (q - v[k]));
+                            if (s > z[k] || k == 0) break;
+                            k--;
+                        }
+                        if (s <= z[k]) { v[k] = q; z[k + 1] = double.PositiveInfinity; continue; }
+                        k++;
+                        v[k] = q; z[k] = s; z[k + 1] = double.PositiveInfinity;
+                    }
+                    k = 0;
+                    for (int q = 0; q < count; q++)
+                    {
+                        while (z[k + 1] < q) k++;
+                        g[first + q * step] = (double)(q - v[k]) * (q - v[k]) + f[v[k]];
+                    }
+                }
+                for (int x = 0; x < _w; x++) Line(x, _w, _h);
+                for (int y = 0; y < _h; y++) Line(y * _w, 1, _w);
+                var d = new float[_n];
+                for (int i = 0; i < _n; i++) d[i] = g[i] >= Far / 2 ? float.MaxValue : (float)Math.Sqrt(g[i]);
+                return d;
+            }
+
+            // ---------- a narrow piece ----------
+
+            /// <summary>Where a narrow piece touches the wide ground: the cells there, those of one bank together. Cells from which one gets to each other over wide ground without going farther than `narrow` are one bank.</summary>
+            private List<List<int>> Sides(List<int> piece, bool[] wide, double narrow)
+            {
+                var touch = new HashSet<int>();
+                foreach (int c in piece) foreach (int o in _four) if (wide[c + o]) touch.Add(c + o);
+                var sides = new List<List<int>>();
+                int reach = (int)(narrow / _step) * 5;
+                while (touch.Count > 0)
+                {
+                    int first = touch.First();
+                    touch.Remove(first);
+                    var side = new List<int> { first };
+                    // from every cell found so far on, for a short way
+                    var left = new Dictionary<int, int> { [first] = reach };
+                    var open = new Queue<int>();
+                    open.Enqueue(first);
+                    while (open.Count > 0)
+                    {
+                        int c = open.Dequeue(), more = left[c] - 5;
+                        if (more < 0) continue;
+                        foreach (int o in _four)
+                        {
+                            int i = c + o;
+                            if (!wide[i]) continue;
+                            int has = more;
+                            if (touch.Remove(i)) { side.Add(i); has = reach; }
+                            if (left.TryGetValue(i, out int had) && had >= has) continue;
+                            left[i] = has;
+                            open.Enqueue(i);
+                        }
+                    }
+                    sides.Add(side);
+                }
+                return sides;
+            }
+
+            /// <summary>The ways through a narrow piece that stay widest: from all its sides at once the ground is taken in, the widest first, and where two of them meet they are joined.</summary>
+            private List<Piece> Through(int number, List<List<int>> sides, HashSet<int> shut)
+            {
+                var found = new List<Piece>();
+                var of = new Dictionary<int, int>();       // cell to side
+                var back = new Dictionary<int, int>();     // cell to the one it was taken in from
+                var done = new HashSet<int>();             // only where both have been reached is it known how wide the way between them is
+                var heap = new Heap();
+                for (int s = 0; s < sides.Count; s++)
+                    foreach (int c in sides[s])
+                        foreach (int o in _four)
+                        {
+                            int i = c + o;
+                            if (_part[i] != number || shut.Contains(i) || of.ContainsKey(i)) continue;
+                            of[i] = s;
+                            back[i] = -1;
+                            heap.Push(_d[i], i);
+                        }
+                int[] one = Enumerable.Range(0, sides.Count).ToArray();
+                int Root(int s) { while (one[s] != s) s = one[s]; return s; }
+                while (heap.Count > 0)
+                {
+                    int c = heap.Pop(out float key);
+                    done.Add(c);
+                    foreach (int o in _four)
+                    {
+                        int i = c + o;
+                        if (_part[i] != number || shut.Contains(i)) continue;
+                        if (!of.TryGetValue(i, out int other))
+                        {
+                            of[i] = of[c];
+                            back[i] = c;
+                            heap.Push(Math.Min(key, _d[i]), i);
+                            continue;
+                        }
+                        if (!done.Contains(i)) continue;
+                        int a = Root(of[c]), b = Root(other);
+                        if (a == b) continue;
+                        one[a] = b;
+                        var way = new List<int>();
+                        for (int k = c; k >= 0; k = back[k]) way.Add(k);
+                        way.Reverse();
+                        for (int k = i; k >= 0; k = back[k]) way.Add(k);
+                        found.Add(new Piece { Part = number, SideA = sides[of[c]], SideB = sides[other], Way = way });
+                    }
+                }
+                return found;
+            }
+
+            /// <summary>How wide it is, where, and where it opens.</summary>
+            private void Measure(Piece p)
+            {
+                double[] w = p.Way.Select(Across).ToArray();
+                p.Narrowest = 0;
+                for (int i = 1; i < w.Length; i++) if (w[i] < w[p.Narrowest] - 1e-9) p.Narrowest = i;
+                // of a stretch that is narrow all along, its middle
+                int last = p.Narrowest;
+                for (int i = p.Narrowest; i < w.Length; i++) if (w[i] <= w[p.Narrowest] + 1e-9) last = i;
+                int mid = (p.Narrowest + last) / 2;
+                if (w[mid] <= w[p.Narrowest] + _step / 2) p.Narrowest = mid;
+                p.Width = w.Min();
+                p.From = 0; p.To = w.Length - 1;
+                while (p.From < p.Narrowest && w[p.From] > p.Width + Opens) p.From++;
+                while (p.To > p.Narrowest && w[p.To] > p.Width + Opens) p.To--;
+                p.Whole = Along(p.Way, 0, p.Way.Count - 1);
+            }
+
+            /// <summary>Metres across the ground at a cell, less what stands in between: to the nearest cell nobody can stand on, and on the other side straight away from it.</summary>
+            private double Across(int c)
+            {
+                if (!Chord(c, out double ux, out double uy, out double least, out double t)) return double.PositiveInfinity;
+                // t: where the last free cell ends, not the middle of the next one; the near one lies half a cell farther than where it begins
+                double blocked = 0;
+                for (double k = -least + 0.5; k <= t; k += 0.25) { int i = At((int)Math.Round(c % _w + ux * k), (int)Math.Round(c / _w + uy * k)); if (i >= 0 && _stone[i]) blocked += 0.25; }
+                return Math.Max(_step, (least + t - 0.5 - blocked) * _step);
+            }
+
+            /// <summary>The line across the ground through a cell: its direction, and how far it reaches on either side (in cells).</summary>
+            private bool Chord(int c, out double ux, out double uy, out double least, out double t)
+            {
+                ux = uy = t = 0;
+                int cx = c % _w, cy = c / _w, near = -1;
+                least = double.PositiveInfinity;
+                for (int k = 1; k <= Math.Max(_w, _h) && k <= least; k++)
+                    for (int a = -k; a <= k; a++)
+                        foreach (int i in new[] { At(cx + a, cy - k), At(cx + a, cy + k), At(cx - k, cy + a), At(cx + k, cy + a) })
+                        {
+                            if (i < 0 || _free[i]) continue;
+                            double dx = i % _w - cx, dy = i / _w - cy, far = Math.Sqrt(dx * dx + dy * dy);
+                            if (far < least) { least = far; near = i; }
+                        }
+                if (near < 0) return false;
+                ux = (cx - near % _w) / least; uy = (cy - near / _w) / least; t = 0.5;
+                while (true)
+                {
+                    int i = At((int)Math.Round(cx + ux * t), (int)Math.Round(cy + uy * t));
+                    if (i < 0 || !_free[i]) break;
+                    t += 0.25;
+                }
+                return true;
+            }
+
+            /// <summary>The whole line across the ground at a cell is shut, three cells thick, so that nobody slips through at a corner.</summary>
+            private void Shut(int c, HashSet<int> shut)
+            {
+                if (!Chord(c, out double ux, out double uy, out double least, out double t)) return;
+                for (double k = -least; k <= t + 1; k += 0.5)
+                    for (int ay = -1; ay <= 1; ay++)
+                        for (int ax = -1; ax <= 1; ax++)
+                        {
+                            int i = At((int)Math.Round(c % _w + ux * k) + ax, (int)Math.Round(c / _w + uy * k) + ay);
+                            if (i >= 0) shut.Add(i);
+                        }
+            }
+
+            private int At(int x, int y) => x < 0 || y < 0 || x >= _w || y >= _h ? -1 : y * _w + x;
+
+            /// <summary>Metres along cells, by straight pieces of some five cells, so that its small steps don't count.</summary>
+            private double Along(List<int> way, int from, int to)
+            {
+                double sum = 0;
+                for (int i = from; i < to;) { int j = Math.Min(to, i + 5); sum += Apart(way[i], way[j]); i = j; }
+                return sum;
+            }
+
+            private FieldCrossing Made(Piece p, int number)
+            {
+                var c = new FieldCrossing { Name = "crossing " + number, Width = p.Width, Near = Firm(p.Way[p.From]), Far = Firm(p.Way[p.To]), Narrow = Firm(p.Way[p.Narrowest]), Length = Along(p.Way, p.From, p.To) };
+                int mid = p.From;
+                while (mid < p.To && Along(p.Way, p.From, mid) < c.Length / 2) mid++;
+                c.Middle = Firm(p.Way[mid]);
+                int every = Math.Max(1, (int)Math.Round(4 / _step));
+                for (int i = p.From; ; i = Math.Min(p.To, i + every))
+                {
+                    c.Path.Add(new[] { X(p.Way[i]), Y(p.Way[i]), Math.Max(_step / 2, (_d[p.Way[i]] - 0.5) * _step) });
+                    if (i >= p.To) break;
+                }
+                return c;
+            }
+
+            /// <summary>The place, or where a rock stands on it the nearest one beside it on which somebody can stand.</summary>
+            private double[] Firm(int c)
+            {
+                if (_real[c]) return P(c);
+                int i = Nearest(P(c), _real);
+                return P(i < 0 ? c : i);
+            }
+
+            // ---------- other ways ----------
+
+            private void OtherWays(Piece p, List<Piece> count, int[] land, Func<int, bool> open, int[] part, int most)
+            {
+                int a = land[p.SideA[0]], b = land[p.SideB[0]];
+                var others = new List<Piece>();
+                if (a == b)
+                {
+                    double wide = Between(p.SideA, p.SideB, open), round = wide + Along(p.Way, 0, p.From) + Along(p.Way, p.To, p.Way.Count - 1);
+                    if (!double.IsInfinity(round)) p.Told.Round = round;
+                    // another one counts where it makes the way round shorter
+                    foreach (Piece o in count)
+                    {
+                        if (o == p) continue;
+                        if (o.Part == p.Part) { if (land[o.SideA[0]] == a && land[o.SideB[0]] == a) others.Add(o); continue; }   // beside it, with something between them
+                        int n = o.Way[o.Narrowest];
+                        if (Apart(p.Way[p.From], n) + Apart(n, p.Way[p.To]) >= round) continue;
+                        if (Between(p.SideA, p.SideB, i => open(i) || _free[i] && part[i] == o.Part) + 1 < wide) others.Add(o);
+                    }
+                }
+                else
+                {
+                    bool Joins(Piece o) { int c = land[o.SideA[0]], e = land[o.SideB[0]]; return c == a && e == b || c == b && e == a; }
+                    others = count.Where(o => o != p && Joins(o)).ToList();
+                    if (others.Count == 0) others = Chain(count.Where(o => o != p).ToList(), land, a, b);
+                }
+                foreach (Piece o in others) if (count.IndexOf(o) < most) p.Told.Others.Add(o.Told.Name); else p.Told.OthersLeftOut++;
+            }
+
+            /// <summary>Several crossings one after the other that lead from one piece of ground to another, the fewest; empty for none.</summary>
+            private static List<Piece> Chain(List<Piece> all, int[] land, int from, int to)
+            {
+                var by = new Dictionary<int, KeyValuePair<int, Piece>>();
+                var open = new Queue<int>();
+                open.Enqueue(from);
+                by[from] = new KeyValuePair<int, Piece>(0, null);
+                while (open.Count > 0 && !by.ContainsKey(to))
+                {
+                    int at = open.Dequeue();
+                    foreach (Piece o in all)
+                    {
+                        int c = land[o.SideA[0]], e = land[o.SideB[0]], next = c == at ? e : e == at ? c : 0;
+                        if (next == 0 || by.ContainsKey(next)) continue;
+                        by[next] = new KeyValuePair<int, Piece>(at, o);
+                        open.Enqueue(next);
+                    }
+                }
+                var l = new List<Piece>();
+                if (!by.ContainsKey(to)) return l;
+                for (int at = to; by[at].Value != null; at = by[at].Key) l.Add(by[at].Value);
+                return all.Where(l.Contains).ToList();
+            }
+
+            /// <summary>Metres on foot from one set of cells to another over ground that is open; infinity when no way leads there.</summary>
+            private double Between(List<int> from, List<int> to, Func<int, bool> open)
+            {
+                int[] d = Ways(from, open);
+                int least = -1;
+                foreach (int c in to) if (d[c] >= 0 && (least < 0 || d[c] < least)) least = d[c];
+                return least < 0 ? double.PositiveInfinity : least * _step / 5.0;
+            }
+
+            /// <summary>The ways on foot from these cells to all others, in fifths of a cell (5 straight on, 7 across a corner, and no corner is cut); -1 where none leads. Waves by length, so no sorting is needed.</summary>
+            private int[] Ways(List<int> from, Func<int, bool> open)
+            {
+                var d = new int[_n];
+                for (int i = 0; i < _n; i++) d[i] = -1;
+                var waves = new List<int>[8];
+                for (int i = 0; i < 8; i++) waves[i] = new List<int>();
+                foreach (int c in from) { d[c] = 0; waves[0].Add(c); }
+                for (int at = 0, empty = 0; empty < 8; at++)
+                {
+                    List<int> wave = waves[at % 8];
+                    if (wave.Count == 0) { empty++; continue; }
+                    empty = 0;
+                    for (int k = 0; k < wave.Count; k++)
+                    {
+                        int c = wave[k];
+                        if (d[c] != at) continue;   // it was reached by a shorter way meanwhile
+                        for (int j = 0; j < 8; j++)
+                        {
+                            int o = _eight[j], i = c + o;
+                            if (i < 0 || i >= _n || !open(i)) continue;
+                            if (j >= 4) { int dy = o > 0 ? _w : -_w; if (!open(c + dy) || !open(c + o - dy)) continue; }
+                            int then = at + (j < 4 ? 5 : 7);
+                            if (d[i] >= 0 && d[i] <= then) continue;
+                            d[i] = then;
+                            waves[then % 8].Add(i);
+                        }
+                    }
+                    wave.Clear();
+                }
+                return d;
+            }
+        }
+
+        /// <summary>The widest first; of two as wide the one that came first.</summary>
+        private sealed class Heap
+        {
+            private readonly List<KeyValuePair<float, long>> _l = new List<KeyValuePair<float, long>>();
+            private readonly List<int> _cells = new List<int>();
+            private long _came;
+            internal int Count => _l.Count;
+
+            private static bool Before(KeyValuePair<float, long> a, KeyValuePair<float, long> b) => a.Key > b.Key || a.Key == b.Key && a.Value < b.Value;
+            private void Swap(int a, int b)
+            {
+                KeyValuePair<float, long> k = _l[a]; _l[a] = _l[b]; _l[b] = k;
+                int c = _cells[a]; _cells[a] = _cells[b]; _cells[b] = c;
+            }
+
+            internal void Push(float key, int cell)
+            {
+                _l.Add(new KeyValuePair<float, long>(key, _came++));
+                _cells.Add(cell);
+                for (int i = _l.Count - 1; i > 0 && Before(_l[i], _l[(i - 1) / 2]); i = (i - 1) / 2) Swap(i, (i - 1) / 2);
+            }
+
+            internal int Pop(out float key)
+            {
+                int cell = _cells[0], last = _l.Count - 1;
+                key = _l[0].Key;
+                Swap(0, last);
+                _l.RemoveAt(last);
+                _cells.RemoveAt(last);
+                for (int i = 0; ;)
+                {
+                    int a = 2 * i + 1, b = a + 1, first = i;
+                    if (a < last && Before(_l[a], _l[first])) first = a;
+                    if (b < last && Before(_l[b], _l[first])) first = b;
+                    if (first == i) break;
+                    Swap(i, first);
+                    i = first;
+                }
+                return cell;
+            }
+        }
+    }
+}

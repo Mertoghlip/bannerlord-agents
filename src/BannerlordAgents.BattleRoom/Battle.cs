@@ -132,12 +132,22 @@ namespace BannerlordAgents.BattleRoom
             return g;
         }
 
-        /// <summary>A wake with everything the earlier ones told: what the pictures are drawn from.</summary>
+        /// <summary>A wake with everything the earlier ones told: what the pictures are drawn from. null: as the newest wake left it, for a look at the field.</summary>
         public JObject Whole(JObject wake)
         {
+            if (wake == null) lock (Wakes) wake = Wakes.Count > 0 ? Wakes.Values.Last() : null;
             var w = new JObject { ["kind"] = wake?["kind"]?.DeepClone(), ["about"] = About, ["frame"] = Frame, ["ground"] = Ground };
+            foreach (string k in new[] { "sets_down", "fight" }) if (wake?[k] is JToken t) w[k] = t.DeepClone();
             return w;
         }
+
+        /// <summary>Can men be set down in answer to this wake (battle-placing.none-told, battle-picture.zone-while-placing)? For the enemy's commander the wake that shows the field, unless it says no; for my lieutenant one before the fight.</summary>
+        internal static bool SetsDown(JObject wake) => Js.Str(wake?["kind"]) switch
+        {
+            "field" => !(wake["sets_down"] is JValue v && v.Type == JTokenType.Boolean && !(bool)v),
+            "words" => !Js.Yes(wake["fight"]),
+            _ => false
+        };
 
         /// <summary>This wake is the first to tell this of the battle.</summary>
         public bool Fresh(int n, string key)
@@ -189,6 +199,57 @@ namespace BannerlordAgents.BattleRoom
         public FieldMap Map() { lock (_reading) return ReadMap(); }
 
         private readonly object _reading = new object();
+
+        /// <summary>By which a crossing is found: the settings of this program.</summary>
+        internal Settings Measures = new Settings();
+        private FieldCrossings _crossings;
+        private FieldMap _fine;
+        private bool _crossed;
+        /// <summary>Why the crossings of this field aren't known; null when they are, and as long as nobody has looked.</summary>
+        internal string CrossingsWhy { get; private set; }
+
+        /// <summary>
+        /// The narrow ways over ground nobody can cross, measured once for the battle, on the walking ground in steps of a metre (contract battle-crossings, section 2). Null in a storm, before any
+        /// wake has had a ground, and when they can't be known.
+        /// </summary>
+        public FieldCrossings Crossings()
+        {
+            lock (_reading)
+            {
+                if (_crossed || Ground == null || Frame == null || Siege) return Siege ? null : _crossings;
+                _crossed = true;
+                try
+                {
+                    FieldMap m = ReadMap();
+                    if (m?.Walk == null) { CrossingsWhy = "the walking ground isn't known"; return null; }
+                    List<double[]> edge = Js.Points(Ground["edge"]);
+                    _fine = MapFiles.Read(Js.Str(Ground["folder"]), edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), 1, false);
+                    if (_fine?.Walk == null) { CrossingsWhy = _fine?.Fault ?? "the walking ground couldn't be read"; return null; }
+                    BattleRoom.Frame f = BattleRoom.Frame.Of(Frame);
+                    _crossings = FieldCrossings.Find(_fine.Walk, _fine.Nx, _fine.Ny, _fine.X0, _fine.Y0, _fine.Step, edge, new[] { f.X, f.Y }, new[] { f.Ax, f.Ay },
+                        Measures.CrossingNarrow, Measures.CrossingRocks, Measures.CrossingDetour, Measures.CrossingsMost);
+                }
+                catch (Exception e) { _crossings = null; CrossingsWhy = "an error, " + e.Message; }
+                return _crossings;
+            }
+        }
+
+        /// <summary>How far men can stand side by side through a place, across the way they look (battle-spots.width-asked); null where the walking ground isn't known.</summary>
+        public double? Beside(double x, double y, double dx, double dy)
+        {
+            Crossings();
+            lock (_reading) return _fine?.Walk == null ? null : FieldCrossings.Beside(_fine.Walk, _fine.Nx, _fine.Ny, _fine.X0, _fine.Y0, _fine.Step, x, y, dx, dy);
+        }
+
+        /// <summary>How high men stand at a place: on the highest of its floors, for a bridge lies over what is under it.</summary>
+        internal double Standing(double x, double y)
+        {
+            lock (_reading)
+            {
+                List<double> floors = (_fine ?? _map)?.StandAt(x, y);
+                return floors != null && floors.Count > 0 ? floors[^1] : _map?.HeightAt(x, y) ?? 0;
+            }
+        }
 
         /// <summary>What can't be done in this battle because of its map's files, for the agent's message, the log and my screen: "map" (nothing is known of the ground) or "spots" (only no places can be looked for).</summary>
         public (string what, string why)? Trouble { get; private set; }
