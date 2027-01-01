@@ -79,7 +79,8 @@ namespace BannerlordAgents.BattleRoom
             if (orders) sb.Append("\nYours now: ").Append(given.Count > 0 ? string.Join(", ", given) : "none of my formations").Append(".\n");
             else sb.Append("\nIn this battle you give no orders. You answer, and show places with \"mark\"; what you would order you say.\n");
             Lines(sb, "WHAT BECAME OF YOUR ORDERS SINCE YOUR LAST MESSAGE", Js.Lines(wake["last"]));
-            Lines(sb, "WHAT HAS CHANGED SINCE THEN", Js.Lines(wake["changes"]));
+            // a conversation that begins in the middle of a battle has read no earlier field to compare with
+            if (!x.First) Lines(sb, "WHAT HAS CHANGED ON THE FIELD SINCE THE LAST MESSAGE YOU ANSWERED", Js.Lines(wake["changes"]));
             Lines(sb, "MARKED ON THE FIELD NOW, by you or by my keys", Js.Lines(wake["marks"]));
 
             // the ground in words once: with the first message of the field that got an answer

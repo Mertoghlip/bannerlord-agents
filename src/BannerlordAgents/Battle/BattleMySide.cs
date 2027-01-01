@@ -59,6 +59,6 @@ namespace BannerlordAgents.Battle
         public bool Any;
     }
 
-    /// <summary>Something for my eyes, once. Kind: refused, broken, asked, hand or stopped.</summary>
+    /// <summary>Something for my eyes, once. Kind: refused, broken, asked, hand, instead (a place that came too late has become a march) or stopped.</summary>
     internal sealed class MyTold { public string Kind, Text, Formation; }
 }
