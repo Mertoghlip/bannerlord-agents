@@ -460,7 +460,7 @@ namespace SmokeTest
                 h.Patch(AccessTools.PropertySetter(typeof(Agent), "Formation"), prefix: Mine("NoRankYet"));
                 var sizes = (float[])typeof(ManagedParameters).GetFields(All).First(f => f.FieldType == typeof(float[])).GetValue(ManagedParameters.Instance);   // how broad a man and a horse are
                 sizes[(int)ManagedParametersEnum.BipedalRadius] = 0.38f; sizes[(int)ManagedParametersEnum.QuadrupedalRadius] = 0.76f;
-                _check(ShapedDoors.Install() && string.IsNullOrEmpty(ShapedDoors.Fault), "contract 5: the game's own questions about a man's place are found and answered by us (" + (string.IsNullOrEmpty(ShapedDoors.Fault) ? "all" : ShapedDoors.Fault) + ")");
+                GroupPieces.SetUp(_check, ShapedDoors.Install() && string.IsNullOrEmpty(ShapedDoors.Fault), "contract 5: the game's own questions about a man's place are found and answered by us (" + (string.IsNullOrEmpty(ShapedDoors.Fault) ? "all" : ShapedDoors.Fault) + ")");
             }
             private void PartForLines()
             {

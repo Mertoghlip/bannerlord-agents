@@ -92,9 +92,9 @@ namespace SmokeTest
                 h.Patch(AccessTools.Method(typeof(TacticCoordinatedRetreat), "TickOccasionally"), prefix: new HarmonyMethod(typeof(Field).GetMethod("Skip", All)));   // which plan is chosen counts here, not how it would go about it
                 h.Patch(AccessTools.Method(typeof(TeamAIComponent), "CheckIsDefenseApplicable"), prefix: new HarmonyMethod(typeof(Field).GetMethod("Skip", All)));
                 h.Patch(AccessTools.Method(typeof(TacticComponent), "StopUsingAllMachines"), prefix: new HarmonyMethod(typeof(Field).GetMethod("CrewsCalledOff", All)));
-                _check(BattleStormPlan.Install() && BattleStormPlan.Fault == "", "contract 6: our hand on the game's siege plan is laid, and it finds the plan it knows (" + (BattleStormPlan.Fault ?? "null") + ")");
-                _check(BattleOpenPlan.Install() && BattleOpenPlan.Fault == "" && BattleOpenPlan.Never < 0, "contract 6: and that on the plan that leads an army off in the open (" + (BattleOpenPlan.Fault ?? "null") + ")");
-                _check(BattleNextMen.Install() && BattleNextMen.Fault == "", "contract 6: and that on the game's look whether anybody stands (" + (BattleNextMen.Fault ?? "null") + ")");
+                GroupPieces.SetUp(_check, BattleStormPlan.Install() && BattleStormPlan.Fault == "", "contract 6: our hand on the game's siege plan is laid, and it finds the plan it knows (" + (BattleStormPlan.Fault ?? "null") + ")");
+                GroupPieces.SetUp(_check, BattleOpenPlan.Install() && BattleOpenPlan.Fault == "" && BattleOpenPlan.Never < 0, "contract 6: and that on the plan that leads an army off in the open (" + (BattleOpenPlan.Fault ?? "null") + ")");
+                GroupPieces.SetUp(_check, BattleNextMen.Install() && BattleNextMen.Fault == "", "contract 6: and that on the game's look whether anybody stands (" + (BattleNextMen.Fault ?? "null") + ")");
                 foreach (Type t in ours.Where(t => t.Namespace == "BannerlordAgents.Battle" && t != typeof(BattleStormPlan) && t != typeof(BattleNextMen) && t != typeof(BattleOpenPlan)))
                     try { if (Targets(t).Any(Counts)) { h.CreateClassProcessor(t).Patch(); _ourPatches++; } } catch (Exception) { }
             }
