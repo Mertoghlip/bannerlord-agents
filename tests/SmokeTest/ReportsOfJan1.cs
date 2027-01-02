@@ -87,7 +87,8 @@ namespace SmokeTest
                 {
                     Check(mineWas.Count > 0 && !mineWas.Any(Report) && files.All(f => !Regex.IsMatch(ReadIf(f), "YOUR LORDS AND ARMIES|REPORT FOR ")), "reports.none-for-mine: " + what + ": no wake report is written for my own realm (" + Say(mineWas) + "; files " + string.Join(", ", files.Select(Path.GetFileName)) + ")");
                     // what my lieutenant reads is brought up to date just before he is asked
-                    Brain.LieutenantReportNow(World(hour + 3), "player_k");
+                    Brain.OnHour(World(hour + 3));
+                    Brain.LieutenantPapersNow(Agents.Of("player_k"));
                     Files.FlushAll();
                     string report = ReadIf(Path.Combine(mine.ChannelDir, "report.txt"));
                     Check(report.StartsWith("SITUATION AT " + Text.When(hour + 3)) && report.Contains("Halbarad"), "reports.caught-up: and what my lieutenant reads is written from the newest hour when he is asked (" + report.Split('\n')[0].Trim() + ")");
@@ -119,18 +120,18 @@ namespace SmokeTest
             double hour = 870000;
             void Hour() { Brain.OnHour(World(++hour)); Files.FlushAll(); }
             // whether a name in a report for that realm raises an alarm
-            bool Alarm(string realm, string id)
+            bool Alarm(string realm, string id) => Flagged(realm, "- somebody [" + id + "] is on the march.").Count > 0;
+            List<string> Flagged(string realm, string report)
             {
                 Snapshot s = World(hour).SeatViews().Single(x => x.Watched == realm);
                 List<string> known = Brain.Known(s, realm, s.WatchedSees, Brain.Get(realm), Runner.WorldFor(s), null).ToList();
-                return Audit.Fog(Views.Build(s, realm, s.WatchedSees, s.HostileToWatched, Brain.Get(realm)), "- somebody [" + id + "] is on the march.", s.WatchedSees, s.InspectedByWatched, known).Count > 0;
+                return Audit.Fog(Views.Build(s, realm, s.WatchedSees, s.HostileToWatched, Brain.Get(realm)), report, s.WatchedSees, s.InspectedByWatched, known).ToList();
             }
             string Alarms(string id) => string.Join(", ", realms.Select(r => r + " " + (Alarm(r, id) ? "alarm" : "none")));
             string Send(string from, string json, out string status) => Allies.Send(Agents.Of(from).Latest, from, JObject.Parse(json.Replace('\'', '"')), "agent", 1, out status);
 
             Hour();
             Check(realms.All(r => Alarm(r, "lord_hal") && Alarm(r, "lord_elf") && Alarm(r, "lord_imr")), "reports.checked: a lord a realm has no way to know of raises an alarm in a report for it (" + Alarms("lord_hal") + ")");
-            long leaks = Diag.CountOf("fog:leaks");
             string said = Send("orcs", "{'to': 'dg', 'text': 'Halbarad [lord_hal] is alone: fall on him with me.'}", out string st);
             Check(st == "sent" && !Alarm("orcs", "lord_hal") && !Alarm("dg", "lord_hal") && Alarm("rohan", "lord_hal"), "reports.both-know: a letter from the Orcs to Dol Guldur names Halbarad: his name raises none for either, and still does for Rohan (" + Alarms("lord_hal") + "; " + said + ")");
             Check(Alarm("orcs", "lord_elf") && Alarm("dg", "lord_elf"), "reports.both-know: a name that stands in no letter still does (" + Alarms("lord_elf") + ")");
@@ -138,7 +139,10 @@ namespace SmokeTest
             foreach (string id in new[] { "lord_elf", "lord_imr" })
                 Check(st == "sent" && !Alarm("orcs", id) && !Alarm("dg", id) && Alarm("rohan", id), "reports.both-know: and so it is with what stands in a joint plan (" + id + ": " + Alarms(id) + "; " + said + ")");
             Hour(); Hour();
-            Check(Diag.CountOf("fog:leaks") == leaks, "reports.both-know: the letter and the plan stand in the reports of both, and no alarm is raised there (" + (Diag.CountOf("fog:leaks") - leaks) + " lines)");
+            // the reports as they went out. This made-up map has no section on diplomacy, so the allied realms' own ids are flagged in them, letter or not: only the lords of the letter and the plan are looked at
+            string[] sent = realms.Take(2).Select(r => ReadIf(Path.Combine(root, "both-know-" + r, "poke.txt"))).ToArray(), named = { "[lord_hal]", "[lord_elf]", "[lord_imr]" };
+            string[] wrong = realms.Take(2).SelectMany((r, k) => Flagged(r, realms.Aggregate(sent[k], (text, id) => text.Replace("[" + id + "]", "")))).Where(l => named.Any(l.Contains)).ToArray();
+            Check(named.All(x => sent.Any(s => s.Contains(x))) && wrong.Length == 0, "reports.both-know: the letter and the plan stand in the reports of the two, and none of their names raises an alarm there (" + named.Count(x => sent.Any(s => s.Contains(x))) + " of 3 names stand in them; " + (wrong.Length == 0 ? "none" : wrong[0]) + ")");
             Check(ReadIf(Path.Combine(root, "both-know-dg", "poke.txt")).Contains("[lord_hal]"), "this bench: Dol Guldur's message has the letter with his name");
             // over a load
             Files.FlushAll();
@@ -149,6 +153,7 @@ namespace SmokeTest
 
         private static void OrdersTimed(string root)
         {
+            if (Diag.SessionDir == null) Diag.StartLaunch();   // alone, without the checks before it
             Brain.Reset("smoketest-orders-timed", double.NaN, new List<AgentConfig> { AgentConfig.FromSettings("orcs", Path.Combine(root, "orders-timed"), "live", "all") }, null);
             PartyRow Orc(string id, float x) => new PartyRow { Id = "p_" + id, Leader = "lord_" + id, Name = id, Faction = "orcs", Kind = "lord", Men = 300, SizeLimit = 500, Strength = 400, Speed = 5, FoodDays = 20, X = x, Y = 100, Doing = "Hold", Spottable = true, Morale = 80 };
             Snapshot World(double h) => ToolWorld(h, Orc("one", 104), Orc("two", 130), new PartyRow { Id = "p_foe", Leader = "lord_foe", Name = "Halbarad", Faction = "player_k", Kind = "lord", Men = 100, Strength = 100, Speed = 4, X = 112, Y = 104, Doing = "Hold", Spottable = true });
@@ -161,7 +166,7 @@ namespace SmokeTest
             Files.FlushAll();
             string[] since = Trace().Substring(before).Split('\n').Where(l => l.Trim().Length > 0).ToArray();
             // the names of the numbers are free: an order's kind with a number of its own, and the parts of the work with theirs
-            string[] kinds = since.Where(l => Regex.IsMatch(l, "\"engage\"\\s*:\\s*[\\[{]?\\s*[\\d.]") && Regex.IsMatch(l, "\"defend\"\\s*:\\s*[\\[{]?\\s*[\\d.]")).ToArray(), parts = since.Where(l => new[] { "help", "shelter", "food" }.All(p => Regex.IsMatch(l, "\"[a-z_ ]*" + p + "[a-z_ ]*\"\\s*:\\s*[\\[{]?\\s*[\\d.]"))).ToArray();
+            string[] kinds = since.Where(l => Regex.IsMatch(l, "\"engage\"\\s*:\\s*([\\d.]|[\\[{][^\\]}]*\\d\\.\\d)") && Regex.IsMatch(l, "\"defend\"\\s*:\\s*([\\d.]|[\\[{][^\\]}]*\\d\\.\\d)")).ToArray(), parts = since.Where(l => new[] { "help", "shelter", "food" }.All(p => Regex.IsMatch(l, "\"[a-z_ ]*" + p + "[a-z_ ]*\"\\s*:\\s*[\\[{]?\\s*[\\d.]"))).ToArray();
             Check(kinds.Length >= 2, "reports.orders-timed: each in-game hour the log says how long the orders took, by their kind (" + kinds.Length + " lines in three hours" + (kinds.Length > 0 ? "; " + kinds[0].Substring(0, Math.Min(300, kinds[0].Length)) : "") + ")");
             Check(parts.Length >= 2, "reports.orders-timed: and by part of the work, such as help, shelter and food (" + parts.Length + " lines" + (parts.Length > 0 ? "; " + parts[0].Substring(0, Math.Min(300, parts[0].Length)) : "") + ")");
         }
