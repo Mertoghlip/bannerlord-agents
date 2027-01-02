@@ -117,7 +117,28 @@ The page after a battle says it from my side: my lieutenant's `you` is me.
 - NAMED PLACES, and gates and walls in the table of the castle: new column `height, m`, on the same scale as the formations' height; in a siege only.
 - When the castle marks no place to wait behind a gate or a section of wall, whole or breached: `No place to wait is marked behind: outer gate, right wall. The place of a gate or wall is in the opening or close behind it.`
 
-**How wide a gate or a breach is** (battle-siege.opening-width, breach-least, gate-least; from Jan 2, 2027). `CastlePlace` has a field more: `public double Opening`, metres, for the kinds `gate` and `breach`: the walking ground across the narrowest line (`Width`), but at least 3.0 at a breach and 2.2 at a gate; 0 for every other kind. `width` of such a place in a wake and in `NAMED PLACES` is `Opening`. Where it is more than `Width`, rounded to a tenth, `Says` ends with `, so wide men get through in a press, and 1.7 m of it is ground for ranks`. Everything else goes by `Width` as before: `"width": "fit"`, `Deep`, `PlugFiles`, `PlugMen`, `Ends`, and the places themselves.
+**How wide a gate or a breach is** (battle-siege.opening-width, breach-least, gate-least; from Jan 2, 2027). `CastlePlace` has a field more: `public double Opening`, metres, for the kinds `gate` and `breach`: the walking ground across the narrowest line (`Width`), but at least 3.0 at a breach and 2.2 at a gate; 0 for every other kind. `width` of such a place in a wake and in `NAMED PLACES` is `Opening`. Where it is more than `Width`, rounded to a tenth, `Says` ends with `, so wide men get through in a press, and 1.7 m of it is ground for ranks`. Everything else goes by `Width` as before: `"width": "fit"`, `Deep`, `PlugFiles`, `PlugMen`, `Ends`, and the places themselves. Both numbers are compared as rounded: with 2.97 m of ground at a breach both read 3.0, and nothing is added.
+
+**How a castle's places are asked for.** `src/Common/CastlePlaces.cs`, namespace `BannerlordAgents.Common`, no game types, from a map's own files only:
+
+```csharp
+public static class CastlePlaces
+{
+    public static List<CastlePlace> Find(string sceneFolder, string levels, ICollection<int> closed, IList<KeyValuePair<string, double[]>> known, IList<string> knownSides, int most, double seconds, out string fault);
+}
+public sealed class CastlePlace
+{
+    public string Name, Kind, Side, Says;    // Kind: gate, breach, stairs, passage, wall walk narrows, wall stretch. Side: left, middle, right, far
+    public double X, Y, Z, Width, Opening, Deep;
+    public double[] Facing, Ends;            // a unit vector; x, y, x, y of the narrowest line's two ends
+    public int PlugFiles, PlugMen, Line, Room;
+}
+```
+
+- `levels`: such as `level_2 siege`. `closed`: the groups of walking ground that are shut in this battle. `known` with `knownSides`: gates and wall sections by the game's names, each with x, y, z and its side; a place there takes that name; both may be null. `fault`: null when all went well. It never throws.
+- **A gate** is a `game_entity` in `scene.xscene` with a script `CastleGate`, or one whose `prefab` (or `old_prefab_name`) contains `castle_gate_`. Its line is the narrowest across the walking ground from 2 m before its place to 2 m behind it, along the way the entity faces. A gate without ground there makes no place.
+- **A breach** is a `game_entity` with a script `WallSegment`, whose variable `SideTag` (or a tag `wall_segment_left` or `wall_segment_right`) names the side, and which is breached: `closed` holds the number in `_onSolidWallGenericNavmeshID`, or one of `_underDebrisOutsideNavmeshID`, `_underDebrisInsideNavmeshID`, `_underDebrisGenericNavmeshID` that isn't the number of ground over the rubble as well. The ground over the rubble has the numbers in `_overDebrisOutsideNavmeshID`, `_overDebrisInsideNavmeshID`, `_overDebrisGenericNavmeshID`. Its line is the narrowest through the middle of that ground. A breach without such ground makes no place, and `fault` says `the breach on the left has no ground in the file`.
+- So `Width` is never 0, and no opening is told by its least width alone.
 
 ## 11. The recording
 
