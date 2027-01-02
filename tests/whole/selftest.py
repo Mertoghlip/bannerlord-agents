@@ -82,6 +82,23 @@ def bad():
     check(r.code == 1 and r.last() == "2 CHECK(S) FAILED, 1 MORE BESIDE OTHERS AND PASSED ALONE" and r.result["failed"] == 3, "some failed for good and one only beside others: both are named")
 
 
+def same_way():
+    known = {"name": "known", "pass": 2, "fail": 2}
+    r = Run([known, {"name": "a"}], "--quiet")
+    again = lambda r: [e["part"] for e in r.starts if e["again"]]
+    check(r.code == 1 and again(r) == ["known"] and "same_way" not in r.row("known"), "what fails the first time runs once more")
+    r = Run([known, {"name": "a"}], "--quiet", keep=r.folder)
+    check(r.code == 1 and again(r) == [] and r.row("known")["same_way"] and r.row("known")["state"] == "failed" and "(the same way as last time, not run again)" in r.out and r.last() == "2 CHECK(S) FAILED", "what fails the same way as last time doesn't, and the test isn't clean")
+    r = Run([dict(known, fail=3), {"name": "a"}], "--quiet", keep=r.folder)
+    check(again(r) == ["known"], "one check more, and it runs once more")
+    r = Run([dict(known, fail=0), {"name": "a"}], "--quiet", keep=r.folder)
+    r = Run([dict(known, fail=3), {"name": "a"}], "--quiet", keep=r.folder)
+    check(again(r) == ["known"], "once it has passed it is forgotten")
+    r = Run([dict(known, fail=3), {"name": "a", "does": "break"}], "--quiet", keep=r.folder)
+    r = Run([dict(known, fail=3), {"name": "a", "does": "break"}], "--quiet", keep=r.folder)
+    check(again(r) == ["a"], "one that breaks off is always run once more")
+
+
 def calls():
     a = [{"name": "a", "pass": 3}, {"name": "b", "pass": 2, "fail": 1}]
     for why, r, code in (("a group in no part", Run(a, check=1), 4), ("an unknown mark", Run([{"name": "a", "marks": "odd"}]), 4), ("two parts of one name", Run(a + a), 4), ("no such part", Run(a, "--only", "x"), 2), ("a setting outside its limits", Run(a, "--set", "most=900"), 2)):
@@ -191,6 +208,6 @@ def names():
 
 
 sys.stdout.reconfigure(encoding="utf-8")
-for group in (names, whole, bad, calls, over, whose_game, stops, room): group()
+for group in (names, whole, bad, same_way, calls, over, whose_game, stops, room): group()
 print("\nALL CHECKS PASSED" if not failures else "\n%d CHECK(S) FAILED" % failures)
 sys.exit(1 if failures else 0)
