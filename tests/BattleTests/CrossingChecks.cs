@@ -256,7 +256,7 @@ namespace BattleTests
                 Holds(Math.Abs(walked - c.Length) <= 3 + 0.1 * c.Length, "its length is that of the path");
                 Holds(c.Path.Min(p => Away(p[0], p[1], c.Middle)) <= beside + 6 && Math.Abs(Away(c.Middle[0], c.Middle[1], c.Near) - Away(c.Middle[0], c.Middle[1], c.Far)) <= beside + 6 + 0.15 * c.Length, "its middle lies on it, halfway between the ends");
                 Holds(c.Path.Min(p => Away(p[0], p[1], c.Narrow)) <= beside + 6, "its narrowest place lies on it");
-                Holds(c.Round == null || c.Round >= c.Length + f.Detour - 3 * f.Step, "a way round that is hardly longer makes it no crossing");
+                Holds(c.Round == null || c.Round >= c.Length + f.Detour - 1.5 * f.Step, "the way round is at least as much longer than the crossing, from its one end to its other, as makes it one");
                 if (f.Parted) continue;
                 bool? other = f.AnotherWay(c);
                 if (other == null) continue;

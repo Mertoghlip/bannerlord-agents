@@ -671,7 +671,7 @@ namespace BattleTests
 
         private static void BehindOnlyMarked()
         {
-            const string pattern = @"^No place to wait is marked behind: (?<which>.+?)\. The place of a gate or wall is the opening itself\.$";
+            const string pattern = @"^No place to wait is marked behind: (?<which>.+?)\. The place of a gate or wall is in the opening or close behind it\.$";
             foreach ((string[] marked, string[] without) in new[] { (new string[0], new[] { "outer gate", "right wall", "left wall" }), (new[] { "outer gate" }, new[] { "right wall", "left wall" }), (new[] { "right wall", "left wall" }, new[] { "outer gate" }), (new[] { "outer gate", "right wall", "left wall" }, new string[0]) })
             {
                 using var t = new Talking("enemy");
