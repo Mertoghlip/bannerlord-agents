@@ -37,7 +37,7 @@ namespace SmokeTest
             public readonly bool More;
             /// <summary>Two parts with the same word never run side by side: they would fight over something outside their folders. Null: none.</summary>
             public readonly string Apart;
-            /// <summary>How long it usually takes, for whoever hasn't measured it yet.</summary>
+            /// <summary>How long it usually takes, for whoever hasn't measured it yet; 60 where nobody has, so that it begins early.</summary>
             public readonly int Seconds;
             /// <summary>Which piece of a long group this is, told by its name: "their-agent.2" is 2 (GroupPieces); 0: the whole group. And how many there are, by this list.</summary>
             public int Piece => int.TryParse(Name.Split('.').Last(), out int n) ? n : 0;
@@ -150,7 +150,7 @@ namespace SmokeTest
             new Part("my-formations", g => MyFormationsUnitTests(g.Root), seconds: 4),   // the same on the game's own formations and order menu
             new Part("recorder-counts", g => RecorderCountsTests(g.Root)),
             new Part("recorder-ground", g => RecorderGroundTests(g.Root), seconds: 5),
-            new Part("recorder-broken", g => RecorderBrokenTests(g.Root), more: true, big: 8),
+            new Part("recorder-broken", g => RecorderBrokenTests(g.Root), more: true, big: 8, seconds: 60),
             new Part("battle-runner", g => BattleRunnerUnitTests()),
             new Part("battle-siege-orders", g => BattleSiegeOrdersUnitTests()),   // Dec 26: my lieutenant in sieges: a siege's signs and the orders made of them
             new Part("battle-mine-siege", g => BattleMineSiegeUnitTests()),   // and what I am told of men on their way there
@@ -160,10 +160,10 @@ namespace SmokeTest
             new Part("their-agent.1", g => TheirAgentUnitTests(g.Root), seconds: 19),   // the enemy's agent on the game's own types, from its first message to the end
             new Part("their-agent.2", g => TheirAgentUnitTests(g.Root), seconds: 19),
             new Part("their-agent.3", g => TheirAgentUnitTests(g.Root), seconds: 28),
-            new Part("battle-retreat-bench", g => BattleRetreatBenchTests(g.Root)),   // Dec 28: where the enemy's agent may retreat, and its whole army on a retreat, on the same bench
-            new Part("battle-storm-bench", g => BattleStormBenchTests(g.Root)),   // Jan 2, 2027: a storm the enemy's agent serves in has no retreat, and nobody gives it up
+            new Part("battle-retreat-bench", g => BattleRetreatBenchTests(g.Root), seconds: 60),   // Dec 28: where the enemy's agent may retreat, and its whole army on a retreat, on the same bench
+            new Part("battle-storm-bench", g => BattleStormBenchTests(g.Root), seconds: 60),   // Jan 2, 2027: a storm the enemy's agent serves in has no retreat, and nobody gives it up
             new Part("battle-idle-bench.1", g => BattleIdleBenchTests(g.Root), seconds: 53),   // Dec 30: the enemy's agent attacks me and stands idle, on the same bench
-            new Part("battle-idle-bench.2", g => BattleIdleBenchTests(g.Root)),
+            new Part("battle-idle-bench.2", g => BattleIdleBenchTests(g.Root), seconds: 60),
             new Part("battle-idle-bench.3", g => BattleIdleBenchTests(g.Root), seconds: 21),
             new Part("battle-stops", g => BattleStopsUnitTests(g.Root), seconds: 24),   // what I read when a limit ends an agent in a battle, and my own numbers for my formations
             new Part("battle-retreat", g => BattleRetreatUnitTests()),   // Dec 28: which battles the enemy's agent may retreat from, and a full retreat led to its end
@@ -222,7 +222,7 @@ namespace SmokeTest
             new Part("shaped-places", g => ShapedPlacesUnitTests(), seconds: 4),   // the places along a line I draw on open ground
             new Part("shaped-walls.1", g => ShapedWallsUnitTests(g.Root), seconds: 22),   // Dec 27: the line I draw on a castle's wall, and its shooting stations
             new Part("shaped-walls.2", g => ShapedWallsUnitTests(g.Root), seconds: 14),
-            new Part("shaped-walls.3", g => ShapedWallsUnitTests(g.Root), seconds: 82),
+            new Part("shaped-walls.3", g => ShapedWallsUnitTests(g.Root), big: 4, seconds: 82),
             new Part("shaped-scatter.1", g => ShapedScatterUnitTests(g.Root), seconds: 6),
             new Part("shaped-scatter.2", g => ShapedScatterUnitTests(g.Root), seconds: 55),
             new Part("shaped-scatter.3", g => ShapedScatterUnitTests(g.Root), seconds: 19),
