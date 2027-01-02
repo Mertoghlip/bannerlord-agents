@@ -144,7 +144,7 @@ namespace BannerlordAgents.Battle
             if (e == null) return;
             var agent = new BattleAgent(e);
             mission.AddMissionBehavior(agent);
-            _current = agent;
+            Serves(agent);
             agent._hold = e.Options.Wait && BattleHold.Attach(mission, agent);
             Diag.Event("battle", "battle agent attached", new { scene = mission.SceneName, battle = e.Channel?.Battle, hold = agent._hold, trial = e.Options.Trial });
         }
@@ -162,7 +162,6 @@ namespace BannerlordAgents.Battle
             if (no != null) { Log.Line("the battle agent stays out of this battle: " + no); _outLine = "The battle agent stays out of this battle: " + no; return null; }
             if (o.Problem != null) Log.Line(o.Problem);
             BattleAbout about = About(me, false, out RealmAgent realm);
-            about.OpenRetreat = o.OpenRetreat;
             if (o.Attack && BattleAttack.Attacker(about.Kind, about.Side, about.Siege)) about.Attack = o.AttackNumbers();
             if (realm == null && !o.AnyEnemy && !o.Trial) { Log.Line("the battle agent stays out of this battle: " + (about.Realm ?? "the enemy") + " has no agent (battle_any_enemy = off)"); return null; }
             var e = new Early { State = state, Options = o, About = about };
@@ -203,9 +202,10 @@ namespace BannerlordAgents.Battle
         /// again after its next answer is for BattleLead to say.
         /// </summary>
         private BattleStop _stop;
-        /// <summary>always: also out of a retreat of its whole army, which otherwise goes on by itself (battle-retreat.stands-alone).</summary>
+        /// <summary>always: also out of a retreat of its whole army, which otherwise goes on by itself (battle-retreat.stands-alone): my key, or other sides. Then it no longer serves here.</summary>
         private void GiveBack(bool led, string more = null, bool always = false)
         {
+            if (always) _outOfBattle = true;
             if (!always && Retreats) { RunsOn(led, more); return; }
             Quietly("the recording's name", () => _recording = _recording ?? BattleLog.File);   // once it is out it doesn't look again, and at the end the recorder may have closed it
             Quietly("letting the battle run on", LetGo);
@@ -227,6 +227,56 @@ namespace BannerlordAgents.Battle
                 if (_stop != null) { BattleStopLines.Add(false, _stop, led); _stop = null; }
                 else if (held || _lead.Out) Ui.Say("The enemy army " + (held ? "is back under" : "stays under") + " the game's AI: " + why, Colors.Yellow);
             });
+        }
+
+        // ---------------------------------------------------------------- a battle is given up by nobody (battle-siege.nobody-gives-up, battle-retreat.nobody-leads-off, next-men-go-on)
+
+        /// <summary>This is the agent of the battle that begins. The game's own plans and its look at the end ask about it from now on.</summary>
+        internal static void Serves(BattleAgent agent)
+        {
+            _current = agent;
+            if (!agent.ToTheEnd) return;
+            bool storm = BattleStormPlan.Install(), open = BattleOpenPlan.Install(), men = BattleNextMen.Install();
+            if (storm) { BattleStormPlan.Served = ServesSide; BattleStormPlan.Wished = WouldGiveUp; }
+            if (open) BattleOpenPlan.Served = ServesSide;
+            if (men) { BattleNextMen.Begin(); BattleNextMen.StillToCome = StillToCome; BattleNextMen.Waits = WaitsForThem; }
+            Log.Line("the battle agent: this battle is fought to the end, there is no retreat in it"
+                + (storm && open && men ? ", and the game's own AI doesn't lead its army off either" : "; but the game's own AI may still give it up: " + string.Join("; ", new[] { BattleStormPlan.Fault, BattleOpenPlan.Fault, BattleNextMen.Fault }.Where(x => x != ""))));
+        }
+
+        /// <summary>I took the agent out, or the sides were switched: from then on the game's own plan may do what it likes.</summary>
+        private bool _outOfBattle;
+        /// <summary>The side it serves, from the first time it was asked: when I change sides, my old army isn't held in its stead.</summary>
+        private BattleSideEnum? _side;
+        private bool ToTheEnd => _about != null && BattleNoRetreat != null;
+
+        /// <summary>Asked by the game's own plans for their side: does the agent serve here? From the opening of the battle to its end, whoever leads, also when the agent is out by an error.</summary>
+        private static bool ServesSide(Team team)
+            => _current is BattleAgent a && !a._finished && !a._outOfBattle && a.ToTheEnd && team != null && team.Mission == a.Mission && !team.IsPlayerTeam && !team.IsPlayerAlly && team.Side == (a._side ?? (a._side = team.Side));
+
+        /// <summary>The agent is out for good, and its frame does nothing any more: my key still gives the battle back to the game.</summary>
+        private void OutOfBattle()
+        {
+            _outOfBattle = true;
+            Log.Line("the battle agent: my key: from now on the game's own AI may give this battle up");
+            Ui.Say("The game decides again whether the enemy gives this battle up.", Colors.Yellow);
+        }
+
+        private static void WouldGiveUp()
+        {
+            if (!(_current is BattleAgent a)) return;
+            Log.Line("the battle agent: the game's own siege plan would give the storm up now (" + BattleText.N(a.Mission?.CurrentTime ?? 0) + " s); it goes on, a storm is fought to the end");
+            a.Record("a storm is fought to the end", "the game's own siege plan would have given it up");
+        }
+
+        /// <summary>Asked by the game's look whether the battle is over: the men of its side still to come, in a battle the agent serves in.</summary>
+        private static int StillToCome() => _current is BattleAgent a && ServesSide(a.Mission?.PlayerEnemyTeam) ? a._field?.ToCome() ?? 0 : 0;
+
+        private static void WaitsForThem(bool waits, int come)
+        {
+            // nobody of theirs is to be seen by then, and who leaves the field now surrenders
+            if (waits) Quietly("saying that the battle waits", () => Ui.Say("More of the enemy's men are still on their way: the battle isn't over yet.", Colors.Yellow));
+            Log.Line("the battle agent: nobody of its army stands on the field (" + BattleText.N(_current?.Mission?.CurrentTime ?? 0) + " s), " + come + " men are still to come: " + (waits ? "the battle waits for them" : "nobody came or left for " + BattleText.N(BattleNextMen.Longest) + " s, so the game may end it"));
         }
 
         /// <summary>Its whole army is on a retreat by its orders.</summary>
@@ -256,7 +306,7 @@ namespace BannerlordAgents.Battle
         private bool _wasRetreat, _retreatOver;
         private bool _keptOut;
 
-        /// <summary>Is its whole army on a retreat by now? What changed is said in the log and the recording.</summary>
+        /// <summary>Is its whole army on a retreat by now? What changed is said in the log and the recording, and on my screen while the battle is open.</summary>
         private void LookAtRetreat()
         {
             if (_hands == null) return;
@@ -266,7 +316,11 @@ namespace BannerlordAgents.Battle
             _wasRetreat = r.Stands;
             Note(r.Stands ? "the enemy's whole army retreats (" + BattleText.N(r.Since) + " s); " + (r.ToCome < 0 ? "its men still to come stay out" : r.ToCome + " of its men are still to come and stay out")
                 : "its retreat was called off (" + BattleText.N(Mission.CurrentTime) + " s): " + (Mission.MissionEnded ? "the battle is decided, so no new men come" : "new men come again"));
+            // on my screen only what I can see for myself: nothing of men still to come, nor why (battle-retreat.on-my-screen)
+            if (_result == null && !Mission.MissionEnded) Ui.Say(r.Stands ? RetreatsNow : RetreatsNoMore, Colors.Yellow);
         }
+
+        internal const string RetreatsNow = "The enemy's whole army retreats.", RetreatsNoMore = "The enemy's army no longer retreats.";
 
         private void Note(string line)
         {
@@ -423,6 +477,7 @@ namespace BannerlordAgents.Battle
             CountLosses();   // before the look, so that its cause goes out with it; and also when the agent is out by then, for the report
             Guard("a frame of the battle", Tick);
             if (_lead.Out && !_finished && Retreats) Quietly("leading the retreat on", RunsAlone);
+            if (_lead.Out && !_finished && ToTheEnd && !_outOfBattle && MyKey) Quietly("my key in a battle the agent is out of", OutOfBattle);
             NobodyAfter();
         }
 
@@ -435,6 +490,7 @@ namespace BannerlordAgents.Battle
             if (_lead.Decided) { RetreatOn(); return; }
             _field?.NewFrame();
             if (_failedToAttack) { _failedToAttack = false; GiveBack(_lead.Back(Neither, false)); }
+            if (_spots != null && _channel != null && _channel.Take(out List<BattleCrossing> crossings)) foreach (BattleCrossing c in crossings) _spots.Keep(c, _ground);
             // before the answers: orders that are taken back in the same moment are given to nobody
             if (_channel?.TakeStopped() is BattleStop stop) { foreach (BattleReply last in _channel.CameWith) { Against(last); Heard(last); } _stop = stop; GiveBack(_lead.Back("no further answer comes in this battle, " + stop.Why, true)); return; }
             Replies();
@@ -543,11 +599,12 @@ namespace BannerlordAgents.Battle
             }
             _shown = _field.Moment(true, false, _hands.Doing);
             _planWake = ++_n;
+            _setsDown = _opt.Place && Placing && _hold;
             LookForWord();
             Send(_channel, new BattleWake
             {
-                N = _planWake, Battle = _channel.Battle, Kind = "field", T = _shown.T, Asks = "plan", About = _about, Frame = _field.Frame, Ground = _ground, Moment = _shown,
-                Why = { "the field is loaded and both armies stand on it" + (Placing && _hold ? "; the loading waits for your places and your plan" : "; the fight begins with your answer or before it") }, Word = _word?.New()
+                N = _planWake, Battle = _channel.Battle, Kind = "field", T = _shown.T, Asks = "plan", About = _about, Frame = _field.Frame, Ground = _ground, Moment = _shown, SetsDown = _setsDown ? (bool?)null : false,
+                Why = { "the field is loaded and both armies stand on it; " + (_setsDown ? "the loading waits for your places and your plan" : "nobody is set down in this battle, and " + (_hold ? "the fight begins once you have answered" : "nothing waits for your answer")) }, Word = _word?.New()
             });
             _hands.AllTold();
             if (_channel != null) _channel.Showed = name => _hands.AllTold(name);
@@ -565,7 +622,7 @@ namespace BannerlordAgents.Battle
         private void Plan(BattleAnswer a)
         {
             _plan = a;
-            NoPlaces(a);
+            Tell(NoPlaces(a));
             if (_stage != Stage.Field) return;
             if (a.Leads && _opt.Place && Placing && !_pictureGone)
             {
@@ -599,7 +656,7 @@ namespace BannerlordAgents.Battle
                 else _anew = true;
                 return;
             }
-            Marches(_plan);
+            Tell(Marches(_plan));
             _hands.Take(_plan, Now, _ground);
             _plan = null;
         }
@@ -628,21 +685,52 @@ namespace BannerlordAgents.Battle
             if (_trial == null) Ui.Say("The agent commands the enemy army.", Colors.Yellow);   // the trial says itself what it does
         }
 
-        /// <summary>Places that came too late to set men down become marches, for the formations that got no order in the same answer. With placing switched off they are left out.</summary>
-        private void Marches(BattleAnswer a)
+        /// <summary>Men could be set down in answer to the wake that showed the field.</summary>
+        private bool _setsDown;
+
+        /// <summary>
+        /// Places that set nobody down become marches, for the formations that got no order in the same answer: for the others the order counts (battle-placing.order-first). With placing switched
+        /// off they are left out. Gives what the agent is to be told of each (battle-placing.unused-told), once it is certain that the answer is carried out.
+        /// </summary>
+        private List<string> Marches(BattleAnswer a)
         {
-            NoPlaces(a);
+            List<string> told = NoPlaces(a);
+            string why = _setsDown ? "the fight had begun" : "nobody is set down in this battle";
             foreach (BattlePlacing p in a.Place)
-                if (!a.Orders.Any(o => BattleText.Same(o.Formation, p.Formation)))
-                    a.Orders.Add(new BattleOrder { Formation = p.Formation, Do = "go", At = p.At, Face = p.Face, Width = p.Width, Fit = p.Fit, Shape = p.Shape });
+            {
+                bool ordered = a.Orders.Any(o => BattleText.Same(o.Formation, p.Formation));
+                if (!ordered) a.Orders.Add(new BattleOrder { Formation = p.Formation, Do = "go", At = p.At, Face = p.Face, Width = p.Width, Fit = p.Fit, Shape = p.Shape });
+                told.Add(NotSetDown(p, why + (ordered ? "; its order counts" : "; it marches there instead")));
+            }
+            a.Place = new List<BattlePlacing>();
+            return told;
         }
 
-        private void NoPlaces(BattleAnswer a)
+        private static string NotSetDown(BattlePlacing p, string why) => (p.Formation ?? p.Machine) + ": not set down at " + p.At + ", " + why;
+
+        private List<string> NoPlaces(BattleAnswer a)
         {
-            if (_opt.Place || a.Place.Count == 0) return;
-            _hands?.Tell("placing is switched off: your places were left out");
+            var told = new List<string>();
+            if (_opt.Place || a.Place.Count == 0) return told;
+            told.AddRange(a.Place.Select(p => NotSetDown(p, "placing is switched off")));
             a.Place = new List<BattlePlacing>();
+            return told;
         }
+
+        /// <summary>
+        /// May this answer be carried out? Its places are weighed as the marches they become, like any order to go there; by itself that is no attack. What became of them is told only when that is
+        /// certain: nobody reads that men march somewhere and, in the same message, that nothing was carried out.
+        /// </summary>
+        private bool Heeded(BattleAnswer a)
+        {
+            List<BattlePlacing> places = a.Place;
+            List<string> became = Marches(a);
+            bool goes = !_stoodIdle || LeadsAgain(a);
+            Tell(goes ? became : places.Select(p => NotSetDown(p, "nothing of that answer was carried out")).ToList());
+            return goes;
+        }
+
+        private void Tell(List<string> lines) { foreach (string l in lines) _hands?.Tell(l); }
 
         private BattleMoment Now() => _field.Moment(false, _stage == Stage.Fight, null);
 
@@ -735,8 +823,7 @@ namespace BannerlordAgents.Battle
                 }
                 if (!ok) { _hands?.Tell("your last answer didn't arrive: " + r.Why); continue; }
                 if (!_lead.Takes || _hands == null) continue;
-                Marches(r.Answer);
-                if (_stoodIdle && !LeadsAgain(r.Answer)) continue;
+                if (!Heeded(r.Answer)) continue;
                 r.Answer.Wake = r.N;
                 _hands.Take(r.Answer, Now, _ground);
             }
@@ -847,7 +934,7 @@ namespace BannerlordAgents.Battle
             if (_asking.Told != null) _hands.Tell(_asking.Told);
             switch (now)
             {
-                case BattleAsked.Acts when asked: Attacker("it attacks or retreats (" + BattleText.N(t) + " s)"); break;
+                case BattleAsked.Acts when asked: Attacker((MayRetreat ? "it attacks or retreats (" : "it attacks (") + BattleText.N(t) + " s)"); break;
                 case BattleAsked.Marches: Attacker("it only marches nearer, which counts as a wait (" + _asking.Waited + " of " + _about.Attack.WaitsMost + ")"); break;
                 case BattleAsked.Waits: Attacker("it waits " + BattleText.N(Math.Min(a.Waits.Seconds, _about.Attack.WaitMost)) + " s for \"" + a.Waits.For + "\" (" + _asking.Waited + " of " + _about.Attack.WaitsMost + ")"); break;
                 case BattleAsked.ToldAgain: Attacker(Neither + "; it is asked once more in " + BattleText.N(_about.Attack.AsksAgain) + " s"); break;
@@ -870,8 +957,8 @@ namespace BannerlordAgents.Battle
             // one without any order leaves its men in contact where they are, and that is no attack of its own
             _hands.KeepWritten(a);   // one of its orders may go by what it writes itself
             BattleActs acts = a.Leads ? BattleAttack.Of(_hands.Would(a, Now, _ground)) : BattleActs.Neither;
-            if (acts == BattleActs.Attacks || acts == BattleActs.Retreats) { _stoodIdle = false; Attacker("it attacks or retreats, and leads again (" + BattleText.N(Mission.CurrentTime) + " s)"); return true; }
-            _hands.Tell("the game's own AI leads your army until an answer attacks or retreats; this one did neither, and nothing of it was carried out");
+            if (acts == BattleActs.Attacks || acts == BattleActs.Retreats) { _stoodIdle = false; Attacker((MayRetreat ? "it attacks or retreats, and leads again (" : "it attacks, and leads again (") + BattleText.N(Mission.CurrentTime) + " s)"); return true; }
+            _hands.Tell("the game's own AI leads your army until an answer attacks" + (MayRetreat ? " or retreats; this one did neither" : "; this one didn't") + ", and nothing of it was carried out");
             return false;
         }
 

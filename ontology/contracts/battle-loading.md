@@ -75,6 +75,7 @@ Each place in an answer that sets nobody down is named with the next message, on
 - with an order for the same formation in that answer: `archers: not set down at [42, -300], <why>; its order counts`
 - without one: `archers: not set down at [42, -300], <why>; it marches there instead`
 - with `battle_place` off: `archers: not set down at [42, -300], placing is switched off`. It doesn't march there either. This takes the place of `placing is switched off: your places were left out`.
+- where the game's own AI leads because the attacker stood idle, and this answer neither attacks nor retreats: `archers: not set down at [42, -300], nothing of that answer was carried out`, whatever else would have become of it
 
 `<why>`: `nobody is set down in this battle`, or, where men could have been set down and the answer came too late, `the fight had begun`. The place stands as the answer had it (a name too).
 

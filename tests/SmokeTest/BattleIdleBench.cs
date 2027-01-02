@@ -49,6 +49,8 @@ namespace SmokeTest
 
         private sealed partial class Field
         {
+            private string CauseB1 => _mayRetreat ? CauseB : OnlyB;
+            private string CauseLast1 => _mayRetreat ? CauseLast : OnlyC;
             private const string Stand = "'orders': [{'formation': 'infantry', 'do': 'stop', 'why': 'hold'}, {'formation': 'archers', 'do': 'stop', 'why': 'hold'}]", CauseA = "you are the attacker, and for ", CauseB = "your wait is over (\"the new men\"): attack, or retreat",
                                  CauseLast = "still no attack and no retreat: if this answer brings neither, the game's own AI takes your army over", AiLeads = "the game's own AI leads your army, because you neither attacked nor retreated; an answer that attacks or retreats makes you lead again";
 
@@ -56,10 +58,10 @@ namespace SmokeTest
             {
                 TheirsReady();
                 RetreatReady();
-                foreach (Action part in new Action[] { IdleToTheEnd, IdleThenAttacks, IdleRetreats, IdleDefender, IdleSwitchedOff, IdlePlaces })
+                foreach (Action part in new Action[] { IdleToTheEnd, IdleToTheEndWhereItMay, IdleThenAttacks, IdleRetreats, IdleDefender, IdleSwitchedOff, IdlePlaces })
                     try { _kindSaid = null; part(); }
                     catch (Exception e) { _check(false, "contract 7: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
-                    finally { _kindSaid = null; _asksAttack = null; _breaksIn = false; RetreatKeys.Down.Clear(); }
+                    finally { _kindSaid = null; _mayRetreat = false; _asksAttack = null; _breaksIn = false; RetreatKeys.Down.Clear(); }
             }
 
             /// <summary>It attacks me in the open field; its two formations are told to stand, and stand. The numbers are the smallest that battle.txt takes.</summary>
@@ -101,7 +103,7 @@ namespace SmokeTest
                 if (w == null) { _check(false, "battle-attack.late-place: it stands idle and is asked (" + Whys() + ")"); return; }
                 int n = (int)w["n"];
                 Answers("{'wake': " + n + ", 'orders': [{'formation': 'archers', 'do': 'stop', 'why': 'hold'}]}");
-                w = Wakes1(CauseLast, n);
+                w = Wakes1(CauseLast1, n);
                 if (w == null) { _check(false, "battle-attack.late-place: it is asked a last time (" + Whys() + ")"); return; }
                 n = (int)w["n"];
                 Answers("{'wake': " + n + ", 'orders': [{'formation': 'archers', 'do': 'stop', 'why': 'hold'}]}");
@@ -113,7 +115,7 @@ namespace SmokeTest
                 Calls.Clear();
                 Answers("{'wake': " + n + ", 'place': [{'formation': 'archers', 'at': [42, -300]}, {'formation': 'infantry', 'at': [30, 0]}], 'orders': [{'formation': 'infantry', 'do': 'stop', 'why': 'hold'}]}");
                 Waits1(1500);
-                _check(GivenBack1, "battle-attack.late-place: two places and a stop: that is neither an attack nor a retreat, and it doesn't lead again (" + How() + ")");
+                _check(GivenBack1, "battle-attack.late-place: two places and a stop: that is no attack, and it doesn't lead again (" + How() + ")");
                 later = Next(n, 40000);
                 string[] last = (later?["last"] as JArray)?.Select(x => (string)x).ToArray() ?? new string[0];
                 _check(last.Count(l => l == "archers: not set down at [42, -300], nothing of that answer was carried out") == 1 && last.Count(l => l == "infantry: not set down at [30, 0], nothing of that answer was carried out") == 1, "battle-placing.unused-told: each place is told, word for word, that nothing of that answer was carried out (" + All0(last) + ")");
@@ -128,45 +130,47 @@ namespace SmokeTest
                 _check(leads && last.Any(l => l.StartsWith("archers: not set down at [20, 40], ", StringComparison.Ordinal) && l.EndsWith("; it marches there instead", StringComparison.Ordinal)), "battle-attack.leads-again: the infantry charges: it leads again, and the archers march to their place (" + How() + "; " + All0(last) + ")");
             }
 
+            private void IdleToTheEndWhereItMay() { _mayRetreat = true; IdleToTheEnd(); }
             private void IdleToTheEnd()
             {
                 if (!Idles()) { _check(false, "battle-attack.asked: its agent is asked at all"); return; }
                 bool leads = !_theirs.GetFormation(I).IsAIControlled;
                 JObject w = Wakes1(CauseA, 0);
-                _check(leads && w != null && Texts(w["why"]).Contains(" s there was no attack: attack, or retreat"), "battle-attack.asked: it attacks me in the open field, and all its men stand: it is woken with that as the cause (" + (leads ? "" : "it never led; ") + Whys() + ")");
+                _check(leads && w != null && Texts(w["why"]).Contains(" s there was no attack: attack" + (_mayRetreat ? ", or retreat" : "")) && Texts(w["why"]).Contains("retreat") == _mayRetreat, "battle-attack.asked: it attacks me in the open field, and all its men stand: it is woken with that as the cause, and asked for an attack alone" + (_mayRetreat ? " (or a retreat, for a check allows one)" : "") + " (" + (leads ? "" : "it never led; ") + Whys() + ")");
                 if (w == null) return;
                 _check(LoggedSoon(@"the battle agent: as the attacker it stood \d+ s without an attack \(\d+ s\); it is asked").Count >= 1, "battle-attack.log: the log says when it counts as idle (" + LogSays() + ")");
                 // it waits
                 int n = (int)w["n"];
                 Answers("{'wake': " + n + ", 'waits': {'for': 'the new men', 'seconds': 10}}");
                 float from = _m.CurrentTime;
-                w = Wakes1(CauseB, n);
+                w = Wakes1(CauseB1, n);
                 _check(w != null && T(w) - from >= 9 && T(w) - from <= 20, "battle-attack.may-wait: it waits ten seconds for the new men: it is woken when they are over, with what it waited for (" + N0((float)(T(w) - from)) + " s later; " + Whys() + ")");
                 _check(!_theirs.GetFormation(I).IsAIControlled && LoggedSoon("it waits 10 s for \"the new men\"").Count >= 1, "battle-attack.log: it leads on meanwhile, and the log has the wait (" + How() + "; " + LogSays() + ")");
                 if (w == null) return;
                 // a second one isn't allowed; then neither
                 n = (int)w["n"];
                 Answers("{'wake': " + n + ", 'waits': {'for': 'the new men', 'seconds': 10}}");
-                w = Wakes1(CauseLast, n);
+                w = Wakes1(CauseLast1, n);
+                string neither = _mayRetreat ? "you are the attacker, and this was neither an attack nor a retreat." : OnlyTold, why1 = _mayRetreat ? "it neither attacked nor retreated" : "it didn't attack";
                 string told = string.Join(" ", Wakes().Where(x => (int)x["n"] > n).Select(x => x.ToString(Newtonsoft.Json.Formatting.None).Replace("\\\"", "\"")));
-                _check(w != null && (told.Contains("you have waited 1 time since your last attack, and that is all there is; you are the attacker, and this was neither an attack nor a retreat.") || told.Contains("you have waited 1 times since your last attack, and that is all there is; you are the attacker, and this was neither an attack nor a retreat.")), "battle-attack.told-again: only one wait is allowed here: it is told so, and asked a last time (" + string.Join(" / ", Wakes().Where(x => (int)x["n"] > n).Select(x => Texts(x["why"]) + "; " + Texts(x["last"]))) + ")");
+                _check(w != null && (told.Contains("you have waited 1 time since your last attack, and that is all there is; " + neither) || told.Contains("you have waited 1 times since your last attack, and that is all there is; " + neither)), "battle-attack.told-again: only one wait is allowed here: it is told so, and asked a last time (" + string.Join(" / ", Wakes().Where(x => (int)x["n"] > n).Select(x => Texts(x["why"]) + "; " + Texts(x["last"]))) + ")");
                 if (w == null) return;
                 n = (int)w["n"];
                 Answers("{'wake': " + n + ", 'orders': [{'formation': 'archers', 'do': 'stop', 'why': 'hold'}]}");
                 bool over = Until(() => GivenBack1, Long);
                 _check(over, "battle-attack.handed-over: that answer brings neither: the game's own AI has the army now (" + How() + ")");
-                _check(Screen.Any(s => s.Contains("it neither attacked nor retreated")), "contract 7: and my screen says why (" + All0(Screen) + ")");
-                _check(LoggedSoon("it neither attacked nor retreated a second time: the game's AI takes the army over").Count == 1, "battle-attack.log: the log too (" + LogSays() + ")");
+                _check(Screen.Any(s => s.Contains(why1)), "contract 7: and my screen says why (" + All0(Screen) + ")");
+                _check(LoggedSoon("a second time: the game's AI takes the army over").Count == 1, "battle-attack.log: the log too (" + LogSays() + ")");
                 // from then on
                 JObject later = Next(n, 40000);
-                _check(later != null && later.ToString(Newtonsoft.Json.Formatting.None).Contains(AiLeads), "contract 7: the next wake says that the game's AI leads, why, and what makes the agent lead again (" + (later == null ? "no wake" : Texts(later["why"]) + "; " + Texts(later["last"])) + ")");
+                _check(later != null && later.ToString(Newtonsoft.Json.Formatting.None).Contains(_mayRetreat ? AiLeads : OnlyLeads), "contract 7: the next wake says that the game's AI leads, why, and what makes the agent lead again (" + (later == null ? "no wake" : Texts(later["why"]) + "; " + Texts(later["last"])) + ")");
                 if (later == null) return;
                 n = (int)later["n"];
                 Answers("{'wake': " + n + ", 'orders': [{'formation': 'infantry', 'do': 'stop', 'why': 'hold'}, {'formation': 'archers', 'do': 'fall back', 'why': 'back'}]}");
                 Waits1(900);
                 _check(GivenBack1, "battle-attack.leads-again: it answers with orders that neither attack nor retreat: nothing of them is carried out (" + How() + ")");
                 later = Next(n, 40000);
-                _check(later != null && later.ToString(Newtonsoft.Json.Formatting.None).Contains("this one did neither, and nothing of it was carried out"), "battle-attack.leads-again: and it is told why (" + (later == null ? "no wake" : Texts(later["last"])) + ")");
+                _check(later != null && later.ToString(Newtonsoft.Json.Formatting.None).Contains(_mayRetreat ? "this one did neither, and nothing of it was carried out" : "the game's own AI leads your army until an answer attacks; this one didn't, and nothing of it was carried out"), "battle-attack.leads-again: and it is told why (" + (later == null ? "no wake" : Texts(later["last"])) + ")");
                 if (later == null) return;
                 Answers("{'wake': " + later["n"] + ", 'orders': [{'formation': 'infantry', 'do': 'charge', 'why': 'at them'}]}");
                 bool again = Until(() => !_theirs.GetFormation(I).IsAIControlled && Does(_theirs.GetFormation(I)).StartsWith("Charge"), Long);
@@ -182,11 +186,12 @@ namespace SmokeTest
                 Answers("{'wake': " + n + ", 'orders': [{'formation': 'infantry', 'do': 'charge', 'why': 'at them'}]}");
                 Until(() => Does(_theirs.GetFormation(I)).StartsWith("Charge"), Long);
                 Runs(300);
-                _check(!Wakes().Any(x => (int)x["n"] > n && (Texts(x["why"]).Contains(CauseA) || Texts(x["why"]).Contains(CauseLast))) && !_theirs.GetFormation(I).IsAIControlled, "battle-attack.acts: asked, it charges: for the next half minute of the charge it isn't asked again (" + How() + "; " + Whys() + ")");
+                _check(!Wakes().Any(x => (int)x["n"] > n && (Texts(x["why"]).Contains(CauseA) || Texts(x["why"]).Contains(CauseLast1))) && !_theirs.GetFormation(I).IsAIControlled, "battle-attack.acts: asked, it charges: for the next half minute of the charge it isn't asked again (" + How() + "; " + Whys() + ")");
             }
 
             private void IdleRetreats()
             {
+                _mayRetreat = true;
                 if (!Idles()) return;
                 JObject w = Wakes1(CauseA, 0);
                 if (w == null) { _check(false, "battle-attack.asked: it stands idle and is asked (" + Whys() + ")"); return; }

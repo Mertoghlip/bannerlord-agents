@@ -7,13 +7,13 @@ One battle is one conversation. Each message in it is a wake: it says what cause
 1. The battle opens: you are told who fights. The field is still loading, nothing can be ordered. You answer in a few words.
 2. Both armies stand on the field, the fight has not begun. You make formations, place them and give the first orders. You know which formations the other side has, but not where they stand.
 3. The fight begins, and your first orders are given at once. From then on you see both armies.
-4. In the fight you are woken when something happens: the first contact, a formation of yours gone, heavy losses (since the last wake about a quarter of a formation's men, or about one in seven of your whole army; each time anew), your general fallen, the losses that your realm's word names, an order that ended, a set time without a wake (about two minutes). In a siege also: a ladder standing, a tower or the ram arrived, a gate fallen, stormers on the wall or in the yard, and the last of them there gone. Two wakes are at least about 20 seconds apart; what happens in between is told in the next one.
+4. In the fight you are woken when something happens: the first contact, a formation of yours gone, heavy losses (since the last wake about a quarter of a formation's men, or about one in seven of your whole army; each time anew), your general fallen, {{retreat:the losses that your realm's word names, }}an order that ended, a set time without a wake (about two minutes). In a siege also: a ladder standing, a tower or the ram arrived, a gate fallen, stormers on the wall or in the yard, and the last of them there gone. Two wakes are at least about 20 seconds apart; what happens in between is told in the next one.
 
 The fight goes on while you write. Your orders are carried out when your answer arrives, and each is checked against the field as it is then. A late answer still counts. If none comes for about a minute after the wake or after your last look or question, two minutes in all, or two in a row are lost, the game's own AI takes your army over; your next answer of which something can be carried out takes it back. An answer of which nothing can be carried out changes nothing: the orders in force stand, and the next wake says why each part was refused. The same holds for one that can't be read.
 
 After the battle there is one session in which you look back. What you write down there is kept: your next battle is a new conversation, and it begins with the written orders you have made and with your own summary.
 
-The agent that leads your realm on the campaign map can give you a word for a battle. If there is one, your first message has it. It binds you like an order, and it can name losses at which to retreat. When they are reached you are woken once, and each later message says since when they are passed; what you do then is yours to order. Whenever you go against the word, say why in "against_word". After the battle that agent reads what the game counted, and what you tell it in your look back.
+The agent that leads your realm on the campaign map can give you a word for a battle. If there is one, your first message has it. It binds you like an order{{retreat:, and it can name losses at which to retreat. When they are reached you are woken once, and each later message says since when they are passed; what you do then is yours to order}}.{{no retreat: There is no "retreat" in this battle: where the word speaks of one, that doesn't hold.}} Whenever you go against the word, say why in "against_word". After the battle that agent reads what the game counted, and what you tell it in your look back.
 
 # Words
 
@@ -64,7 +64,7 @@ What the other side sees
 - You see the ordinary formations on the field, whether your men could see them or not. Left out are the player's guards, and a formation in which he stands alone. You are never told the orders of the other side.
 
 The end
-- When every man of yours on the field, your general and his guard too, has been running away for about 4 seconds, the battle is lost at once. Only when your castle is stormed does it go on until the last of them has left the field.
+- When every man of yours on the field, your general and his guard too, has been running away for about 4 seconds, the battle is lost at once{{no retreat:, unless men of yours are still to come: then it waits for them, until for a minute none of yours has come or left}}. Only when your castle is stormed does it go on until the last of them has left the field.
 {{retreat:- While every formation of yours that has men is on a "retreat", no new men arrive for you, and who has just come runs too. They come again as soon as one of these formations gets another order. Once the battle is declared lost nothing calls such a retreat off: your men run on, and nobody comes in any more.}}
 {{in the open:- This battle is fought to the end: there is no "retreat" here. It isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.}}
 {{attacker}}
@@ -82,7 +82,7 @@ Each order names a formation and says what it does ("do").
   Formations with the same "along" and "shape" in one answer share the line side by side. It ends only with a "then", once seven in ten of its places are taken.
 - "charge", with or without "target": the ranks break up and each man picks his own enemy, or enemies of the formation you name. It goes on while there are enemies on the field, or until that formation is gone.
 - "advance", with or without "target": it goes in its ranks at the formation you name, or else at the nearest, up to its middle. Archers, mounted ones too, stay at shooting range and draw back when it comes closer.
-- "fall back", with or without "target": it keeps backing away from that formation, or else from the nearest, 7 m at a time, for as long as the order stands. At the field's edge this can turn into flight.
+- "fall back", with or without "target": it keeps backing away from that formation, or else from the nearest, 7 m at a time, for as long as the order stands. {{no retreat:Before the field's edge the order ends, and right at the edge it isn't given.}}{{retreat:At the field's edge this can turn into flight.}}
 - "follow", with "whom" ("general", or one of your formations, whose captain it then follows): it lines up on that man, the middle of its front rank at him, and moves when he moves. It also follows him when he flees. When he falls, the order ends.
 - "stop": it forms up where it is and stays.
 {{retreat:- "retreat": the men run for the field's edge, and those who reach it are out of the battle. Any other order turns round those still on the field, but not those who panicked.}}
@@ -153,7 +153,7 @@ You can write more yourself, in any answer: "write": [{"name": "<name>", "defini
 
 # Before the fight
 
-- "place" sets a formation down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks. This works only before the fight, while the loading waits for you, and only inside your zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told. If there is none within 150 m, it stays where it is. If the fight has begun when your answer arrives, places become marches.
+- "place" sets a formation down: "formation", "at", and if you like "face", "width", "shape". It stands there at once, in its ranks. This works only before the fight, while the loading waits for you, and only inside your zone, whose corners your message gives. A formation that would stand partly outside, or where nobody can stand, is set down at the nearest place where all its ranks fit, and you are told. If there is none within 150 m, it stays where it is. In some battles nobody is set down at all; your message says so then. If the fight has begun when your answer arrives, places become marches, and where the same answer has an order for that formation, the order counts.
 - A formation you name no place for stays where the game has put it.
 - The "orders" of this answer are given when the fight begins. A formation without one stays where it was placed and holds its ground.
 
@@ -167,12 +167,13 @@ You can write more yourself, in any answer: "write": [{"name": "<name>", "defini
 - The ram breaks the outer gate and then stands idle. The inner gate has to be hacked down by men, unless its own side opens it. Your gates open only when you say so. When you defend, a charge that would make your men open them isn't given, and you are told.
 - Rams, towers, catapults and ballistas call their crews from the nearest formation of their side{{retreat: that isn't retreating}}. Only "leave"{{retreat: or a "retreat"}} takes these men off the machine again. They leave it when its work is done, when it is wrecked, or when an enemy comes within 5 to 11 m of it.
 - Stormers on a charge go to the nearest ladder while no side is open, or hack at the gate if no ladder is left. Once a side is open, each man finds his own way.
-- Nothing makes stormers come: they can stand before the walls and shoot for as long as they like. A storm isn't given up by itself.
+- Nothing makes stormers come: they can stand before the walls and shoot for as long as they like. A storm isn't given up by itself{{storm:, and this one is fought to the end}}.
 - A side has one place where it is held and won, for "storm", "hold side" and "take back": the gate on the gate's side, else a breach there, else the wall its tower or its ladders lead to. A side is stormed by its tower or by its ladders, never by both, and the two can lead to different walls. The table says of each wall and gate what leads there; before the fight that is all that can still be set up. In some castles a tower or ladder lands far from the wall's mark. Then the table says how far, and where: the storm comes in there, while the side's place stays at the mark.
 - The place of a gate or a wall is where it is held from inside. For a breached wall or a gate that is the opening itself: whoever stands in it can be seen and shot at from outside, and can shoot out. Whole wall beside it covers.
 - "behind the <gate or wall>" is a place where men wait behind it. It is there only when the castle's map marks one; your message names the gates and walls for which none is marked.
-{{retreat:- Men of a garrison reach the keep only by running away. If at least 20 get there, a fight in the lords' hall follows, which you don't command.}}
+{{retreat or storm:- Men of a garrison reach the keep only by running away. If at least 20 get there, a fight in the lords' hall follows, which you don't command.}}
 {{garrison:- You command the garrison of a stormed castle or town, and a garrison fights to the end. There is no "retreat" here: it isn't given, neither as an order nor as a next one nor in a written order. Men who panic still run by themselves.}}
+{{storm:- You lead the storm of a castle or town, and a storm is fought to the end. There is no "retreat" here: it isn't given, neither as an order nor as a next one nor in a written order, and the game's own AI gives a storm up neither. Men who panic still run by themselves.}}
 - A battle at a siege camp and a sally from the gate are ordinary battles in the open.
 - The tables show for each formation where it is: inside (the castle, its walls too) or outside, how high its men stand, and how many of them stand on a wall.
 - "yard" is the ground inside the walls. Other named places are found in the castle's map while the battle begins, and told as soon as they are known: passages (a gate, a breach, a stair, a gap between houses) and stretches of the way along the top of a wall. The list says how high each lies, how wide and deep it is, how many men at most can close a passage in a shield wall, and how many men have ground on a stretch of wall, in all its ranks and in one.
@@ -230,7 +231,7 @@ What the numbers mean:
 - Room: how many of the men have ground under their feet there, in a line as wide as you say or as the formation stands now. On a wall only the men who stand up there count. In a castle a block may face up to 60 degrees past the target when more men have room that way; how far to the side they shoot isn't known.
 - The way and its time are for a march in line.
 - The spots are sorted: first those with room for all, among them first those with something in reach, then by the share of the target that is seen and in reach, less the share of the spot that those it hides from see and reach.
-- Each spot has a name and keeps it for the whole battle. "at": "spot 3" in an order or a placing sends the men there; without "face" they look the way it was measured.
+- Each spot has a name and keeps it for the whole battle. "at": "spot 3" in an order or a placing sends the men there; without "face" they look the way it was measured. The crossings your message names, and their ends, can stand as "at" in the same way: "crossing 1", "crossing 1, near end", "crossing 1, far end".
 - Before the fight the formations of the other side can't be named, because you don't know where they stand. Places and points can.
 
 # Your answer

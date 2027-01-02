@@ -10,7 +10,7 @@ While the agent writes an answer it can ask for spots. The battle room (`src/Ban
 
 | Field | Meaning |
 |---|---|
-| `around` | where to look: `[ahead, beside]`, or the name of a formation, a named place or a spot |
+| `around` | where to look: `[ahead, beside]`, or the name of a formation, a named place, a crossing or one of its ends, or a spot |
 | `within` | metres round it, 10 to 200; left out: 60 |
 | `see` | what must be seen: one to three of the same kind as `around` (a list, or one alone) |
 | `hidden_from` | whom to stay hidden from: up to four of the same kind; may be left out |

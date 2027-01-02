@@ -34,7 +34,7 @@ namespace BannerlordAgents.BattleRoom
             var a = new SpotAsk { One = one };
             string at = one ? "at" : "around";
             a.At = Place(args[at]);
-            if (a.At == null) { fault = "\"" + at + "\" is needed: [ahead, beside] in metres, or the name of a formation, a named place or a spot"; return null; }
+            if (a.At == null) { fault = "\"" + at + "\" is needed: [ahead, beside] in metres, or the name of a formation, a named place, a crossing or a spot"; return null; }
             a.See = Places(args["see"], out bool odd);
             if (a.See.Count == 0 || odd) { fault = "\"see\" is needed: what must be seen from there, each [ahead, beside] or a name"; return null; }
             if (a.See.Count > SeeMost) { fault = "\"see\" can hold " + SeeMost + " at most"; return null; }
@@ -472,6 +472,11 @@ namespace BannerlordAgents.BattleRoom
                 if (Js.Num(thing["z"]) is double z && !double.IsNaN(z) && z != 0) floor = z;
                 return new[] { Js.Num(thing["x"]), Js.Num(thing["y"]) };
             }
+            if (!_b.Siege && Battle.NamesCrossing(name))
+            {
+                if (_b.CrossingAt(name) is double[] crossing) { floor = crossing[2]; return new[] { crossing[0], crossing[1] }; }
+                if (_b.Crossings() == null) throw new Fault("the crossings of this field aren't known, so there is none called \"" + name + "\"");
+            }
             throw new Fault("there is nothing called \"" + name + "\" on this field");
         }
 
@@ -522,12 +527,21 @@ namespace BannerlordAgents.BattleRoom
             for (int i = 0; i < hidden.Count && i < ask.Hidden.Count; i++) Seen(sb, "From " + Said(ask.Hidden[i]), hidden[i], "in reach of their bows", false);
             if (c != null)
             {
-                sb.Append(c.Room >= men ? "Room for all " + men + " men" : "Room for " + c.Room + " of " + men + " men").Append(", ").Append(Js.N(c.Width)).Append(" m wide, facing ").Append(Js.At(_f.TurnFromMap(c.Face[0], c.Face[1]), 1)).Append(". ");
+                sb.Append(c.Room >= men ? "Room for all " + men + " men" : "Room for " + c.Room + " of " + men + " men").Append(Wide(ask, c)).Append(", facing ").Append(Js.At(_f.TurnFromMap(c.Face[0], c.Face[1]), 1)).Append(". ");
                 double way = Js.Num(r["way"]), pace = Js.Num((answer["for"] as JObject ?? answer["from"] as JObject)?["pace"]);
                 if (!double.IsNaN(way)) sb.Append("The way there is ").Append(Js.N(way)).Append(" m").Append(pace > 0.3 ? ", about " + Js.N(way / pace) + " s in line" : "").Append(from == null ? "" : ", for " + from + ", the nearest of your formations").Append(". ");
                 else if (from == null && answer["for"] is not JObject) sb.Append("Whether a way leads there isn't known. ");
             }
             sb.Append(Front(r["front"] as JArray)).Append('\n');
+        }
+
+        /// <summary>How wide they stand there. A width the question named is said to be that one, and beside it how wide the ground is (battle-spots.width-asked).</summary>
+        private string Wide(SpotAsk ask, Candidate c)
+        {
+            if (!ask.Width.HasValue) return ", " + Js.N(c.Width) + " m wide";
+            string s = " in the " + Js.N(c.Width) + " m of width you asked for";
+            double? beside = _b.Siege ? null : _b.Beside(c.At[0], c.At[1], c.Face[0], c.Face[1]);
+            return beside is not double w || w <= 0 ? s : s + "; side by side the ground there is " + (w >= 200 ? "more than 200" : Js.N(Math.Round(w))) + " m wide";
         }
 
         private static void Seen(StringBuilder sb, string what, JObject s, string reach, bool from)

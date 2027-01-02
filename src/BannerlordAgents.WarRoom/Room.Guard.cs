@@ -213,6 +213,7 @@ namespace BannerlordAgents.WarRoom
             if (RunFinished()) return new CallResult { Error = "the run has finished: no more calls" };
             if (BusyKind(kind) != "handover" && BusyKind(kind) != "chronicle" && OtherCampaign(true) is string other)
                 return new CallResult { Error = "the game has loaded another campaign (" + other + "), so the agent of " + _mem?.Campaign + " is not asked" };
+            System.Threading.Interlocked.Increment(ref _calls);
             BusyEnter(kind);
             try { return call(); }
             finally { BusyExit(kind); }

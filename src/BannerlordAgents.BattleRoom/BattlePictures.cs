@@ -41,17 +41,17 @@ namespace BannerlordAgents.BattleRoom
 
         /// <summary>The field with everything the wake holds. map may be null (its files couldn't be read or trusted): then what only the files know is not known.</summary>
         /// <remarks>named: all names of places are written on it, however many there are: when no picture of the castle from closer by goes along that could hold them.</remarks>
-        internal static Picture Field(JObject wake, JObject moment, FieldMap map, int side, bool named = false) => new Drawing(wake, moment, map) { AllNames = named }.Whole(side);
+        internal static Picture Field(JObject wake, JObject moment, FieldMap map, int side, bool named = false, FieldCrossings crossings = null) => new Drawing(wake, moment, map, crossings) { AllNames = named }.Whole(side);
 
         /// <summary>
         /// The part of the field where the things and the armies are, from closer by; for sieges, where the castle is small on the whole field. Formations outside it are named at its
         /// rim. Null when it would show nearly the whole field anyway.
         /// </summary>
         /// <remarks>named: it is the large one, on which all names of places stand, whatever size large is set to; null: by its size.</remarks>
-        internal static Picture Near(JObject wake, JObject moment, FieldMap map, int side, bool? named = null) => new Drawing(wake, moment, map) { AllNames = named }.Part(side);
+        internal static Picture Near(JObject wake, JObject moment, FieldMap map, int side, bool? named = null, FieldCrossings crossings = null) => new Drawing(wake, moment, map, crossings) { AllNames = named }.Part(side);
 
         /// <summary>One formation as it stands: every man a dot with the way he faces, its width and depth in metres, the ground under it, its neighbours by name.</summary>
-        internal static Picture Formation(JObject wake, JObject moment, string name, IList<double[]> men, FieldMap map, int side) => new Drawing(wake, moment, map).One(name, men, side);
+        internal static Picture Formation(JObject wake, JObject moment, string name, IList<double[]> men, FieldMap map, int side, FieldCrossings crossings = null) => new Drawing(wake, moment, map, crossings).One(name, men, side);
 
         /// <summary>One formation as it is drawn, in the army's own metres: At is the middle of its front rank, and its block reaches back from there by its depth.</summary>
         internal sealed class Block
@@ -141,16 +141,21 @@ namespace BannerlordAgents.BattleRoom
             private Canvas _c;
             private Ground _g;
 
-            public Drawing(JObject wake, JObject moment, FieldMap map)
+            /// <summary>Null: not known.</summary>
+            private readonly FieldCrossings _crossings;
+
+            public Drawing(JObject wake, JObject moment, FieldMap map, FieldCrossings crossings)
             {
                 _wake = wake ?? new JObject();
                 _moment = moment ?? _wake["moment"] as JObject ?? new JObject();
                 _ground = _wake["ground"] as JObject ?? new JObject();
                 _map = map;
+                _crossings = crossings;
                 _f = Frame.Of(_wake["frame"]);
                 _siege = Js.Yes(_ground["siege"]) || Js.Yes(_wake["about"]?["siege"]);
                 _edge = Js.Points(_ground["edge"]).Select(p => _f.FromMap(p[0], p[1])).ToList();
-                _zone = Js.Points(_ground["zone"]).Select(p => _f.FromMap(p[0], p[1])).ToList();
+                // only while men can be set down (battle-picture.zone-while-placing)
+                _zone = Battle.SetsDown(_wake) ? Js.Points(_ground["zone"]).Select(p => _f.FromMap(p[0], p[1])).ToList() : new List<double[]>();
                 _own = Js.Rows(_moment["own"]).Select(f => Block.Of(f, true, _f)).Where(b => b != null).ToList();
                 _theirs = Js.Rows(_moment["theirs"]).Select(f => Block.Of(f, false, _f)).Where(b => b != null).ToList();
             }
@@ -208,6 +213,7 @@ namespace BannerlordAgents.BattleRoom
             private void Draw(bool whole, params int[] steps)
             {
                 PaintGround();
+                Crossed();
                 OutsideAndEdge();
                 Zone();
                 Rulers(steps);
@@ -243,6 +249,7 @@ namespace BannerlordAgents.BattleRoom
                 Begin(side, mid[0] - half, mid[0] + half, mid[1] - half, mid[1] + half);
                 if (dots.Count == 0) _p.NotKnown.Add("its single men");
                 PaintGround();
+                Crossed();
                 OutsideAndEdge();
                 Rulers(10, 20, 50, 100);
                 Pieces(false);
@@ -275,7 +282,8 @@ namespace BannerlordAgents.BattleRoom
                 // the words are the contract's; what a recording's own survey knows is known (Ground)
                 if (!_g.HeightKnown) _p.NotKnown.Add("heights");
                 if (!_g.WoodKnown) _p.NotKnown.Add("woods");
-                if (!_g.WaterKnown) { _p.NotKnown.Add("water"); _p.NotKnown.Add("bridges"); }
+                // the game's own survey, which only a recording has, knows water and bridges
+                if (!_g.WaterKnown) { _p.NotKnown.Add("water"); if (!_siege && _crossings == null) _p.NotKnown.Add("crossings"); }
                 if (!_g.WalkKnown) _p.NotKnown.Add("where men can walk");
                 string kind = Js.Str(_wake["kind"]);
                 List<JObject> theirs = Js.Rows(_moment["theirs"]).ToList();
@@ -352,6 +360,47 @@ namespace BannerlordAgents.BattleRoom
                     if (line > 0) { r0 += (HeightC.R - r0) * line; g0 += (HeightC.G - g0) * line; b0 += (HeightC.B - b0) * line; }
                     return Mixed(r0, g0, b0);
                 });
+            }
+
+            /// <summary>
+            /// Each crossing told is drawn as the ground it is, over the hatching, as wide as it is there, with its name (battle-picture.crossing-drawn). In a picture of a part of the field only those
+            /// of which something lies in it: a name at the rim would make one that is far away look near.
+            /// </summary>
+            private void Crossed()
+            {
+                if (_crossings == null || _siege) return;
+                _c.ClipMap();
+                foreach (FieldCrossing x in _crossings.Told)
+                {
+                    double[] heart = _f.FromMap(x.Middle[0], x.Middle[1]);
+                    if (!_c.Shows(heart))
+                    {
+                        // its middle lies outside: the name goes to the point of it in the picture that is nearest to the middle
+                        double Far(double[] p) => (p[0] - heart[0]) * (p[0] - heart[0]) + (p[1] - heart[1]) * (p[1] - heart[1]);
+                        heart = x.Path.Select(p => _f.FromMap(p[0], p[1])).Where(p => _c.Shows(p)).OrderBy(Far).FirstOrDefault();
+                        if (heart == null) continue;
+                    }
+                    List<(PointF at, float wide)> way = x.Path.Select(p => (_c.P(_f.FromMap(p[0], p[1])), (float)Math.Max(3, 2 * p[2] * _c.Scale))).ToList();
+                    // where it opens out it is drawn no wider than at its narrowest and a little more: the ground beside it is drawn already
+                    float most = (float)Math.Max(3, (x.Width + 2) * _c.Scale);
+                    foreach ((Color ink, float rim) in new[] { (Canvas.Ink, 2.4f), (BridgeC, 0f) })
+                        for (int i = 0; i + 1 < way.Count; i++)
+                        {
+                            using var pen = new Pen(ink, Math.Min(most, (way[i].wide + way[i + 1].wide) / 2) + rim) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+                            _c.G.DrawLine(pen, way[i].at, way[i + 1].at);
+                        }
+                    PointF mid = _c.P(heart);
+                    string name = x.Name;
+                    Mark("crossing", name, mid, name);
+                    _late.Add(() =>
+                    {
+                        Font f = _c.F(_c.Big ? 15 : 12);
+                        SizeF s = _c.Measure(name, f);
+                        RectangleF box = _c.Room(s, new RectangleF(mid.X - 4, mid.Y - 4, 8, 8), 70, 7);
+                        _c.Halo(name, f, Color.FromArgb(120, 74, 10), box.X + box.Width / 2, box.Y + box.Height / 2);
+                    });
+                }
+                _c.NoClip();
             }
 
             private void OutsideAndEdge()

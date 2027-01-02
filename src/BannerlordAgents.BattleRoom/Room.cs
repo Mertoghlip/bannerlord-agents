@@ -239,6 +239,7 @@ namespace BannerlordAgents.BattleRoom
             }
             else
             {
+                Early();
                 if (open.Count > 0) Wakes(open);
                 if (_role.Finds && _finds.Look(_battle, _c, _ending.Token)) _lastSign = DateTime.UtcNow;
             }
@@ -299,7 +300,7 @@ namespace BannerlordAgents.BattleRoom
             _had.Add(newest);
             _born = Directory.GetCreationTimeUtc(_battle.Folder);
             _talk = Talk.Load(_battle.Folder);
-            _wakesSeen = 0; _planWake = 0; _ready = null; _overSeen = DateTime.MinValue;
+            _wakesSeen = 0; _planWake = 0; _ready = null; _overSeen = DateTime.MinValue; _early = false; _earlyFaults = 0;
             _planSeen = DateTime.MinValue;
             if (!first) { _c = Settings.Load(_root, Say, _role.Fresh()); _exe = Claude.Find(_c.ClaudePath); }   // settings changed since count from this battle on
             _lastSign = DateTime.UtcNow;
@@ -520,6 +521,53 @@ namespace BannerlordAgents.BattleRoom
             Put(path, new JObject { ["what"] = t.what, ["why"] = t.why }.ToString(Formatting.None));
         }
 
+        private bool _early;
+        private int _earlyFaults;
+        private readonly object _crossing = new object();
+
+        /// <summary>
+        /// Where nobody is asked while the battle loads, the field comes in a file of its own, and its crossings are measured at once: else my first words to my lieutenant would wait for them,
+        /// perhaps in the middle of the fight (battle-picture.crossing-room).
+        /// </summary>
+        private void Early()
+        {
+            Battle b = _battle;
+            if (_early) return;
+            string path = Path.Combine(b.Folder, BattleCrossings.Field);
+            if (!File.Exists(path)) return;
+            JObject field = Js.ReadFile(path, out string fault);
+            if (field == null && ++_earlyFaults < 20) return;   // it may be locked for a moment
+            _early = true;
+            if (field == null) { Say(BattleCrossings.Field + " of " + b.Name + " could not be read: " + fault); return; }
+            lock (b.Wakes) if (b.Ground == null) b.Learn(field);
+            Task.Run(() => { try { lock (_crossing) { Mapped(b); Measured(b); } } catch (Exception e) { Say("the crossings of " + b.Name + " could not be measured beforehand: " + e.Message); } });
+        }
+
+        /// <summary>The map, and a line in the log when it was read just now.</summary>
+        private FieldMap Mapped(Battle b)
+        {
+            string was = b.MapWhy;
+            FieldMap map = b.Map();
+            if (b.MapWhy != was) Say("the map of " + b.Name + ": " + (b.MapWhy == "" ? "read from its files" : b.MapWhy));
+            return map;
+        }
+
+        /// <summary>The crossings of this field are measured once, and written down for the game before any message tells of them (contract battle-crossings, section 2).</summary>
+        private void Crossed(Battle b) { lock (_crossing) Measured(b); }
+
+        private void Measured(Battle b)
+        {
+            if (b.Siege || b.Ground == null) return;
+            b.Measures = _c;
+            string path = Path.Combine(b.Folder, "crossings.json"), was = b.CrossingsWhy;
+            FieldCrossings c = b.Crossings();
+            if (c == null) { if (b.CrossingsWhy != was) Say("the crossings of " + b.Name + " aren't known: " + b.CrossingsWhy); return; }
+            if (File.Exists(path)) return;
+            string took = "; " + c.Ways + (c.Ways == 1 ? " narrow way" : " narrow ways") + " looked at in " + Js.N(c.Took, 1) + " s";
+            Say("the crossings of " + b.Name + ": " + (c.Told.Count == 0 ? "none" : string.Join("; ", c.Told.Select(x => x.Name + ", " + Crossings.Size(x)))) + (c.LeftOut > 0 ? "; " + c.LeftOut + " more" : "") + (c.CutOff ? "; part of the field is cut off" : "") + took);
+            Put(path, Crossings.ForTheGame(c, b.Standing).ToString(Formatting.None));
+        }
+
         /// <summary>An earlier message of this battle that showed the field got an answer.</summary>
         private static bool Shown(Battle b, int before)
             => b.Between(-1, before).Any(w => w.Value["moment"] is JObject && Js.ReadFile(b.AnswerPath(w.Key), out _) is JObject a && Js.Yes(a["ok"]));
@@ -529,10 +577,9 @@ namespace BannerlordAgents.BattleRoom
             var p = new Prepared();
             string kind = Js.Str(wake["kind"]) ?? "event";
             if (kind == "opening") return p;
-            string was = b.MapWhy;
-            p.Map = b.Map();
-            if (b.MapWhy != was) Say("the map of " + b.Name + ": " + (b.MapWhy == "" ? "read from its files" : b.MapWhy));
+            lock (_crossing) p.Map = Mapped(b);
             Troubled(b);
+            Crossed(b);
             if (wake["moment"] is not JObject moment) return p;
             JObject whole = b.Whole(wake);
             try
@@ -540,8 +587,8 @@ namespace BannerlordAgents.BattleRoom
                 // the first message with the field of a castle has the large pictures whatever wakes it: on them stand the names of its places, by which orders go
                 bool large = c.LargePictureAt.Contains(kind) || (b.Siege && !Shown(b, (int)Js.Num(wake["n"])));
                 int side = large ? c.Large : c.Small;
-                Picture near = b.Siege && c.SiegeNear ? BattlePictures.Near(whole, moment, p.Map, side, large) : null;
-                p.Pictures.Add(BattlePictures.Field(whole, moment, p.Map, side, large && near == null).Png);
+                Picture near = b.Siege && c.SiegeNear ? BattlePictures.Near(whole, moment, p.Map, side, large, b.Crossings()) : null;
+                p.Pictures.Add(BattlePictures.Field(whole, moment, p.Map, side, large && near == null, b.Crossings()).Png);
                 if (near != null) p.Pictures.Add(near.Png);
             }
             catch (Exception e) { Say("the picture of wake " + Js.Str(wake["n"]) + " could not be drawn, the words go alone: " + e); }
@@ -688,12 +735,12 @@ namespace BannerlordAgents.BattleRoom
 
         /// <summary>
         /// What a text says only to some agents, within one line: {{retreat:...}} to those that may retreat, {{no retreat:...}} to those that fight to the end, and of these {{garrison:...}} to
-        /// the one in a stormed castle and {{in the open:...}} to the others.
+        /// the one in a stormed castle, {{storm:...}} to the one that storms it, and {{in the open:...}} to the others. {{retreat or storm:...}}: to either.
         /// </summary>
-        private static readonly Regex ForSome = new Regex(@"\{\{(retreat|no retreat|garrison|in the open):(.*?)\}\}");
+        private static readonly Regex ForSome = new Regex(@"\{\{(retreat or storm|retreat|no retreat|garrison|storm|in the open):(.*?)\}\}");
 
-        private static string For(bool garrison, bool retreat, string text)
-            => string.Join("\n", text.Split('\n').Select(l => (was: l, now: ForSome.Replace(l, m => (m.Groups[1].Value switch { "retreat" => retreat, "no retreat" => !retreat, "garrison" => garrison, _ => !retreat && !garrison }) ? m.Groups[2].Value : ""))).Where(l => l.now.Length > 0 || l.was.Length == 0).Select(l => l.now));
+        private static string For(bool garrison, bool retreat, bool storm, string text)
+            => string.Join("\n", text.Split('\n').Select(l => (was: l, now: ForSome.Replace(l, m => (m.Groups[1].Value switch { "retreat" => retreat, "retreat or storm" => retreat || storm, "no retreat" => !retreat, "garrison" => garrison, "storm" => storm, _ => !retreat && !garrison && !storm }) ? m.Groups[2].Value : ""))).Where(l => l.now.Length > 0 || l.was.Length == 0).Select(l => l.now));
 
         /// <summary>Lines that hold for one way of new men alone begin with {{behind}} or {{old way}}: those of the way of this battle stay, without the mark.</summary>
         internal static string OneWay(string text, bool behind)
@@ -705,12 +752,14 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>garrison: it commands a stormed castle's garrison, which fights to the end (battle-siege.told-to-the-end). retreat: it may retreat (battle-retreat.where-allowed); a garrison never may.</summary>
         /// <remarks>attack: the numbers of what is asked of an attacker (about.attack, contract battle-attack); null when nothing is, and then not a word of it stands there.</remarks>
         /// <remarks>newMen: they come behind their formation (contract battle-new-men), else the game's old way.</remarks>
-        internal static string Instructions(string language, bool garrison = false, bool retreat = true, JObject attack = null, bool newMen = false)
+        /// <remarks>storm: it storms a castle or town, which is fought to the end too (battle-retreat.every-battle); then retreat counts for nothing.</remarks>
+        internal static string Instructions(string language, bool garrison = false, bool retreat = true, JObject attack = null, bool newMen = false, bool storm = false)
         {
+            storm &= !garrison; retreat &= !garrison && !storm;
             using Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("BannerlordAgents.BattleRoom.Instructions.md");
             using var r = new StreamReader(s, Encoding.UTF8);
-            string text = For(garrison, retreat && !garrison, OneWay(r.ReadToEnd().Replace("\r\n", "\n").Trim(), newMen))
-                .Replace("\n{{attacker}}", attack == null ? "" : "\n\n" + Attacker(attack, retreat && !garrison)).Replace("\n{{a wait}}", attack == null ? "" : "\n \"waits\": {\"for\": \"<what you wait for>\", \"seconds\": <how long>},")
+            string text = For(garrison, retreat, storm, OneWay(r.ReadToEnd().Replace("\r\n", "\n").Trim(), newMen))
+                .Replace("\n{{attacker}}", attack == null ? "" : "\n\n" + Attacker(attack, retreat)).Replace("\n{{a wait}}", attack == null ? "" : "\n \"waits\": {\"for\": \"<what you wait for>\", \"seconds\": <how long>},")
                 .Replace("{{our orders}}", OurOrders()).Replace("{{spot near}}", Js.N(BattleSpotWait.Near)) + "\n";
             return string.Equals(language, "English", StringComparison.OrdinalIgnoreCase) ? text : text + "\nWrite \"note\", \"why\", \"notes\" and \"summary\" in " + language + ". Everything else in an answer stays as it is described here.\n";
         }
@@ -724,13 +773,13 @@ namespace BannerlordAgents.BattleRoom
                 most = N("wait_most", usually.WaitMost), waits = N("waits_most", usually.WaitsMost), again = N("asks_again", usually.AsksAgain);
             string or = retreat ? " or a retreat" : "", neither = retreat ? "neither an attack nor a retreat" : "no attack", does = retreat ? "attacks or retreats" : "attacks";
             return "You are the attacker\n"
-                + "- Your side came to fight, and the other side needn't come to you. Waiting takes no field. You attack and try to take it" + (retreat ? ", or you retreat" : "") + ". What you do before an attack, such as gathering men, falling back or shooting, is there to prepare one.\n"
+                + "- Your side came to fight, and the other side needn't come to you. Waiting takes no field. You attack and try to take it" + (retreat ? ", or you retreat" : "") + ". What you do before an attack, such as gathering men, falling back or shooting, is there to prepare one. Pulling back and standing until they come counts as standing idle, not as preparing an attack.\n"
                 + "- You stand idle when for " + after + " s no attack was under way with at least " + men + "% of your men on the field, and the other side lost less than " + lost + "% of all its men in that time. An attack is under way in a formation that is in contact, "
                 + "whose order is a charge, an advance, a \"storm\" or a \"strike\", or that takes a ram or a tower along. In a written order the step it is in counts. A march to a place at least " + near + " m nearer to their closest formation than it stands is no attack: "
                 + "it only stops the count while it lasts" + (retreat ? ", and so does a retreat of at least " + run + "% of your men" : "") + ".\n"
                 + "- When you stand idle, you are woken and asked for an attack" + or + ". " + (retreat ? "An answer retreats when after it at least " + run + "% of your men on the field are on a \"retreat\"; the others can cover them. " : "")
-                + (waits == "0" ? "" : "Instead you can wait: \"waits\" says what for and for how many seconds, " + most + " at most, and when they are over you are asked again. There can be " + waits + " such waits until you attack again, or until the other side has lost as much as said above. "
-                    + "An answer to such a question that only marches nearer counts as one of them.") + "\n"
+                + (waits == "0" ? "" : "Instead you can wait: \"waits\" says what for and for how many seconds, " + most + " at most, and when they are over you are asked again. There can be " + (waits == "1" ? "one such wait" : waits + " such waits") + " until you attack again, or until the other side has lost as much as said above. "
+                    + "An answer to such a question that only marches nearer counts as " + (waits == "1" ? "it." : "one of them.")) + "\n"
                 + "- An answer to such a question that brings none of this is told so, and " + again + " s later you are asked once more. If that answer brings " + neither + ", the game's own AI takes your army over. It leads until an answer of yours " + does + ".";
         }
 

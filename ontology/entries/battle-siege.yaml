@@ -68,6 +68,12 @@
   known_from: read
   where: TacticBreachWalls, TacticDefendCastle, TacticComponent.ConsolidateFormations
   version: 1.4.8
+- id: battle-siege.nobody-gives-up
+  kind: rule
+  says: While the agent serves in a storm, the game's own siege plan gives it up neither, also when that plan leads because the agent is silent, gone or handed over, or an error of ours ended it. The men fight on, and the machines still call crews.
+  uses: [battle-siege.who-gives-up, battle-siege.plan-counts-ours, battle-orders.given-back]
+  because: [battle-retreat.every-battle]
+  note: "It serves from the opening of the battle to its end. Only my own key and a change of sides end that before; then, and in storms without the agent, the game's own plan may give up as ever. Settled by the battle agent's chat on Jan 2, 2027, with the command center."
 - id: battle-siege.who-gives-up
   kind: fact
   says: Only the game's own siege plan gives a storm up. It then sends the formations whose AI is on into retreat, and those whose AI is off fight on. If that plan is set aside, nobody gives up.

@@ -62,7 +62,7 @@ namespace BannerlordAgents.BattleRoom
             else
             {
                 Lines(sb, WordHead, word);
-                Sent(sb, b.Fresh(n, "their_orders") ? Js.Lines(b.About["their_orders"]) : new List<string>(), b.FreshPlan(n) ? x.Plan : null);
+                Sent(sb, b.Fresh(n, "their_orders") ? Js.Lines(b.About["their_orders"]) : new List<string>(), b.FreshPlan(n) ? x.Plan : null, !b.MayRetreat);
             }
             if (kind == "opening")
             {
@@ -71,10 +71,11 @@ namespace BannerlordAgents.BattleRoom
                 return sb.ToString();
             }
 
-            if (wake["moment"] is JObject moment) Field(sb, b, moment, x.Map, kind == "field" || kind == "fight" || x.First, kind == "field", PlacesTold(b, x.LastTold >= 0 ? Math.Min(x.LastTold, n - 1) : n - 1));
+            if (wake["moment"] is JObject moment) Field(sb, b, moment, x.Map, kind == "field" || kind == "fight" || x.First, kind == "field", PlacesTold(b, x.LastTold >= 0 ? Math.Min(x.LastTold, n - 1) : n - 1), Battle.SetsDown(wake));
             if (x.Picture) sb.Append("\nThe picture shows the same field from above; the numbers along its edges are the metres used here.\n");
-            sb.Append('\n').Append(asks == "plan"
-                ? "Asked: the plan. \"men\" and \"place\" are carried out now, before the fight; \"orders\" are given when the fight begins. If the fight has begun when your answer arrives, places become marches. Answer with one JSON object and nothing outside it, \"wake\": " + n + ".\n"
+            sb.Append('\n').Append(asks == "plan" && !Battle.SetsDown(wake)
+                ? "Asked: the plan. Nobody is set down in this battle: your men begin from where they stand now, and \"place\" can't be used. \"men\" and \"orders\" are carried out when the fight begins. Answer with one JSON object and nothing outside it, \"wake\": " + n + ".\n"
+                : asks == "plan" ? "Asked: the plan. \"men\" and \"place\" are carried out now, before the fight; \"orders\" are given when the fight begins. If the fight has begun when your answer arrives, places become marches. Answer with one JSON object and nothing outside it, \"wake\": " + n + ".\n"
                 : asks == "nothing" ? "Nothing is asked. Answer with one short JSON object: {\"wake\": " + n + ", \"note\": \"...\"}\n"
                 : "Asked: orders. What the answer leaves out stays as it is. Answer with one JSON object and nothing outside it, \"wake\": " + n + ".\n");
             return sb.ToString();
@@ -116,15 +117,17 @@ namespace BannerlordAgents.BattleRoom
             if (S("walls") is string walls) sb.Append("Walls: ").Append(walls).Append(".\n");
             if (S("engines") is string engines) sb.Append("Engines: ").Append(engines).Append(".\n");
             if (word != null) Lines(sb, WordHead, word);
-            Sent(sb, Js.Lines(a["their_orders"]), plan);
+            Sent(sb, Js.Lines(a["their_orders"]), plan, !b.MayRetreat);
         }
 
-        /// <summary>What the realm's agent wants: what it had its lords doing, and its plan.</summary>
-        private static void Sent(StringBuilder sb, List<string> orders, string plan)
+        /// <summary>What the realm's agent wants: what it had its lords doing, and its plan. toTheEnd: a plan can't bring a retreat either (battle-retreat.every-battle).</summary>
+        private static void Sent(StringBuilder sb, List<string> orders, string plan, bool toTheEnd)
         {
             Lines(sb, "WHAT YOUR REALM'S AGENT HAD ITS LORDS DOING ON THE CAMPAIGN MAP", orders);
-            if (!string.IsNullOrWhiteSpace(plan)) sb.Append("\nTHE PLAN OF YOUR REALM'S AGENT FOR THE CAMPAIGN\n").Append(plan.Trim()).Append('\n');
+            if (!string.IsNullOrWhiteSpace(plan)) sb.Append("\nTHE PLAN OF YOUR REALM'S AGENT FOR THE CAMPAIGN\n").Append(plan.Trim()).Append('\n').Append(toTheEnd ? NoneByPlan + "\n" : "");
         }
+
+        internal const string NoneByPlan = "There is no \"retreat\" in this battle, also where this plan speaks of drawing off.";
 
         private static void Lords(StringBuilder sb, string who, JToken lords, string men, JToken count)
         {
@@ -142,7 +145,8 @@ namespace BannerlordAgents.BattleRoom
         /// The field in words: both armies, the general, the men to come, a siege's things, the orders in force; with whole also the ground. told: the names of places that stand in an
         /// earlier message; without whole, those that aren't among them are told now. Null: nothing is new.
         /// </summary>
-        internal static void Field(StringBuilder sb, Battle b, JObject moment, FieldMap map, bool whole, bool placing, HashSet<string> told = null)
+        /// <remarks>zone: men can be set down in it now, so its corners are told.</remarks>
+        internal static void Field(StringBuilder sb, Battle b, JObject moment, FieldMap map, bool whole, bool placing, HashSet<string> told = null, bool zone = true)
         {
             var l = new Laid(b, moment, map);
             sb.Append("\nYOUR FORMATIONS\n");
@@ -167,7 +171,7 @@ namespace BannerlordAgents.BattleRoom
             if (Js.Pair(moment["new_men_at"]) is double[] arrive) sb.Append("Your new men arrive at ").Append(Js.At(arrive)).Append('\n');
 
             Things(sb, b, l.F, whole, told);
-            if (whole) GroundWords(sb, b, l.G, l.F, l.Edge, placing);
+            if (whole) GroundWords(sb, b, l.G, l.F, l.Edge, placing && zone);
 
             sb.Append("\nORDERS IN FORCE\n");
             if (l.Own.Count == 0) sb.Append("none\n");
@@ -380,7 +384,8 @@ namespace BannerlordAgents.BattleRoom
             if (b.Trouble is { } trouble)
                 sb.Append(trouble.what == "map" ? "This field's files can't be used (" + trouble.why + "): no heights, woods or water are known, and find_spots and check_spot don't work here.\n"
                     : "This field's walking ground can't be read (" + trouble.why + "): find_spots and check_spot don't work here.\n");
-            if (g == null) { sb.Append("Not known: the field's edge, heights, woods, water, bridges, where men can walk.\n"); return; }
+            if (g == null) { sb.Append("Not known: the field's edge, heights, woods, water, " + (b.Siege ? "" : "crossings, ") + "where men can walk.\n"); return; }
+            FieldCrossings crossings = b.Siege || g.WaterKnown ? null : b.Crossings();
             var lay = new GroundPieces(g, f, edge, edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]));
             if (g.HeightKnown)
             {
@@ -407,8 +412,9 @@ namespace BannerlordAgents.BattleRoom
                 List<Patch> bridges = lay.Of((q, x, y) => q.Bridge(x, y), 0);
                 if (bridges.Count > 0) Pieces("Bridges", bridges, 4);
             }
-            else { not.Add("water"); not.Add("bridges"); }
+            else { not.Add("water"); if (!b.Siege && crossings == null) not.Add("crossings"); }
             if (g.WalkKnown) Pieces("Ground nobody can cross", lay.Of((q, x, y) => q.Blocked(x, y) && !(q.Water(x, y) > 0.3) && !q.Wall(x, y), 600), 8); else not.Add("where men can walk");
+            if (crossings != null) foreach (string line in Crossings.Lines(crossings, f)) sb.Append(line).Append('\n');
             if (not.Count > 0) sb.Append("Not known: ").Append(string.Join(", ", not)).Append(".\n");
         }
     }

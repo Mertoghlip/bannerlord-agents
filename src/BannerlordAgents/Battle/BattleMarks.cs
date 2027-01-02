@@ -157,12 +157,27 @@ namespace BannerlordAgents.Battle
             return true;
         }
 
-        /// <summary>These spots, by name; what isn't known is passed over. With the refused places when they belong to the same question. None: the marks go.</summary>
-        internal void Show(IEnumerable<string> names)
+        /// <summary>
+        /// These spots and crossings, by name. With the refused places when they belong to the same question. No names: the marks go. Gives back the names it doesn't know; when it knows none of those
+        /// given, what is marked stays as it is.
+        /// </summary>
+        internal List<string> Show(IEnumerable<string> names)
         {
-            List<MyMark> l = (names ?? Enumerable.Empty<string>()).Select(By).Where(m => m != null).Distinct().ToList();
-            Set(l, l.Any(m => m.Asked != null && ReferenceEquals(m.Asked, Question)) ? _refused : new List<MyMark>());
+            List<string> all = (names ?? Enumerable.Empty<string>()).Where(n => !string.IsNullOrWhiteSpace(n)).ToList(), unknown = all.Where(n => By(n) == null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            List<MyMark> l = all.Select(By).Where(m => m != null).Distinct().ToList();
+            if (l.Count > 0 || all.Count == 0) Set(l, l.Any(m => m.Asked != null && ReferenceEquals(m.Asked, Question)) ? _refused : new List<MyMark>());
+            return unknown;
         }
+
+        /// <summary>Places that no question brought, for instance the crossings of the field: known by name from now on, and marked only when somebody names them.</summary>
+        internal void Keep(IEnumerable<MyMark> marks)
+        {
+            foreach (MyMark m in marks ?? Enumerable.Empty<MyMark>()) if (m?.Name != null && m.At != null && !_spots.ContainsKey(m.Name.Trim())) _spots[m.Name.Trim()] = m;
+        }
+
+        /// <summary>A crossing and its two ends as marks.</summary>
+        internal static IEnumerable<MyMark> Of(BattleCrossing c)
+            => c.Places().Select(p => new MyMark { Name = p.Key, At = p.Value, Face = c.Ahead, Width = p.Key == c.Name ? c.Width : null, Lines = c.Lines.ToList(), Short = c.Lines.FirstOrDefault() ?? "", Stands = new List<double[]> { p.Value } });
 
         /// <summary>What is marked now, a line each: for my lieutenant, who may be asked "why spot 2?". frame: its measure of the field.</summary>
         internal List<string> Said(BattleFrameOfReference frame)
