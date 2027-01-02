@@ -13,6 +13,8 @@ Two sides: **the test program** (tests/SmokeTest, any other can follow) knows it
 | `<exe> --parts-check` | exit code 0 when every group of the old way is in exactly one part; else 1, and a line for each that isn't |
 | `<exe>` | the old way: everything in one go |
 
+As it begins, before anything else and in every call, the program asks Windows for the fine clock (`timeBeginPeriod(1)` of winmm.dll). Without it `Sleep(5)` lasts 15.5 ms instead of 5.8, for this program alone, whatever other programs have asked for; when Windows refuses it, the program goes on.
+
 **A line of `--parts`:** name, tab, marks, tab, usual seconds: `order-besiege.1<tab>big<tab>24`. A name is small letters, digits and hyphens, with `.1`, `.2` ... where a group is cut. Marks stand with commas between them, `-` for none:
 
 - `alone`: it measures time.
@@ -53,7 +55,7 @@ python -I tests/whole/run.py --exe <program> --work <folder> [--way sliding|old|
 1. `--parts-check`, then `--parts`, as soon as one part might begin.
 2. All parts without `alone`, as there is room.
 3. The parts with `alone`, one at a time.
-4. Every part that has failed, once more, one at a time. Only a part that is wholly clean then has passed alone; one that breaks off, hangs or fails again has failed.
+4. Every part that has failed, once more, one at a time; but not one that fails the same way as last time (whole-test.same-way): the file of `--times` keeps the failed checks of each part that failed for good, until it passes, also alone after having failed beside others; their whole lines are compared, every word and number, only the folders below a TEMP put as `<temp>`; all of them, as often as each stands there. One that broke off, hung or counted wrong is always run again. Only a part that is wholly clean then has passed alone; one that breaks off, hangs or fails again has failed.
 
 **Room**, looked at every `look-every` seconds and whenever a part ends:
 
@@ -65,7 +67,7 @@ python -I tests/whole/run.py --exe <program> --work <folder> [--way sliding|old|
 - While no part runs, the first one that the memory allows begins whatever the cores do: else a busy computer would never let it begin.
 - While none runs and none may begin, a line says so as soon as the reason is there or changes: `Waiting: my own game`, with the words of `waits` (section 3). After `--wait` minutes of that the test ends without a result.
 
-**No part gets more than `memory-most`:** what it asks for beyond that is refused.
+**No part gets more than `memory-most`:** what it asks for beyond that is refused. So no more than that is counted for it either, whatever its mark says.
 
 **Hanging:** a part is stopped after `hangs-times` times its usual seconds, but never before `hangs-least` seconds. The old way counts as hanging after an hour. With a part everything it has started is stopped, also when it ends by itself; all of it has low priority and can't raise it. When the runner itself is stopped, its parts are too.
 
@@ -84,7 +86,7 @@ In the work folder:
  "parts": [{"name": "order-besiege.1", "state": "passed", "passed": 412, "failed": 0, "seconds": 24.1, "cores": 0.9, "memory_gb": 0.4, "began": 1.2, "checks": [], "folder": null}]}
 ```
 
-  `state`: `passed`; `failed`; `failed beside others, passed alone`. `checks`: its failed checks, those of the first time. `folder`: its TEMP when it is kept. `seconds`: by the clock, from its start to its end; `cores`: its seconds of work by that; `memory_gb`: the most it took, or asked for when that was refused. `began`: seconds after the test began. `most_beside` and `average_beside`: how many ran at the same time, over the time in which any ran. `cores_busy`: cores busy over that time, `cores_others` of them with other things. `held_back`: seconds in which no further part was started, by reason; besides those of `waits` also `parts that run alone` and `failed parts once more`. `last_part`: the one that ended last before the parts that run alone. `passed_over`: each line of that kind, of a part's first time. `new`: that part didn't pass it over when it last ran; the texts are compared as in section 4. What was passed over is kept in the file of `--times`; of a part that isn't in there yet nothing is new. `why`, only when it broke off: `broke off without its last line`, `stopped after 600 s`, `its last line says 40 passed and 0 failed, its lines 41 and 0`, `exit code 3`.
+  `state`: `passed`; `failed`; `failed beside others, passed alone`. `checks`: its failed checks, those of the first time. `same_way`: true, only for a part that wasn't run again because it failed the same way last time. `changed`: only when a check that failed last time fails now with another line (the same check as in section 4): a list of `{"now": ..., "last": ...}`. `folder`: its TEMP when it is kept. `seconds`: by the clock, from its start to its end; `cores`: its seconds of work by that; `memory_gb`: the most it took, or asked for when that was refused. `began`: seconds after the test began. `most_beside` and `average_beside`: how many ran at the same time, over the time in which any ran. `cores_busy`: cores busy over that time, `cores_others` of them with other things. `held_back`: seconds in which no further part was started, by reason; besides those of `waits` also `parts that run alone` and `failed parts once more`. `last_part`: the one that ended last before the parts that run alone. `passed_over`: each line of that kind, of a part's first time. `new`: that part didn't pass it over when it last ran; the texts are compared as in section 4. What was passed over is kept in the file of `--times`; of a part that isn't in there yet nothing is new. `why`, only when it broke off: `broke off without its last line`, `stopped after 600 s`, `its last line says 40 passed and 0 failed, its lines 41 and 0`, `exit code 3`.
 - `events.jsonl`: a line for each start and end, for checks and for looking back: `{"t": 1.2, "what": "start", "part": "order-besiege.1", "again": false, "beside": 7}`, `{"t": 25.3, "what": "end", "part": "order-besiege.1", "again": false, "state": "passed"}`; `beside`: how many others run at that moment. Also `{"t": 30.0, "what": "waits", "why": "on hold"}`, once each time the reason changes. Reasons: `my own game`, `on hold`, `one part at a time`, `memory`, `cores`, `the most allowed` (`most`), `parts kept apart`; and, when no part waits any more, `the last parts`.
 - `t\`: the TEMP folders of the parts, short because of the 260 letters a path may have. Only those of failed parts are still there at the end.
 
@@ -108,13 +110,13 @@ Passed over:
 1 CHECK(S) FAILED
 ```
 
-- The parts with the longest first. Under each its failed checks.
+- The parts with the longest first. Under each its failed checks. Behind the seconds of one that wasn't run again stands `(the same way as last time, not run again)`. Under a failed check whose line was another one last time stands that line: `    last time: <check>`.
 - `Held back by:` names every reason that made up at least one second, the longest first; `nothing` when there is none.
 - `Passed over:` and its lines stand there only when something was. Then the last line, whatever else it says, ends with `, 3 PASSED OVER: recorder-ground, ways-closed-ground`: how many, and in which parts. It changes nothing in the exit code.
-- The last line is `ALL CHECKS PASSED`, `<n> CHECK(S) FAILED`, or, when every part that failed has passed alone, `NOT CLEAN: <n> CHECK(S) FAILED BESIDE OTHERS AND PASSED ALONE`.
+- The last line is `ALL CHECKS PASSED`, `<n> CHECK(S) FAILED`, or, when every part that failed has passed alone, `NOT CLEAN: <n> CHECK(S) FAILED BESIDE OTHERS AND PASSED ALONE`. When only some of them have, it names both: `<n> CHECK(S) FAILED, <m> MORE BESIDE OTHERS AND PASSED ALONE`; together they are the failed ones of the line with all checks.
 - With `--only` the first line is `ONLY THESE PARTS, 2 of 48`, with a colon and the names behind it.
 
-**Exit codes:** 0 clean; 1 something failed; 3 all that failed has passed alone; 4 the parts are not the whole (`--parts-check`, an unknown mark, two parts of one name) or both ways don't agree; 5 the runner was stopped or broke off itself, which says nothing about the checks; 97 no room within `--wait` minutes, and the last line says why: `NOT FINISHED: no room for 60 minutes (my own game)`; 2 wrong call: an unknown word, way or setting, a setting outside its limits, a name that `--only` doesn't know, a program that isn't there. With 2 and 4 no part has run (but for both ways that don't agree).
+**Exit codes:** 0 clean; 1 something failed; 3 all that failed has passed alone; 4 the parts are not the whole (`--parts-check`, an unknown mark, two parts of one name) or both ways don't agree; 5 the runner was stopped or broke off itself, which says nothing about the checks; 97 no room within `--wait` minutes, and the last line says why: `NOT FINISHED: no room for 60 minutes (my own game)`; 2 wrong call: an unknown word, way or setting, a setting outside its limits, a name that `--only` doesn't know, a program that isn't there. With 2 and 4 no part has run (but for both ways that don't agree). With `--way both` 4 goes before 1 and 3: when the two don't agree, neither says anything for sure.
 
 ## 4. Both ways
 
@@ -123,7 +125,7 @@ Passed over:
 - A check's name is its text with every run of digits (also with points or commas between them) put as `#`, every folder below a TEMP as `<temp>`, and every letter outside ASCII as `?`.
 - First the same names are taken off both sides, as often as they stand there. What is left is matched by its first 60 letters (all of them when it has fewer): the same check with other words in it. What is still left is missing or new.
 - When a part or the old way broke off, hung or counted wrong, both ways don't agree, whatever the names say: under `broke off` stand which and why. `result.json` has `agree`, true or false, only with `--way both`.
-- It prints `BOTH WAYS AGREE: 27690 checks, 2 of them failed in both` or `BOTH WAYS DON'T AGREE`, and then, each with its lines, `only in the old way`, `only in the parts`, `failed only in the old way`, `failed only in the parts`. Same checks with other words are listed under `the same with other words` and don't count against it.
+- It prints `BOTH WAYS AGREE: 27690 checks, 2 of them failed in both` (`none of them` when none did) or `BOTH WAYS DON'T AGREE`, and then, each with its lines, `only in the old way`, `only in the parts`, `failed only in the old way`, `failed only in the parts`. Same checks with other words are listed under `the same with other words` and don't count against it.
 
 ## 5. What the chats call
 

@@ -33,7 +33,7 @@ def say(line):
     out.write((line + "\n").encode("utf-8")); out.flush()
 def lines(p):
     for c in p.get("checks", ["a check of " + p["name"]]): say("  pass: " + c)
-    for c in p.get("fails", []): say("  FAIL: " + c)
+    for c in p.get("fails", []): say("  FAIL: " + c.replace("{TEMP}", os.environ.get("TEMP", "?")))
 a = sys.argv[1:]
 with open(os.path.join(here, "calls.txt"), "a", encoding="utf-8") as f: f.write(json.dumps(a) + "\n")
 if a == ["--parts"]:
@@ -141,6 +141,11 @@ class Run:
         self.set_room()
         self.times = os.path.join(self.dir, "times.json")
         self.n = 0
+
+    def plan(self, parts, old=None):
+        """Another version of the program: its parts do something else from now on."""
+        self.parts = parts
+        write(os.path.join(self.dir, "plan.json"), json.dumps({"parts": parts, "check": [], "old": old or []}))
 
     def set_room(self, **room):
         self.room.update(room)
@@ -351,11 +356,100 @@ def fails_beside_others():
     check(r.part("shy").get("state") == "failed beside others, passed alone" and re.search(r"(?m)^shy: 2 passed, 1 failed, [\d.]+ s \(failed beside others, passed alone\)$", r.out) is not None, "whole-test.failed-again: and the result, in these words (%s)" % r.part("shy").get("state"))
     check(r.result and r.result["failed"] == 1 and r.result["passed"] == 7 and r.result["clean"] is False, "contract 3: the counts stay those of the first time")
     both = Run("one of each", some(2) + [P("shy", fails=["x"], again={"fails": []}), P("bad", fails=["y"])]).go()
-    check(both.code == 1 and "2 CHECK(S) FAILED" in both.last and "NOT CLEAN" not in both.last, "contract 3: one passes alone, another doesn't: the test has failed (%s)" % both.says())
+    check(both.code == 1 and both.last.startswith("1 CHECK(S) FAILED, 1 MORE BESIDE OTHERS AND PASSED ALONE") and both.result["failed"] == 2, "contract 3: one passes alone, another doesn't: the test has failed, and the last line counts both kinds, each by itself (%s)" % both.says())
+    more = Run("two of one, three of the other", some(2) + [P("shy", fails=["x", "y", "z"], again={"fails": []}), P("bad", fails=["v", "w"])]).go()
+    check(more.code == 1 and more.last.startswith("2 CHECK(S) FAILED, 3 MORE BESIDE OTHERS AND PASSED ALONE") and more.result["failed"] == 5 and "ALL CHECKS PASSED" not in more.out, "contract 3: together they are the failed ones of the line with all checks (%s; %s failed)" % (more.says(), more.result and more.result["failed"]))
+    check("MORE BESIDE" not in Run("only bad ones", some(2) + [P("bad", fails=["v"])]).go().last, "contract 3: where none passed alone nothing is said of it")
     worse = Run("breaks the second time", some(2) + [P("shy", fails=["x"], again={"fails": [], "breaks": True})]).go()
     check(worse.code == 1 and worse.part("shy").get("state") == "failed", "whole-test.broken-off: it fails beside others, and alone it breaks off: it has failed (%s)" % worse.says())
     less = Run("loses a check", some(2) + [P("shy", checks=["a", "b", "c"], fails=["x"], again={"fails": [], "checks": ["a"], "says": [4, 0]})]).go()
     check(less.code == 1, "whole-test.broken-off: alone it counts more checks than its lines show: it has failed (%s)" % less.says())
+
+
+NOT_AGAIN = "(the same way as last time, not run again)"
+
+
+@scene
+def same_way_as_last_time():
+    """A part that failed for good the last time, and fails exactly so now, says nothing new when it is run again."""
+    def once(r, what, parts, again, same=("bad",), code=1, more=()):
+        r.plan(some(2) + parts)
+        r.go(*more, times=True)
+        ran = sum(1 for x in r.book if x["part"] == "bad")
+        told = [p["name"] for p in (r.result or {}).get("parts", []) if p.get("same_way")]
+        want = [] if again else list(same)
+        check(r.code == code and (ran == 2) == again and told == want and r.out.count(NOT_AGAIN) == len(want) and r.starts(True).count("bad") == (1 if again else 0), "%s: %s: %s (it ran %d times; same_way: %s; %s)" % ("whole-test.failed-again" if again else "whole-test.same-way", what, "it runs once more, alone" if again else "it isn't run again, and the result says so", ran, told or "nobody", r.says()))
+        return r
+    bad = lambda *fails, **more: [P("bad", checks=["good one"], fails=list(fails), **more)]
+    r = Run("same way", some(2))
+    once(r, "a part fails for the first time", bad("the hill is flat", "4 of 74 maps"), True)
+    once(r, "the next test, and the same two fail", bad("the hill is flat", "4 of 74 maps"), False)
+    check(r.part("bad").get("state") == "failed" and r.result["failed"] == 2 and r.last.startswith("2 CHECK(S) FAILED") and not looks_clean(r), "whole-test.same-way: it has failed all the same, and the test with it (%s, %s)" % (r.part("bad").get("state"), r.says()))
+    check(re.search(r"(?m)^bad: 1 passed, 2 failed, [\d.]+ s \(the same way as last time, not run again\)$", r.out) is not None and "    FAIL: the hill is flat" in r.out, "contract 3: the words stand behind its seconds, and its failed checks under it (%s)" % [l for l in r.out.split("\n") if l.startswith("bad:")])
+    check("same_way" not in r.part("part-1") or not r.part("part-1")["same_way"], "contract 3: same_way is only there for such a part")
+    once(r, "and the one after that", bad("the hill is flat", "4 of 74 maps"), False)
+    once(r, "its checks fail in another order", bad("4 of 74 maps", "the hill is flat"), False)
+    # a known failure that says something else is a new finding
+    def other(what, now, last):
+        part = r.part("bad")
+        under = r.out[r.out.find("    FAIL: " + now):].split("\n")[1:2]
+        check(part.get("changed") == [{"now": now, "last": last}], "whole-test.failed-otherwise: %s: result.json has the new line and the one of last time (%s)" % (what, part.get("changed")))
+        check(under == ["    last time: " + last], "contract 3: %s: in print the line of last time stands under the new one (%s)" % (what, under))
+    once(r, "only its numbers are others", bad("the hill is flat", "7 of 80 maps"), True)
+    other("another number", "7 of 80 maps", "4 of 74 maps")
+    once(r, "and these numbers the next time", bad("the hill is flat", "7 of 80 maps"), False)
+    check(not r.part("bad").get("changed") and "last time:" not in r.out.replace("same way as last time", ""), "contract 3: nothing of another line where there is none")
+    castles = "nobody who waits stands outside, on ground that isn't marked as inside, on the game's castles ("
+    once(r, "another check fails, which names two castles", bad("the hill is flat", castles + "empire_town_c, vlandia_town_a)"), True)
+    check(not r.part("bad").get("changed"), "contract 3: a check that didn't fail last time has no line of last time (%s)" % r.part("bad").get("changed"))
+    once(r, "the same check names a third castle", bad("the hill is flat", castles + "empire_town_c, vlandia_town_a, aserai_town_g)"), True)
+    other("a third castle", castles + "empire_town_c, vlandia_town_a, aserai_town_g)", castles + "empire_town_c, vlandia_town_a)")
+    once(r, "and one castle is another", bad("the hill is flat", castles + "empire_town_c, vlandia_town_b, aserai_town_g)"), True)
+    once(r, "a line that names a folder of its own TEMP, which is another in each test", bad("the hill is flat", "{TEMP}\\left.txt isn't there"), True)
+    once(r, "the same line with another TEMP", bad("the hill is flat", "{TEMP}\\left.txt isn't there"), False)
+    once(r, "back to the two from the beginning", bad("the hill is flat", "4 of 74 maps"), True)
+    once(r, "one more check fails", bad("the hill is flat", "4 of 74 maps", "the river runs up"), True)
+    once(r, "and the next time the same three", bad("the hill is flat", "4 of 74 maps", "the river runs up"), False)
+    once(r, "one check fewer fails", bad("the hill is flat", "4 of 74 maps"), True)
+    once(r, "another check fails in the place of one", bad("the hill is flat", "the gate is open"), True)
+    once(r, "the same check fails twice where it failed once", bad("the hill is flat", "the gate is open", "the gate is open"), True)
+    once(r, "once where it failed twice", bad("the hill is flat", "the gate is open"), True)
+    once(r, "and the same two the next time", bad("the hill is flat", "the gate is open"), False)
+    # what breaks off, hangs or counts wrong is always run again
+    for what, more in [("it breaks off", dict(breaks=True)), ("it counts wrong", dict(says=[9, 2])), ("its exit code is another", dict(code=3))]:
+        once(r, what + " with the same checks failed", bad("the hill is flat", "the gate is open", **more), True)
+        once(r, what + " once more", bad("the hill is flat", "the gate is open", **more), True)
+    # it passes in between
+    r = Run("passes between", some(2))
+    once(r, "it fails", bad("x"), True)
+    r.plan(some(2) + [P("bad", checks=["x"])]); r.go(times=True)
+    check(clean(r), "this bench: then it passes (%s)" % r.says())
+    once(r, "it has passed since, and fails as it did before", bad("x"), True)
+    # it fails beside others and passes alone: that isn't for good
+    shy = [P("bad", fails=["x"], again={"fails": [], "checks": ["x"]})]
+    r = Run("shy each time", some(2))
+    once(r, "it fails beside others and passes alone", shy, True, code=3)
+    once(r, "and does so again", shy, True, code=3)
+    r = Run("for good, then shy", some(2))
+    once(r, "it fails for good", bad("x"), True)
+    once(r, "another check fails beside others, and alone it passes", [P("bad", fails=["y"], again={"fails": [], "checks": ["y"]})], True, code=3)
+    once(r, "it fails as it did before it passed alone", bad("x"), True)
+    # a test in which it doesn't run changes nothing
+    r = Run("left out between", some(2))
+    once(r, "it fails", bad("x"), True)
+    r.plan(some(2) + bad("x")); r.go("--only", "part-1", times=True)
+    check(r.code == 0 and not [b for b in r.book if b["part"] == "bad"], "this bench: a test without it (%s)" % r.says())
+    once(r, "a test in between was without it", bad("x"), False)
+    # nobody knows how it was
+    r = Run("nothing kept", some(2) + bad("x"))
+    for _ in range(2):
+        r.go()
+        check(sum(1 for b in r.book if b["part"] == "bad") == 2 and NOT_AGAIN not in r.out, "whole-test.same-way: without --times nobody knows how it was: it runs once more each time (%s)" % r.says())
+    # beside one that is new
+    r = Run("one old, one new", some(2))
+    once(r, "it fails", bad("x"), True)
+    once(r, "another one fails beside others and passes alone", bad("x") + [P("shy", fails=["y"], again={"fails": []})], False)
+    check(r.starts(True) == ["shy"] and r.last.startswith("1 CHECK(S) FAILED, 1 MORE BESIDE OTHERS AND PASSED ALONE"), "whole-test.failed-again: only the other one runs once more, and the last line names both (%s; %s)" % (r.starts(True), r.last))
 
 
 @scene
@@ -515,6 +609,12 @@ def memory():
         check("memory" in r.whys(), "contract 3: %s: and it notes that the memory held it back (%s)" % (what, r.whys()))
     r = Run("no memory", some(3), memory_gb=7.5).go("--wait", "0.05", within=60)
     check(r.code == 97 and not r.book and not looks_clean(r) and r.last.startswith("NOT FINISHED: no room for") and "(memory)" in r.last, "contract 2: there is never memory for the first part: it waits its time and ends, and says why (%s)" % r.says())
+
+
+@scene
+def no_more_than_it_may_get():
+    r = Run("more than it may get", [P("huge-%d" % i, marks="big-40", seconds=1.0) for i in range(3)], memory_gb=30).go("--wait", "0.3", memory_most=8)
+    check(clean(r) and r.beside() == 2, "contract 2, memory-most: three parts marked with 40 GB, 30 GB free, 8 at most for each: 8 are counted for each, so two of them run side by side (%d; %s)" % (r.beside(), r.says()))
 
 
 @scene
@@ -770,15 +870,15 @@ def both_ways():
     check(r.result and r.result.get("agree") is False, "contract 4: and result.json says that they don't (%s)" % (r.result and r.result.get("agree")))
     off = [P("a", checks=["a one", "a two"]), P("b", checks=["b one"], breaks=True)]
     r = Run("both, a part breaks off", off, old=old_lines(off)).go("--way", "both")
-    check(r.code in (1, 4) and "BOTH WAYS DON'T AGREE" in r.out and "BOTH WAYS AGREE" not in r.out and r.result and r.result.get("agree") is False, "contract 4: a part breaks off after all its checks: they don't agree, though every name is there (%s; %s)" % (r.says(), r.result and r.result.get("agree")))
+    check(r.code == 4 and "BOTH WAYS DON'T AGREE" in r.out and "BOTH WAYS AGREE" not in r.out and r.result and r.result.get("agree") is False, "contract 4: a part breaks off after all its checks: they don't agree, though every name is there (%s; %s)" % (r.says(), r.result and r.result.get("agree")))
     told = r.out[r.out.find("BOTH WAYS DON'T AGREE"):]
     check(re.search(r"broke off:?[^\n]*\n(.*\n)*?.*\bb\b", told) is not None, "contract 4: and it says which one broke off (%s)" % told[:300])
     wrong = [P("a", checks=["a one", "a two"]), P("b", checks=["b one"], says=[7, 0])]
     r = Run("both, a part counts wrong", wrong, old=old_lines(wrong)).go("--way", "both")
-    check(r.code in (1, 4) and "BOTH WAYS DON'T AGREE" in r.out and r.result and r.result.get("agree") is False, "contract 4: nor when one counts wrong (%s)" % r.says())
+    check(r.code == 4 and "BOTH WAYS DON'T AGREE" in r.out and r.result and r.result.get("agree") is False, "contract 4: nor when one counts wrong (%s)" % r.says())
     fine = [P("a", checks=["a one", "a two"]), P("b", checks=["b one"])]
     r = Run("both, the old way breaks off", fine, old=old_lines(fine), old_code=3).go("--way", "both")
-    check(r.code in (1, 4) and "BOTH WAYS DON'T AGREE" in r.out and "BOTH WAYS AGREE" not in r.out and r.result and r.result.get("agree") is False, "contract 4: nor when the old way breaks off after all its checks (%s; %s)" % (r.says(), r.result and r.result.get("agree")))
+    check(r.code == 4 and "BOTH WAYS DON'T AGREE" in r.out and "BOTH WAYS AGREE" not in r.out and r.result and r.result.get("agree") is False, "contract 4: nor when the old way breaks off after all its checks (%s; %s)" % (r.says(), r.result and r.result.get("agree")))
     r = Run("sliding says nothing of it", fine).go()
     check(clean(r) and "agree" not in r.result, "contract 4: with the sliding way alone result.json says nothing of agreeing")
     bad = [P("a", checks=["a one"], fails=["a wall is open"]), P("b", checks=["b one"])]

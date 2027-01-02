@@ -9452,7 +9452,17 @@
  "whole-test.failed-again": {
   "by": "lieutenant",
   "on": "2027-01-02",
-  "text": "2d6fde954c007c42"
+  "text": "8a2ab785da655b1f"
+ },
+ "whole-test.failed-otherwise": {
+  "by": "lieutenant",
+  "on": "2027-01-02",
+  "text": "e62546da0036295c"
+ },
+ "whole-test.fine-clock": {
+  "by": "lieutenant",
+  "on": "2027-01-02",
+  "text": "80e9c8ea4e2e21d8"
  },
  "whole-test.hangs-least": {
   "by": "lieutenant",
@@ -9553,6 +9563,11 @@
   "by": "lieutenant",
   "on": "2027-01-02",
   "text": "96ba6d687da1e49f"
+ },
+ "whole-test.same-way": {
+  "by": "lieutenant",
+  "on": "2027-01-02",
+  "text": "dd1faf9759bd9247"
  },
  "whole-test.set-up-once": {
   "by": "lieutenant",
