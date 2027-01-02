@@ -150,7 +150,7 @@ namespace SmokeTest
             new Part("my-formations", g => MyFormationsUnitTests(g.Root), seconds: 4),   // the same on the game's own formations and order menu
             new Part("recorder-counts", g => RecorderCountsTests(g.Root)),
             new Part("recorder-ground", g => RecorderGroundTests(g.Root), seconds: 5),
-            new Part("recorder-broken", g => RecorderBrokenTests(g.Root), more: true, big: 8, seconds: 60),
+            new Part("recorder-broken", g => RecorderBrokenTests(g.Root), more: true, seconds: 6),
             new Part("battle-runner", g => BattleRunnerUnitTests()),
             new Part("battle-siege-orders", g => BattleSiegeOrdersUnitTests()),   // Dec 26: my lieutenant in sieges: a siege's signs and the orders made of them
             new Part("battle-mine-siege", g => BattleMineSiegeUnitTests()),   // and what I am told of men on their way there
