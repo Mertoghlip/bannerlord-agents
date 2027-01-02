@@ -9454,6 +9454,11 @@
   "on": "2027-01-02",
   "text": "8a2ab785da655b1f"
  },
+ "whole-test.failed-otherwise": {
+  "by": "lieutenant",
+  "on": "2027-01-02",
+  "text": "e62546da0036295c"
+ },
  "whole-test.fine-clock": {
   "by": "lieutenant",
   "on": "2027-01-02",
@@ -9562,7 +9567,7 @@
  "whole-test.same-way": {
   "by": "lieutenant",
   "on": "2027-01-02",
-  "text": "a312d4f5a84418a4"
+  "text": "dd1faf9759bd9247"
  },
  "whole-test.set-up-once": {
   "by": "lieutenant",

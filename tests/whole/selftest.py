@@ -90,7 +90,16 @@ def same_way():
     r = Run([known, {"name": "a"}], "--quiet", keep=r.folder)
     check(r.code == 1 and again(r) == [] and r.row("known")["same_way"] and r.row("known")["state"] == "failed" and "(the same way as last time, not run again)" in r.out and r.last() == "2 CHECK(S) FAILED", "what fails the same way as last time doesn't, and the test isn't clean")
     r = Run([dict(known, fail=3), {"name": "a"}], "--quiet", keep=r.folder)
-    check(again(r) == ["known"], "one check more, and it runs once more")
+    check(again(r) == ["known"] and "changed" not in r.row("known"), "one check more, and it runs once more")
+    castle = lambda maps, **more: [dict(known, fail=0, says="no room: those who find no place go down, where there is room within reach on foot (broken on %s)" % maps, **more), {"name": "a"}]
+    r = Run(castle("2 maps: dale, erebor"), "--quiet", keep=r.folder)
+    r = Run(castle("2 maps: dale, erebor"), "--quiet", keep=r.folder)
+    check(again(r) == [] and r.row("known")["same_way"], "the same line again: not run once more")
+    r = Run(castle("3 maps: dale, erebor, umbar"), "--quiet", keep=r.folder)
+    check(again(r) == ["known"] and r.row("known")["changed"] == [{"now": "no room: those who find no place go down, where there is room within reach on foot (broken on 3 maps: dale, erebor, umbar)", "last": "no room: those who find no place go down, where there is room within reach on foot (broken on 2 maps: dale, erebor)"}]
+          and "maps: dale, erebor, umbar)\n    last time: no room: those who find no place go down, where there is room within reach on foot (broken on 2 maps: dale, erebor)\n" in r.out, "one more castle in the same check: it runs once more, and the line of last time stands under the new one")
+    r = Run(castle("4 maps: dale, erebor, umbar"), "--quiet", keep=r.folder)
+    check(again(r) == ["known"] and len(r.row("known")["changed"]) == 1, "only another number in it: the same")
     r = Run([dict(known, fail=0), {"name": "a"}], "--quiet", keep=r.folder)
     r = Run([dict(known, fail=3), {"name": "a"}], "--quiet", keep=r.folder)
     check(again(r) == ["known"], "once it has passed it is forgotten")

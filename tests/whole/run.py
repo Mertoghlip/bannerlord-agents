@@ -39,9 +39,13 @@ class Part:
         self.cores, self.gb = known.get("cores", 1.0), min(most_gb, known.get("memory_gb", max(big, default=UNKNOWN_GB)))   # more it can't get
 
 
-def failed_names(row):
-    """The failed checks of a part by their names, to be compared with those of another day."""
-    return sorted(compare.name(c) for c in row["checks"])
+def failed_lines(row): return sorted(compare.line(c) for c in row["checks"])
+
+
+def changed(row, was):
+    """The failed checks that failed last time as well, but with another line."""
+    _, now, before = compare.pairs(row["checks"], was, compare.line)
+    return [{"now": n, "last": l} for n, l in compare.pairs(now, before, lambda c: compare.beginning(compare.name(c)))[0]]
 
 
 class Running:
@@ -205,7 +209,7 @@ class Test:
         for r in self.done.values():
             if r["state"] == PASSED: known[r["name"]] = {k: r[k] for k in ("seconds", "cores", "memory_gb")}
             red.pop(r["name"], None)
-            if r["state"] == FAILED and "why" not in r: red[r["name"]] = failed_names(r)
+            if r["state"] == FAILED and "why" not in r: red[r["name"]] = failed_lines(r)
         new = "%s.%d.new" % (self.o.times, os.getpid())
         with open(new, "w", encoding="utf-8") as f: json.dump({"parts": known, "passed_over": passed, "failed": red}, f, indent=1, sort_keys=True)
         os.replace(new, self.o.times)
@@ -309,7 +313,8 @@ class Test:
         failed, red = [p for p in parts if self.done[p.name]["state"] == FAILED], self.times("failed")
         for p in failed:
             r = self.done[p.name]
-            if "why" not in r and red.get(p.name) == failed_names(r): r["same_way"] = True
+            if "why" not in r and red.get(p.name) == failed_lines(r): r["same_way"] = True
+            elif p.name in red and changed(r, red[p.name]): r["changed"] = changed(r, red[p.name])
         failed = [p for p in failed if "same_way" not in self.done[p.name]]
         self.drain(failed, self.again, one=True, again=True, counts_as="failed parts once more")
         for p in failed:
@@ -355,7 +360,8 @@ class Test:
         for r in sorted(rows, key=lambda r: -r["seconds"]):
             more = "; ".join(x for x in (r.get("why"), ALONE if r["state"] == ALONE else "the same way as last time, not run again" if "same_way" in r else None) if x)
             out.append("%s: %d passed, %d failed, %.1f s%s" % (r["name"], r["passed"], r["failed"], r["seconds"], " (" + more + ")" if more else ""))
-            out += ["    FAIL: " + c for c in r["checks"]]
+            last = {c["now"]: c["last"] for c in r.get("changed", [])}
+            for c in r["checks"]: out += ["    FAIL: " + c] + (["    last time: " + last[c]] if c in last else [])
         out.append("%d checks, %d passed, %d failed, %.0f s%s" % (passed + failed, passed, failed, seconds, "" if way == "old" else " (all parts added up: %.0f s)" % sum(r["seconds"] for r in rows)))
         if way != "old":
             average, looks = self.beside / self.ran if self.ran else 0.0, self.looks or 1.0

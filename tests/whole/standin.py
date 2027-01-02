@@ -29,10 +29,12 @@ def part(p):
     if what == "over": out("  passed over: " + " ".join(does[1:]))
     if what == "writes": open(os.path.join(os.environ["TEMP"], "left.txt"), "w").close()
     for i in range(ok): out("  pass: %s holds, check %d of %s%s" % (p["name"], i + 1, ok, " at Ashúrz" if what == "utf8" else ""))
+    if p.get("says"): out("  FAIL: " + p["says"]); bad_said = 1
+    else: bad_said = 0
     for i in range(bad): out("  FAIL: %s breaks, check %d" % (p["name"], i + 1))
     if what == "break": os._exit(5)
     if what == "hang": time.sleep(600)
-    return ok + (what == "miscount"), bad, time.time() - began, 7 if what == "code" else None
+    return ok + (what == "miscount"), bad + bad_said, time.time() - began, 7 if what == "code" else None
 
 
 a = sys.argv[1:]

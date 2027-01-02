@@ -38,6 +38,11 @@ def name(text):
     return "".join(c if ord(c) < 128 else "?" for c in NUMBER.sub("#", text)).rstrip()
 
 
+def line(text):
+    """A check's whole text, to be compared with that of another day: every word and number counts, only its own folders don't."""
+    return TEMP.sub("<temp>", text).rstrip()
+
+
 def beginning(called): return called[:SAME]
 
 
