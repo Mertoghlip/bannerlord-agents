@@ -232,7 +232,7 @@
   says: A gate or a breach is told as wide as men get through it in a press, not only as wide as the ground drawn in it. Where less of it is ground for men in ranks, the agent is told how much. A formation told to be as wide as the place goes by that ground.
   uses: [battle-siege.passage, battle-siege.place-facts, battle-siege.as-wide-as-the-place, battle-siege.breach-least, battle-siege.gate-least]
   because: [battle-siege.drawn-ground]
-  note: "Ticket 21. The commander had given the drawn ground as a reason to leave a breach."
+  note: "Ticket 21, measured on Jan 2, 2027."
 - id: battle-siege.breach-least
   kind: setting
   says: How wide a breach is told at least.
