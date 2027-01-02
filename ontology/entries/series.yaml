@@ -182,6 +182,26 @@
   says: Control runs played with the map at different paces are shown apart. They are not counted together unless I say so.
   uses: [series.control, series.map-pace]
   note: New on Dec 30, 2026. Controls 1 to 4 ran at the series' own settings (0.5 with an agent awake, 4 with all asleep, a save every day), controls 5 to 10 at 3.9 and 4 with a save every five days, because I wanted them done as fast as possible. They ended with 8.3 and 3.5 towns and castles on average. A gap that large comes up in 9 of 100 random splits, and no cause was found.
+- id: series.other-model
+  kind: rule
+  says: Runs in which the kingdom's agent is another model than in the series are a group of their own. They have the series' start, tools, instructions and mod files. They are never counted with it, and no reader gets them before I say so.
+  uses: [series.tools-frozen, series.mods-frozen, series.reader-who]
+  note: New on Jan 2, 2027, for the three facts-only runs on Claude Haiku 5.5 (Dec 31 to Jan 2). Two lines of the kingdom's settings differ. From day 154 of the first one on, the restart for memory came at 15,000 MB instead of 20,000 (series.restart-memory).
+- id: series.room-back
+  kind: rule
+  says: If the program that carries the agent's answers ends by itself during a run, it is started again at once, with the frozen tools' own command. Nothing else is changed, and the answer it was working on is lost.
+  uses: [series.tools-frozen, series.no-help]
+  note: New on Jan 2, 2027. The program is the war room. So far only the runs on Haiku needed it, when an answer named one field twice (docs/KNOWN-FAULTS.md, 97). The first try without it had no agent for nine days and isn't counted.
+- id: series.held-map-on
+  kind: rule
+  says: A map held for a restart runs on when the game's memory climbs while it stands still, or when little is left. The restart then waits for the next quiet moment of the agent, at most ten minutes in all.
+  uses: [series.paused-map-memory, series.restart-memory]
+  note: New on Jan 2, 2027, for the runs on Haiku, whose agent is hardly ever quiet. It happened 27, 0 and 16 times in the three runs.
+- id: series.named-beside
+  kind: rule
+  says: What happened to a run from outside its war is named beside its result. That is its pauses, its restarts for memory, how long its map was held for them, and each time its agent's program had to be started again.
+  uses: [series.counts, series.goes-on, series.room-back, series.held-map-on]
+  note: New on Jan 2, 2027.
 - id: series.told-counts
   kind: rule
   says: What else is counted in a run, such as sieges, lords taken, villages looted or gold given, tells how its result came about. It never decides which kind of instructions is better.

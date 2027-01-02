@@ -5205,3 +5205,41 @@ avmesh.bin`):
 - **For me to look over:** the card "every battle to the death" on the page "Decisions".
 - **Ontology:** `battle-retreat.every-battle` and the rules round it, `battle-siege.nobody-gives-up`, `besiege.storm-to-the-end`, `reports.to-the-end`, `reports.odds-to-the-end`.
 - **Built** on Jan 2. In my own game only; the series and the control runs stay on 0.31.4.
+
+### 08:45 (Jan 2, 2027, Turkey time) · Three runs on Claude Haiku 5.5 finished: a group of their own
+- **Why:** I wanted to see a facts-only agent on the newest Haiku lead my kingdom against the game, with the same frozen tools as the series.
+- **The runs:** arm C2, facts-only, 200 days each: `20261231-0338-C2`, `20270101-0612-C2`, `20270101-1446-C2`. All three reached day 200 and count. Every folder is whole in the backup.
+- **What differs from the ten facts-only runs:** the model in two lines of the kingdom's `warroom.txt` (`model`, `continuous_model`: claude-haiku-5-5 instead of claude-opus-5-5). Each start, each pause and each end was compared with the frozen list (0.31.4, f69cbb6, the series' mod files): these two lines and nothing else. Outside the agent's own files two things were different too: the limit for a memory restart (below), and two small guards that ran beside the runs.
+- **They stand apart:** never counted with the series, and no blind reader has them. Below are only the counts at the end, no ranking.
+- **Not counted:** the first try, `20261231-0241-C2`. Haiku named one field twice in an answer, the frozen war room ended with an error, and the kingdom had no agent from day 10 to day 19 (KNOWN-FAULTS 97).
+- **The first guard** starts the kingdom's war room again within seconds if it ends, with the frozen tools' own command. It was needed once in the three runs.
+- **The second guard** lets a held map run on. Before a memory restart the run script holds the map until the agent is quiet for 15 seconds, at most 10 minutes. Haiku is hardly ever quiet, and a held map can grow by 2 GB a minute. When that growth began the guard sent "resume", 43 times in all. From day 154 of run 1 on the restart also came at 15 GB instead of 20.
+
+| | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| Started, finished | Dec 31, 03:38, to 23:19 | Jan 1, 06:12 to 14:30 | Jan 1, 14:46, to Jan 2, 08:23 |
+| Pauses | day 154 (09:57 to 21:04) | none | day 17 (15:27 to 15:57), day 81 (Jan 1, 19:16, to Jan 2, 03:09) |
+| Good answers of the agent, failed ones | 1,133, 0 | 1,175, 1 | 1,142, 1 |
+| War room ended by itself | 0 | 0 | 1 (day 1, back after 8.2 s) |
+| Memory restarts | 17 | 1 | 10 |
+| Waited for them, map held in that time | 169 min, 116 min | 14 min, 12 min | 110 min, 85 min |
+| The guard let the map run on | 27 times | 0 | 16 times |
+| Day lines | 199 of 201 | 201 | 201 |
+
+- **At the end** (start 4 towns, 14 castles, 50 villages, strength about 49,600):
+
+| | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| Towns, castles, villages on day 200 | 4, 12, 49 | 5, 12, 50 | 3, 12, 40 |
+| Strength over the last ten days (on day 200) | 39,639 (39,526) | 38,069 (36,942) | 43,634 (43,478) |
+| Lord battles won, lost | 164, 38 | 198, 41 | 241, 42 |
+| Sieges begun | 8 | 14 | 8 |
+| Towns and castles gained, lost | 2, 4 | 3, 4 | 6, 9 |
+| Cost at list prices | $48.11 | $48.00 | $54.81 |
+
+- **Beside the others:** none of the three ever held more towns and castles than at the start. The twenty runs of the series ended with 19 to 46 of them and a strength of 41,365 to 74,449, the ten control runs with 0 to 11 and 6,936 to 29,079.
+- **Run 1's two missing lines** are days 133 and 178. Both fall on the hour of a memory restart; the days were played.
+- **Run 3 has two fingerprints:** `ddb5f0a00cc4e4be` to day 81, as in the other two runs, and `45bfe6c8c953d34c` after it. In between, my own game got new settings files (`follow_wings.txt`, `push_holds.txt`). The list names them as missing in the series, and that alone changes the number. Nothing the run reads is different.
+- **The pauses** were for my own game. Each time the run went on from its own save, with the same conversation of the agent.
+- **Ontology:** `series.other-model`, `series.room-back`, `series.held-map-on` and `series.named-beside` are new, with a card on the page "Decisions".
+- **Outside the repository:** `C:\BannerlordArchive\tools\series-runs` (`start-haiku.ps1`, `haiku\series.ps1`, `guard-room.py`, `guard-pause.py`, `count-waits.py`; counts in `haiku.jsonl`).
