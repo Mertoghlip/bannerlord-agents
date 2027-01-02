@@ -14,6 +14,8 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>Started: an answer has come in this conversation. Dirty: a message went out after the last answer and got none.</summary>
         public bool Started, Dirty, Begun, Over;
         public int Answers, LastTold;
+        /// <summary>The ground was told while the crossings were still looked for: a later message owes them (battle-picture.crossing-late).</summary>
+        public bool CrossingsOwed;
         public double CostSoFar, ApiMsSoFar;
         public long Tokens;
         /// <summary>Calls made for this battle's wakes, and how many of the last ones in a row failed. They outlive a new conversation and a new start of the program.</summary>
@@ -46,7 +48,7 @@ namespace BannerlordAgents.BattleRoom
         public void Renew()
         {
             SessionId = LastUuid = SystemFile = null;
-            Started = Dirty = false;
+            Started = Dirty = CrossingsOwed = false;
             CostSoFar = ApiMsSoFar = 0;
             Tokens = 0;
             LastTold = 0;

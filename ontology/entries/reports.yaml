@@ -173,4 +173,4 @@
   says: What an enemy realm's agent is told of a battle with me before it is fought, reckoned by the rules of battles the game works out by itself, says that no army of its realm retreats from me and that one that loses in the open is gone from the map.
   uses: [reports.to-the-end]
   because: [battle-retreat.own-retreat, battle-retreat.army-gone]
-  note: "Jan 2, 2027. Those rules let a beaten side retreat, and until then the answers said that its men get away, also in a battle with me. So far only what the game writes of it says so (module 0.45.1). The agents' own program answers such questions as well, and says it from its next version on."
+  note: "Jan 2, 2027. Those rules let a beaten side retreat, and until then the answers said that its men get away, also in a battle with me. What the game writes of it says so since 0.45.1, and the answers of the agents' own program since 0.46.0."

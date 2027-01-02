@@ -709,7 +709,7 @@
   unit: times
 - id: battle-shaped.face-known
   kind: rule
-  says: "A name in the facing of an order or a question is looked up like any other: one that nobody knows is refused by that name, and so is a formation of the enemy that whoever gives the order can't see."
+  says: "A name in the facing of a shaped line or of a question is looked up like any other: one that nobody knows is refused by that name, and so is a formation of the enemy that whoever gives the order can't see."
   uses: [battle-shaped.agent-faces, battle-orders.checked, battle-lieutenant.hidden-enemy, battle-spots.may-know]
   note: Settled by the command center on Dec 27, 2026. Before the fight a question had told that a formation of theirs was there, and where.
 - id: battle-shaped.end-without-ground

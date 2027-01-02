@@ -352,6 +352,8 @@ namespace SmokeTest
             OrderTimesTests();   // Jan 1, 2027: how long the orders of an hour took, for the log
             StormToTheEndTests();   // Jan 2, 2027: a storm I defend in person is fought to the end
             BattleWordChannelTests(root);
+            ReportsOfJan1Tests(root);   // Jan 1: no wake report for my own realm in a game I play, names both realms know, and how long the orders take
+            BattleWordOrdersTests(root);   // Jan 1: the answer to a word names the lords whose orders lead them at me
             BattleNewMenTests();
             BattleReportUnitTests(root);   // Dec 30: and learns from it why a battle went as it did
             RetreatRestTests(root);   // Dec 30: an army that has retreated from me keeps away from me for a while

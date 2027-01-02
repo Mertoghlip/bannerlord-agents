@@ -475,7 +475,9 @@ namespace BannerlordAgents.BattleRoom
             if (!_b.Siege && Battle.NamesCrossing(name))
             {
                 if (_b.CrossingAt(name) is double[] crossing) { floor = crossing[2]; return new[] { crossing[0], crossing[1] }; }
-                if (_b.Crossings() == null) throw new Fault("the crossings of this field aren't known, so there is none called \"" + name + "\"");
+                CrossingsNow now = _b.CrossingsNow();
+                if (now.Searching) throw new Fault("the crossings of this field are still being looked for, so there is none called \"" + name + "\" yet");
+                if (now.Found == null) throw new Fault("the crossings of this field aren't known, so there is none called \"" + name + "\"");
             }
             throw new Fault("there is nothing called \"" + name + "\" on this field");
         }

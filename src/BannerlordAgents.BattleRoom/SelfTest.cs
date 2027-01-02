@@ -27,7 +27,7 @@ namespace BannerlordAgents.BattleRoom
             Directory.CreateDirectory(_root);
             try
             {
-                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, NarrowWays, FieldBeforehand, NobodySetDown, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, ForTheRealm, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays, Plans, PlanArrives, Words })
+                foreach (Action test in new Action[] { Replies, Directions, SettingsFile, Memories, Pages, Pictures, NarrowWays, FieldBeforehand, CrossingsLate, NobodySetDown, WholeBattle, OpeningCut, Unreadable, NoClaude, LostConversation, SessionBroken, Undone, ForTheRealm, Tools, Spots, OneAtATime, Strikers, WrittenOrders, StartedLate, CallsMost, FailsMost, Barred, SessionAttempts, OddOrders, EndsForCertain, MyLieutenant, LieutenantSays, Plans, PlanArrives, Words })
                 {
                     try { test(); }
                     catch (Exception e) { Check(false, test.Method.Name + " broke off: " + e); }
@@ -62,6 +62,46 @@ namespace BannerlordAgents.BattleRoom
             b.Learn(w);
             lock (typeof(Battle).GetField("_searching", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(b))
                 Check(Task.Run(() => { b.Map(); b.Beside(500, 500, 1, 0); b.Standing(500, 500); }).Wait(5000), "who only wants the map doesn't wait for the search");
+        }
+
+        /// <summary>A message waits for the search for a while only; what is found later is told once, with the next message (battle-picture.crossing-late).</summary>
+        private static void CrossingsLate()
+        {
+            const string yet = "not known yet. They are still being looked for", since = "CROSSINGS FOUND SINCE", name = "- crossing 1: near end";
+            FieldCrossings found = new() { Told = { new FieldCrossing { Name = "crossing 1", Near = new[] { 500.0, 540 }, Far = new[] { 500.0, 570 }, Middle = new[] { 500.0, 555 }, Narrow = new[] { 500.0, 555 }, Length = 30, Width = 9 } } };
+            foreach (bool comes in new[] { true, false })
+            {
+                string root = NewRoot("crossings-late-" + comes), battle = "20260102-00000" + (comes ? 1 : 2), file = Path.Combine(root, battle, "crossings.json");
+                var search = new TaskCompletionSource<FieldCrossings>();
+                var asked = new List<string>();
+                Claude.Fake = (p, s) => { lock (asked) asked.Add(p); return Said("{\"wake\": 0}"); };
+                Battle.Fake = () => search.Task;
+                try
+                {
+                    Room room = NewRoom(root, out _, new Settings { CrossingSeconds = 1 });
+                    Lay(root, battle, 1, Wake(battle, 1, "opening"));
+                    Until(room, () => Answer(root, battle, 1) != null);
+                    Lay(root, battle, 2, Wake(battle, 2, "field"));
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    Check(Until(room, () => Answer(root, battle, 2) != null) && sw.Elapsed.TotalSeconds > 0.8 && asked[1].Contains(yet) && !asked[1].Contains("where men can walk, crossings") && !File.Exists(file), "the plan waits a second for them and goes without: " + sw.Elapsed.TotalSeconds.ToString("0.0") + " s");
+                    Lay(root, battle, 3, Wake(battle, 3, "event", 5));
+                    sw.Restart();
+                    Check(Until(room, () => Answer(root, battle, 3) != null) && sw.Elapsed.TotalSeconds < 3 && !asked[2].Contains(since) && !asked[2].Contains(yet), "the next one doesn't wait again, and says nothing of them");
+                    search.SetResult(comes ? found : null);
+                    Check(!comes || Until(room, () => File.Exists(file)), "the game gets them as soon as they are found");
+                    foreach (int n in new[] { 4, 5 }) { Lay(root, battle, n, Wake(battle, n, "event", 5 + n)); Until(room, () => Answer(root, battle, n) != null); }
+                    Check(asked[3].Contains("\n" + since + "\n") && asked[3].Contains(name) == comes && asked[3].Contains("so they stay not known") == !comes && !asked[4].Contains(since), "they are told once, with the next message: " + comes);
+                }
+                finally { Battle.Fake = null; }
+            }
+            // my lieutenant, and a conversation that begins anew
+            var b = new Battle(Path.Combine(_root, "20260102-000003"));
+            b.Take(1, Wake(b.Name, 1, "field"));
+            JObject words = Wake(b.Name, 2, "words", 5);
+            string Tells(bool owed, bool first, CrossingsNow now, out bool owes) { var x = new Page.Extra { First = first, Owed = owed, Crossings = now }; string p = LieutenantRole.One.Compose(b, 2, words, x); owes = x.Owes; return p; }
+            bool still;
+            Check(Tells(false, true, new CrossingsNow { Searching = true }, out still).Contains(yet) && still, "my lieutenant reads that they are looked for");
+            Check(Tells(false, true, new CrossingsNow { Found = found }, out still).Contains(name) && !still, "or what they are");
         }
 
         /// <summary>Where nobody is set down the message says so, and offers neither a zone nor "place" (battle-placing.none-told).</summary>
@@ -1131,7 +1171,7 @@ namespace BannerlordAgents.BattleRoom
             var n = JObject.FromObject(new BattleAttackNumbers(), new Newtonsoft.Json.JsonSerializer { ContractResolver = new Newtonsoft.Json.Serialization.DefaultContractResolver { NamingStrategy = new Newtonsoft.Json.Serialization.SnakeCaseNamingStrategy() } });
             string plain = Room.Instructions("English", false, true), with = Room.Instructions("English", false, true, n), sally = Room.Instructions("English", false, false, n);
             Check(!plain.Contains("{{") && !with.Contains("{{") && !sally.Contains("{{") && !plain.Contains("\"waits\"") && !plain.Contains("You are the attacker") && with.Contains("\n\nYou are the attacker\n- ") && with.Contains(" \"waits\": {\"for\": \"<what you wait for>\""), "the attacker's part, and none for others");
-            Check(with.Contains("for 180 s no attack was under way with at least 25% of your men") && with.Contains("less than 2% of all its men") && with.Contains("at least 20 m nearer") && with.Contains("180 at most") && with.Contains("There can be 2 such waits") && with.Contains("60 s later"), "with the numbers");
+            Check(with.Contains("for 60 s no attack was under way with at least 25% of your men") && with.Contains("less than 2% of all its men") && with.Contains("at least 20 m nearer") && with.Contains("60 at most") && with.Contains("There can be one such wait") && with.Contains("60 s later"), "with the numbers");
             string part = sally.Substring(sally.IndexOf("You are the attacker"), sally.IndexOf("# The orders") - sally.IndexOf("You are the attacker"));
             Check(!part.Contains("retreat") && Room.Instructions("English", true, true, null) == Room.Instructions("English", true), "and without a retreat it names none");
             Battle b = new Battle(NewRoot("attacks")) { About = new JObject { ["kind"] = BattleKinds.Field, ["side"] = "attacker", ["siege"] = false, ["attack"] = n, ["open_retreat"] = true } };

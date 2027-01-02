@@ -141,7 +141,10 @@ namespace ShapedBench
                 + "\"losses_men\" must be a whole number, 1 or more; \"losses_percent\" must be a number from 1 to 99; \"at_all_costs\" must be true or false; \"until\" must be a number of hours from now, above 0");
             Is("{\"for\": \"lord_9_9\", \"say\": \" \"}", "lord_9_9", "refused", "\"for\": lord_9_9 is no lord of yours and no castle, town, village or spot your realm knows; it says nothing: give \"say\", \"losses_men\", \"losses_percent\" or \"at_all_costs\"");
             Is("{\"for\": \"lord_3_1\", \"at_all_costs\": true, \"losses_men\": 5}", "Khamûl [lord_3_1]", "refused", "\"at_all_costs\" and losses don't go together: give one of them");
-            Is("{\"for\": \"lord_3_1\", \"say\": \"" + new string('x', 1240) + "\"}", "Khamûl [lord_3_1]", "refused", "\"say\" has 1,240 characters, and 1,000 are the most");
+            // one that is too long is cut at a space, and the answer says so
+            var cut = new BattleWordBook();
+            BattleWordBook.Taken was = cut.Take(JToken.Parse("{\"for\": \"lord_3_1\", \"say\": \"" + string.Join(" ", Enumerable.Repeat("bridge", 200)) + "\", \"losses_men\": 7}"), Now, "L1", "camp", 12, Who);
+            Check.That("a word that is too long is cut", was.Status == "kept" && was.Reason.Contains("\"say\" had 1,399 characters, and 1,000 are the most: it was cut where") && cut.Standing(Now)[0].Say.Length <= 1000 && cut.Standing(Now)[0].Say.StartsWith("bridge bridge ") && !cut.Standing(Now)[0].Say.Contains("bridg ") && cut.Standing(Now)[0].LossesMen == 7, was.Reason);
             Check.That("what stood before a refused one stands on", b.Standing(Now).Count == 2 && b.Standing(Now)[0].LossesMen == 3000 && b.Standing(Now)[0].For == "lord_3_1" && b.Standing(Now)[0].Hours == Now && b.Standing(Now)[0].Poke == 12);
             string page = b.Page(Now);
             Check.That("the page, lords first", page == "YOUR WORDS TO THE COMMANDER WHO LEADS YOUR ARMIES AGAINST THE HUMAN PLAYER (2 of 12)\n- Khamûl [lord_3_1]: retreat once 3,000 men are lost, which doesn't hold: no battle against him has a retreat; " + until + ". Given " + When(Now) + ".\n- the whole realm: retreat once 12.5 percent of the men are lost, which doesn't hold: no battle against him has a retreat; " + until + ". Given " + When(Now) + "."
