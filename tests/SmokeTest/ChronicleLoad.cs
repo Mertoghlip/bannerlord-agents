@@ -69,7 +69,7 @@ namespace SmokeTest
                 Runner.ReleaseSink = (id, why) => { };
                 try
                 {
-                    Check(!aside, "contract Reading: Chronicle.Aside is false unless the game sets it");
+                    if (aside || GroupPieces.First) Check(!aside, "contract Reading: Chronicle.Aside is false unless the game sets it");
                     Part("the old way", OldWay);
                     Part("the same history", NamedFiles);
                     Part("the same history, made up by chance", ChanceFiles);
@@ -106,7 +106,7 @@ namespace SmokeTest
 
             private void Part(string name, Action a)
             {
-                if (Only.Length > 0 && !Only.Any(name.Contains)) return;
+                if (Only.Length > 0 && !Only.Any(name.Contains) || !GroupPieces.Has(name, "the same history, made up by chance", "the first hour", "another load", "three quick loads", "held")) return;
                 var clock = Stopwatch.StartNew();
                 try { a(); }
                 catch (Exception e) { Check(false, "contract, " + name + ": ended early: " + e); }

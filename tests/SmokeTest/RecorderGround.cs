@@ -20,6 +20,15 @@ namespace SmokeTest
         /// this computer is passed over, and the test says so. For a reader: that the reading runs beside the game (recorder.ground-beside), at how many points the heights are
         /// compared and what follows from it (recorder.which-ground), which machines the game marks as idle (recorder.machines-in-battle), and the survey's own walking ground.
         /// </summary>
+        /// <summary>The checks on missing and broken files of a field, which the run in one go passes over (GROUND_BROKEN): a part of their own, for they may ask for much memory (contract whole-test).</summary>
+        private static void RecorderBrokenTests(string root)
+        {
+            string dir = Path.Combine(root, "recorder-ground");
+            Environment.SetEnvironmentVariable("GROUND_BROKEN", "1");
+            try { GroundChecks.BrokenAlone(dir); }
+            finally { Environment.SetEnvironmentVariable("GROUND_BROKEN", null); }
+        }
+
         private static void RecorderGroundTests(string root)
         {
             string dir = Path.Combine(root, "recorder-ground");
@@ -462,6 +471,13 @@ namespace SmokeTest
                 // it needs a copy of the field's files to break, for as long as it runs, and a reader that believes a broken size could ask for gigabytes: only when I ask for it
                 if (Environment.GetEnvironmentVariable("GROUND_BROKEN") == "1") BrokenField(dir, whole);
                 else PassedOver("missing and broken files of a field: set GROUND_BROKEN=1 to try them, with much memory free");
+            }
+
+            /// <summary>What Field passes over unless it is asked for it, alone.</summary>
+            public static void BrokenAlone(string dir)
+            {
+                if (!MapFileNames.All(f => File.Exists(Path.Combine(FieldFolder, f)))) PassedOver("missing and broken files of a field: its files aren't here");
+                else BrokenField(dir, Must(FieldFolder, 380, 380, 1220, 1220, 1, false));
             }
 
             private static void Rectangles(FieldMap whole)

@@ -140,7 +140,7 @@ namespace SmokeTest
             Settings.Agent = "live";
             Live.CampaignRunning = true;
             Diag.StartLaunch();
-            _check(FrontTalkUnitDoors.Missing.Length == 0, "contract 3: a check can bring a frame and real time (missing: " + (FrontTalkUnitDoors.Missing.Length == 0 ? "nothing" : FrontTalkUnitDoors.Missing) + ")");
+            if (FrontTalkUnitDoors.Missing.Length > 0 || GroupPieces.First) _check(FrontTalkUnitDoors.Missing.Length == 0, "contract 3: a check can bring a frame and real time (missing: " + (FrontTalkUnitDoors.Missing.Length == 0 ? "nothing" : FrontTalkUnitDoors.Missing) + ")");
             new Harmony("smoketest.front-talk-unit").Patch(AccessTools.Method(typeof(Orders), "FromAgent"), prefix: new HarmonyMethod(typeof(FrontTalkUnitWalk).GetMethod(nameof(Reaches), BindingFlags.Static | BindingFlags.NonPublic)));
             // a lord who leaves an army is drawn anew on the map, by models this bench hasn't
             new Harmony("smoketest.front-talk-unit").Patch(AccessTools.Method(typeof(PartyBase), "UpdateVisibilityAndInspected"), prefix: new HarmonyMethod(typeof(FrontTalkUnitWalk).GetMethod(nameof(Undrawn), BindingFlags.Static | BindingFlags.NonPublic)));
@@ -217,7 +217,7 @@ namespace SmokeTest
             if (only.Contains("backwards")) { parts.Reverse(); only = only.Where(w => w != "backwards").ToArray(); }
             foreach (KeyValuePair<string, Action> p in parts)
             {
-                if (only.Length > 0 && !only.Any(p.Key.Contains)) continue;
+                if (only.Length > 0 && !only.Any(p.Key.Contains) || !GroupPieces.Has(p.Key, "orders within the card", "my own order through my lieutenant", "my own orders by chance")) continue;
                 var clock = Stopwatch.StartNew();
                 try { Anew(); p.Value(); }
                 catch (Exception e) { _check(false, "contract 3, " + p.Key + ": could be walked to its end: " + e.ToString().Replace("\r\n", " | ")); }

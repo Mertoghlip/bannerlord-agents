@@ -27,7 +27,7 @@ namespace SmokeTest
         private static void LineAskedUnitTests(string root)
         {
             CultureInfo was = CultureInfo.CurrentCulture;
-            try
+            if (GroupPieces.Has("the marks", "through my lieutenant", "through the enemy's agent")) try
             {
                 CultureInfo.CurrentCulture = new CultureInfo("de-DE");
                 var bench = new LineAskedBench();
@@ -306,6 +306,7 @@ namespace SmokeTest
                 ISee(true);
                 foreach (bool mine in new[] { true, false })
                 {
+                    if (!GroupPieces.Has(mine ? "through my lieutenant" : "through the enemy's agent", "through my lieutenant", "through the enemy's agent")) continue;
                     _askMine = mine;
                     foreach (Action part in new Action[] { FieldByField, NotKnown, WhyNot, EachFrame, SixSeconds, TwoAtOnce, CantBeRead, CantBeGiven, AtACastle, ItsNames, ShownByName, NobodyIsOrdered, BeforeTheFightAsked, Reckons, ReckonsBefore, ReckonsAtACastle })
                     {
@@ -316,7 +317,7 @@ namespace SmokeTest
                     }
                     AskNoticed();
                 }
-                try { TakenLine(h); }
+                if (GroupPieces.Has("a line taken", "through my lieutenant", "through the enemy's agent")) try { TakenLine(h); }
                 catch (Exception e) { _check(false, "contract: TakenLine ran to its end without an exception, " + AskWhose + " (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                 NoLines();
                 _roomThere = false;
