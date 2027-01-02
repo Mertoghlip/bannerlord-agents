@@ -44,6 +44,7 @@ if a == ["--parts-check"]:
     sys.exit(1 if plan.get("check") else 0)
 if not a:
     for l in plan.get("old", []): say(l)
+    if "old_code" in plan: os._exit(plan["old_code"])
     sys.exit(1 if any(l.startswith("  FAIL: ") for l in plan.get("old", [])) else 0)
 if len(a) != 2 or a[0] != "--part" or a[1] not in [p["name"] for p in plan["parts"]]: sys.exit(2)
 p = [q for q in plan["parts"] if q["name"] == a[1]][0]
@@ -55,10 +56,16 @@ me = {"part": p["name"], "pid": os.getpid(), "time": before + 1, "began": began,
 def note(**more):
     me.update(more)
     with open(mine + ".new", "w", encoding="utf-8") as f: json.dump(me, f)
-    os.replace(mine + ".new", mine)
+    for _ in range(100):
+        try: os.replace(mine + ".new", mine); return
+        except PermissionError: time.sleep(0.02)      # somebody reads it just now
 note()
 with open(os.path.join(os.environ["TEMP"], "left-by-" + p["name"] + ".txt"), "w") as f: f.write("x")
 again = before > 0
+if p.get("pushes"):
+    import ctypes
+    k = ctypes.windll.kernel32; k.GetCurrentProcess.restype = ctypes.c_void_p; me_ = ctypes.c_void_p(k.GetCurrentProcess())
+    first = k.GetPriorityClass(me_); k.SetPriorityClass(me_, 0x80); note(priority=[first, k.GetPriorityClass(me_)])
 q = dict(p); q.update(p.get("again", {}) if again else {})
 if q.get("child"):
     c = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(120)"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=0x00000008 | 0x00000200)
@@ -124,13 +131,13 @@ def write(path, text):
 class Run:
     """A made-up test program with these parts, and one or more runs of the runner on it. meanwhile: what happens beside it, called with this object every tenth of a second."""
 
-    def __init__(self, name, parts, check=None, old=None, **room):
+    def __init__(self, name, parts, check=None, old=None, old_code=None, **room):
         self.dir = os.path.join(_root, re.sub(r"\W+", "-", name) + "-" + str(time.time_ns() % 10 ** 9))
         os.makedirs(os.path.join(self.dir, "control"))
         self.parts, self.room, self.name = parts, dict(FREE, **room), name
         self.exe = os.path.join(self.dir, "program.py")
         write(self.exe, STAND_IN)
-        write(os.path.join(self.dir, "plan.json"), json.dumps({"parts": parts, "check": check or [], "old": old or []}))
+        write(os.path.join(self.dir, "plan.json"), json.dumps({"parts": parts, "check": check or [], "old": old or [], **({} if old_code is None else {"old_code": old_code})}))
         self.set_room()
         self.times = os.path.join(self.dir, "times.json")
         self.n = 0
@@ -147,7 +154,7 @@ class Run:
         else:
             write(path, text)
 
-    def go(self, *more, meanwhile=None, times=False, control=False, room=True, most=120, kill_after=None, **settings):
+    def go(self, *more, meanwhile=None, times=False, control=False, room=True, within=120, kill_after=None, flags=0, **settings):
         self.n += 1
         shutil.rmtree(os.path.join(self.dir, "j"), ignore_errors=True)
         self.work = os.path.join(self.dir, "w%d" % self.n)
@@ -164,7 +171,7 @@ class Run:
         a += list(more)
         out = open(os.path.join(self.dir, "out%d.txt" % self.n), "wb")
         began = time.time()
-        p = subprocess.Popen(a, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+        p = subprocess.Popen(a, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=flags)
         self.stopped = False
         while p.poll() is None:
             if meanwhile:
@@ -172,9 +179,9 @@ class Run:
             if kill_after and kill_after(self):
                 p.kill()
                 self.stopped = True
-            if time.time() - began > most:
+            if time.time() - began > within:
                 p.kill()
-                check(False, "contract 2: %s: the runner comes to its end within %d s" % (self.name, most))
+                check(False, "contract 2: %s: the runner comes to its end within %d s" % (self.name, within))
                 break
             time.sleep(0.1)
         p.wait()
@@ -211,6 +218,9 @@ class Run:
     def calls(self):
         with open(os.path.join(self.dir, "calls.txt"), encoding="utf-8") as f:
             return [json.loads(l) for l in f]
+
+    def called(self):
+        return os.path.exists(os.path.join(self.dir, "calls.txt"))
 
     def part(self, name):
         return next((p for p in (self.result or {}).get("parts", []) if p["name"] == name), {})
@@ -406,6 +416,36 @@ def runner_is_stopped():
 # ---------------------------------------------------------------- 3. it slides
 
 @scene
+def whoever_it_runs_for():
+    """--while: the process the test runs for."""
+    shell = lambda: subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(100)"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    s = shell()
+    r = Run("its shell stays", some(3)).go("--while", str(s.pid))
+    check(clean(r) and alive(s.pid), "contract 2: the process it runs for is there all the time: a test like any other, and it leaves that process alone (%s)" % r.says())
+    gone = {}
+
+    def close(x):
+        if "t" not in gone and len([b for b in x.journal() if b.get("child")]) == 4:
+            s.kill(); s.wait(); gone["t"] = time.time()
+    r = Run("its shell goes", some(4, seconds=60, child=True)).go("--while", str(s.pid), meanwhile=close, within=50)
+    check("t" in gone and r.code == 5 and time.time() - gone["t"] < 20, "contract 2: that process is gone: the runner ends itself, with exit code 5 (%s, %.0f s later)" % (r.says(), time.time() - gone.get("t", 0)))
+    check(not looks_clean(r), "contract 3: which says nothing about the checks, and can't be taken for clean")
+    time.sleep(1)
+    left = [b["part"] for b in r.book if alive(b["pid"]) or alive(b["child"])]
+    check(len(r.book) == 4 and not left, "contract 2: and its parts with all they have started (%s still run)" % (left or "none"))
+    late = Run("its shell went before", some(3, seconds=2)).go("--while", str(s.pid), within=50)
+    check(late.code == 5 and not looks_clean(late), "contract 2: it is gone before the test begins: the same (%s)" % late.says())
+
+
+@scene
+def low_priority():
+    r = Run("pushes", some(3, pushes=True)).go(flags=0x20)         # the runner itself is started as anything else is
+    got = [b.get("priority") for b in r.book]
+    check(clean(r) and len(got) == 3 and all(g and g[0] in (0x40, 0x4000) for g in got), "whole-test.one-test: all parts run at low priority (%s; %s)" % ([[hex(x) for x in g or []] for g in got], r.says()))
+    check(len(got) == 3 and all(g and g[1] in (0x40, 0x4000) for g in got), "contract 2: and none can raise it")
+
+
+@scene
 def as_many_as_the_cores_allow():
     for cores, busy, left, most in [(24, 0, 1, 23), (8, 0, 1, 7), (8, 3.5, 1, 3), (8, 0, 4, 4), (4, 0, 0, 4)]:
         r = Run("cores", some(2 * most + 1, seconds=2.5), cores=cores, busy=busy).go(cores_left=left)
@@ -473,7 +513,7 @@ def memory():
         r = Run("memory", some(12, seconds=1.2, marks=marks), **room).go(**sets)
         check(clean(r) and r.beside() == most, "whole-test.memory-left: %s: %d side by side (%d; %s)" % (what, most, r.beside(), r.says()))
         check("memory" in r.whys(), "contract 3: %s: and it notes that the memory held it back (%s)" % (what, r.whys()))
-    r = Run("no memory", some(3), memory_gb=7.5).go("--wait", "0.05", most=60)
+    r = Run("no memory", some(3), memory_gb=7.5).go("--wait", "0.05", within=60)
     check(r.code == 97 and not r.book and not looks_clean(r) and r.last.startswith("NOT FINISHED: no room for") and "(memory)" in r.last, "contract 2: there is never memory for the first part: it waits its time and ends, and says why (%s)" % r.says())
 
 
@@ -513,15 +553,16 @@ def my_own_game():
     check("over" in seen and not within, "whole-test.others-first: I begin to play: no part begins any more until I have stopped (%d began)" % len(within))
     check(clean(r) and len(r.book) == 9 and all("ended" in x for x in r.book), "whole-test.others-first: what ran goes to its end, and afterwards the rest comes (%s)" % r.says())
     check("my own game" in r.whys() and "Waiting: my own game" in r.out, "contract 2: and it says what it waits for (%s)" % r.whys())
-    r = Run("my game all the time", some(3), game="mine").go("--wait", "0.05", most=60)
+    r = Run("my game all the time", some(3), game="mine").go("--wait", "0.05", within=60)
     check(r.code == 97 and not r.book and not looks_clean(r) and r.last.startswith("NOT FINISHED: no room for") and r.last.endswith("(my own game)"), "whole-test.others-first: I play all the time: nothing begins, and it ends and says why (%s; %d parts ran)" % (r.says(), len(r.book)))
+    check(not r.called(), "contract 2: and the program isn't even asked for its parts before one might begin (%s)" % (r.calls() if r.called() else "not asked"))
     r = Run("my game and alone", [P("a", seconds=0.5), P("clock", marks="alone", seconds=0.5)], game=None)
     begun = {}
 
     def after_a(x):
         if "t" not in begun and x.journal():
             begun["t"] = time.time(); x.set_room(game="mine")
-    r.go("--wait", "0.08", meanwhile=after_a, most=60)
+    r.go("--wait", "0.08", meanwhile=after_a, within=60)
     check(r.code == 97 and [x["part"] for x in r.book] == ["a"], "whole-test.others-first: that holds for a part that runs alone as well (%s; %s)" % (r.says(), [x["part"] for x in r.book]))
 
 
@@ -722,9 +763,24 @@ def comparison():
 def both_ways():
     parts = [P("a", checks=["a one", "a two 12"]), P("b", checks=["b one"]), P("extra", checks=["a check the old way never had"], marks="more")]
     r = Run("both", parts, old=old_lines(parts, ("extra",))).go("--way", "both")
-    check(r.code == 0 and "BOTH WAYS AGREE: 3 checks, 0 of them failed in both" in r.out and [] in r.calls(), "whole-test.more-than-before: both ways on the same program: they agree, and the part the old way doesn't have is left out (%s; %s)" % (r.says(), [l for l in r.out.split("\n") if "WAYS" in l]))
+    check(r.code == 0 and re.search(r"BOTH WAYS AGREE: 3 checks, (0|none) of them failed in both", r.out) is not None and [] in r.calls(), "whole-test.more-than-before: both ways on the same program: they agree, and the part the old way doesn't have is left out (%s; %s)" % (r.says(), [l for l in r.out.split("\n") if "WAYS" in l]))
+    check(r.result and r.result.get("agree") is True, "contract 4: result.json says that they agree (%s)" % (r.result and r.result.get("agree")))
     r = Run("both, one lost", parts, old=old_lines(parts, ("extra",)) + ["  pass: a check that got lost"]).go("--way", "both")
     check(r.code == 4 and "BOTH WAYS DON'T AGREE" in r.out and "a check that got lost" in r.out, "whole-test.nothing-lost: a check of the old way stands in no part: they don't agree, and it is named (%s)" % r.says())
+    check(r.result and r.result.get("agree") is False, "contract 4: and result.json says that they don't (%s)" % (r.result and r.result.get("agree")))
+    off = [P("a", checks=["a one", "a two"]), P("b", checks=["b one"], breaks=True)]
+    r = Run("both, a part breaks off", off, old=old_lines(off)).go("--way", "both")
+    check(r.code in (1, 4) and "BOTH WAYS DON'T AGREE" in r.out and "BOTH WAYS AGREE" not in r.out and r.result and r.result.get("agree") is False, "contract 4: a part breaks off after all its checks: they don't agree, though every name is there (%s; %s)" % (r.says(), r.result and r.result.get("agree")))
+    told = r.out[r.out.find("BOTH WAYS DON'T AGREE"):]
+    check(re.search(r"broke off:?[^\n]*\n(.*\n)*?.*\bb\b", told) is not None, "contract 4: and it says which one broke off (%s)" % told[:300])
+    wrong = [P("a", checks=["a one", "a two"]), P("b", checks=["b one"], says=[7, 0])]
+    r = Run("both, a part counts wrong", wrong, old=old_lines(wrong)).go("--way", "both")
+    check(r.code in (1, 4) and "BOTH WAYS DON'T AGREE" in r.out and r.result and r.result.get("agree") is False, "contract 4: nor when one counts wrong (%s)" % r.says())
+    fine = [P("a", checks=["a one", "a two"]), P("b", checks=["b one"])]
+    r = Run("both, the old way breaks off", fine, old=old_lines(fine), old_code=3).go("--way", "both")
+    check(r.code in (1, 4) and "BOTH WAYS DON'T AGREE" in r.out and "BOTH WAYS AGREE" not in r.out and r.result and r.result.get("agree") is False, "contract 4: nor when the old way breaks off after all its checks (%s; %s)" % (r.says(), r.result and r.result.get("agree")))
+    r = Run("sliding says nothing of it", fine).go()
+    check(clean(r) and "agree" not in r.result, "contract 4: with the sliding way alone result.json says nothing of agreeing")
     bad = [P("a", checks=["a one"], fails=["a wall is open"]), P("b", checks=["b one"])]
     r = Run("both fail", bad, old=old_lines(bad)).go("--way", "both")
     check(r.code == 1 and "BOTH WAYS AGREE: 3 checks, 1 of them failed in both" in r.out, "whole-test.switch: the same check fails in both: they agree, and the test has failed (%s)" % r.says())

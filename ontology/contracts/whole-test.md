@@ -33,7 +33,7 @@ Exit code 0 when nothing failed, else 1; with any other combination the part has
 ## 2. The runner
 
 ```text
-python -I tests/whole/run.py --exe <program> --work <folder> [--way sliding|old|both] [--times <file>] [--control <folder>] [--only <part>[,<part>...]] [--quiet] [--set <setting>=<number>]... [--room <file>] [--wait <minutes>]
+python -I tests/whole/run.py --exe <program> --work <folder> [--way sliding|old|both] [--times <file>] [--control <folder>] [--only <part>[,<part>...]] [--quiet] [--set <setting>=<number>]... [--room <file>] [--wait <minutes>] [--while <process id>]
 ```
 
 - `--exe`: the test program. One whose name ends in `.py` is started with the same Python (for stand-ins in checks).
@@ -46,10 +46,11 @@ python -I tests/whole/run.py --exe <program> --work <folder> [--way sliding|old|
 - `--set`: one of `look-every`, `memory-left`, `memory-most`, `ram-left`, `cores-left`, `most`, `hangs-times`, `hangs-least`, within the limits of its entry.
 - `--room`: for checks. A JSON file that is read anew at each look and stands for the computer's own numbers: `{"cores": 24, "busy": 3.5, "memory_gb": 30, "ram_gb": 12, "game": null}`. `game`: `null`, `"run"` (a test run plays) or `"mine"`. `busy`: cores busy with things that are not parts of this test. What is left out is read from the computer. `memory_gb` and `ram_gb`: what is free without any part of this test; the runner takes off what its running parts are known to need.
 - `--wait`: so long it waits for room for the first part, or for the next one while none runs (60 minutes).
+- `--while`: the process for which the test runs, as a rule the shell that holds the turn. When it is gone, the runner ends its parts and itself (exit code 5).
 
 **Order of things**
 
-1. `--parts-check`, then `--parts`.
+1. `--parts-check`, then `--parts`, as soon as one part might begin.
 2. All parts without `alone`, as there is room.
 3. The parts with `alone`, one at a time.
 4. Every part that has failed, once more, one at a time. Only a part that is wholly clean then has passed alone; one that breaks off, hangs or fails again has failed.
@@ -59,14 +60,14 @@ python -I tests/whole/run.py --exe <program> --work <folder> [--way sliding|old|
 - Cores: of all cores what is busy with other things, what the running parts need, and `cores-left` are taken off. A running part counts with the larger of what it used since the last look and what it used on average when it last passed; one never measured counts as one core. The first part is an exception, see below.
 - Memory: a part never measured counts with 1 GB, with `big` with 3 GB, with `big-<n>` with n GB; a measured one with the most it ever took the last time. After it has taken that, and the running ones what they are still to take, `memory-left` of memory to ask for and `ram-left` of real memory must be left.
 - The first part in the queue that fits is started, then the next, until none fits or `most` run.
-- A game: a process that scripts/autopilot.ps1 takes for the game (`Game-Process`): `Bannerlord`, `Bannerlord.Native`, `Bannerlord.BLSE.<anything>` or the game's launcher. It is a test run when `%LOCALAPPDATA%\BannerlordAgents\autopilot\status.json` names that process as its `pid` and says `"autopilot": true`; every other game is mine.
+- A game: a process that scripts/autopilot.ps1 takes for the game (`Game-Process`): `Bannerlord`, `Bannerlord.Native`, `Bannerlord.BLSE.<anything>` or the game's launcher. It is a test run only when it is the only such process, `%LOCALAPPDATA%\BannerlordAgents\autopilot\status.json` names it as its `pid`, says `"autopilot": true` and was written after it had begun. Everything else is mine, also when it can't be seen what runs, and for the first minute of a run's game, which says so only then. With no game at all, `on.json` in the same folder means that a run is starting its game again: a test run too. It is asked anew before each start.
 - While a test run plays, or while `heavy.slots` holds 1, at most one part runs at a time. While my own game plays, or `heavy.hold` is there, none begins. Parts that run already go on.
 - While no part runs, the first one that the memory allows begins whatever the cores do: else a busy computer would never let it begin.
 - While none runs and none may begin, a line says so as soon as the reason is there or changes: `Waiting: my own game`, with the words of `waits` (section 3). After `--wait` minutes of that the test ends without a result.
 
 **No part gets more than `memory-most`:** what it asks for beyond that is refused.
 
-**Hanging:** a part is stopped after `hangs-times` times its usual seconds, but never before `hangs-least` seconds. With a part everything it has started is stopped, also when it ends by itself. When the runner itself is stopped, its parts are too.
+**Hanging:** a part is stopped after `hangs-times` times its usual seconds, but never before `hangs-least` seconds. The old way counts as hanging after an hour. With a part everything it has started is stopped, also when it ends by itself; all of it has low priority and can't raise it. When the runner itself is stopped, its parts are too.
 
 ## 3. What it leaves
 
@@ -113,7 +114,7 @@ Passed over:
 - The last line is `ALL CHECKS PASSED`, `<n> CHECK(S) FAILED`, or, when every part that failed has passed alone, `NOT CLEAN: <n> CHECK(S) FAILED BESIDE OTHERS AND PASSED ALONE`.
 - With `--only` the first line is `ONLY THESE PARTS, 2 of 48`, with a colon and the names behind it.
 
-**Exit codes:** 0 clean; 1 something failed; 3 all that failed has passed alone; 4 the parts are not the whole (`--parts-check`, an unknown mark, two parts of one name) or both ways don't agree; 97 no room within `--wait` minutes, and the last line says why: `NOT FINISHED: no room for 60 minutes (my own game)`; 2 wrong call: an unknown word, way or setting, a setting outside its limits, a name that `--only` doesn't know, a program that isn't there. With 2 and 4 no part has run (but for both ways that don't agree).
+**Exit codes:** 0 clean; 1 something failed; 3 all that failed has passed alone; 4 the parts are not the whole (`--parts-check`, an unknown mark, two parts of one name) or both ways don't agree; 5 the runner was stopped or broke off itself, which says nothing about the checks; 97 no room within `--wait` minutes, and the last line says why: `NOT FINISHED: no room for 60 minutes (my own game)`; 2 wrong call: an unknown word, way or setting, a setting outside its limits, a name that `--only` doesn't know, a program that isn't there. With 2 and 4 no part has run (but for both ways that don't agree).
 
 ## 4. Both ways
 
@@ -121,8 +122,9 @@ Passed over:
 
 - A check's name is its text with every run of digits (also with points or commas between them) put as `#`, every folder below a TEMP as `<temp>`, and every letter outside ASCII as `?`.
 - First the same names are taken off both sides, as often as they stand there. What is left is matched by its first 60 letters (all of them when it has fewer): the same check with other words in it. What is still left is missing or new.
+- When a part or the old way broke off, hung or counted wrong, both ways don't agree, whatever the names say: under `broke off` stand which and why. `result.json` has `agree`, true or false, only with `--way both`.
 - It prints `BOTH WAYS AGREE: 27690 checks, 2 of them failed in both` or `BOTH WAYS DON'T AGREE`, and then, each with its lines, `only in the old way`, `only in the parts`, `failed only in the old way`, `failed only in the parts`. Same checks with other words are listed under `the same with other words` and don't count against it.
 
 ## 5. What the chats call
 
-`.claude\chats\whole-test.ps1` stays what every chat calls, with the same words as until now; it is not in the repository. It keeps the turn (one whole test at a time), the low priority and the folder, and calls the runner that belongs to the program's own copy of the repository (`tests\whole\run.py`, seen from `tests\SmokeTest\bin\Release`). New: `-Way old|sliding|both`. `old` is the usual one until both ways have agreed twice. Where a copy has no runner, it is the old way whatever is said.
+`.claude\chats\whole-test.ps1` stays what every chat calls, with the same words as until now; it is not in the repository. It keeps the turn (one whole test at a time), the low priority and the folder, and calls the runner that belongs to the program's own copy of the repository (`tests\whole\run.py`, seen from `tests\SmokeTest\bin\Release`). New: `-Way old|sliding|both`. Also new: `-Only <part>[,<part>...]`. `old` is the usual one until both ways have agreed twice. An agreement is noted only when `result.json` says `"agree": true`. Where a copy has no runner, it is the old way whatever is said.
