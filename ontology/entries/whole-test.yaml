@@ -1,0 +1,154 @@
+# The whole test: all checks of the code before a version is joined, as many small parts side by side as the computer has room for.
+- id: whole-test.sliding
+  kind: decision
+  says: The whole test runs as many small parts side by side, as many at a time as the computer has room for at that moment.
+  note: "My words, Jan 2, 2027: \"For the full test splitting into concurrent parts: lets make it sliding instead. If the cores aren't busy, we can also do way more parts to speed up.\" The old way took up to twenty minutes on a laptop with 24 cores, because it is one program with one thread."
+- id: whole-test.part
+  kind: term
+  says: A part is a piece of the whole test that runs by itself as a process of its own and builds all the state it needs.
+- id: whole-test.old-way
+  kind: term
+  says: The old way is the whole test as one program that runs all checks one after the other, in one long story.
+- id: whole-test.whole-piece
+  kind: rule
+  says: Where the long story can't honestly be cut, because later checks need what earlier ones did, the piece stays whole.
+  uses: [whole-test.part]
+- id: whole-test.own-folders
+  kind: rule
+  says: Each part has folders of its own for all it writes. Nothing it does reaches the records of a game or of a test run, or another part.
+  uses: [whole-test.part]
+  because: [whole-test.sliding]
+- id: whole-test.longest-first
+  kind: rule
+  says: All parts wait in one queue, the longest first, by the time each took when it last passed. One that has none yet goes by the time the test program names for it.
+  uses: [whole-test.part]
+  because: [whole-test.sliding]
+- id: whole-test.as-room
+  kind: rule
+  says: Again and again it looks how busy the cores are and how much memory is left to ask for, and starts as many more parts as there is room for. When it gets tight it starts none. What runs already goes on.
+  uses: [whole-test.look-every, whole-test.memory-left, whole-test.ram-left, whole-test.cores-left, whole-test.most]
+  because: [whole-test.sliding]
+- id: whole-test.room-ahead
+  kind: rule
+  says: A part that has only begun counts with what it is known to need, not with the little it uses in its first seconds.
+  uses: [whole-test.as-room]
+- id: whole-test.others-first
+  kind: rule
+  says: "While my own game plays, no part begins: the test waits, or ends and says why. While a test run plays, or only one heavy job at a time is allowed, one part runs at a time. While heavy work is on hold, none begins. What runs goes to its end."
+  uses: [whole-test.as-room]
+  note: "The command center, Jan 2, 2027: while I play nothing is built or tested. Whose game it is, the game itself says: in a test run its autopilot plays. A game that hasn't said so yet counts as mine."
+- id: whole-test.one-test
+  kind: rule
+  says: Only one whole test runs on this computer at a time, whoever asks for it. All of it runs at low priority.
+- id: whole-test.time-alone
+  kind: rule
+  says: Parts that measure time run when all others are through, one at a time, with nothing of the test beside them.
+  uses: [whole-test.part]
+- id: whole-test.fine-clock
+  kind: rule
+  says: The test program asks Windows for the fine clock as it begins. So a short wait lasts as long in each part as in the old way, and what is tried within a given time gets equally far.
+  uses: [whole-test.part, whole-test.old-way]
+  note: "Found on Jan 2, 2027: without it a wait of 5 ms lasts 15.5. In the old way some earlier group has asked for the fine clock by then; a part of its own hadn't, got a third of the frames in the same time, and failed a check that passes in the old way."
+- id: whole-test.apart
+  kind: rule
+  says: Parts that would fight over the same thing outside their folders never run side by side.
+  uses: [whole-test.own-folders]
+- id: whole-test.nothing-lost
+  kind: rule
+  says: Every check of the old way runs in exactly one part. The names of all checks are compared with a run of the old way on the same commit, and each run says at its end how many checks it had.
+  uses: [whole-test.part, whole-test.old-way]
+- id: whole-test.set-up-once
+  kind: rule
+  says: What a part has to build first is checked as well, but only one part reports it, so that the number of checks stays the same. When it fails in another part, that part has failed.
+  uses: [whole-test.nothing-lost]
+- id: whole-test.failed-again
+  kind: rule
+  says: A part that failed is named with its checks and runs once more, alone, when all others are through. If it passes then, the result says "failed beside others, passed alone", and the test isn't clean.
+  uses: [whole-test.time-alone, whole-test.broken-off]
+- id: whole-test.broken-off
+  kind: rule
+  says: A part has also failed when it breaks off, when it hangs and has to be stopped, or when its own count of checks isn't what its lines say.
+  uses: [whole-test.hangs-times, whole-test.hangs-least]
+- id: whole-test.result
+  kind: rule
+  says: "At the end stands one result: whether all passed, each failed check with its part, how many checks there were, how long it took and how long each part took."
+- id: whole-test.held-back
+  kind: rule
+  says: "At the end it says how many parts ran side by side at most and on average, how busy the cores were, and what held it back: cores, memory, the last long parts, or others who went first."
+  uses: [whole-test.result]
+  because: [whole-test.sliding]
+  note: "The command center, Jan 2, 2027: I want idle cores used, so it has to be seen whether they are."
+- id: whole-test.passed-over
+  kind: rule
+  says: Whatever a check says it passed over is counted and named at the end, with its part and the reason. What wasn't passed over in the last run is marked as new. A test that passed something over doesn't read as all passed without saying so.
+  uses: [whole-test.result]
+  note: "The command center, Jan 2, 2027: in seven of nine whole runs of the days before, one group had checked up to half fewer cases than it should, for want of time, and only numbers in between showed it. It stays clean, for a field or a recording can really be missing on this computer."
+- id: whole-test.more-than-before
+  kind: rule
+  says: Checks that the old way always left out for want of memory are a part of their own and run when there is room. The comparison with the old way leaves that part out.
+  uses: [whole-test.passed-over, whole-test.nothing-lost, whole-test.memory-most]
+  note: "The command center, Jan 2, 2027, on the missing and broken files of a field."
+- id: whole-test.kept
+  kind: rule
+  says: What a failed part wrote is kept for looking at. What the others wrote is taken away, all but their lines.
+- id: whole-test.switch
+  kind: rule
+  says: The old way stays as a switch. It is the usual one until both ways have agreed twice on the names of all checks and on which of them failed.
+  uses: [whole-test.old-way, whole-test.nothing-lost]
+- id: whole-test.look-every
+  kind: setting
+  says: How often it looks whether there is room for more parts.
+  value: 2
+  min: 0.2
+  max: 30
+  unit: seconds
+- id: whole-test.memory-left
+  kind: setting
+  says: So much memory has to be left to ask for after a part has taken what it needs, else it isn't started.
+  value: 7
+  min: 2
+  max: 40
+  unit: GB
+  note: As for the whole test until now.
+- id: whole-test.memory-most
+  kind: setting
+  says: The most memory one part gets, with all it starts. When it asks for more it is refused, and what then fails in it has failed.
+  value: 8
+  min: 0.5
+  max: 40
+  unit: GB
+- id: whole-test.ram-left
+  kind: setting
+  says: So much of the computer's real memory has to stay free after a part has taken what it needs.
+  value: 2
+  min: 0
+  max: 20
+  unit: GB
+- id: whole-test.cores-left
+  kind: setting
+  says: So many cores it leaves to everything else on the computer.
+  value: 1
+  min: 0
+  max: 16
+  unit: cores
+- id: whole-test.most
+  kind: setting
+  says: The most parts that run side by side, however much room there is.
+  value: 60
+  min: 1
+  max: 200
+  unit: parts
+- id: whole-test.hangs-times
+  kind: setting
+  says: So many times as long as usual a part may take before it counts as hanging.
+  value: 10
+  min: 2
+  max: 100
+  unit: times
+- id: whole-test.hangs-least
+  kind: setting
+  says: Before this time no part counts as hanging, however short it usually is.
+  value: 600
+  min: 5
+  max: 7200
+  unit: seconds

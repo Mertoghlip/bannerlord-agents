@@ -493,3 +493,10 @@
   outputs: [src/BannerlordAgents/OrderStarts.cs]
   tests: [tests/SmokeTest/OrderStartsUnit.cs]
   references: [ontology/contracts/safer-orders.md]
+- id: whole-test
+  what: Runs all checks as many small parts side by side, as many as the computer has room for, and puts one result together.
+  owner: lieutenant
+  entries: [whole-test.sliding, whole-test.part, whole-test.old-way, whole-test.whole-piece, whole-test.own-folders, whole-test.longest-first, whole-test.as-room, whole-test.room-ahead, whole-test.others-first, whole-test.one-test, whole-test.time-alone, whole-test.fine-clock, whole-test.apart, whole-test.nothing-lost, whole-test.set-up-once, whole-test.failed-again, whole-test.broken-off, whole-test.result, whole-test.held-back, whole-test.passed-over, whole-test.more-than-before, whole-test.kept, whole-test.switch, whole-test.look-every, whole-test.memory-left, whole-test.memory-most, whole-test.ram-left, whole-test.cores-left, whole-test.most, whole-test.hangs-times, whole-test.hangs-least]
+  outputs: [tests/whole/run.py, tests/whole/compare.py]
+  tests: [tests/whole/test_run.py]
+  references: [ontology/contracts/whole-test.md]
