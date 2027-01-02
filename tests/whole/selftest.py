@@ -159,6 +159,7 @@ def room():
     again = Run(many(9, 0.5), "--quiet", room={"cores": 6, "busy": 1.5}, keep=r.folder)
     check(again.most() > 3, "once it knows that they hardly work, more of them (%d)" % again.most())
     check(Run(many(6, 0.4), "--quiet", room={"memory_gb": 10.5}).most() == 3, "memory to ask for: 10.5 GB with 7 to be left are 3 parts not measured yet")
+    check(Run([{"name": "a", "marks": "big-20"}], "--quiet", "--wait", "0.05", "--set", "memory-most=4", room={"memory_gb": 11.5}).code == 0, "a part that can't get more than 4 GB waits for no more")
     check(Run(many(6, 0.4), "--quiet", room={"ram_gb": 4.5}).most() == 2, "the same for the real memory")
     check(Run(many(4, 0.3, "apart-port"), "--quiet").most() == 1, "parts that would fight over something are kept apart")
     check(Run(many(6, 0.4), "--quiet", "--set", "most=2").most() == 2, "never more than the most")

@@ -67,7 +67,7 @@ python -I tests/whole/run.py --exe <program> --work <folder> [--way sliding|old|
 - While no part runs, the first one that the memory allows begins whatever the cores do: else a busy computer would never let it begin.
 - While none runs and none may begin, a line says so as soon as the reason is there or changes: `Waiting: my own game`, with the words of `waits` (section 3). After `--wait` minutes of that the test ends without a result.
 
-**No part gets more than `memory-most`:** what it asks for beyond that is refused.
+**No part gets more than `memory-most`:** what it asks for beyond that is refused. So no more than that is counted for it either, whatever its mark says.
 
 **Hanging:** a part is stopped after `hangs-times` times its usual seconds, but never before `hangs-least` seconds. The old way counts as hanging after an hour. With a part everything it has started is stopped, also when it ends by itself; all of it has low priority and can't raise it. When the runner itself is stopped, its parts are too.
 
