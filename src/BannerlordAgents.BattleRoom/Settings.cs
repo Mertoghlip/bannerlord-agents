@@ -110,7 +110,7 @@ namespace BannerlordAgents.BattleRoom
             sb.AppendLine("spots_tried = " + I(SpotsTried));
             sb.AppendLine("spots_shown = " + I(SpotsShown));
             sb.AppendLine("spot_points = " + I(SpotPoints));
-            sb.AppendLine("# crossings, narrow ways over ground nobody can cross: how narrow one must be (m), how far across a rock must be to count (m), how much farther men must have to go without it (m), how many are told, and how long the search for them may take (seconds)");
+            sb.AppendLine("# crossings, narrow ways over ground nobody can cross: how narrow one must be (m), how far across a rock must be to count (m), how much farther men must have to go without it (m), how many are told, and how long a message waits for the search for them (seconds)");
             sb.AppendLine("crossing_narrow = " + I(CrossingNarrow));
             sb.AppendLine("crossing_rocks = " + I(CrossingRocks));
             sb.AppendLine("crossing_detour = " + I(CrossingDetour));

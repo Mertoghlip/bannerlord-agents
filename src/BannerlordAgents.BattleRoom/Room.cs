@@ -560,7 +560,7 @@ namespace BannerlordAgents.BattleRoom
 
         private CrossingsNow Measured(Battle b)
         {
-            if (b.Siege || b.Ground == null) return new CrossingsNow();
+            if (b.Siege || b.Ground == null || b.Frame == null) return new CrossingsNow();
             b.Measures = _c;
             CrossingsNow now = b.CrossingsNow();
             if (!now.Searching) { Found(b, now.Found); return now; }
@@ -574,13 +574,13 @@ namespace BannerlordAgents.BattleRoom
         private void Found(Battle b, FieldCrossings c)
         {
             if (b.CrossingsSaid) return;
-            b.CrossingsSaid = true;
             string path = Path.Combine(b.Folder, "crossings.json");
-            if (c == null) { Say("the crossings of " + b.Name + " aren't known: " + b.CrossingsWhy); return; }
-            if (File.Exists(path)) return;
+            if (c == null) { b.CrossingsSaid = true; Say("the crossings of " + b.Name + " aren't known: " + b.CrossingsWhy); return; }
+            if (File.Exists(path)) { b.CrossingsSaid = true; return; }
             string took = "; " + c.Ways + (c.Ways == 1 ? " narrow way" : " narrow ways") + " looked at in " + Js.N(c.Took, 1) + " s";
             Say("the crossings of " + b.Name + ": " + (c.Told.Count == 0 ? "none" : string.Join("; ", c.Told.Select(x => x.Name + ", " + Crossings.Size(x)))) + (c.LeftOut > 0 ? "; " + c.LeftOut + " more" : "") + (c.CutOff ? "; part of the field is cut off" : "") + took);
             Put(path, Crossings.ForTheGame(c, b.Standing).ToString(Formatting.None));
+            b.CrossingsSaid = true;   // only now: what went wrong is tried again with the next message
         }
 
         /// <summary>An earlier message of this battle that showed the field got an answer.</summary>

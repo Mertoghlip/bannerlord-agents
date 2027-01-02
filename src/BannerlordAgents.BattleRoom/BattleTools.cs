@@ -263,10 +263,11 @@ namespace BannerlordAgents.BattleRoom
         {
             FieldMap map = _map();
             var sb = new StringBuilder("The field now, " + Js.N(Js.Num(moment["t"])) + " s into the battle.\n");
-            Page.Field(sb, _b, moment, map, true, false);
+            CrossingsNow now = _b.CrossingsNow();
+            Page.Field(sb, _b, moment, map, true, false, crossings: now);
             JObject wake = _b.Whole(null);
-            Picture near = _b.Siege && _c.SiegeNear ? BattlePictures.Near(wake, moment, map, _c.Large, true, _b.Crossings()) : null;
-            var png = new List<byte[]> { BattlePictures.Field(wake, moment, map, _c.Large, near == null, _b.Crossings()).Png };
+            Picture near = _b.Siege && _c.SiegeNear ? BattlePictures.Near(wake, moment, map, _c.Large, true, now.Found) : null;
+            var png = new List<byte[]> { BattlePictures.Field(wake, moment, map, _c.Large, near == null, now.Found).Png };
             if (near != null) png.Add(near.Png);
             return (sb.ToString(), png);
         }

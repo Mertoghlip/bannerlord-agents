@@ -39,19 +39,19 @@ public sealed class FieldCrossings
 ```
 
 - **Which pieces count:** walking ground narrower than `narrow` with ground nobody can cross on both sides, whose ends lie on wider ground. A single rock makes no crossing: whether there is one is asked as if blocked pieces less than `rocks` across (the longer side of the smallest upright rectangle round them) were walking ground, but for those that split a way (next point). A piece counts only if the way from one end to the other over no crossing is at least `detour` metres longer than the piece itself, or if there is none. What doesn't count is open ground for the others: so `Round` of a piece that counts is always at least `detour` longer than the piece.
-- **A limit of it:** wide ground is where a disc `narrow` across can lie, and such a disc reaches some way into the mouth of a gap. So a short gap that is nearly as wide as `narrow`, such as 39 m wide and 29 m long, can pass for open ground.
+- **A limit of it:** wide ground is where a disc `narrow` across can lie, and such a disc reaches some way into the mouth of a gap. So a wide gap that is short passes for open ground: one that is shorter than `narrow` less the root of `narrow`² - width². With 40 m that is 39 m wide and under 31 m long, 33 m wide and under 17 m long, 24 m wide and under 8 m long.
 - **All of them are gone into.** No narrow piece is left out of this because there are many: `LeftOut`, `OthersLeftOut`, `Only` and `Round` go by every one that counts, told or not. `Round` never leads over one that isn't told.
 - **What stands in a way** (battle-picture.crossing-ground, crossing-split):
   - A blocked piece less than `rocks` across that lies in a way and runs along at most half of it, a pillar or a hole, leaves one crossing. What it takes of the narrowest place is taken off `Width`: a bridge 13 m wide with a pillar of 3 m has 10.
   - One that runs along more than half of the way splits it: two crossings, each with the other in `Others`. So two bridges of 9 m with 14 m of water between them, over a river 20 m wide, are two of 9 m. A piece `rocks` across or more always splits.
-  - That holds too where the two together would be wider than `narrow`: two bridges of 12 m with 20 m between them are two crossings.
+  - That holds too where the two together would be wider than `narrow`, up to twice `narrow` and `rocks` in all: two bridges of 12 m with 20 m between them are two crossings, however narrow the river.
   - `Width` is never more than the ground there is across the narrowest place. Should a split not be seen (the banks are too shallow to tell), it is one crossing with the widths of both added and nothing of what lies between.
 - **Two bridges side by side** are two crossings, each with the other in `Others`. One bridge is one crossing, however its banks look.
 - `Near`, `Far`, `Middle` and `Narrow` are places somebody can stand on: where a pillar stands on one, the nearest such place beside it.
 - **Width:** exact to a step or so, also aslant. A dead end, a bay and a corner of the field are no crossings.
 - **Order and names:** by the distance of `Narrow` from the line that runs from `start` straight ahead along `ahead`, and not behind it, the nearest first: for a crossing that lies behind the army that is how far it is from `start`; numbered from 1 in that order. `Others` names only those told.
 - **Near and far:** near is the end that is fewer metres on foot from `start` (from the nearest point where somebody can stand, when nobody can stand on `start` itself). When only one end can be reached on foot from there, that one is near. When neither can, or both are as far on foot, near is the one closer to `start` in a straight line.
-- **Ends:** where it opens: the first point along it, from either side, at which it is at most 5 m wider than where it is narrowest, both taken as if what stands on it, a pillar or a hole, weren't there. So a pillar makes no bridge shorter.
+- **Ends:** where it opens: the first point along it, from either side, at which it is at most 5 m wider than where it is narrowest, both taken as if what stands on it, a pillar or a hole, weren't there. So a pillar makes no bridge shorter. Where wide ground reaches into the mouth of a wide way, the way is followed outwards from there until it first opens: a bay in the side of that mouth ends it.
 
 ## 2. In the battle room
 

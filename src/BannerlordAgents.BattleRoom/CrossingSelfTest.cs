@@ -61,6 +61,24 @@ namespace BannerlordAgents.BattleRoom
                 c = Find(Turned(turn, (u, v) => Math.Abs(v) < 12.5 && !(Math.Abs(u) > 10 && Math.Abs(u) < 22)));
                 check(c.Told.Count == 2 && c.Told.All(x => Near(x.Width, 12, 2) && x.Others.Count == 1 && Near(x.Length, 25, 7)), "two of 12 m with 20 m between them, turned by " + turn + ": " + Is(c));
             }
+            // the same over narrower rivers, wider ones, and a ford with an island: none of them vanishes
+            foreach ((double over, double water, double each) in new[] { (15.0, 20.0, 12.0), (15, 26, 9), (20, 20, 16), (20, 26, 12), (25, 20, 18), (28, 29, 14), (20, 14, 30), (60, 20, 12) })
+                foreach (double turn in new[] { 0.0, 35, 90 })
+                {
+                    c = Find(Turned(turn, (u, v) => Math.Abs(v) < over / 2 && !(Math.Abs(u) > water / 2 && Math.Abs(u) < water / 2 + each)));
+                    check(c.Told.Count == 2 && c.Told.All(x => Near(x.Width, each, 2.1) && x.Others.Count == 1), "two of " + each + " m with " + water + " m between them over " + over + " m, turned by " + turn + ": " + Is(c));
+                }
+            c = Find((x, y) => y >= 145 && y < 165 && !(x >= 175 && x < 225) || Math.Abs(x - 200) < 13 && Math.Abs(y - 155) < 8);
+            check(c.Told.Count == 2 && c.Told.All(x => Near(x.Width, 12, 1.5)), "an island in a ford 50 m wide: " + Is(c));
+            // a way that bends, with a rock that takes a small part of it
+            c = Find((x, y) => y >= 90 && y < 230 && !(x >= 190 && x < 214 && y < 170) && !(x >= 190 && x < 270 && y >= 146 && y < 170) && !(x >= 246 && x < 270 && y >= 146) || Math.Abs(x - 202) < 4 && Math.Abs(y - 110) < 9);
+            check(c.Told.Count == 1 && Near(c.Told[0].Width, 16, 2.5), "a rock in a way that bends only narrows it: " + Is(c));
+            // a pillar near the end of a wide bridge counts as one in its middle does
+            foreach (double off in new[] { -11.0, 0, 11 })
+            {
+                c = Find(Turned(0, (u, v) => Math.Abs(v) < 15 && Math.Abs(u) > 15 || Math.Abs(u) < 4 && Math.Abs(v - off) < 4));
+                check(c.Told.Count == 1 && Near(c.Told[0].Width, 23, 2) && Near(c.Told[0].Length, 30, 5), "a pillar " + off + " m from the middle of a wide bridge: " + Is(c));
+            }
             // a pillar takes its width off, and makes the bridge no shorter
             foreach (double turn in new[] { 0.0, 35 })
             {

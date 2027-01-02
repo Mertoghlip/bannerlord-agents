@@ -150,7 +150,7 @@ namespace BannerlordAgents.Common
                 internal List<double> Wide;              // for each of them, metres across it with what stands in it
                 internal double Width, Off;              // at its narrowest; how far from the line straight ahead
                 internal int Narrowest, From, To;        // places in Way; From and To: its ends
-                internal int Begin, End;                 // and where the narrow piece begins and ends
+                internal int Begin, End, Cut;            // and where the narrow piece begins and ends, and is narrowest
                 internal FieldCrossing Told;
             }
 
@@ -208,7 +208,7 @@ namespace BannerlordAgents.Common
                 for (int k = 0; k < told.Count; k++)
                 {
                     Piece p = told[k];
-                    if (Later(walked, p, start)) { p.Way.Reverse(); List<int> s = p.SideA; p.SideA = p.SideB; p.SideB = s; int last = p.Way.Count - 1, f = p.From; p.From = last - p.To; p.To = last - f; f = p.Begin; p.Begin = last - p.End; p.End = last - f; p.Narrowest = last - p.Narrowest; }
+                    if (Later(walked, p, start)) { p.Way.Reverse(); List<int> s = p.SideA; p.SideA = p.SideB; p.SideB = s; int last = p.Way.Count - 1, f = p.From; p.From = last - p.To; p.To = last - f; f = p.Begin; p.Begin = last - p.End; p.End = last - f; p.Narrowest = last - p.Narrowest; p.Cut = last - p.Cut; }
                     p.Told = Made(p, k + 1);
                 }
                 foreach (Piece p in told) OtherWays(p, count, land, Open);
@@ -263,8 +263,9 @@ namespace BannerlordAgents.Common
                         foreach (Piece p in more)
                         {
                             Measure(p);
-                            Shut(p.Way[p.Narrowest], shut);
-                            if (p.Width < narrow) pieces.Add(p);
+                            Shut(p.Way[p.Cut], shut);
+                            // over a short and wide gap the line that shuts it can leave a corner open: that is the same one, for nothing stands between the two
+                            if (p.Width < narrow && !pieces.Any(o => o.Part == p.Part && (o.SideA == p.SideA && o.SideB == p.SideB || o.SideA == p.SideB && o.SideB == p.SideA) && Sees(o.Way[o.Cut], p.Way[p.Cut]))) pieces.Add(p);
                         }
                     }
                 }
@@ -272,8 +273,8 @@ namespace BannerlordAgents.Common
             }
 
             /// <summary>
-            /// Single rocks are filled, so that none of them makes a crossing or moves one: the width they take is counted off (_stone). Not filled is what splits a narrow way over more than half its
-            /// length, such as the water between two bridges. To see that, the ways are looked for once with all of them filled, and wide enough that two bridges and what lies between them are one.
+            /// Single rocks are filled, so that none of them makes a crossing or moves one: the width they take is counted off (_stone). Not filled is what splits a gap over more than half its
+            /// length, such as the water between two bridges. Each is judged by the gap it lies in, with all of them filled.
             /// </summary>
             private void FillRocks(double rocks, double narrow)
             {
@@ -282,37 +283,126 @@ namespace BannerlordAgents.Common
                 if (small.Count == 0) return;
                 _free = (bool[])_real.Clone();
                 foreach (List<int> s in small) foreach (int c in s) _free[c] = true;
-                List<Piece> ways = Search(narrow + rocks);
-                foreach (List<int> s in small)
-                {
-                    InTime();
-                    if (ways.Any(p => Splits(s, p, rocks))) foreach (int c in s) _free[c] = false;
-                    else foreach (int c in s) _stone[c] = true;
-                }
+                _d = Distances(i => !_free[i]);
+                // two ways narrower than `narrow`, and what lies between them
+                List<List<int>> split = small.Where(s => Splits(s, 2 * narrow + rocks, 3 * rocks)).ToList();
+                foreach (List<int> s in small) foreach (int c in s) _stone[c] = true;
+                foreach (List<int> s in split) foreach (int c in s) { _free[c] = false; _stone[c] = false; }
             }
 
-            /// <summary>It lies in this way and runs along more than half of it.</summary>
-            private bool Splits(List<int> rock, Piece p, double rocks)
+            /// <summary>It lies in a gap at most so wide (metres) and runs along more than half of it. far: how far the gap is followed to each side, more than twice as far as a rock can reach.</summary>
+            private bool Splits(List<int> rock, double widest, double far)
             {
-                if (p.Way.All(i => Apart(rock[0], i) > 2 * rocks + p.Wide.Max())) return false;
-                int first = int.MaxValue, last = -1, lies = 0;
+                InTime();
+                double mx = rock.Average(c => (double)(c % _w)), my = rock.Average(c => (double)(c / _w)), least = double.PositiveInfinity;
+                int at = rock[0];
+                foreach (int c in rock) { double ex = c % _w - mx, ey = c / _w - my, d = ex * ex + ey * ey; if (d < least) { least = d; at = c; } }
+                if (2 * _d[at] * _step > widest + _step) return false;   // the nearer side alone is too far away
+                if (!Line(at, widest, out double ux, out double uy)) return false;
+                double left = Reach(at % _w, at / _w, ux, uy, widest), right = Reach(at % _w, at / _w, -ux, -uy, widest), here = Math.Max(_step, (left + right - 0.5) * _step);
+                int mid = At((int)Math.Round(at % _w + ux * (left - right) / 2), (int)Math.Round(at / _w + uy * (left - right) / 2));   // the gap's middle there: the rock may lie beside it
+                Follow(mid, -uy, ux, widest, far, out List<int> way, out List<double> wide);
+                Follow(mid, uy, -ux, widest, far, out List<int> back, out List<double> backWide);
+                back.Reverse(); backWide.Reverse();
+                back.Add(mid); backWide.Add(here);
+                way.InsertRange(0, back); wide.InsertRange(0, backWide);
+                double most = wide.Min() + Opens;
+                int from = wide.FindIndex(w => w <= most), to = wide.FindLastIndex(w => w <= most), lies = 0;
+                // along the way as it runs there, from its one end to its other
+                int a = way[Math.Max(from, back.Count - 16)], b = way[Math.Min(to, back.Count + 14)];
+                double dx = b % _w - a % _w, dy = b / _w - a / _w, l = Math.Max(1e-9, Math.Sqrt(dx * dx + dy * dy));
+                double On(int c) => ((c % _w) * dx + (c / _w) * dy) / l;
+                double begins = On(way[from]), ends = On(way[to]), first = double.PositiveInfinity, last = double.NegativeInfinity;
                 foreach (int c in rock)
                 {
-                    int at = p.From;
-                    double least = double.PositiveInfinity;
-                    for (int i = p.From; i <= p.To; i++) { double far = Apart(c, p.Way[i]); if (far < least) { least = far; at = i; } }
-                    first = Math.Min(first, at); last = Math.Max(last, at);
-                    // also where the wide ground reaches into its mouth: beside the way, with nothing between them
-                    if (_part[c] == p.Part || at > p.From && at < p.To && least <= p.Wide[at] && Sees(c, p.Way[at])) lies++;
+                    int near = from;
+                    least = double.PositiveInfinity;
+                    for (int i = from; i <= to; i++) { double d = Apart(c, way[i]); if (d < least) { least = d; near = i; } }
+                    double on = Math.Max(begins, Math.Min(ends, On(c)));
+                    first = Math.Min(first, on); last = Math.Max(last, on);
+                    // what lies before the gap is nearest to its very end
+                    if (near > from && near < to || least <= _step) lies++;
                 }
-                return lies * 2 >= rock.Count && Along(p.Way, first, last) + _step > (Along(p.Way, p.From, p.To) + _step) / 2;
+                return lies * 2 >= rock.Count && (last - first + 1) * _step > (Along(way, from, to) + _step) / 2;
             }
 
-            /// <summary>Ground somebody can stand on, or a rock that is filled, all the way from one cell to the other.</summary>
+            /// <summary>
+            /// From a cell on along the gap it lies in, cell by cell, keeping to its middle and turning with it, until it is wider than `widest` or `far` metres are gone. How wide it is there is measured
+            /// straight across the way it goes: the nearest blocked cell may be a corner behind or ahead. dx, dy: which way, a unit vector.
+            /// </summary>
+            private void Follow(int at, double dx, double dy, double widest, double far, out List<int> on, out List<double> wide)
+            {
+                on = new List<int>(); wide = new List<double>();
+                double x = at % _w, y = at / _w;
+                int last = at;
+                for (double gone = 0; gone * _step < far; gone += 0.5)
+                {
+                    x += dx / 2; y += dy / 2;
+                    int i = At((int)Math.Round(x), (int)Math.Round(y));
+                    if (i < 0 || !_free[i]) return;
+                    double left = Reach(x, y, -dy, dx, widest), right = Reach(x, y, dy, -dx, widest), w = Math.Max(_step, (left + right - 0.5) * _step);
+                    if (w > widest) return;
+                    double aside = Math.Max(-0.25, Math.Min(0.25, (left - right) / 2));
+                    x -= dy * aside; y += dx * aside;
+                    if (i == last) continue;
+                    on.Add(i); wide.Add(w);
+                    last = i;
+                    // it turns with the gap, half of what it should each time
+                    if (!Narrowest(x, y, Math.Atan2(dx, -dy), 4, widest, out double turned)) continue;
+                    dx = Math.Sin(turned); dy = -Math.Cos(turned);
+                }
+            }
+
+            /// <summary>The line across the ground through a cell on which it is narrowest: a unit vector along it. False when it is wider than `most` metres every way.</summary>
+            private bool Line(int at, double most, out double ux, out double uy)
+            {
+                double x = at % _w, y = at / _w, best = double.PositiveInfinity, angle = 0;
+                for (int k = 0; k < Turns; k++) { double w = Wide(x, y, k * Math.PI / Turns, most); if (w < best) { best = w; angle = k * Math.PI / Turns; } }
+                ux = uy = 0;
+                if (double.IsInfinity(best)) return false;
+                // on a staircase of cells several lines are as short as the shortest: the middle of them, and once more about that
+                for (int k = 0; k < 3; k++) Narrowest(x, y, angle, 6, most, out angle);
+                ux = Math.Cos(angle); uy = Math.Sin(angle);
+                return true;
+            }
+
+            /// <summary>Half a turn in so many steps.</summary>
+            private const int Turns = 36;
+
+            /// <summary>Turns a line across half way towards the middle of those that are shortest, up to so many steps to either side.</summary>
+            private bool Narrowest(double x, double y, double angle, int steps, double most, out double turned)
+            {
+                turned = angle;
+                var w = new double[2 * steps + 1];
+                double least = double.PositiveInfinity, sum = 0;
+                for (int k = -steps; k <= steps; k++) { w[k + steps] = Wide(x, y, angle + k * Math.PI / Turns, most); least = Math.Min(least, w[k + steps]); }
+                if (double.IsInfinity(least)) return false;
+                int n = 0;
+                for (int k = -steps; k <= steps; k++) if (w[k + steps] <= least + _step) { sum += k; n++; }
+                turned = angle + sum / n / 2 * Math.PI / Turns;
+                return true;
+            }
+
+            /// <summary>Metres across the ground through a place, along this angle; infinity when it is more than `most`.</summary>
+            private double Wide(double x, double y, double angle, double most)
+            {
+                double ux = Math.Cos(angle), uy = Math.Sin(angle), w = (Reach(x, y, ux, uy, most) + Reach(x, y, -ux, -uy, most) - 0.5) * _step;
+                return w > most ? double.PositiveInfinity : w;
+            }
+
+            /// <summary>Cells from a place to where somebody can no longer stand, this way; not looked for farther than `most` metres.</summary>
+            private double Reach(double x, double y, double ux, double uy, double most)
+            {
+                double t = 0.5;
+                for (; (t - 1) * _step <= most; t += 0.25) { int i = At((int)Math.Round(x + ux * t), (int)Math.Round(y + uy * t)); if (i < 0 || !_free[i]) break; }
+                return t;
+            }
+
+            /// <summary>Ground all the way from one cell to the other.</summary>
             private bool Sees(int a, int b)
             {
                 int ax = a % _w, ay = a / _w, dx = b % _w - ax, dy = b / _w - ay, n = 2 * Math.Max(Math.Abs(dx), Math.Abs(dy));
-                for (int k = 0; k <= n; k++) if (!_free[(int)Math.Round(ay + (n == 0 ? 0 : (double)dy * k / n)) * _w + (int)Math.Round(ax + (n == 0 ? 0 : (double)dx * k / n))]) return false;
+                for (int k = 1; k < n; k++) if (!_free[(int)Math.Round(ay + (double)dy * k / n) * _w + (int)Math.Round(ax + (double)dx * k / n)]) return false;
                 return true;
             }
 
@@ -527,36 +617,35 @@ namespace BannerlordAgents.Common
                 while (p.From < p.Narrowest && p.Wide[p.From] > most) p.From++;
                 while (p.To > p.Narrowest && p.Wide[p.To] > most) p.To--;
                 // ground as wide as `narrow` reaches some way into the mouth of a wide way: there it goes on until it opens
+                p.Cut = p.Narrowest;
                 if (p.To == p.End) { Mouth(p, p.End, 1, most, out List<int> on, out List<double> wide); p.Way.AddRange(on); p.Wide.AddRange(wide); p.To += on.Count; }
                 if (p.From == 0)
                 {
                     Mouth(p, 0, -1, most, out List<int> on, out List<double> wide);
                     on.Reverse(); wide.Reverse();
                     p.Way.InsertRange(0, on); p.Wide.InsertRange(0, wide);
-                    p.Begin += on.Count; p.End += on.Count; p.Narrowest += on.Count; p.To += on.Count;
+                    p.Begin += on.Count; p.End += on.Count; p.Narrowest += on.Count; p.Cut += on.Count; p.To += on.Count;
+                }
+                // a pillar may stand there too
+                for (int i = p.From; i <= p.To; i++)
+                {
+                    if (i >= p.Begin && i <= p.End) continue;
+                    double w1 = Across(p.Way[i], out _);
+                    if (w1 < p.Width - 1e-9) { p.Width = w1; p.Narrowest = i; }
                 }
             }
 
-            /// <summary>Straight on from an end of the way, cell by cell, as long as it is at most so wide there. side: 1 from its last cell, -1 from its first.</summary>
+            /// <summary>On from an end of the way, cell by cell, as long as it is at most so wide there. side: 1 from its last cell, -1 from its first.</summary>
             private void Mouth(Piece p, int end, int side, double most, out List<int> on, out List<double> wide)
             {
                 on = new List<int>(); wide = new List<double>();
-                int at = p.Way[end], last = at;
-                if (!Chord(at, out double ux, out double uy, out _, out _)) return;
-                // straight on is across the line across, away from the way: from some cells back, or for a short one from its other end
+                int at = p.Way[end];
+                if (!Line(at, most, out double ux, out double uy)) return;
+                // onwards is across the line across, away from the way: from some cells back, or for a short one from its other end
                 int back = p.Way[side > 0 ? Math.Max(p.Begin, end - 12) : Math.Min(p.End, end + 12)];
                 double dx = -uy, dy = ux, away = dx * (at % _w - back % _w) + dy * (at / _w - back / _w);
                 if (Math.Abs(away) < 1e-9 ? side < 0 : away < 0) { dx = -dx; dy = -dy; }
-                for (double k = 0.5; ; k += 0.5)
-                {
-                    int i = At((int)Math.Round(at % _w + dx * k), (int)Math.Round(at / _w + dy * k));
-                    if (i == last) continue;
-                    if (i < 0 || !_free[i]) return;
-                    Across(i, out double w);
-                    if (w > most) return;
-                    on.Add(i); wide.Add(w);
-                    last = i;
-                }
+                Follow(at, dx, dy, most, (_w + _h) * _step, out on, out wide);
             }
 
             /// <summary>Metres across the ground at a cell, less what stands in between: to the nearest cell nobody can stand on, and on the other side straight away from it. wide: with what stands there.</summary>

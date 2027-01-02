@@ -204,7 +204,8 @@ namespace BannerlordAgents.BattleRoom
         public FieldMap Map() { lock (_reading) return ReadMap(); }
 
         // _reading while files are read, _searching only while the search for the crossings is begun: who only wants the map, such as a question by a key of mine, never waits for that search
-        private readonly object _reading = new object(), _searching = new object();
+        // _fining while the walking ground is read in fine steps: who only wants the map doesn't wait for that either. Who holds it may ask for _reading, never the other way round.
+        private readonly object _reading = new object(), _searching = new object(), _fining = new object();
 
         /// <summary>By which a crossing is found: the settings of this program.</summary>
         internal Settings Measures = new Settings();
@@ -283,21 +284,23 @@ namespace BannerlordAgents.BattleRoom
         /// <summary>It is said as a crossing's name is, whether there is such a one or not.</summary>
         internal static bool NamesCrossing(string name) => name != null && name.TrimStart().StartsWith("crossing ", StringComparison.OrdinalIgnoreCase);
 
-        /// <summary>How far men can stand side by side through a place, across the way they look (battle-spots.width-asked); null where the walking ground isn't known.</summary>
+        /// <summary>How far men can stand side by side through a place, across the way they look (battle-spots.width-asked); null where the walking ground isn't known, or isn't read within two seconds.</summary>
         public double? Beside(double x, double y, double dx, double dy)
         {
-            FieldMap m = Fine();
+            FieldMap m;
+            if (!Monitor.TryEnter(_fining, 2000)) return null;
+            try { m = Fine(); } finally { Monitor.Exit(_fining); }
             return m?.Walk == null ? null : FieldCrossings.Beside(m.Walk, m.Nx, m.Ny, m.X0, m.Y0, m.Step, x, y, dx, dy);
         }
 
         /// <summary>Where somebody can walk, in steps of a metre, read once; null in a storm, before the ground has come, and where the map itself isn't known or can't be trusted.</summary>
         private FieldMap Fine()
         {
-            lock (_reading)
+            lock (_fining)
             {
                 if (_fineRead || Ground == null || Siege) return _fine;
                 _fineRead = true;
-                if (ReadMap()?.Walk == null) return null;
+                if (Map()?.Walk == null) return null;
                 List<double[]> edge = Js.Points(Ground["edge"]);
                 return _fine = MapFiles.ReadWalking(Js.Str(Ground["folder"]), edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]), 1, Js.Str(Ground["levels"]), Groups("closed"), Groups("joined"));
             }
