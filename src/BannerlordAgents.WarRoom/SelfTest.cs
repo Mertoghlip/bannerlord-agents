@@ -212,6 +212,7 @@ namespace BannerlordAgents.WarRoom
             StormHeldTests(root);
             BattleWordTests(root);
             GoesOnUnit.Run(root);
+            OddsToTheEndUnit.Run(root);
             OrderNewsTests(root);
             FrontUnitTests(root);
 
