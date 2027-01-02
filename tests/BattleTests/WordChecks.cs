@@ -355,6 +355,15 @@ namespace BattleTests
             int own = Array.FindIndex(lines, l => l.Trim().TrimStart('-', ' ') == paragraph), session = Array.FindIndex(lines, l => l.Trim().TrimStart('-', ' ').StartsWith("After the battle there is one session"));
             Check(own > 0 && session >= 0 && own > session && lines.Skip(session + 1).Take(own - session - 1).All(l => l.Trim().Length == 0), "contract 6: it is taught of the word, in the paragraph after the one on the session (" + session + ", " + own + ")");
             Check(text.Contains("your general fallen, the losses that your realm's word names,"), "battle-word.reached: and that these losses wake it");
+            // where there is no retreat, and that is every battle in the game
+            const string none = "The agent that leads your realm on the campaign map can give you a word for a battle. If there is one, your first message has it. It binds you like an order. There is no \"retreat\" in this battle: where the word speaks of one, that doesn't hold. Whenever you go against the word, say why in \"against_word\". After the battle that agent reads what the game counted, and what you tell it in your look back.";
+            foreach (var (what, t) in new[] { ("in the open", RetreatChecks.Text("English", false, false)), ("on its own walls", RetreatChecks.Text("English", true)), ("in a storm", RetreatChecks.Text("English", false, false, null, true)) })
+            {
+                string[] l1 = N(t).Split('\n');
+                int at = Array.FindIndex(l1, l => l.Trim().TrimStart('-', ' ') == none), after = Array.FindIndex(l1, l => l.Trim().TrimStart('-', ' ').StartsWith("After the battle there is one session"));
+                Check(at > after && after >= 0 && !l1.Any(l => l.Contains("losses that your realm's word names") || l.Contains("losses at which to retreat")), "battle-word.no-retreat-there: " + what + ": it is taught that no word brings a retreat, and nothing of losses in one (" + after + ", " + at + ")");
+                Check(N(t).Contains("\"against_word\": \"<only when you go against your realm's word: why>\","), "battle-word.binds: " + what + ": and where it writes why it goes against it");
+            }
             Check(text.Contains("\"against_word\": \"<only when you go against your realm's word: why>\",") && text.IndexOf("\"against_word\": \"<", StringComparison.Ordinal) < text.IndexOf("\"note\":", StringComparison.Ordinal), "battle-word.binds: and where it writes why it goes against it, before \"note\"");
         }
 
@@ -467,8 +476,9 @@ namespace BattleTests
                 int at = text.IndexOf(mine[0], StringComparison.Ordinal), head = text.LastIndexOf("\n## ", at, StringComparison.Ordinal);
                 Check(head >= 0 && text.Substring(head + 1).StartsWith("## The human player"), "contract 8: " + f + ": in the part on me, which is left out where nobody plays in person");
             }
-            foreach (string must in new[] { "\"for\"", "\"say\"", "\"losses_men\"", "\"losses_percent\"", "\"until\"", "\"at_all_costs\": true", "\"end\": true", "plan/battle-words", "intelligence/commander-reports", "within 6", "`adjust`" })
-                Check(line?.Contains(must) == true, "contract 8: it names " + must);
+            const string want =
+                "- When a lord of yours leads the army he meets in person, another agent, its commander, leads on the field. It reads your plan pages and your word for the battle, in any answer: `\"battle_word\": [{\"for\": \"lord_A\", \"say\": \"Take the bridge.\", \"until\": 48}]`. `for` is a lord, a castle, town, village or spot (battles within 6) or \"realm\"; a lord's word goes before a place's, that before the realm's. No battle against him has a retreat: each is fought to the end, and a word to draw off, or at what losses to, doesn't hold. An army that loses in the open is gone from the map, and its lords are caught or get away without a party. So is one that loses a storm, unless men of it never came in: with them the siege goes on. A word stands for `until` hours, else until you change it or send `\"end\": true`; a fight goes by the one in force at its start (plan/battle-words). Its report wakes you unless you won (intelligence/commander-reports).";
+            Check(line == want, "contract 8: word for word as agreed: no battle against me has a retreat, no word brings one, and what is left of an army that loses (" + (line == want ? "as it should be" : line ?? "no such line") + ")");
             Match advice = Regex.Match(line ?? "", @"\b(should|ought|better|best to|avoid|make sure|wise|advisable|consider)\b", RegexOptions.IgnoreCase);
             Check(line != null && !advice.Success, "battle-word.instructions: facts, and never when to use one (" + (advice.Success ? advice.Value : "no advice") + ")");
         }

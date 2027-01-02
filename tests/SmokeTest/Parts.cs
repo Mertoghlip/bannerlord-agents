@@ -161,6 +161,7 @@ namespace SmokeTest
             new Part("their-agent.2", g => TheirAgentUnitTests(g.Root), seconds: 19),
             new Part("their-agent.3", g => TheirAgentUnitTests(g.Root), seconds: 28),
             new Part("battle-retreat-bench", g => BattleRetreatBenchTests(g.Root), seconds: 365),   // Dec 28: where the enemy's agent may retreat, and its whole army on a retreat, on the same bench
+            new Part("battle-storm-bench", g => BattleStormBenchTests(g.Root), seconds: 60),   // Jan 2, 2027: a storm the enemy's agent serves in has no retreat, and nobody gives it up (its time isn't measured yet)
             new Part("battle-idle-bench.1", g => BattleIdleBenchTests(g.Root), seconds: 53),   // Dec 30: the enemy's agent attacks me and stands idle, on the same bench
             new Part("battle-idle-bench.2", g => BattleIdleBenchTests(g.Root), seconds: 21),
             new Part("battle-stops", g => BattleStopsUnitTests(g.Root), seconds: 24),   // what I read when a limit ends an agent in a battle, and my own numbers for my formations

@@ -7,8 +7,8 @@ namespace BannerlordAgents.Battle
 {
     /// <summary>
     /// In every battle the agent serves in, it waits for men of its side who are still to come (battle-retreat.next-men-go-on). The game looks about once a second whether the enemy has anybody on the field
-    /// who doesn't run; when it has found nobody for some seconds it counts the whole side as retreating, for good. While men are still to come that count is begun anew at each look, for
-    /// Longest seconds at most: should nobody come, the battle ends as the game has it.
+    /// who doesn't run; when it has found nobody for some seconds it counts the whole side as retreating, for good. While men are still to come that count is begun anew at each look, until
+    /// for Longest seconds nobody of theirs has come or left: new men find room only as those who run get off the field. Then the battle ends as the game has it.
     /// </summary>
     internal static class BattleNextMen
     {
@@ -49,10 +49,11 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>A new battle, or somebody stands: nobody is waited for.</summary>
-        internal static void Begin() { _empty = float.NaN; _told = false; }
+        internal static void Begin() { _empty = _moved = float.NaN; _told = false; }
 
-        /// <summary>How long nobody has stood (s), and whether that was told.</summary>
-        private static float _empty = float.NaN;
+        /// <summary>Since when nobody stands, when one of theirs last came or left (battle time), how many there were then, and whether that it waits was told.</summary>
+        private static float _empty = float.NaN, _moved = float.NaN;
+        private static long _men;
         private static bool _told;
 
         private static void After(BattleEndLogic __instance)
@@ -65,8 +66,10 @@ namespace BannerlordAgents.Battle
                 // before the fight the game hasn't looked yet; and when its look has just set the time, somebody stands
                 if (come <= 0 || last.NumberOfTicks == 0 || last.ElapsedSeconds < 0.01f) { Begin(); return; }
                 float now = __instance.Mission.CurrentTime;
-                if (float.IsNaN(_empty)) _empty = now;
-                bool waits = now - _empty < Longest;
+                long men = come * 100000L + (__instance.Mission.PlayerEnemyTeam?.ActiveAgents.Count ?? 0);
+                if (float.IsNaN(_empty)) { _empty = now; _men = -1; }
+                if (men != _men) { _men = men; _moved = now; }
+                bool waits = now - _moved < Longest;
                 if (waits) _last.SetValue(__instance, MissionTime.Now);
                 // said only when it lasts: when my side is beaten the game doesn't look at the other any more
                 if (waits == _told || waits && now - _empty < 2f) return;

@@ -5187,3 +5187,21 @@ avmesh.bin`):
 - **Only a real battle can show** how the riders really keep their places; there was none in the open yet.
 - **Found on the way:** a held start of the battle room kept both commanders silent (KNOWN-FAULTS 98), and an answer with a doubled field ends the war room of the frozen tools (97). Neither is mended here.
 - **Ontology:** `mods.follow-*` (26, with the contract `follow-wings.md`) and `mods.push-*` (14); four cards on the page "Decisions". In my own mod set only; the series keeps its own TFAOMFixes. The one before it lies in `C:\BannerlordArchive\TFAOMFixes.dll.148-newmen2-20261230`.
+
+### 03:00 (Jan 2, 2027, Turkey time) · Module 0.45.1, war room 0.37.1: every battle against the enemy's agent is fought to the death · commits 850c778b to d84ff0c3
+- **Why:** my words: in battles where the agent storms a castle it should no longer be able to retreat nor be allowed to; and then: it should be impossible to retreat from any battle, all battles are to the death from now on. That replaces my decision of Dec 30 that an attacker in the open attacks or retreats.
+- **No retreat order:** "retreat" is neither offered nor accepted, in no kind of battle and on neither side: not as an order, a next order or a step of a written order. Nothing its realm's agent tells it brings one. The setting `battle_retreat_open` is gone.
+- **No way round it, while the agent serves:**
+  - the game's own AI leads no army off, also when it leads because the agent is silent, gone, handed over or out by an error: its siege plan gives no storm up (`BattleStormPlan.cs`), and its one plan for leading off in the open is never chosen (`BattleOpenPlan.cs`). After my own key, or when I change sides, it may again;
+  - "fall back" ends before the field's edge, where the game turns it into flight (`BattleHandsEdge.cs`);
+  - a battle doesn't end because nobody of a side stands for some seconds while men of it are still to come (`BattleNextMen.cs`), until for 60 s none of them has come or left the field. So the reserve of an army that broke still comes and fights. A line on the screen says so.
+- **An attacker who stands idle** is asked for an attack alone.
+- **Left as it was:** single men whose nerve breaks still run; my own retreat; men my lieutenant leads on my word; battles the game works out by itself. What was built for a retreat in the open and the 12 hours of rest after it lies still.
+- **The realms' agents** read the same as facts: no battle I fight in person has a retreat, and what is left of an army that loses one. The sentence on it in the three instruction templates is put right, and a forecast of a battle with me no longer says that beaten men get away. War room 0.37.1: only its own check of the instructions.
+- **Outside the repository:** the commander's notes on its battles were put right for this (`C:\BannerlordArchive\battle-agent-notes\memory-0.45.1`; the old ones stay beside them).
+- **Checked:** the bench 1,592 and the battle room's own test 491 by the builder, two readers; the tester's blind checks in the battle room 3,618 and on the game's own types and the units 1,567, all without a failure; the war room's own test 1,337. The whole test on exactly this state: 28,089 passed, 2 failed, the two known ones on where archers wait on some castle walls (battle-shaped.wait-reach).
+- **Only a real battle can show** how the game's AI fights on to the end, and how the last men of a broken army come.
+- **Left for later:** the war room's answers on battles still say that a beaten side which retreats gets away with its lords, also of a battle with me; the instructions say otherwise.
+- **For me to look over:** the card "every battle to the death" on the page "Decisions".
+- **Ontology:** `battle-retreat.every-battle` and the rules round it, `battle-siege.nobody-gives-up`, `besiege.storm-to-the-end`, `reports.to-the-end`, `reports.odds-to-the-end`.
+- **Built** on Jan 2. In my own game only; the series and the control runs stay on 0.31.4.
