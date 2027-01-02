@@ -13,6 +13,8 @@ Two sides: **the test program** (tests/SmokeTest, any other can follow) knows it
 | `<exe> --parts-check` | exit code 0 when every group of the old way is in exactly one part; else 1, and a line for each that isn't |
 | `<exe>` | the old way: everything in one go |
 
+As it begins, before anything else and in every call, the program asks Windows for the fine clock (`timeBeginPeriod(1)` of winmm.dll). Without it `Sleep(5)` lasts 15.5 ms instead of 5.8, for this program alone, whatever other programs have asked for; when Windows refuses it, the program goes on.
+
 **A line of `--parts`:** name, tab, marks, tab, usual seconds: `order-besiege.1<tab>big<tab>24`. A name is small letters, digits and hyphens, with `.1`, `.2` ... where a group is cut. Marks stand with commas between them, `-` for none:
 
 - `alone`: it measures time.
@@ -111,10 +113,10 @@ Passed over:
 - The parts with the longest first. Under each its failed checks.
 - `Held back by:` names every reason that made up at least one second, the longest first; `nothing` when there is none.
 - `Passed over:` and its lines stand there only when something was. Then the last line, whatever else it says, ends with `, 3 PASSED OVER: recorder-ground, ways-closed-ground`: how many, and in which parts. It changes nothing in the exit code.
-- The last line is `ALL CHECKS PASSED`, `<n> CHECK(S) FAILED`, or, when every part that failed has passed alone, `NOT CLEAN: <n> CHECK(S) FAILED BESIDE OTHERS AND PASSED ALONE`.
+- The last line is `ALL CHECKS PASSED`, `<n> CHECK(S) FAILED`, or, when every part that failed has passed alone, `NOT CLEAN: <n> CHECK(S) FAILED BESIDE OTHERS AND PASSED ALONE`. When only some of them have, it names both: `<n> CHECK(S) FAILED, <m> MORE BESIDE OTHERS AND PASSED ALONE`; together they are the failed ones of the line with all checks.
 - With `--only` the first line is `ONLY THESE PARTS, 2 of 48`, with a colon and the names behind it.
 
-**Exit codes:** 0 clean; 1 something failed; 3 all that failed has passed alone; 4 the parts are not the whole (`--parts-check`, an unknown mark, two parts of one name) or both ways don't agree; 5 the runner was stopped or broke off itself, which says nothing about the checks; 97 no room within `--wait` minutes, and the last line says why: `NOT FINISHED: no room for 60 minutes (my own game)`; 2 wrong call: an unknown word, way or setting, a setting outside its limits, a name that `--only` doesn't know, a program that isn't there. With 2 and 4 no part has run (but for both ways that don't agree).
+**Exit codes:** 0 clean; 1 something failed; 3 all that failed has passed alone; 4 the parts are not the whole (`--parts-check`, an unknown mark, two parts of one name) or both ways don't agree; 5 the runner was stopped or broke off itself, which says nothing about the checks; 97 no room within `--wait` minutes, and the last line says why: `NOT FINISHED: no room for 60 minutes (my own game)`; 2 wrong call: an unknown word, way or setting, a setting outside its limits, a name that `--only` doesn't know, a program that isn't there. With 2 and 4 no part has run (but for both ways that don't agree). With `--way both` 4 goes before 1 and 3: when the two don't agree, neither says anything for sure.
 
 ## 4. Both ways
 
@@ -123,7 +125,7 @@ Passed over:
 - A check's name is its text with every run of digits (also with points or commas between them) put as `#`, every folder below a TEMP as `<temp>`, and every letter outside ASCII as `?`.
 - First the same names are taken off both sides, as often as they stand there. What is left is matched by its first 60 letters (all of them when it has fewer): the same check with other words in it. What is still left is missing or new.
 - When a part or the old way broke off, hung or counted wrong, both ways don't agree, whatever the names say: under `broke off` stand which and why. `result.json` has `agree`, true or false, only with `--way both`.
-- It prints `BOTH WAYS AGREE: 27690 checks, 2 of them failed in both` or `BOTH WAYS DON'T AGREE`, and then, each with its lines, `only in the old way`, `only in the parts`, `failed only in the old way`, `failed only in the parts`. Same checks with other words are listed under `the same with other words` and don't count against it.
+- It prints `BOTH WAYS AGREE: 27690 checks, 2 of them failed in both` (`none of them` when none did) or `BOTH WAYS DON'T AGREE`, and then, each with its lines, `only in the old way`, `only in the parts`, `failed only in the old way`, `failed only in the parts`. Same checks with other words are listed under `the same with other words` and don't count against it.
 
 ## 5. What the chats call
 

@@ -26,11 +26,13 @@ namespace SmokeTest
     {
         private static int _failures;
 
+        [System.Runtime.InteropServices.DllImport("winmm.dll")] private static extern uint timeBeginPeriod(uint ms);
         private static int Main(string[] args)
         {
             // into a pipe or a file the letters go as they are, with no mark at the start (contract whole-test)
             if (Console.IsOutputRedirected) Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new System.Text.UTF8Encoding(false)) { AutoFlush = true });
             if (args.Length > 0 && args[0] == "--spin") return Spin();
+            try { timeBeginPeriod(1); } catch { /* without it a short wait only lasts longer */ }   // Windows' fine clock: a wait of 5 ms lasts 5.8 and not 15.5, in the whole test as in each of its parts (contract whole-test)
             // whatever runs below writes into a folder of its own, never the game's (Dec 25: short runs of mine wrote into the real one while a test run played); those that make one themselves replace it
             if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("BANNERLORD_AGENTS_ROOT")))
                 Environment.SetEnvironmentVariable("BANNERLORD_AGENTS_ROOT", Path.Combine(Path.GetTempPath(), "BannerlordAgents-smoketest-" + System.Diagnostics.Process.GetCurrentProcess().Id));

@@ -358,7 +358,9 @@ class Test:
         if self.note: out.append(self.note)
         result["parts"] = rows
         self.result = result
-        last = "ALL CHECKS PASSED" if code == 0 else "%d CHECK(S) FAILED" % sum(r["failed"] for r in bad) if bad else "NOT CLEAN: %d CHECK(S) FAILED BESIDE OTHERS AND PASSED ALONE" % failed
+        lasting = sum(r["failed"] for r in bad)
+        last = "ALL CHECKS PASSED" if code == 0 else "%d CHECK(S) FAILED" % lasting if bad else "NOT CLEAN: %d CHECK(S) FAILED BESIDE OTHERS AND PASSED ALONE" % failed
+        if bad and failed > lasting: last += ", %d MORE BESIDE OTHERS AND PASSED ALONE" % (failed - lasting)
         if over: last += ", %d PASSED OVER: %s" % (len(over), ", ".join(dict.fromkeys(o["part"] for o in over)))
         words = "\n".join(out + ["", last]) + "\n"
         self.keep_result()

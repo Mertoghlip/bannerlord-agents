@@ -78,6 +78,8 @@ def bad():
     check(os.path.isdir(r.row("bad")["folder"]) and r.row("good")["folder"] is None, "the folder of a failed part is kept")
     r = Run([{"name": "once", "pass": 2, "does": "once"}, {"name": "a"}], "--quiet")
     check(r.code == 3 and r.last() == "NOT CLEAN: 1 CHECK(S) FAILED BESIDE OTHERS AND PASSED ALONE" and r.row("once")["state"] == "failed beside others, passed alone", "failed beside others and passed alone is not clean")
+    r = Run([{"name": "once", "pass": 2, "does": "once"}, {"name": "bad", "fail": 2}], "--quiet")
+    check(r.code == 1 and r.last() == "2 CHECK(S) FAILED, 1 MORE BESIDE OTHERS AND PASSED ALONE" and r.result["failed"] == 3, "some failed for good and one only beside others: both are named")
 
 
 def calls():

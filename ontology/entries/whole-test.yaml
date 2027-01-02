@@ -44,6 +44,11 @@
   kind: rule
   says: Parts that measure time run when all others are through, one at a time, with nothing of the test beside them.
   uses: [whole-test.part]
+- id: whole-test.fine-clock
+  kind: rule
+  says: The test program asks Windows for the fine clock as it begins. So a short wait lasts as long in each part as in the old way, and what is tried within a given time gets equally far.
+  uses: [whole-test.part, whole-test.old-way]
+  note: "Found on Jan 2, 2027: without it a wait of 5 ms lasts 15.5. In the old way some earlier group has asked for the fine clock by then; a part of its own hadn't, got a third of the frames in the same time, and failed a check that passes in the old way."
 - id: whole-test.apart
   kind: rule
   says: Parts that would fight over the same thing outside their folders never run side by side.
