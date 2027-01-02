@@ -539,9 +539,9 @@ namespace SmokeTest
                 // on walks and floors, and on the stairs between them
                 var walks = new List<double[]>();
                 for (double x = 150; x <= 252; x += 0.7) for (double y = 148; y <= 250; y += 0.7) foreach (double z in _keep.Floors(x, y)) if (z > 3) walks.Add(new[] { x, y, z });
-                // up to 400 and 100 of them, as far as 40 and 15 seconds go
-                string none = null; var free = new Tally(Always); Ask last = null; var t = Stopwatch.StartNew();
-                for (int i = 0; i < 400 && t.ElapsedMilliseconds < 40000; i++)
+                // 400, 100 and 120 of them, whatever time it takes: so every run has the same cases
+                string none = null; var free = new Tally(Always); Ask last = null;
+                for (int i = 0; i < 400; i++)
                 {
                     double[] at = walks[chance.Next(walks.Count)];
                     Ask a = On("by chance " + i + " at " + At(at), at[0], at[1], at[2], chance.Next(5) == 0 ? chance.Next(400) : chance.Next(80), 20 + chance.Next(181));
@@ -552,8 +552,8 @@ namespace SmokeTest
                 }
                 free.Tell("in cases by chance, some with other formations' places, some told to face something");
                 // enemies on the walls
-                var held = new Tally(Always); t.Restart();
-                for (int i = 0; i < 100 && t.ElapsedMilliseconds < 15000; i++)
+                var held = new Tally(Always);
+                for (int i = 0; i < 100; i++)
                 {
                     double[] at = walks[chance.Next(walks.Count)], foe = walks[chance.Next(walks.Count)];
                     double wide = 3 + chance.Next(25);
@@ -572,8 +572,8 @@ namespace SmokeTest
                     double[] meant = new Ask { G = low, X = x, Y = y, Z = z }.Start();
                     if (meant[2] > 3 && low.OnStraightWall(meant[0], meant[1]) && Math.Sqrt(Math.Pow(meant[0] - x, 2) + Math.Pow(meant[1] - y, 2) + Math.Pow(meant[2], 2)) < 5.7) spots.Add(new[] { x, y, z });
                 }
-                var about = new Tally(Always); int yard = 0; t.Restart();
-                for (int i = 0; i < 120 && t.ElapsedMilliseconds < 10000; i++)
+                var about = new Tally(Always); int yard = 0;
+                for (int i = 0; i < 120; i++)
                 {
                     // every other one in the yard
                     bool below = i % 2 == 0; List<double[]> half = spots.Where(q => (q[2] < 0.01) == below).ToList(); double[] at = half[chance.Next(half.Count)]; if (at[2] < 0.01) yard++;
@@ -582,7 +582,7 @@ namespace SmokeTest
                 }
                 about.Tell("about a wall of 3.2 m, in cases by chance on its walk, on its stair and in the yard beside it");
                 Check(yard > 0 && none == null, "contract 4: an order in the yard within 6 m of a walk brings places, wherever it lies (" + (none ?? yard + " orders") + ")");
-                Console.WriteLine("        " + free.Orders + " cases by chance, and " + held.Orders + " with enemies on the walls");
+                Console.WriteLine("        " + free.Orders + " cases by chance, " + held.Orders + " with enemies on the walls, and " + about.Orders + " about a low wall");
             }
 
             /// <summary>My castle with enemies on it.</summary>
@@ -1240,7 +1240,7 @@ namespace SmokeTest
             // ---------------------------------------------------------------- the game's own maps
 
             /// <summary>
-            /// Every seventh of the game's castles and towns, and a few I know, each at one stage of its walls; with SCATTER_ALL=1 all of them, as far as the time goes. One map at a time is held in memory.
+            /// Every seventh of the game's castles and towns, and a few I know, each at one stage of its walls, whatever time it takes; with SCATTER_ALL=1 all of them, as far as 170 seconds go. One map at a time is held in memory.
             /// </summary>
             private void RealMaps()
             {
@@ -1249,8 +1249,7 @@ namespace SmokeTest
                 string[] known = { "empire_castle_g", "taom_dale_castle_001_forceatmo", "taom_rohan_castle_helms_deep_forceatmo", "taom_gondor_town_minas_tirith_forceatmo", "taom_isengard_town_orthanc_forceatmo", "taom_gondor_town_osgiliath_w_forceatmo", "taom_gondor_town_osgiliath_e_forceatmo" };
                 string[] folders = Directory.GetDirectories(modules).Select(m => Path.Combine(m, "SceneObj")).Where(Directory.Exists).SelectMany(Directory.GetDirectories).Where(f => new[] { "castle", "town", "siege" }.Any(Path.GetFileName(f).Contains) && !new[] { "interior", "keep", "house", "meeting", "wip_" }.Any(Path.GetFileName(f).Contains))
                     .OrderBy(f => Path.GetFileName(f), StringComparer.Ordinal).ToArray();
-                var chance = new Random(9); var t = Stopwatch.StartNew(); long limit = whole ? 170000 : Math.Min(70000, 185000 - _all.ElapsedMilliseconds);
-                if (limit < 5000) { Console.WriteLine("  passed over: no time left for the game's own maps"); return; }
+                var chance = new Random(9); var t = Stopwatch.StartNew();
                 var always = new Tally(Always.Concat(new (string, string, Rule)[] { ("battle-shaped.looks-out", "each looks out: he need not turn more than 75 degrees to see the field", TurnedOut), ("battle-shaped.least-view", "nobody is sent where he sees less than 1.5 in 100 of the field past my own men, but for one who sees a gate's ground, who may even see nothing else, and for a slit's man", Enough) }));
                 var gate = new Tally(new (string, string, Rule)[] { ("battle-shaped.gate-first", "all see it", GateFirst) });
                 var best = new Tally(new (string, string, Rule)[] { ("battle-shaped.way-counts", "by the views and ways the build tells, few men are sent to the best places", BestFirst) });
@@ -1259,7 +1258,7 @@ namespace SmokeTest
                 {
                     string map = Path.GetFileName(folders[i]);
                     if (!whole && i % 7 != 2 && !known.Contains(map)) continue;
-                    if (t.ElapsedMilliseconds > limit) { left++; continue; }
+                    if (whole && t.ElapsedMilliseconds > 170000) { left++; continue; }
                     string levels = "level_" + (1 + i % 3) + " siege", name = map + " " + levels.Substring(0, 7);
                     RealMap m;
                     try { m = RealMap.Of(folders[i], levels); } catch (Exception e) when (e is IndexOutOfRangeException || e is ArgumentException || e is OverflowException || e is XmlException) { unread.Add(name + ": my own reading stopped, " + e.Message); continue; }
@@ -1299,7 +1298,8 @@ namespace SmokeTest
                     }
                     Views.Clear(); Parts0.Clear(); Gated.Clear(); Ask.Forget(); GC.Collect();
                 }
-                Console.WriteLine("        " + read + " of the game's castles and towns read in " + t.ElapsedMilliseconds / 1000 + " s, " + left + " passed over for want of time; " + over + " orders over a gate, " + byChance + " by chance, of which " + empty + " bring no places");
+                if (left > 0) Console.WriteLine("  passed over: " + left + " more of the game's castles and towns: SCATTER_ALL looks at them for 170 s");
+                Console.WriteLine("        " + read + " of the game's castles and towns read in " + t.ElapsedMilliseconds / 1000 + " s; " + over + " orders over a gate, " + byChance + " by chance, of which " + empty + " bring no places");
                 Console.WriteLine("        the field: " + string.Join("; ", fields));
                 Console.WriteLine("        with the gates' own ground given as shut these can't be read: " + (shut.Count == 0 ? "none" : string.Join("; ", shut)));
                 Check(read > 0 && unread.Count == 0, "battle-shaped.any-ground: the game's castles and towns are read, each at one stage of its walls (" + read + "; not: " + (unread.Count == 0 ? "none" : string.Join("; ", unread)) + ")");
