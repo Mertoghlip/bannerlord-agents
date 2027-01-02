@@ -122,7 +122,7 @@ namespace SmokeTest
                 _agent = (BattleAgent)Activator.CreateInstance(typeof(BattleAgent), All, null, new[] { e }, null);
                 Set(_agent, "Mission", _m);
                 BattleAgent.Serves(_agent);   // as it is attached to a battle
-                if (_least != null) { o.WaitLeast = _least.Value; Set(_agent, "_hold", true); Set(_m, "_missionMode", MissionMode.Deployment); Set(_m, "IsDeploymentFinished", false); }
+                if (_least != null) { o.WaitLeast = _least.Value; Set(_agent, "_hold", true); if (!_placesNobody) { Set(_m, "_missionMode", MissionMode.Deployment); Set(_m, "IsDeploymentFinished", false); } }
                 Calls.Clear();
                 Until(() => Wakes().Any());
             }

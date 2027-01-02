@@ -24,7 +24,7 @@ namespace SmokeTest
                 foreach (Action part in new Action[]
                 {
                     bench.MineAtFirst, bench.GivenByAWord, bench.AsAGuest, bench.OddNames, bench.WritesAndBack, bench.MovesGive, bench.HandEndsIt, bench.HandToAll, bench.HandAndTheOthers, bench.OlderWords, bench.OlderWordsNeverGiven,
-                    bench.HandAndMoves, bench.HandBeforeItsTurn, bench.NewWordsGiveBack, bench.Guards, bench.GuardsNamed, bench.GuardsMoves, bench.GuardsAndHand, bench.GuardsLeft, bench.OthersChange, bench.GivesBack, bench.PlacesOnlyBefore, bench.BelowOrders,
+                    bench.HandAndMoves, bench.HandBeforeItsTurn, bench.NewWordsGiveBack, bench.Guards, bench.GuardsNamed, bench.GuardsMoves, bench.GuardsAndHand, bench.GuardsLeft, bench.OthersChange, bench.GivesBack, bench.PlacesOnlyBefore, bench.LatePlaces, bench.LatePlaceAndOrder, bench.LatePlaceAndMyHand, bench.LatePlaceOfGuards, bench.LatePlacesElse, bench.BelowOrders,
                     bench.StopEndsAll, bench.OldAnswerAfterStop, bench.Decided, bench.Falls, bench.GoneOnes, bench.Done, bench.NoAnswer, bench.Untouched, bench.EmptyAnswers, bench.LongPlays,
                     bench.Answers, bench.AnswersOfTheEnemy, bench.Told, bench.ToldOnce, bench.ToldTwice, bench.ToldNames, bench.ToldFaults, bench.ToldEnds
                 })
@@ -492,7 +492,114 @@ namespace SmokeTest
                 Check(Set(b.Given, "infantry") && !Stands(b, p, "archers"), "battle-lieutenant.my-hand: I move them myself while I place my men, and that counts (" + Whose(b) + ")");
                 Field(b, true, Guard, Mine);
                 p = Take(b, 40, Place("archers"), Go("cavalry"));
-                Check(p.Place.Count == 0 && p.Orders.Count == 1 && Names(p.Refused, "archers") && Set(b.Given, "infantry", "cavalry"), "battle-lieutenant.my-places: once the fight has begun nobody is set down any more, and it is said (" + Out(p) + "; " + Whose(b) + ")");
+                Check(p.Place.Count == 0 && p.Orders.Count == 2 && Set(b.Given, "infantry", "archers", "cavalry"), "battle-lieutenant.my-places: once the fight has begun nobody is set down any more; the archers march there instead (" + Out(p) + "; " + Whose(b) + ")");
+            }
+
+            // ---------- a place that comes too late ----------
+
+            private static BattleAnswer Read(string json) => BattleAnswers.Read(json.Replace('\'', '"'), mine: true);
+            /// <summary>Where, which way, how wide and in which shape: all an order to go there can say.</summary>
+            private static string How(BattleOrder o) => o == null ? "none" : Newtonsoft.Json.JsonConvert.SerializeObject(new { o.Formation, o.Do, o.At, o.Face, o.Width, o.Fit, o.Shape, Then = o.Then?.Do }, Newtonsoft.Json.Formatting.None);
+            private static string Lates(MyPart p) => p.Late == null ? "null" : p.Late.Count == 0 ? "nobody" : string.Join(", ", p.Late.Select(o => o.Formation));
+
+            /// <summary>In the fight a place is an order to go there, in all it says; before it, it is what it was.</summary>
+            public void LatePlaces()
+            {
+                foreach (var (what, rest) in new[]
+                {
+                    ("a point", "'at': [30, -12]"), ("a spot by its name", "'at': 'spot 2'"), ("behind a formation", "'at': {'behind': 'infantry', 'by': 30}"), ("with a facing, a width and a shape", "'at': [30, -12], 'face': [0, 1], 'width': 55, 'shape': 'loose'"),
+                    ("facing a formation, as wide as the place", "'at': 'spot 2', 'face': 'their archers', 'width': 'fit', 'shape': 'shield wall'")
+                })
+                {
+                    BattleAnswer a = Read("{'say': 'yes', 'place': [{'formation': 'archers', " + rest + "}]}"), same = Read("{'say': 'yes', 'orders': [{'formation': 'archers', 'do': 'go', " + rest + "}]}");
+                    Check(a.Place.Count == 1 && same.Orders.Count == 1, "this check's own answers are read: " + what + " (" + Text(a.Faults.Concat(same.Faults)) + ")");
+                    BattleMyMen b = Book();
+                    MyPart p = TakeAt(b, 10, 15, a);
+                    Check(p.Place.Count == 0 && p.Orders.Count == 1 && How(p.Orders[0]) == How(same.Orders[0]), "battle-lieutenant.place-late: the fight has begun: a place, " + what + ", comes out as an order to go there, with all it says (" + How(p.Orders.FirstOrDefault()) + ")");
+                    Check(p.Late != null && p.Late.Count == 1 && p.Orders.Count == 1 && p.Late.Contains(p.Orders[0]), "contract, whose men 7: and stands among the late ones, " + what + " (" + Lates(p) + ")");
+                    Check(p.Refused.Count == 0 && Set(b.Given, "archers") && Stands(b, p, "archers"), "battle-lieutenant.place-late: nothing is refused, and it has the archers now, " + what + " (" + Out(p) + "; " + Whose(b) + ")");
+                    BattleMyMen f = Book(MyLevel.Orders, false);
+                    p = TakeAt(f, 10, 15, Read("{'say': 'yes', 'place': [{'formation': 'archers', " + rest + "}]}"));
+                    Check(p.Place.Count == 1 && p.Orders.Count == 0 && (p.Late == null || p.Late.Count == 0), "contract, whose men 7: before the fight it is a place as ever, " + what + " (" + Out(p) + "; late " + Lates(p) + ")");
+                }
+                // several, and the answer's own orders after them
+                BattleMyMen m = Book();
+                MyPart q = Take(m, 10, Go("cavalry"), Place("archers"), Charge("archers 2"), Place("infantry"));
+                Check(q.Orders.Select(o => o.Formation).SequenceEqual(new[] { "archers", "infantry", "cavalry", "archers 2" }) && q.Late.Count == 2 && q.Late.All(o => o.Do == "go" && (Same(o.Formation, "archers") || Same(o.Formation, "infantry"))), "contract, whose men 7: the marches come before the answer's own orders, and only they are late ones (" + Out(q) + "; late " + Lates(q) + ")");
+                Check(q.Place.Count == 0 && q.Refused.Count == 0 && Set(m.Given, NotGuards), "battle-lieutenant.nothing-dropped: nothing of it is lost (" + Out(q) + "; " + Whose(m) + ")");
+            }
+
+            /// <summary>A place and an order for the same men in one late answer: the order counts.</summary>
+            public void LatePlaceAndOrder()
+            {
+                BattleMyMen b = Book();
+                MyPart p = TakeAt(b, 10, 15, Read("{'say': 'yes', 'place': [{'formation': 'archers', 'at': 'spot 2'}, {'formation': 'infantry', 'at': [30, -12]}], 'orders': [{'formation': 'archers', 'do': 'charge', 'target': 'their archers'}]}"));
+                Check(p.Orders.Count == 2 && p.Orders.Count(o => Same(o.Formation, "archers")) == 1 && p.Orders.Single(o => Same(o.Formation, "archers")).Do == "charge" && p.Late.Count == 1 && p.Late.Single().Formation == "infantry", "battle-lieutenant.place-or-order: a place and an order for the archers, both late: the order counts, and the infantry marches (" + Out(p) + "; late " + Lates(p) + ")");
+                Check(p.Refused.Count == 1 && p.Refused[0].TrimEnd('.') == "archers: placed at spot 2: left out, the fight has begun, and the order for it in the same answer counts", "battle-lieutenant.place-or-order: and I am told so, word for word (" + Text(p.Refused) + ")");
+                b = Book();
+                p = TakeAt(b, 10, 15, Read("{'say': 'yes', 'place': [{'formation': 'Archers', 'at': [30.5, -12]}], 'orders': [{'formation': 'archers', 'do': 'rules', 'order': 'hold a place', 'at': [40, 0]}]}"));
+                Check(p.Orders.Count == 1 && p.Orders[0].Do == "rules" && p.Late.Count == 0 && p.Refused.Count == 1 && p.Refused[0].IndexOf("archers: placed at [30.5, -12]: left out", StringComparison.OrdinalIgnoreCase) == 0, "battle-lieutenant.place-or-order: a written order counts as well, and a name in other letters is the same formation (" + Out(p) + "; " + Text(p.Refused) + ")");
+                // before the fight both hold: the place now, the order as it begins
+                BattleMyMen f = Book(MyLevel.Orders, false);
+                p = Take(f, 10, Place("archers"), Charge("archers"));
+                Check(p.Place.Count == 1 && p.Orders.Count == 1 && p.Refused.Count == 0, "contract, whose men 7: before the fight both stand: set down now, and the charge as it begins (" + Out(p) + ")");
+            }
+
+            /// <summary>All that holds for an order holds for it: my hand since those words, a stop, a later hand.</summary>
+            public void LatePlaceAndMyHand()
+            {
+                foreach (double hand in new[] { 5.0, 10, 12 })
+                {
+                    BattleMyMen b = Book();
+                    b.Hand(new[] { "archers" }, hand);
+                    MyPart p = Take(b, 10, Place("archers"), Place("infantry"));
+                    bool may = hand < 10;
+                    Check(Has(p, "archers") == may && Has(p, "infantry") && Names(p.Refused, "archers") == !may && Set(b.Given, may ? new[] { "archers", "infantry" } : new[] { "infantry" }), "battle-lieutenant.place-late: I sent my words at 10 s and ordered the archers by hand at " + N1(hand) + " s: "
+                        + (may ? "the words are newer, they march" : "they don't march there, and I am told") + " (" + Out(p) + "; " + Whose(b) + ")");
+                }
+                BattleMyMen c = Book();
+                MyPart q = Take(c, 10, Place("archers"));
+                c.Hand(new[] { "archers" }, 20);
+                Check(!Stands(c, q, "archers") && c.Given.Count == 0, "battle-lieutenant.my-hand: I order them by hand before the march is given: it is over (" + Whose(c) + ")");
+                c = Book();
+                Stop(c, "you said stop", 20);
+                q = Take(c, 15, Place("archers"));
+                Check(Empty(q) && c.Given.Count == 0, "battle-lieutenant.stop: a stop since those words, and the late place moves nobody (" + Out(q) + ")");
+                c = Book();
+                c.Decided();
+                q = Take(c, 15, Place("archers"));
+                Check(Empty(q) && Names(q.Refused, "archers"), "battle-lieutenant.decided: nor after the battle is decided (" + Out(q) + ")");
+            }
+            private static string N1(double d) => d.ToString("0.#", CultureInfo.InvariantCulture);
+
+            public void LatePlaceOfGuards()
+            {
+                BattleMyMen b = Book();
+                MyPart p = Take(b, 10, Place(Guard), Place("infantry"));
+                Check(!Has(p, Guard) && Names(p.Refused, "guards") && Has(p, "infantry"), "battle-lieutenant.guards: my words didn't name my bodyguards: a late place for them is refused like an order (" + Out(p) + ")");
+                b = Book();
+                p = Take(b, 10, Place(Guard), "guards");
+                Check(p.Orders.Count == 1 && Same(p.Orders[0].Formation, Guard) && p.Once.Any(x => Same(x, Guard)) && p.Late.Count == 1, "battle-lieutenant.guards: my words named them: they march there once, and are mine again (" + Out(p) + "; once " + Text(p.Once) + "; late " + Lates(p) + ")");
+                b = Book();
+                p = Take(b, 10, Place("archers"), "back archers");
+                Check(p.Orders.Count == 1 && p.Once.Any(x => Same(x, "archers")) && b.Given.All(g => !Same(g, "archers")), "contract, whose men 5: with give_back in the same answer the march is given once, and then they are mine (" + Out(p) + "; once " + Text(p.Once) + "; " + Whose(b) + ")");
+            }
+
+            public void LatePlacesElse()
+            {
+                // an engine is never placed in the fight
+                BattleMyMen b = Book();
+                MyPart p = TakeAt(b, 10, 15, Read("{'say': 'yes', 'place': [{'formation': 'catapult 1', 'at': 'left wall'}, {'formation': 'archers', 'at': [30, -12]}]}"));
+                Check(p.Orders.Count == 1 && Same(p.Orders[0].Formation, "archers") && Names(p.Refused, "catapult 1"), "battle-lieutenant.place-late: an engine's place is refused in the fight, by its name, and the archers march (" + Out(p) + "; " + Text(p.Refused) + ")");
+                b = Book();
+                p = Take(b, 10, Place("the seventh host"));
+                Check(Empty(p) && Names(p.Refused, "seventh host"), "battle-lieutenant.nothing-dropped: a place for a formation I don't have moves nobody, and is named (" + Out(p) + ")");
+                foreach (MyLevel level in new[] { MyLevel.Talk, MyLevel.Marks, MyLevel.Off })
+                {
+                    b = Book(level);
+                    p = Take(b, 10, Place("archers"));
+                    Check(Empty(p) && b.Given.Count == 0 && Names(p.Refused, "archers"), "contract, whose men 6: at the level " + level + " a late place moves nobody, and comes back (" + Out(p) + ")");
+                }
             }
 
             /// <summary>At talk it answers and shows, and orders nothing.</summary>

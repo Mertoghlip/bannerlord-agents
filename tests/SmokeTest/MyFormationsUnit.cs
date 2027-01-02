@@ -1130,7 +1130,7 @@ namespace SmokeTest
                 _check(waits && On(R).Count == 0 && !Does(F(R)).StartsWith("Charge"), "battle-lieutenant.my-hand: an order that waits for the fight to begin is over when I order them by hand while I place my men (" + (waits ? "" : "it didn't wait; ") + Does(F(R)) + "; " + All0(On(R)) + "; " + Has() + ")");
             }
 
-            /// <summary>Set down before the fight they stand there; in the fight nobody is set down any more.</summary>
+            /// <summary>Set down before the fight they stand there; in the fight they march there instead, and I am told so, once.</summary>
             private void PlaceInTheFight()
             {
                 Army(false);
@@ -1139,12 +1139,31 @@ namespace SmokeTest
                 Frames(5);
                 Vec2 there = F(R).OrderPosition, infantry = F(I).CurrentPosition;
                 _check(t.Any && there.Distance(before) > 5 && there.Distance(infantry) < 15, "battle-lieutenant.my-places: before the fight my word sets the archers down where I said (from " + before + " to " + there + ", said " + infantry + ")");
+                _lieutenant.Since();
                 Army();
+                if (!_toldHere) { _toldHere = true; new Harmony("smoketest.late-places").Patch(AccessTools.Method(typeof(BattleMyMen), "Told"), postfix: new HarmonyMethod(typeof(Field).GetMethod("HearsHere", All))); }
+                HeardHere.Clear();
                 before = F(R).OrderPosition;
                 t = Give("{'say': 'there', 'place': [{'formation': '" + N(R) + "', 'at': " + Here(I) + "}]}");
                 Frames(50);
-                _check(!t.Any && t.Refused.Count == 1 && Calls.Count == 0 && F(R).OrderPosition == before, "battle-lieutenant.my-places: in the fight nobody is set down (refused " + All0(t.Refused) + "; " + All0(Calls) + ")");
+                there = F(R).OrderPosition; infantry = F(I).CurrentPosition;
+                _check(t.Any && t.Refused.Count == 0 && Does(F(R)) == "Move" && there.Distance(before) > 5 && there.Distance(infantry) < 15 && _lieutenant.Given.Contains(N(R)), "battle-lieutenant.place-late: in the fight the archers march where my word wanted them set down (" + Does(F(R)) + " to " + there + ", said " + infantry + "; refused " + All0(t.Refused) + "; " + Has() + ")");
+                string line = N(R) + ": the fight had begun, so they march there instead of being set down";
+                List<MyTold> told = HeardHere.Where(x => x.Kind == "instead").ToList();
+                _check(told.Count == 1 && told[0].Text.TrimEnd('.') == line && told[0].Formation == N(R), "battle-lieutenant.place-late: and I am told so, word for word and once (" + All0(HeardHere.Select(x => x.Kind + ": " + x.Text)) + ")");
+                List<string> since = _lieutenant.Since();
+                _check(since.Count(x => x.Contains(line)) == 1, "contract, whose men 7: my lieutenant hears it, too, with my next words (" + All0(since) + ")");
+                Frames(50);
+                _check(HeardHere.Count(x => x.Kind == "instead") == 1 && !_lieutenant.Since().Any(x => x.Contains("instead of being set down")), "contract, whose men 7: and not a second time");
+                // a march that can't be given: the line of any such order, and not this one
+                HeardHere.Clear();
+                t = Give("{'say': 'there', 'place': [{'formation': '" + N(R) + "', 'at': 'spot 77'}]}");
+                Frames(50);
+                _check(t.Refused.Concat(HeardHere.Select(x => x.Text)).Any(x => x.Contains("spot 77")) && HeardHere.All(x => x.Kind != "instead"), "contract, whose men 7: to a spot nobody knows they can't march: it is said as of any order that couldn't be given, and the line on the march doesn't come (" + All0(t.Refused.Concat(HeardHere.Select(x => x.Kind + ": " + x.Text))) + ")");
             }
+            private static bool _toldHere;
+            private static readonly List<MyTold> HeardHere = new List<MyTold>();
+            private static void HearsHere(List<MyTold> __result) { if (__result != null) HeardHere.AddRange(__result); }
 
             private void KeptByName()
             {
