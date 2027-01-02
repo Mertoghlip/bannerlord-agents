@@ -32,11 +32,16 @@ class Stop(Exception):
 
 
 class Part:
-    def __init__(self, number, name, marks, usual, known):
+    def __init__(self, number, name, marks, usual, known, most_gb):
         self.number, self.name, self.usual = number, name, known.get("seconds", usual)
         self.alone, self.more, self.apart = "alone" in marks, "more" in marks, {m for m in marks if m.startswith("apart-")}
         big = [float(m[4:]) if m != "big" else BIG_GB for m in marks if BIG.fullmatch(m)]
-        self.cores, self.gb = known.get("cores", 1.0), known.get("memory_gb", max(big, default=UNKNOWN_GB))
+        self.cores, self.gb = known.get("cores", 1.0), min(most_gb, known.get("memory_gb", max(big, default=UNKNOWN_GB)))   # more it can't get
+
+
+def failed_names(row):
+    """The failed checks of a part by their names, to be compared with those of another day."""
+    return sorted(compare.name(c) for c in row["checks"])
 
 
 class Running:
@@ -172,7 +177,7 @@ class Test:
             strange = [m for m in marks if m not in ("alone", "more") and not BIG.fullmatch(m) and not re.match(r"apart-.+", m)]
             if not NAME.match(name) or strange: raise Stop(4, "a line of --parts holds something unknown: " + line)
             if any(p.name == name for p in parts): raise Stop(4, "two parts are called " + name)
-            parts.append(Part(len(parts) + 1, name, marks, usual, known.get(name, {})))
+            parts.append(Part(len(parts) + 1, name, marks, usual, known.get(name, {}), self.set["memory-most"]))
         if not parts: raise Stop(4, "the program names no parts")
         self.all = len(parts)
         if self.o.only:
@@ -194,13 +199,15 @@ class Test:
 
     def keep_times(self, over):
         if not self.o.times: return
-        known, passed = self.times(), self.times("passed_over")
+        known, passed, red = self.times(), self.times("passed_over"), self.times("failed")
         passed.update({n: [] for n in self.done})
         for o in over: passed[o["part"]].append(compare.name(o["what"]))
         for r in self.done.values():
             if r["state"] == PASSED: known[r["name"]] = {k: r[k] for k in ("seconds", "cores", "memory_gb")}
+            red.pop(r["name"], None)
+            if r["state"] == FAILED and "why" not in r: red[r["name"]] = failed_names(r)
         new = "%s.%d.new" % (self.o.times, os.getpid())
-        with open(new, "w", encoding="utf-8") as f: json.dump({"parts": known, "passed_over": passed}, f, indent=1, sort_keys=True)
+        with open(new, "w", encoding="utf-8") as f: json.dump({"parts": known, "passed_over": passed, "failed": red}, f, indent=1, sort_keys=True)
         os.replace(new, self.o.times)
 
     # ---------------------------------------------------------------- the queue
@@ -295,11 +302,15 @@ class Test:
     # ---------------------------------------------------------------- both ways
 
     def sliding(self):
-        self.until_room(Part(0, "the list of parts", [], 1, {}))
+        self.until_room(Part(0, "the list of parts", [], 1, {}, self.set["memory-most"]))
         parts = self.parts()
         self.drain([p for p in parts if not p.alone], self.done)
         self.drain([p for p in parts if p.alone], self.done, one=True, counts_as="parts that run alone")
-        failed = [p for p in parts if self.done[p.name]["state"] == FAILED]
+        failed, red = [p for p in parts if self.done[p.name]["state"] == FAILED], self.times("failed")
+        for p in failed:
+            r = self.done[p.name]
+            if "why" not in r and red.get(p.name) == failed_names(r): r["same_way"] = True
+        failed = [p for p in failed if "same_way" not in self.done[p.name]]
         self.drain(failed, self.again, one=True, again=True, counts_as="failed parts once more")
         for p in failed:
             if self.again[p.name]["state"] == PASSED: self.done[p.name]["state"] = ALONE
@@ -320,7 +331,7 @@ class Test:
         """The program without arguments: one process, one story."""
         folder, path = os.path.join(self.work, "t", "old"), os.path.join(self.work, "old.txt")
         os.makedirs(folder, exist_ok=True)
-        self.until_room(Part(0, "the old way", [], OLD_USUAL, {}))
+        self.until_room(Part(0, "the old way", [], OLD_USUAL, {}, self.set["memory-most"]))
         began = time.monotonic()
         code = self.alone([], folder, path, OLD_HANGS)
         text = compare.read(path).replace("\r\n", "\n")
@@ -342,7 +353,7 @@ class Test:
         result = {"way": way, "clean": code == 0, "only": bool(self.o.only), "checks": passed + failed, "passed": passed, "failed": failed, "seconds": round(seconds, 1)}
         out = ["", head]
         for r in sorted(rows, key=lambda r: -r["seconds"]):
-            more = "; ".join(x for x in (r.get("why"), ALONE if r["state"] == ALONE else None) if x)
+            more = "; ".join(x for x in (r.get("why"), ALONE if r["state"] == ALONE else "the same way as last time, not run again" if "same_way" in r else None) if x)
             out.append("%s: %d passed, %d failed, %.1f s%s" % (r["name"], r["passed"], r["failed"], r["seconds"], " (" + more + ")" if more else ""))
             out += ["    FAIL: " + c for c in r["checks"]]
         out.append("%d checks, %d passed, %d failed, %.0f s%s" % (passed + failed, passed, failed, seconds, "" if way == "old" else " (all parts added up: %.0f s)" % sum(r["seconds"] for r in rows)))

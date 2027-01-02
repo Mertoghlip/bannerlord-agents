@@ -24,6 +24,9 @@ namespace SmokeTest
         /// <summary>The first piece, or the group uncut: where a check of a group's own set-up is said, which every piece makes again.</summary>
         internal static bool First => Read(out int piece, out _) == false || piece == 1;
 
+        /// <summary>A check of the group's own set-up, which every piece makes again: said by the first piece, and by any other only when it fails (whole-test.set-up-once).</summary>
+        internal static void SetUp(Action<bool, string> check, bool ok, string what) { if (!ok || First) check(ok, what); }
+
         private static bool Read(out int piece, out int of)
         {
             string[] s = (Environment.GetEnvironmentVariable(Which) ?? "").Split('/');

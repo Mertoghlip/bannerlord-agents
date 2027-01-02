@@ -63,8 +63,12 @@
   uses: [whole-test.nothing-lost]
 - id: whole-test.failed-again
   kind: rule
-  says: A part that failed is named with its checks and runs once more, alone, when all others are through. If it passes then, the result says "failed beside others, passed alone", and the test isn't clean.
-  uses: [whole-test.time-alone, whole-test.broken-off]
+  says: A part that failed is named with its checks. Unless it failed the same way last time, it runs once more, alone, when all others are through. If it passes then, the result says "failed beside others, passed alone", and the test isn't clean.
+  uses: [whole-test.time-alone, whole-test.broken-off, whole-test.same-way]
+- id: whole-test.same-way
+  kind: term
+  says: A part has failed the same way last time when it had failed for good, also alone, as it last ran, and exactly the same checks fail now. Running it again would say nothing new, so it has failed, and the result says so.
+  note: "Jan 2, 2027: the two known failures on the game's castles cost more than three minutes of every test, only to fail again."
 - id: whole-test.broken-off
   kind: rule
   says: A part has also failed when it breaks off, when it hangs and has to be stopped, or when its own count of checks isn't what its lines say.
