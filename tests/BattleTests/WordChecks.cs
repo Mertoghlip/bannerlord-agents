@@ -459,6 +459,9 @@ namespace BattleTests
             Check(!one.Contains(WordHead) && !one.Contains("Take the bridge.") && !one.Contains("PASSED"), "battle-word.not-for-me: and reads none, even if one stood in his wake");
         }
 
+        /// <summary>What both sets of instructions say of the commander and the word (contract battle-word, 8).</summary>
+        private const string TheLine = "- When a lord of yours leads the army he meets in person, another agent, its commander, leads on the field. It reads your plan pages and your word for the battle, in any answer: `\"battle_word\": [{\"for\": \"lord_A\", \"say\": \"Take the bridge.\", \"until\": 48}]`. `for` is a lord, a castle, town, village or spot (battles within 6) or \"realm\"; a lord's word goes before a place's, that before the realm's. No battle against him has a retreat: each is fought to the end, and a word to draw off, or at what losses to, doesn't hold. An army that loses in the open is gone from the map, and its lords are caught or get away without a party. So is one that loses a storm, unless men of it never came in: with them the siege goes on. A word stands for `until` hours, else until you change it or send `\"end\": true`; a fight goes by the one in force at its start (plan/battle-words). Its report wakes you unless you won (intelligence/commander-reports).";
+
         private static void RealmsRead()
         {
             string dir = AppContext.BaseDirectory;
@@ -471,14 +474,12 @@ namespace BattleTests
                 string[] mine = text.Split('\n').Where(l => l.Contains("\"battle_word\"")).ToArray();
                 Check(mine.Length == 1 && mine[0].StartsWith("- When a lord of yours leads the army he meets in person,"), "battle-word.instructions: " + f + ": one line on the commander and the word (" + mine.Length + ")");
                 if (mine.Length != 1) continue;
+                Check(mine[0].TrimEnd() == TheLine, "battle-word.instructions: " + f + ": word for word the contract's line (" + (mine[0].TrimEnd() == TheLine ? "as it should be" : "it is another") + ")");
                 line ??= mine[0];
                 Check(mine[0] == line, "battle-word.instructions: " + f + ": in the same words as the others");
                 int at = text.IndexOf(mine[0], StringComparison.Ordinal), head = text.LastIndexOf("\n## ", at, StringComparison.Ordinal);
                 Check(head >= 0 && text.Substring(head + 1).StartsWith("## The human player"), "contract 8: " + f + ": in the part on me, which is left out where nobody plays in person");
             }
-            const string want =
-                "- When a lord of yours leads the army he meets in person, another agent, its commander, leads on the field. It reads your plan pages and your word for the battle, in any answer: `\"battle_word\": [{\"for\": \"lord_A\", \"say\": \"Take the bridge.\", \"until\": 48}]`. `for` is a lord, a castle, town, village or spot (battles within 6) or \"realm\"; a lord's word goes before a place's, that before the realm's. No battle against him has a retreat: each is fought to the end, and a word to draw off, or at what losses to, doesn't hold. An army that loses in the open is gone from the map, and its lords are caught or get away without a party. So is one that loses a storm, unless men of it never came in: with them the siege goes on. A word stands for `until` hours, else until you change it or send `\"end\": true`; a fight goes by the one in force at its start (plan/battle-words). Its report wakes you unless you won (intelligence/commander-reports).";
-            Check(line == want, "contract 8: word for word as agreed: no battle against me has a retreat, no word brings one, and what is left of an army that loses (" + (line == want ? "as it should be" : line ?? "no such line") + ")");
             Match advice = Regex.Match(line ?? "", @"\b(should|ought|better|best to|avoid|make sure|wise|advisable|consider)\b", RegexOptions.IgnoreCase);
             Check(line != null && !advice.Success, "battle-word.instructions: facts, and never when to use one (" + (advice.Success ? advice.Value : "no advice") + ")");
         }
