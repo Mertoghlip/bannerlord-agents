@@ -1879,6 +1879,11 @@
   "on": "2027-01-01",
   "text": "c0621147a85fea14"
  },
+ "battle-picture.crossing-late": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "e3df6215299b1cc0"
+ },
  "battle-picture.crossing-measured": {
   "by": "battle-agent",
   "on": "2027-01-01",
@@ -1914,6 +1919,11 @@
   "on": "2027-01-01",
   "text": "efeefc179bcab6a2"
  },
+ "battle-picture.crossing-search-short": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "b28577da64477197"
+ },
  "battle-picture.crossing-split": {
   "by": "battle-agent",
   "on": "2027-01-01",
@@ -1921,8 +1931,8 @@
  },
  "battle-picture.crossing-time": {
   "by": "battle-agent",
-  "on": "2027-01-01",
-  "text": "60551053396753e6"
+  "on": "2027-01-02",
+  "text": "8815a167ca996ebc"
  },
  "battle-picture.crossings-most": {
   "by": "battle-agent",
@@ -1958,6 +1968,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "3462092de7c110c7"
+ },
+ "battle-picture.full-machine": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "73cce8c9c1d04588"
  },
  "battle-picture.ground-apart": {
   "by": "battle-agent",
@@ -3086,8 +3101,8 @@
  },
  "battle-shaped.face-known": {
   "by": "battle-agent",
-  "on": "2026-12-27",
-  "text": "5e62c4ab0248a1a1"
+  "on": "2027-01-02",
+  "text": "3f73deee720efa3f"
  },
  "battle-shaped.face-line": {
   "by": "battle-agent",

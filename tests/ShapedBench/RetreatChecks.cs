@@ -77,7 +77,7 @@ namespace ShapedBench
             private void In(MissionBehavior b) => typeof(MissionBehavior).GetProperty(nameof(MissionBehavior.Mission)).SetValue(b, B.Mission);
             private static T Bare<T>() { object o = FormatterServices.GetUninitializedObject(typeof(T)); GC.SuppressFinalize(o); return (T)o; }
 
-            internal void Call(string method, params object[] with) => typeof(BattleAgent).GetMethod(method, Any).Invoke(Agent, with);
+            internal void Call(string method, params object[] with) => typeof(BattleAgent).GetMethods(Any).Single(m => m.Name == method && m.GetParameters().Length == with.Length).Invoke(Agent, with);
             /// <summary>
             /// A frame of the battle in the game's own order, which goes through its parts from the last to the first: the module's, then the switch for the reserve, then whoever brings men in,
             /// so what counts is whether they are switched on at its end. Before the result as Fight has it; once the battle is decided or the agent is out, nothing but its own frame.

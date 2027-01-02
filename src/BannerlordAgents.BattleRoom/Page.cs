@@ -27,6 +27,19 @@ namespace BannerlordAgents.BattleRoom
             public bool Picture;
             /// <summary>The last wake whose message stands in this conversation: places named up to then have been told. -1: every wake before this one.</summary>
             public int LastTold = -1;
+            /// <summary>What is known of the crossings as this message goes out, in words and picture alike; null: what the battle says.</summary>
+            public CrossingsNow Crossings;
+            /// <summary>An earlier message of this conversation told the ground without them, for the search wasn't over. And, set by composing: whether it is so after this one.</summary>
+            public bool Owed, Owes;
+
+            /// <summary>Before the ground is told, or not told again: null where nothing is to be said of crossings.</summary>
+            internal CrossingsNow Tells(Battle b, bool whole)
+            {
+                if (!whole && !Owed) return null;
+                Crossings ??= b.CrossingsNow();
+                Owes = Crossings.Searching;
+                return Crossings;
+            }
         }
 
         /// <summary>The names of the places that wakes up to this number brought.</summary>
@@ -71,7 +84,12 @@ namespace BannerlordAgents.BattleRoom
                 return sb.ToString();
             }
 
-            if (wake["moment"] is JObject moment) Field(sb, b, moment, x.Map, kind == "field" || kind == "fight" || x.First, kind == "field", PlacesTold(b, x.LastTold >= 0 ? Math.Min(x.LastTold, n - 1) : n - 1), Battle.SetsDown(wake));
+            x.Owes = x.Owed;
+            if (wake["moment"] is JObject moment)
+            {
+                bool all = kind == "field" || kind == "fight" || x.First;
+                Field(sb, b, moment, x.Map, all, kind == "field", PlacesTold(b, x.LastTold >= 0 ? Math.Min(x.LastTold, n - 1) : n - 1), Battle.SetsDown(wake), x.Tells(b, all));
+            }
             if (x.Picture) sb.Append("\nThe picture shows the same field from above; the numbers along its edges are the metres used here.\n");
             sb.Append('\n').Append(asks == "plan" && !Battle.SetsDown(wake)
                 ? "Asked: the plan. Nobody is set down in this battle: your men begin from where they stand now, and \"place\" can't be used. \"men\" and \"orders\" are carried out when the fight begins. Answer with one JSON object and nothing outside it, \"wake\": " + n + ".\n"
@@ -145,8 +163,8 @@ namespace BannerlordAgents.BattleRoom
         /// The field in words: both armies, the general, the men to come, a siege's things, the orders in force; with whole also the ground. told: the names of places that stand in an
         /// earlier message; without whole, those that aren't among them are told now. Null: nothing is new.
         /// </summary>
-        /// <remarks>zone: men can be set down in it now, so its corners are told.</remarks>
-        internal static void Field(StringBuilder sb, Battle b, JObject moment, FieldMap map, bool whole, bool placing, HashSet<string> told = null, bool zone = true)
+        /// <remarks>zone: men can be set down in it now, so its corners are told. crossings: told with the ground; without whole, they are news since an earlier message (null: there is none).</remarks>
+        internal static void Field(StringBuilder sb, Battle b, JObject moment, FieldMap map, bool whole, bool placing, HashSet<string> told = null, bool zone = true, CrossingsNow crossings = null)
         {
             var l = new Laid(b, moment, map);
             sb.Append("\nYOUR FORMATIONS\n");
@@ -171,7 +189,13 @@ namespace BannerlordAgents.BattleRoom
             if (Js.Pair(moment["new_men_at"]) is double[] arrive) sb.Append("Your new men arrive at ").Append(Js.At(arrive)).Append('\n');
 
             Things(sb, b, l.F, whole, told);
-            if (whole) GroundWords(sb, b, l.G, l.F, l.Edge, placing && zone);
+            if (whole) GroundWords(sb, b, l.G, l.F, l.Edge, placing && zone, crossings);
+            else if (crossings != null && !crossings.Searching)
+            {
+                sb.Append("\nCROSSINGS FOUND SINCE\n");
+                if (crossings.Found == null) sb.Append("None: the search for them failed, so they stay not known.\n");
+                else foreach (string line in Crossings.Lines(crossings.Found, l.F)) sb.Append(line).Append('\n');
+            }
 
             sb.Append("\nORDERS IN FORCE\n");
             if (l.Own.Count == 0) sb.Append("none\n");
@@ -373,7 +397,7 @@ namespace BannerlordAgents.BattleRoom
         }
 
         /// <summary>The ground in words: the edge, the zone, the heights, and the larger pieces of wood, water and ground nobody can cross.</summary>
-        internal static void GroundWords(StringBuilder sb, Battle b, Ground g, Frame f, List<double[]> edge, bool placing)
+        internal static void GroundWords(StringBuilder sb, Battle b, Ground g, Frame f, List<double[]> edge, bool placing, CrossingsNow now = null)
         {
             if (b.Ground == null) return;
             sb.Append("\nTHE GROUND\n");
@@ -385,7 +409,8 @@ namespace BannerlordAgents.BattleRoom
                 sb.Append(trouble.what == "map" ? "This field's files can't be used (" + trouble.why + "): no heights, woods or water are known, and find_spots and check_spot don't work here.\n"
                     : "This field's walking ground can't be read (" + trouble.why + "): find_spots and check_spot don't work here.\n");
             if (g == null) { sb.Append("Not known: the field's edge, heights, woods, water, " + (b.Siege ? "" : "crossings, ") + "where men can walk.\n"); return; }
-            FieldCrossings crossings = b.Siege || g.WaterKnown ? null : b.Crossings();
+            now = b.Siege || g.WaterKnown ? new CrossingsNow() : now ?? b.CrossingsNow();
+            FieldCrossings crossings = now.Found;
             var lay = new GroundPieces(g, f, edge, edge.Min(p => p[0]), edge.Min(p => p[1]), edge.Max(p => p[0]), edge.Max(p => p[1]));
             if (g.HeightKnown)
             {
@@ -412,9 +437,10 @@ namespace BannerlordAgents.BattleRoom
                 List<Patch> bridges = lay.Of((q, x, y) => q.Bridge(x, y), 0);
                 if (bridges.Count > 0) Pieces("Bridges", bridges, 4);
             }
-            else { not.Add("water"); if (!b.Siege && crossings == null) not.Add("crossings"); }
+            else { not.Add("water"); if (!b.Siege && crossings == null && !now.Searching) not.Add("crossings"); }
             if (g.WalkKnown) Pieces("Ground nobody can cross", lay.Of((q, x, y) => q.Blocked(x, y) && !(q.Water(x, y) > 0.3) && !q.Wall(x, y), 600), 8); else not.Add("where men can walk");
             if (crossings != null) foreach (string line in Crossings.Lines(crossings, f)) sb.Append(line).Append('\n');
+            if (now.Searching) sb.Append("Crossings, narrow ways with ground nobody can cross on both sides: not known yet. They are still being looked for, and the first message after they are found tells them.\n");
             if (not.Count > 0) sb.Append("Not known: ").Append(string.Join(", ", not)).Append(".\n");
         }
     }

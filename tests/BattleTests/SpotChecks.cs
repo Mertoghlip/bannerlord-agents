@@ -56,6 +56,8 @@ namespace BattleTests
             Program.Part("battle-spots.way-for-men: from where the way is looked for", WayForMen);
             Program.Part("contract: a breach's ground in a battle", BreachInBattle);
             Program.Part("battle-spots.told-sight: the answer's words", TheWords);
+            Program.Part("battle-spots.width-asked: the width asked for, and the ground's own", WidthAsked);
+            Program.Part("battle-picture.crossing-place: a crossing in a question for spots", AtACrossing);
             Program.Part("battle-spots.out-of-reach: told as such", OutOfReach);
             Program.Part("battle-spots.in-a-siege: told as such", InASiege);
             Program.Part("battle-spots.told-ground: what lies in front, and who has room", GroundInWords);
@@ -791,6 +793,87 @@ namespace BattleTests
             }
         }
 
+        /// <summary>Nine men asked for on four metres stand on four, whatever the ground is wide: so the answer says whose number that is, and how many metres of ground there are.</summary>
+        private static void WidthAsked()
+        {
+            const string Asked = @"Room for all 9 men in the 4 m of width you asked for; side by side the ground there is (?<wide>more than 200|\d+) m wide";
+            // a strip of ground round [20, -10], so wide across the way ahead and 60 m along it
+            FieldMap Strip(double wide)
+            {
+                using var d = new Desk(true);
+                double[] m = d.Map(20, -10);
+                double[] Corner(double ahead, double beside) => P(m[0] + ahead * d.Ax + beside * d.Ay, m[1] + ahead * d.Ay - beside * d.Ax, 0);
+                var g = new Mesh();
+                g.Face(Corner(-30, -wide / 2), Corner(30, -wide / 2), Corner(30, wide / 2), Corner(-30, wide / 2));
+                return new Land { Ground = g }.Read();
+            }
+            string Ask(FieldMap map, string tool, string place, string more)
+            {
+                using var d = new Desk(true, map: map);
+                return d.Ask(tool, "{" + place + ", \"see\": \"their infantry\", \"men\": 9" + more + "}");
+            }
+            foreach (double wide in new[] { 9.0, 17, 60 })
+            {
+                FieldMap strip = Strip(wide);
+                string across = Ask(strip, "check_spot", "\"at\": [20, -10], \"face\": [1, 0]", ", \"width\": 4"), along = Ask(strip, "check_spot", "\"at\": [20, -10], \"face\": [0, 1]", ", \"width\": 4");
+                double? Told(string text) { Match m = Regex.Match(text, Asked); return m.Success && m.Groups["wide"].Value != "more than 200" ? V(m.Groups["wide"]) : null; }
+                Check(Told(across) is double a && Math.Abs(a - wide) <= 2, "battle-spots.width-asked: nine men on the 4 m asked for, on a strip " + wide + " m wide: the answer says that 4 m were asked for, and how wide the ground is (" + Short(across) + ")");
+                Check(Told(along) is double b && Math.Abs(b - 60) <= 2, "contract battle-crossings 3: measured across the way the block faces: turned by a quarter they have the strip's 60 m side by side (" + Short(along) + ")");
+                string left = Ask(strip, "check_spot", "\"at\": [20, -10], \"face\": [1, 0]", "");
+                Check(!left.Contains("asked for") && !left.Contains("side by side the ground") && Regex.IsMatch(left, @"Room for all 9 men, \d+(\.\d+)? m wide"), "contract battle-crossings 3: without a width in the question the words are as they were (" + Short(left) + ")");
+                string found = Ask(strip, "find_spots", "\"around\": [20, -10], \"within\": 12", ", \"width\": 4");
+                Check(Regex.IsMatch(found, Asked), "battle-spots.width-asked: found spots say it as well (" + Short(found) + ")");
+            }
+            // open ground all round: the middle of a field 300 m wide
+            using (var d = new Desk(true))
+            {
+                double[] own = d.Own(160, 160);
+                string text = d.Ask("check_spot", "{\"at\": [" + Num(own[0]) + ", " + Num(own[1]) + "], \"face\": [1, 0], \"see\": \"their infantry\", \"men\": 9, \"width\": 4}");
+                Match m = Regex.Match(text, Asked);
+                Check(m.Success && m.Groups["wide"].Value == "more than 200", "contract battle-crossings 3: on open ground it is more than 200 m (" + Short(text) + ")");
+            }
+        }
+
+        /// <summary>A crossing and its ends can be named in a question for spots, as in an order.</summary>
+        private static void AtACrossing()
+        {
+            // a river from y = 160 to 192 across the map, with a bridge of 8 m from x = 160 to 168
+            var land = new Land { Walk = (x, y) => y < 160 || y > 192 || x > 160 && x < 168 };
+            string files = Path.Combine(_root, "crossing" + _folders++);
+            land.Write(files);
+            FieldMap map = land.Read();
+            double Off(JObject t, double x, double y) { double[] at = Js.Pair(t["at"]); return at == null ? 1000 : Far(at, x, y); }
+            foreach ((string name, double x, double y) in new[] { ("crossing 1", 164.0, 176.0), ("crossing 1, near end", 164, 160), ("Crossing 1, far end", 164, 192) })
+                using (var d = new Desk(true, map: map, files: files))
+                {
+                    string text = d.Ask("check_spot", "{\"at\": \"" + name + "\", \"see\": \"their infantry\", \"men\": 9, \"width\": 4}");
+                    JObject[] tries = d.Tried().SelectMany(Tries).ToArray();
+                    Check(tries.Length > 0 && tries.All(t => Off(t, x, y) <= 7), "battle-picture.crossing-place: \"" + name + "\" as the one place asked about: it is measured there (" + (tries.Length == 0 ? Short(text) : tries[0]["at"].ToString(Formatting.None)) + ", and it lies at [" + Num(x) + ", " + Num(y) + "])");
+                    d.Forget();
+                    text = d.Ask("find_spots", "{\"around\": \"" + name + "\", \"within\": 20, \"see\": \"their infantry\", \"men\": 4, \"width\": 4}");
+                    tries = d.Tried().SelectMany(Tries).ToArray();
+                    Check(tries.Length > 0 && tries.All(t => Off(t, x, y) <= 24), "battle-picture.crossing-place: and as the place to look around (" + tries.Length + " tried; " + Short(text) + ")");
+                    d.Forget();
+                    text = d.Ask("check_spot", "{\"at\": [30, -15], \"see\": \"" + name + "\", \"hidden_from\": \"" + name + "\", \"men\": 9}");
+                    JObject q = d.Tried().FirstOrDefault();
+                    double[] Seen(string part) => (q?[part] as JArray)?.OfType<JObject>().SelectMany(r => (r["points"] as JArray ?? new JArray()).OfType<JArray>()).Select(p => new[] { (double)p[0], (double)p[1] }).OrderBy(p => Far(p, x, y)).LastOrDefault();
+                    double[] see = Seen("see"), hide = Seen("hidden");
+                    Check(see != null && Far(see, x, y) <= 12 && hide != null && Far(hide, x, y) <= 12, "contract battle-crossings 3: and as what must be seen, and from where nobody may see (" + (see == null ? "no points to see" : Say(see)) + ", " + (hide == null ? "no points to hide from" : Say(hide)) + "; " + Short(text) + ")");
+                }
+            using (var d = new Desk(true, map: map, files: files))
+            {
+                string text = d.Ask("check_spot", "{\"at\": \"crossing 7\", \"see\": \"their infantry\", \"men\": 9}");
+                Check(text.Contains("there is nothing called \"crossing 7\" on this field.") && d.Tried().Count == 0, "contract battle-crossings 3: a number that isn't there is refused, as any other name is (" + Short(text) + ")");
+            }
+            // a field whose crossings aren't known
+            using (var d = new Desk(true, map: map))
+                foreach (string ask in new[] { "{\"at\": \"crossing 1\", \"see\": \"their infantry\", \"men\": 9}", "{\"at\": [30, -15], \"see\": \"crossing 1\", \"men\": 9}" })
+                {
+                    string text = d.Ask("check_spot", ask);
+                    Check(text.Contains("That can't be asked: the crossings of this field aren't known, so there is none called \"crossing 1\".") && d.Tried().Count == 0, "contract battle-crossings 3: where the crossings aren't known the answer says that, and not that there is none (" + Short(text) + ")");
+                }
+        }
+
         private static void OutOfReach()
         {
             const string ask = "{\"at\": [30, -15], \"see\": \"their infantry\", \"for\": \"archers\"}";
@@ -1145,6 +1228,8 @@ namespace BattleTests
             private readonly bool _fight;
             private readonly double _west;
             private readonly bool _siege;
+            /// <summary>The folder of the map's files, for what the battle itself reads out of them; null: it has none.</summary>
+            private readonly string _files;
             private readonly Func<JObject, string> _answer;
             private readonly Thread _module;
             private readonly JObject _moment;
@@ -1153,8 +1238,9 @@ namespace BattleTests
             private static FieldMap _flat;
 
             /// <summary>answer: what the game says instead of the usual; west: where the field ends on the map's left.</summary>
-            public Desk(bool fight, Func<JObject, string> answer = null, FieldMap map = null, bool noMap = false, double west = 10, bool siege = false)
+            public Desk(bool fight, Func<JObject, string> answer = null, FieldMap map = null, bool noMap = false, double west = 10, bool siege = false, string files = null)
             {
+                _files = files;
                 _answer = answer ?? Checked;
                 _map = noMap ? null : map ?? (_flat ??= new Land().Read());
                 _fight = fight;
@@ -1274,7 +1360,7 @@ namespace BattleTests
                 return new JObject
                 {
                     ["n"] = 1, ["kind"] = kind, ["about"] = new JObject { ["siege"] = _siege, ["campaign"] = "made up" }, ["frame"] = new JObject { ["x"] = X, ["y"] = Y, ["ax"] = Ax, ["ay"] = Ay },
-                    ["ground"] = new JObject { ["scene"] = "made_up", ["folder"] = null, ["edge"] = new JArray(_west, 10.0, 310.0, 10.0, 310.0, 310.0, _west, 310.0), ["siege"] = _siege, ["things"] = new JArray(new JObject { ["name"] = "the yard", ["kind"] = "place", ["x"] = yard[0], ["y"] = yard[1], ["z"] = 0.0 }) },
+                    ["ground"] = new JObject { ["scene"] = "made_up", ["folder"] = _files, ["edge"] = new JArray(_west, 10.0, 310.0, 10.0, 310.0, 310.0, _west, 310.0), ["siege"] = _siege, ["things"] = new JArray(new JObject { ["name"] = "the yard", ["kind"] = "place", ["x"] = yard[0], ["y"] = yard[1], ["z"] = 0.0 }) },
                     ["moment"] = moment
                 };
             }

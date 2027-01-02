@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using BannerlordAgents.Battle;
+using Newtonsoft.Json.Linq;
 
 namespace SmokeTest
 {
@@ -26,7 +27,7 @@ namespace SmokeTest
                     bench.WhoAttacks, bench.UnderWay, bench.Marching, bench.EnoughMen, bench.WhatItComesTo, bench.ComesToByChance,
                     bench.TheClock, bench.AttackSetsItBack, bench.MarchStopsIt, bench.RetreatStopsIt, bench.MyLosses, bench.NobodyThere, bench.NotKnown, bench.OtherNumbers, bench.IdleByChance,
                     bench.Asked, bench.Acts, bench.MayWait, bench.WaitsTooLong, bench.WaitsUsedUp, bench.MarchIsAWait, bench.ToAndFro, bench.ToldAgain, bench.HandsOver, bench.PutOff, bench.Closed, bench.Quiet, bench.Unasked, bench.Unheard, bench.WithoutRetreat,
-                    bench.NoWaits, bench.AskedByChance, bench.TheBridge, bench.TheAnswer, bench.WhatItIsTold, bench.TheSettings
+                    bench.NoWaits, bench.AskedByChance, bench.TheBridge, bench.AsItComes, bench.TheAnswer, bench.WhatItIsTold, bench.TheSettings
                 })
                 {
                     try { part(); }
@@ -143,7 +144,7 @@ namespace SmokeTest
 
             public void TheClock()
             {
-                var i = new BattleIdle();
+                var i = new BattleIdle(180);
                 Check(See(i, 40) == BattleStanding.Stands && i.For == 0, "contract 2: the clock begins with the first look, whatever the time is (" + i.Stand + ", " + N(i.For) + " s)");
                 BattleStanding s = Stands(i, 40, 219.5);
                 Check(s == BattleStanding.Stands && About(i.For, 179.5), "battle-attack.idle-after: it stands for just under three minutes: not idle yet (" + s + ", " + N(i.For) + " s)");
@@ -155,7 +156,7 @@ namespace SmokeTest
 
             public void AttackSetsItBack()
             {
-                var i = new BattleIdle();
+                var i = new BattleIdle(180);
                 See(i, 0); Stands(i, 0, 300);
                 BattleStanding s = See(i, 300.5, attack: 250);
                 Check(s == BattleStanding.Fights && i.For == 0, "battle-attack.idle: a quarter of its men attack: it fights, and the time begins anew (" + s + ", " + N(i.For) + " s)");
@@ -169,7 +170,7 @@ namespace SmokeTest
 
             public void MarchStopsIt()
             {
-                var i = new BattleIdle();
+                var i = new BattleIdle(180);
                 See(i, 0); Stands(i, 0, 120);
                 BattleStanding s = Stands(i, 120, 220, march: 250);
                 Check(s == BattleStanding.Moves && About(i.For, 120), "battle-attack.idle: it stood for two minutes and marches nearer for a hundred seconds: the time stands still, it isn't set back (" + s + ", " + N(i.For) + " s)");
@@ -191,7 +192,7 @@ namespace SmokeTest
 
             public void RetreatStopsIt()
             {
-                var i = new BattleIdle();
+                var i = new BattleIdle(180);
                 See(i, 0); Stands(i, 0, 200);
                 BattleStanding s = Stands(i, 200, 300, retreat: 750);
                 Check(s == BattleStanding.Moves && About(i.For, 200), "battle-attack.no-asking: three quarters of its men are on a retreat: nothing is to be asked of it, and the time stands still (" + s + ", " + N(i.For) + " s)");
@@ -202,7 +203,7 @@ namespace SmokeTest
             public void MyLosses()
             {
                 // two percent of my 3,000 are 60
-                var i = new BattleIdle();
+                var i = new BattleIdle(180);
                 See(i, 0); Stands(i, 0, 170);
                 BattleStanding s = Stands(i, 170, 250, lost: 60);
                 Check(s == BattleStanding.Fights && About(i.For, 250), "battle-attack.idle-losses: it stands and shoots, and 60 of my 3,000 are lost within three minutes: it isn't idle, though no attack is under way, and the time runs on (" + s + ", " + N(i.For) + " s)");
@@ -210,19 +211,19 @@ namespace SmokeTest
                 Check(s == BattleStanding.Fights, "battle-attack.idle-losses: that holds as long as they fell within the last three minutes (" + s + ")");
                 s = Stands(i, 340, 355, lost: 60);
                 Check(s == BattleStanding.Idle, "battle-attack.idle-losses: after that it is idle at once (" + s + ", " + N(i.For) + " s)");
-                i = new BattleIdle();
+                i = new BattleIdle(180);
                 See(i, 0);
                 s = Stands(i, 0, 250, lost: 59);
                 Check(s == BattleStanding.Idle, "battle-attack.idle-losses: 59 are too few (" + s + ")");
                 // slowly: many in all, few in any three minutes
-                i = new BattleIdle(); s = BattleStanding.Stands;
+                i = new BattleIdle(180); s = BattleStanding.Stands;
                 for (double t = 0; t <= 1200; t += 0.5) s = See(i, t, lost: (int)(t / 6));
                 Check(s == BattleStanding.Idle, "battle-attack.idle-losses: 200 of mine fell in twenty minutes, but never more than 31 in three: it is idle (" + s + ")");
             }
 
             public void NobodyThere()
             {
-                var i = new BattleIdle();
+                var i = new BattleIdle(180);
                 See(i, 0); Stands(i, 0, 300);
                 BattleStanding s = See(i, 300.5, men: 0);
                 Check(s == BattleStanding.Stands && i.For == 0, "battle-attack.no-asking: nobody of its men is on the field: it isn't idle, and the clock begins anew (" + s + ", " + N(i.For) + " s)");
@@ -236,7 +237,7 @@ namespace SmokeTest
             {
                 foreach (var (what, mine, lost) in new[] { ("my losses aren't known", Mine, -1), ("nor how many men I have", -1, -1), ("I have none", 0, 0), ("nor how many men I have, but my losses are", -1, 500) })
                 {
-                    var i = new BattleIdle(); BattleStanding s = BattleStanding.Fights;
+                    var i = new BattleIdle(180); BattleStanding s = BattleStanding.Fights;
                     for (double t = 0; t <= 181; t += 0.5) s = See(i, t, lost: lost, mine: mine);
                     Check(s == BattleStanding.Idle, "contract 2: " + what + ": only the clock counts (" + s + ")");
                 }
@@ -301,7 +302,7 @@ namespace SmokeTest
             private static BattleWaits W(double seconds = 120, string what = "the new men") => new BattleWaits { For = what, Seconds = seconds };
             /// <summary>The first cause between two times, looked for twice a second, and when it came.</summary>
             private static (string Cause, double At) Next(BattleAsking a, double from, double to, BattleStanding s = BattleStanding.Idle) { for (double t = from; t <= to + 1e-9; t += 0.5) if (Look(a, t, s) is string c) return (c, t); return (null, -1); }
-            private static BattleAsking New(bool retreat = true) => new BattleAsking(retreat);
+            private static BattleAsking New(bool retreat = true) => new BattleAsking(retreat, 180, 2);   // three minutes and two waits, as it was until Jan 1, 2027: what follows is worked out with these
             /// <summary>One that has been asked at 200 s.</summary>
             private static BattleAsking Asking(bool retreat = true) { BattleAsking a = New(retreat); Look(a, 200); return a; }
 
@@ -693,7 +694,30 @@ namespace SmokeTest
                     if (asked < 0) asked = t;
                     if (asks.Answered(t + 0.1, BattleActs.Neither, new BattleWaits { For = "them to climb up", Seconds = 180 }, true) == BattleAsked.HandOver) over = t;
                 }
-                Check(asked >= 355 && asked <= 365 && over > 0 && over <= 180 + 180 + 2 * 180 + 60 + 5, "battle-attack.or-retreat: my battle at the bridge once more: thrown back after three minutes, it is asked three minutes later, may wait twice, and can't stand behind its crest for good (asked after " + N(asked) + " s, " + questions + " questions, the game's AI after " + N(over) + " s)");
+                Check(asked >= 235 && asked <= 245 && over > 0 && over <= 180 + 60 + 60 + 60 + 5, "battle-attack.or-retreat: my battle at the bridge once more, with the numbers as they come: thrown back after three minutes, it is asked a minute later, may wait once, and can't stand behind its crest for good (asked after " + N(asked) + " s, " + questions + " questions, the game's AI after " + N(over) + " s)");
+            }
+
+            /// <summary>The numbers as they come, since Jan 1, 2027: a minute, one wait, a minute. The same wherever they stand.</summary>
+            public void AsItComes()
+            {
+                var i = new BattleIdle();
+                See(i, 10);
+                BattleStanding before = Stands(i, 10, 69.5), after = Stands(i, 69.5, 70);
+                Check(before == BattleStanding.Stands && after == BattleStanding.Idle, "battle-attack.idle-after: as it comes it is idle with the first minute without an attack, and not before (" + before + ", " + after + ")");
+                var a = new BattleAsking(true);
+                string cause = a.Look(60, BattleStanding.Idle, false, 60);
+                Check(cause == "you are the attacker, and for 60 s there was no attack: attack, or retreat", "contract battle-attack 3: and it is asked, with that number (" + Q(cause) + ")");
+                BattleAsked got = a.Answered(65, BattleActs.Neither, new BattleWaits { For = "the new men", Seconds = 120 }, true);
+                Check(got == BattleAsked.Waits && a.Told == "you may wait 60 s at most: you are asked again then" && a.Waited == 1, "battle-attack.wait-most: as it comes a wait lasts a minute at most (" + got + ", " + Q(a.Told) + ")");
+                string again = null; double at = -1;
+                for (double t = 65.5; t < 300 && again == null; t += 0.5) { again = a.Look(t, BattleStanding.Idle, false, t); at = t; }
+                Check(again != null && About(at, 125), "battle-attack.may-wait: and then it is asked again (" + N(at) + " s, " + Q(again) + ")");
+                got = a.Answered(at + 1, BattleActs.Neither, new BattleWaits { For = "the new men", Seconds = 30 }, true);
+                Check(got == BattleAsked.ToldAgain && a.Waited == 1, "battle-attack.waits-most: as it comes there is one wait between two attacks; a second isn't allowed (" + got + ", " + a.Waited + ")");
+                JObject n = JObject.FromObject(new BattleAbout { Attack = new BattleAttackNumbers() })["attack"] as JObject;
+                var want = new Dictionary<string, double> { ["idle_after"] = 60, ["idle_losses"] = 2, ["enough_men"] = 25, ["retreat_men"] = 75, ["nearer"] = 20, ["wait_most"] = 60, ["waits_most"] = 1, ["asks_again"] = 60 };
+                string[] others = want.Where(w => n?[w.Key] == null || (double)n[w.Key] != w.Value).Select(w => w.Key + " " + (n?[w.Key] ?? "missing")).ToArray();
+                Check(others.Length == 0, "contract battle-attack 6: the numbers the battle room is told are the same as they come (" + (others.Length == 0 ? "all eight" : string.Join(", ", others)) + ")");
             }
 
             // ---------- 4. the answer ----------
@@ -774,12 +798,13 @@ namespace SmokeTest
 
             public void TheSettings()
             {
-                foreach (var (key, stands, low, high) in new[] { ("battle_attack_idle", 180, 60, 900), ("battle_attack_losses", 2, 1, 20), ("battle_attack_wait", 180, 30, 600), ("battle_attack_waits", 2, 0, 10), ("battle_retreat_rest", 12, 0, 72) })
+                foreach (var (key, stands, low, high) in new[] { ("battle_attack_idle", 60, 60, 900), ("battle_attack_losses", 2, 1, 20), ("battle_attack_wait", 60, 30, 600), ("battle_attack_waits", 1, 0, 10), ("battle_retreat_rest", 12, 0, 72) })
                 {
                     string rule = key == "battle_retreat_rest" ? "battle-retreat.rest" : "contract battle-attack 6";
                     bool Has(string got, double want) => got == N(want) || key.EndsWith("losses") && got == N(want / 100);
                     string lowest = Changed(key + " = " + low), highest = Changed(key + " = " + high), same = Changed(key + " = " + stands);
-                    Check(Has(lowest, low) && Has(highest, high) && same == "nothing", rule + ": " + key + " can be set from " + low + " to " + high + ", and is " + stands + " as it comes (" + lowest + "; " + highest + "; at " + stands + " " + same + " changes)");
+                    bool least = low == stands ? lowest == "nothing" : Has(lowest, low);   // the lowest is what it is as it comes: then nothing changes
+                    Check(least && Has(highest, high) && same == "nothing", rule + ": " + key + " can be set from " + low + " to " + high + ", and is " + stands + " as it comes (" + lowest + "; " + highest + "; at " + stands + " " + same + " changes)");
                     string under = Changed(key + " = " + (low - 1)), over = Changed(key + " = " + (high + 1));
                     Check((Has(under, low) || under == "nothing") && (Has(over, high) || over == "nothing"), rule + ": " + key + ": nothing beyond that is taken (" + under + "; " + over + ")");
                 }
