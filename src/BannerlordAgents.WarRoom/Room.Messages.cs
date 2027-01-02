@@ -31,7 +31,7 @@ namespace BannerlordAgents.WarRoom
         internal void WatchPokes()
         {
             _sinceShownThrough = Math.Max(_sinceShownThrough, _lastAnswered);
-            _pokeWatch ??= new Timer(_ => { try { NotePoke(ReadMeta(-1)); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is InvalidOperationException) { } }, null, 0, 300);
+            _pokeWatch ??= new Timer(_ => { try { NotePoke(ReadMeta(-1)); } catch (Exception) { } }, null, 0, 300);   // looked at again a moment later; an error on a timer's thread would end the program
         }
 
         /// <summary>One poke's big news, kept by its number (the watcher, and every message that reads a poke).</summary>

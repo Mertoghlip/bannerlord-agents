@@ -373,7 +373,8 @@ namespace BannerlordAgents.WarRoom
                     }
                     if (asked) steps++;
                 }
-                catch (JsonException) { }
+                // a line that is no JSON, one with the same name twice, or one in another shape than expected: it counts for nothing, and the answer it came with still goes out
+                catch (Exception e) when (e is JsonException || e is ArgumentException || e is InvalidOperationException || e is FormatException) { }
             }
             foreach (string p in read.Distinct()) MarkRead(p);
             return (read.Count, steps, opens, read.Distinct().ToList());

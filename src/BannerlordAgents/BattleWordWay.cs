@@ -43,6 +43,34 @@ namespace BannerlordAgents
             return c == null ? null : Lord(id, c.Name);
         }
 
+        // ---------- who is under orders against me (battle-word.moves-nobody, named-lords) ----------
+
+        /// <summary>Orders that leave the one their lord holds in force.</summary>
+        private static readonly HashSet<string> Beside = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "adjust", "add", "wages", "boost", "gift", "grain" };
+
+        /// <summary>
+        /// The lords of this agent's realm whose orders lead them at me on its newest hour, but for those who get another order in the same answer (orders: that answer's) or have one waiting for the
+        /// clock: once an army has reached me the clock stands still, and the agent would read that they still attack, though it has called them off. Empty before the realm's first hour. him: my name. Helper.
+        /// </summary>
+        internal static List<BattleWordOrder> UnderOrders(RealmAgent a, IEnumerable<AgentChannel.AgentOrder> orders, out string him)
+        {
+            him = null;
+            Snapshot s = a?.Latest;
+            if (s?.Watched == null || s.WatchedSees == null || !s.HumanPlays) return new List<BattleWordOrder>();
+            try
+            {
+                IEnumerable<AgentChannel.AgentOrder> waiting = Background.ToMain.OfAgents().OfType<AgentChannel.AgentOrder>().Where(o => o.Realm == null || o.Realm == a.Realm);
+                var anew = new HashSet<string>((orders ?? Enumerable.Empty<AgentChannel.AgentOrder>()).Concat(waiting).Where(o => o.Unread == null && o.Lord != null && !Beside.Contains((o.Do ?? "").Trim()))
+                                                .Select(o => o.Lord.Trim().Trim('[', ']').Trim()), StringComparer.OrdinalIgnoreCase);
+                return Runner.AgainstHim(s, anew, out him);
+            }
+            catch (Exception e)
+            {
+                Diag.Error("working out the receipt of an answer", e);   // the word stands all the same; nothing on the screen says that there is one (battle-word.not-for-me)
+                return new List<BattleWordOrder>();
+            }
+        }
+
         // ---------- a save and a load ----------
 
         /// <summary>The words of the save just loaded, until the helper has put them into the realms' books: which game they belong to, its campaign, and the field of the save's file (null: none).</summary>

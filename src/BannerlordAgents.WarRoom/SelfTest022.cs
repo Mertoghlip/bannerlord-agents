@@ -430,6 +430,14 @@ namespace BannerlordAgents.WarRoom
             Check(reads.reads == 3 && reads.opens == 1 && reads.steps == 1 && reads.pages.Contains("orders/camp_strike") && reads.pages.Contains("lords/index") && r1.Reads.reads == 4 && r1.Reads.pages.Count == 4,
                   "item 39: every page an open names counts as read and is listed with its call, and a retry's reads join its call's: " + string.Join(", ", reads.pages));
 
+            // Jan 1, 2027 (memory.goes-on): a line with the same name twice, or in another shape, counts for nothing and the others count
+            string odd = "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"Read\",\"input\":{\"file_path\":\"a\",\"file_path\":\"b\"}}]}}\n"
+                         + "{\"type\":\"assistant\",\"message\":\"tool_use\"}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":7,\"input\":\"x\"}]},\"n\":\"tool_use\"}\n{\"type\":\"assistant\" \"tool_use\"\n";
+            string broke = null;
+            (int reads, int steps, int opens, List<string> pages) past = default;
+            try { past = shelf.TrackReads(odd + raw); } catch (Exception e) { broke = e.GetType().Name; }
+            Check(broke == null && past.reads == 3 && past.opens == 1, "goes on: lines of a call's record that can't be read count for nothing, and the rest of it counts (" + (broke ?? past.reads + " reads") + ")");
+
             // item 34: a look-up of a lord who only marches on another lord's line does not return that lord's page
             string bookFile = Path.Combine(channel, "book.json");
             File.WriteAllText(bookFile, new JsonObject

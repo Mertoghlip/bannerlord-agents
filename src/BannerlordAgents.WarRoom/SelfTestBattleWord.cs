@@ -85,6 +85,8 @@ namespace BannerlordAgents.WarRoom
             string Line(string text) { int i = text.IndexOf("## The human player\n", StringComparison.Ordinal), j = text.IndexOf("\n## ", i + 5, StringComparison.Ordinal); return text.Substring(i, j - i).TrimEnd().Split('\n').Last(); }
             Check(Line(facts) == Line(doctrine) && Line(facts).Contains("`\"battle_word\": [{\"for\": \"lord_A\"") && Line(facts).Contains("(plan/battle-words)") && Line(File.ReadAllText(Path.Combine(agent, layers[0])).Replace("\r", "")) == Line(facts),
                   "battle-word: both sets of instructions say the same of the commander and its word, as the last point on the human player: " + Line(facts));
+            Check(new[] { facts, doctrine }.All(t => t.Contains("No battle against him has a retreat: each is fought to the end") && !t.Contains("It can retreat only as the attacker") && !t.Contains("at_all_costs") && !t.Contains("losses_men")),
+                  "reports.to-the-end: both sets of instructions say that no battle against the human player has a retreat, and nothing of a retreat or of losses in a word as they did before");
             Check(new[] { facts, doctrine }.All(t => t.Contains("(once for each battle; where your commander led it: The human player);") && Room.NoHumanPlayer(t) is string n && !n.Contains("battle_word") && !n.Contains("commander led it") && n.Contains("were taken (once for each battle);")),
                   "battle-word: where nobody plays in person they say none of it");
         }

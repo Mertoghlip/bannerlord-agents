@@ -84,6 +84,8 @@ namespace BannerlordAgents.Battle
             public bool Handful;
             /// <summary>Told to stop, it stands on along its line, whoever gave it that line (battle-shaped.ends).</summary>
             public bool Lined;
+            /// <summary>Falling back, it has come to the field's edge and was halted there (StopAtTheEdge).</summary>
+            public bool AtEdge;
             /// <summary>Men came into an empty formation by themselves, and the agent doesn't know of it yet: neither a wake nor a look of its own has shown it.</summary>
             public bool New;
         }
@@ -263,6 +265,7 @@ namespace BannerlordAgents.Battle
         /// </summary>
         internal void Watch(Func<BattleMoment> now, BattleGround ground, bool look)
         {
+            StopAtTheEdge();
             if (!Leads || Busy || Book != null) return;
             bool sweep = _sweep;
             _sweep = false;
@@ -461,6 +464,8 @@ namespace BannerlordAgents.Battle
                     return !_field.Lives(h.Whom) || h.Whom.IsRunningAway ? o.Whom + (BattleText.Same(o.Whom, "general") ? " has fallen or left the field" : " has lost its captain") : null;
                 case "charge" when Castle != null && Castle.ChargeOpensGates(f):
                     return "too few of theirs are inside, and on a charge the men would open your own gates";
+                case "fall back":
+                    return h.AtEdge ? AtTheEdge : null;
                 case "strike":
                     // the game itself ends it only then; any other change is somebody else's
                     return h.Entity?.GetFirstScriptOfType<UsableMachine>()?.IsDestroyed != false ? o.Thing + " is destroyed or gone" : null;
@@ -663,7 +668,8 @@ namespace BannerlordAgents.Battle
         }
 
         /// <summary>Why the agent's army has no "retreat" in this battle (battle-retreat.none-there); null when it may retreat. My lieutenant's men always may.</summary>
-        private string NoRetreat => Book != null ? null : (Castle != null ? BattleRetreat.Not(BattleKinds.Storm, Castle.Storms ? "attacker" : "defender", true) : BattleRetreat.Not(About?.Kind, About?.Side, false, About?.OpenRetreat != false)) ?? AtAllCosts;
+        private string NoRetreat => Book != null ? null : ByBattle ?? AtAllCosts;
+        private string ByBattle => Castle != null ? BattleRetreat.Not(BattleKinds.Storm, Castle.Storms ? "attacker" : "defender", true) : BattleRetreat.Not(About?.Kind, About?.Side, false, About?.OpenRetreat == true);
 
         /// <summary>BattleWord.NoRetreat once the fight has begun under a word that says "at all costs"; else null. Where the battle allows no retreat its own reason goes before it.</summary>
         internal string AtAllCosts;
@@ -687,6 +693,7 @@ namespace BannerlordAgents.Battle
         /// <summary>What an order comes to in the game: its movement, place, target and man. Null, or why it can't be given.</summary>
         private string Ways(BattleOrder o, Formation f, Held h)
         {
+            h.AtEdge = false;
             switch (o.Do)
             {
                 case "hold side":
@@ -741,6 +748,7 @@ namespace BannerlordAgents.Battle
                 default: return "\"" + o.Do + "\" is not possible here";
             }
             if (o.Target != null && (h.Target = _field.TheirsBy(o.Target)) == null) return "there is no formation of theirs called \"" + o.Target + "\"";
+            if (h.Move == MovementOrder.MovementOrderEnum.FallBack && NearTheEdge(f, h.Target)) return NoWayBack;
             return null;
         }
 

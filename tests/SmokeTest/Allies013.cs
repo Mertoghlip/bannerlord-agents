@@ -92,6 +92,15 @@ namespace SmokeTest
             Check(Allies.AllPlans().Count == 1 && Allies.AllPlans()[0].State == "under way" && Allies.AllLetters().Count == 3,
                   "a new load of the same game reads its letters and plans back, as they stood");
 
+            // what stands in a letter or a plan is known to both realms, and to no other (reports.both-know, Jan 1, 2027)
+            Brain.OnHour(World(70003));
+            Send("orcs", "{\"to\": \"dg\", \"text\": \"Mind [lord_hidden].\", \"plan\": {\"what\": \"siege\", \"where\": \"Far Keep [castle_far]\", \"when\": \"Summer 20\", \"parts\": {\"orcs\": \"from [town_farther]\", \"dg\": \"the gate\"}}}", out string st6);
+            Snapshot s3 = World(70004);
+            HashSet<string> Knows(string realm) => new HashSet<string>(Brain.Known(s3, realm, s3.WatchedSees, new Brain.Memory(), null));
+            string[] shared = { "lord_hidden", "castle_far", "town_farther" };
+            Check(st6 == "sent" && shared.All(Knows("orcs").Contains) && shared.All(Knows("dg").Contains) && !shared.Any(Knows("rohan").Contains),
+                  "reports.both-know: names in a letter and a joint plan raise no alarm for the two realms, and still do for a third");
+
             Settings.AgentDirs.Remove("dg");
             Settings.Agent = "shadow";
             Settings.AgentDir = agentDir;

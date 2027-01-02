@@ -44,6 +44,7 @@ namespace SmokeTest
         private sealed class BattleWordBench
         {
             private const double Now = 2192540.4;
+            private const string NotHeld = ", which doesn't hold: no battle against him has a retreat", CostsNothing = "at all costs, which changes nothing: no battle against him has a retreat", ToldCosts = "It says to win at all costs. That changes nothing: there is no \"retreat\" in this battle.", TextDoesntHold = "There is no \"retreat\" in this battle: should the text tell you to draw off the field, that doesn't hold.";
             private const string Load = "20261230-205811-112", Camp = "Ah2auppicLLJ", Khamul = "Khamûl [lord_3_1]", Whole = "the whole realm";
             private static string Q(string s) => s == null ? "nothing" : "\"" + s + "\"";
 
@@ -76,19 +77,19 @@ namespace SmokeTest
             {
                 var b = new BattleWordBook();
                 BattleWordBook.Taken t = Take(b, Bridge);
-                Check(Is(t, Khamul, "kept", "\"Take the bridge.\"; retreat once 3,000 men or 40 percent are lost; until " + In(Now + 48)), "battle-word.answered: a word for a lord with all its parts: it is kept, and the answer says what stands now (" + Say(t) + ")");
+                Check(Is(t, Khamul, "kept", "\"Take the bridge.\"; retreat once 3,000 men or 40 percent are lost" + NotHeld + "; until " + In(Now + 48)), "battle-word.answered: a word for a lord with all its parts: it is kept, and the answer says what stands now (" + Say(t) + ")");
                 BattleWord w = b.Standing(Now).SingleOrDefault();
                 Check(w != null && w.For == "lord_3_1" && w.Kind == "lord" && w.Name == "Khamûl" && w.Say == "Take the bridge." && w.LossesMen == 3000 && w.LossesPercent == 40 && !w.AtAllCosts && Math.Abs(w.Until.Value - Now - 48) < 1e-6, "battle-word.word: it stands with all it says (" + Shows(w) + ")");
                 Check(w != null && Math.Abs(w.Hours - Now) < 1e-6 && w.Load == Load && w.Campaign == Camp && w.Poke == 12, "contract 4: and with when it was given, in which load of which campaign, in the answer to which wake");
                 foreach (var (what, json, reason) in new[]
                 {
                     ("free text alone", "{'for': 'realm', 'say': 'Hold back.'}", "\"Hold back.\"; until you change or end it"),
-                    ("a number of men alone", "{'for': 'realm', 'losses_men': 1}", "retreat once 1 men are lost; until you change or end it"),
-                    ("three thousand men alone", "{'for': 'realm', 'losses_men': 3000}", "retreat once 3,000 men are lost; until you change or end it"),
-                    ("a share alone", "{'for': 'realm', 'losses_percent': 40}", "retreat once 40 percent of the men are lost; until you change or end it"),
-                    ("at all costs alone", "{'for': 'realm', 'at_all_costs': true}", "at all costs, no retreat; until you change or end it"),
-                    ("at all costs with a text", "{'for': 'realm', 'say': 'Take it.', 'at_all_costs': true, 'until': 1}", "\"Take it.\"; at all costs, no retreat; until " + In(Now + 1)),
-                    ("not at all costs, with losses", "{'for': 'realm', 'at_all_costs': false, 'losses_men': 20}", "retreat once 20 men are lost; until you change or end it")
+                    ("a number of men alone", "{'for': 'realm', 'losses_men': 1}", "retreat once 1 men are lost" + NotHeld + "; until you change or end it"),
+                    ("three thousand men alone", "{'for': 'realm', 'losses_men': 3000}", "retreat once 3,000 men are lost" + NotHeld + "; until you change or end it"),
+                    ("a share alone", "{'for': 'realm', 'losses_percent': 40}", "retreat once 40 percent of the men are lost" + NotHeld + "; until you change or end it"),
+                    ("at all costs alone", "{'for': 'realm', 'at_all_costs': true}", CostsNothing + "; until you change or end it"),
+                    ("at all costs with a text", "{'for': 'realm', 'say': 'Take it.', 'at_all_costs': true, 'until': 1}", "\"Take it.\"; " + CostsNothing + "; until " + In(Now + 1)),
+                    ("not at all costs, with losses", "{'for': 'realm', 'at_all_costs': false, 'losses_men': 20}", "retreat once 20 men are lost" + NotHeld + "; until you change or end it")
                 })
                 {
                     var c = new BattleWordBook();
@@ -122,7 +123,7 @@ namespace SmokeTest
                 Take(b, Bridge);
                 BattleWordBook.Taken t = Take(b, "{'for': '[p_3_1]', 'at_all_costs': true}", Now + 5, 13);
                 BattleWord w = b.Standing(Now + 5).SingleOrDefault();
-                Check(Is(t, Khamul, "changed", "at all costs, no retreat; until you change or end it"), "battle-word.stands: a second word for the same lord, named by his party: it is changed (" + Say(t) + ")");
+                Check(Is(t, Khamul, "changed", CostsNothing + "; until you change or end it"), "battle-word.stands: a second word for the same lord, named by his party: it is changed (" + Say(t) + ")");
                 Check(w != null && w.Say == null && w.LossesMen == null && w.LossesPercent == null && w.Until == null && w.AtAllCosts && w.Poke == 13, "battle-word.stands: all of the old one is gone, its text, its losses and its time (" + Shows(b, Now + 5) + ")");
                 Take(b, "{'for': 'town_V2', 'say': 'Go.'}");
                 Take(b, "{'for': 'realm', 'say': 'Stay.'}");
@@ -248,7 +249,7 @@ namespace SmokeTest
                     string say = b.Standing(Now).SingleOrDefault()?.Say;
                     Check(t?.Status == "kept" && say == stays + Cut && say.Length <= 1000, "battle-word.limits: " + what + ": it stands, cut at a space, with its mark behind it (" + t?.Status + ", " + say?.Length + " characters, ends with " + Q(say?.Substring(Math.Max(0, say.Length - 30))) + ")");
                     Check(b.Standing(Now).SingleOrDefault()?.LossesMen == 20, "battle-word.limits: " + what + ": the rest of the word holds");
-                    string want = Q(stays + Cut) + "; retreat once 20 men are lost; until you change or end it. " + WasCut(text.Length);
+                    string want = Q(stays + Cut) + "; retreat once 20 men are lost" + NotHeld + "; until you change or end it. " + WasCut(text.Length);
                     Check((t?.Reason ?? "").TrimEnd('.') == want, "battle-word.limits: " + what + ": the answer says that it was cut, how long it was and how long one may be, right after what stands (" + (t?.Reason == null ? "nothing" : "..." + t.Reason.Substring(Math.Max(0, t.Reason.Length - 230))) + ")");
                 }
                 // how long it is counts as it is taken: line breaks as spaces, the ends trimmed
@@ -435,7 +436,7 @@ namespace SmokeTest
                 Take(b, "{'for': 'realm', 'at_all_costs': true}", Now - 53, 9);
                 Take(b, Bridge, Now, 12);
                 string page = (b.Page(Now) ?? "").Replace("\r", "").TrimEnd();
-                string want = "YOUR WORDS TO THE COMMANDER WHO LEADS YOUR ARMIES AGAINST THE HUMAN PLAYER (2 of 12)\n- Khamûl [lord_3_1]: \"Take the bridge.\"; retreat once 3,000 men or 40 percent are lost; until " + In(Now + 48) + ". Given " + In(Now) + ".\n- the whole realm: at all costs, no retreat; until you change or end it. Given " + In(Now - 53) + ".";
+                string want = "YOUR WORDS TO THE COMMANDER WHO LEADS YOUR ARMIES AGAINST THE HUMAN PLAYER (2 of 12)\n- Khamûl [lord_3_1]: \"Take the bridge.\"; retreat once 3,000 men or 40 percent are lost" + NotHeld + "; until " + In(Now + 48) + ". Given " + In(Now) + ".\n- the whole realm: " + CostsNothing + "; until you change or end it. Given " + In(Now - 53) + ".";
                 Check(page == want, "battle-word.page: the words in force, each with whom it is for, when it was given and how long it holds (" + page.Replace("\n", " / ") + ")");
                 Take(b, "{'for': 'town_V2', 'say': 'B.'}", Now - 1); Take(b, "{'for': 'lord_3_2', 'say': 'A.'}", Now - 4); Take(b, "{'for': 'castle_B', 'say': 'C.', 'until': 3}", Now - 9);
                 string[] heads = (b.Page(Now - 8) ?? "").Replace("\r", "").Split('\n').Where(l => l.StartsWith("- ")).Select(l => l.Split(':')[0]).ToArray();
@@ -513,6 +514,16 @@ namespace SmokeTest
                 Reads("battle-word.losses", "both", BattleWord.Told(W("realm", "realm", null, men: 3000, percent: 12.5), true, Names), head, "You are to retreat once 3000 of your men or 12.5 percent of them all are lost, whichever comes first." + AllMen + Are, Binds);
                 foreach (var (w, s) in new[] { (W("realm", "realm", null, men: 3000), "3000 men"), (W("realm", "realm", null, percent: 40), "40 percent"), (W("realm", "realm", null, men: 3000, percent: 40), "3000 men or 40 percent") })
                     Reads("battle-word.no-retreat-there", "losses where the battle allows no retreat", BattleWord.Told(w, false, Names), head, "It names losses at which to retreat (" + s + "), but in this battle there is no \"retreat\", so that doesn't hold.", Binds);
+                // 0.45.1: a text can say it too
+                Reads("battle-word.no-retreat-there", "a text, where the battle allows no retreat", BattleWord.Told(W("realm", "realm", "Draw off when it gets hard."), false, Names), "For the whole realm, given " + In(Now) + ": \"Draw off when it gets hard.\"", TextDoesntHold, Binds);
+                Reads("battle-word.no-retreat-there", "a text that says nothing of a retreat: the same, nobody reads its meaning", BattleWord.Told(W("lord_3_1", "lord", "Take [castle_B] first.", name: "Khamûl"), false, Names), "For every army that Khamûl leads, given " + In(Now) + ": \"Take Caras [castle_B] first.\"", TextDoesntHold, Binds);
+                Reads("battle-word.no-retreat-there", "a text and losses, where the battle allows no retreat", BattleWord.Told(W("realm", "realm", "Draw off when it gets hard.", men: 3000), false, Names), "For the whole realm, given " + In(Now) + ": \"Draw off when it gets hard.\"", "It names losses at which to retreat (3000 men), but in this battle there is no \"retreat\", so that doesn't hold.", TextDoesntHold, Binds);
+                Reads("contract 5", "a text and at all costs, where the battle allows no retreat: that says it already", BattleWord.Told(W("realm", "realm", "Take it.", costs: true), false, Names), "For the whole realm, given " + In(Now) + ": \"Take it.\"", ToldCosts, Binds);
+                Reads("battle-word.no-retreat-there", "at all costs alone: nothing changes", BattleWord.Told(W("town_V2", "place", null, costs: true, name: "Osgiliath"), false, Names), "For battles at or near Osgiliath, given " + In(Now) + ".", ToldCosts, Binds);
+                Reads("contract 5", "no word, where the battle allows no retreat", BattleWord.Told(null, false, Names), NoWord);
+                foreach (BattleWord w in new[] { W("realm", "realm", "Hold."), W("realm", "realm", "Hold.", men: 10), W("realm", "realm", null, men: 10), W("realm", "realm", "Hold.", costs: true) })
+                    Check(!BattleWord.Told(w, true, Names).Any(l => l.Contains("There is no \"retreat\" in this battle")), "contract 5: where the battle allows a retreat nothing of that is said (" + string.Join(" / ", BattleWord.Told(w, true, Names)) + ")");
+                Reads("battle-word.told-changed", "a text that came while the field was loading, and the battle allows no retreat", BattleWord.Changed(null, W("realm", "realm", "Draw off."), false, Names), "This changed while the field was loading, and is what holds now.", "For the whole realm, given " + In(Now) + ": \"Draw off.\"", TextDoesntHold, Binds);
             }
 
             public void ToldChanged()
@@ -559,7 +570,7 @@ namespace SmokeTest
                 foreach (var (rule, what, w, may) in new[]
                 {
                     ("contract 6", "there is no word", null, true), ("contract 6", "it names no losses", W("realm", "realm"), true), ("battle-word.at-all-costs", "at all costs", W("realm", "realm", costs: true), true),
-                    ("battle-word.no-retreat-there", "it names losses, and the battle allows no retreat", W("realm", "realm", men: 10), false)
+                    ("battle-word.no-retreat-there", "it names losses, and the battle allows no retreat", W("realm", "realm", men: 10), false), ("battle-word.no-retreat-there", "a share, in a storm", W("realm", "realm", percent: 1), BattleRetreat.Not("storm of a castle or town", "attacker", true) == null), ("battle-word.no-retreat-there", "three thousand men, and it attacks in the open", W("realm", "realm", men: 3000), BattleRetreat.Not("field battle", "attacker", false) == null)
                 })
                 {
                     var c = new BattleWordCount(w, may, 1000);
@@ -610,6 +621,9 @@ namespace SmokeTest
                 Is("battle-report.word-kept", "twice, and it said why", BattleWord.Became(costs, true, C(costs, 10, 0, 5), 2, null, "We were beaten."), "Your word for Osgiliath counted in it. It was to be won at all costs. Your commander asked for a retreat 2 times and was refused. Why it went against your word: \"We were beaten.\"");
                 const string head = "Your word for Khamûl counted in it: \"Take the bridge.\". ";
                 Is("battle-word.no-retreat-there", "losses where no retreat was allowed", BattleWord.Became(both, false, C(both, 5000, 0, 5, may: false), 0, null, null), head + "It named losses at which to retreat (3,000 men or 40 percent), but this battle allowed no retreat, so that didn't hold.");
+                Is("battle-word.no-retreat-there", "a text where no retreat was allowed", BattleWord.Became(text, false, C(text, 10, 0, 5, may: false), 0, null, null), "Your word for the whole realm counted in it: \"Hold back.\". This battle allowed no retreat.");
+                Is("battle-word.no-retreat-there", "the same, and it went against it", BattleWord.Became(text, false, C(text, 10, 0, 5, may: false), 0, null, "It could not."), "Your word for the whole realm counted in it: \"Hold back.\". This battle allowed no retreat. Why it went against your word: \"It could not.\"");
+                Is("contract battle-report 3", "at all costs where no retreat was allowed: as before", BattleWord.Became(costs, false, C(costs, 10, 0, 5, may: false), 0, null, null), "Your word for Osgiliath counted in it. It was to be won at all costs.");
                 Is("battle-report.word-kept", "losses that weren't reached", BattleWord.Became(both, true, C(both, 2000, 210, 5), 0, null, null), head + "The losses it named (3,000 men or 40 percent) weren't reached: 2,210 men were lost.");
                 Is("battle-report.word-kept", "not reached, and it retreated all the same", BattleWord.Became(both, true, C(both, 2000, 210, 5), 0, 431.2, null), head + "The losses it named (3,000 men or 40 percent) weren't reached: 2,210 men were lost. Your commander's whole army retreated from 431 s on.");
                 BattleWordCount c = C(both, 2900, 112, 412.3); c.Look(3200, 150, 600);
@@ -686,8 +700,8 @@ namespace SmokeTest
                 {
                     Stage(mode);
                     var t = Give("'battle_word': [{'for': 'lord_bolg', 'say': 'Take the bridge.', 'losses_men': 3000}, {'for': 'castle_orc', 'at_all_costs': true}, {'for': 'lord_hal', 'say': 'Go.'}]");
-                    Check(t.Done && Line(t.Said, t.N, 1, "Bolg [lord_bolg]", "KEPT. \"Take the bridge.\"; retreat once 3,000 men are lost; until you change or end it."), "battle-word.at-once: " + mode + ": an answer with nothing but words is read, and its first word kept (" + Show(t.Said) + ")");
-                    Check(t.Said.Any(l => l.Contains("word 2 (Orc Castle [castle_orc]): KEPT. at all costs, no retreat; until you change or end it. Of several that fit a battle")), "battle-word.answered: " + mode + ": the second for a castle, with what goes before what (" + Show(t.Said) + ")");
+                    Check(t.Done && Line(t.Said, t.N, 1, "Bolg [lord_bolg]", "KEPT. \"Take the bridge.\"; retreat once 3,000 men are lost, which doesn't hold: no battle against him has a retreat; until you change or end it."), "battle-word.at-once: " + mode + ": an answer with nothing but words is read, and its first word kept (" + Show(t.Said) + ")");
+                    Check(t.Said.Any(l => l.Contains("word 2 (Orc Castle [castle_orc]): KEPT. at all costs, which changes nothing: no battle against him has a retreat; until you change or end it. Of several that fit a battle")), "battle-word.answered: " + mode + ": the second for a castle, with what goes before what (" + Show(t.Said) + ")");
                     Check(t.Said.Any(l => l.Contains("word 3 (lord_hal): REFUSED. \"for\": lord_hal is no lord of yours")), "battle-word.only-realms: " + mode + ": the third is for a lord of mine: refused, and the others count all the same (" + Show(t.Said) + ")");
                     t = Give("'orders': [{'lord': 'lord_azog', 'do': 'hold'}], 'battle_word': {'for': 'realm', 'say': 'Hold back.', 'losses': 3}");
                     Check(t.Said.Any(l => l.Contains("word 1 (the whole realm): KEPT. \"Hold back.\"; until you change or end it. Nobody knows these parts, and they are left out: \"losses\".")), "contract 2: " + mode + ": one object where the list belongs, beside an order (" + Show(t.Said) + ")");

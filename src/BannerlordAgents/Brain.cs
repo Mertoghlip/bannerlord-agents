@@ -303,6 +303,14 @@ namespace BannerlordAgents
             foreach (string id in BattleReportDesk.Ids(realm)) yield return id;
             // and the page of its words to its commander: the list of ids it has named begins anew at a load, but the words stand on
             foreach (string id in BattleReports.Ids(BattleWordWay.Page(s, realm))) yield return id;
+            // what stands in a letter or a joint plan between this realm and another is known to both (reports.both-know, Jan 1, 2027; KNOWN-FAULTS 26)
+            if (realm != null)
+            {
+                foreach (Allies.Letter l in Allies.AllLetters())
+                    if (l.From == realm || l.To == realm) foreach (string id in BattleReports.Ids(l.Text)) yield return id;
+                foreach (Allies.Plan p in Allies.AllPlans())
+                    if (p.From == realm || p.To == realm) foreach (string id in BattleReports.Ids(Allies.PlanText(s, p).Trim('[', ']'))) yield return id;
+            }
             // the holding of a siege or a battle the realm sees (0.11.3: a siege seen by its camp, the walls just beyond sight, flagged the place's id)
             foreach (SiegeRow g in s.Sieges) if (g.Besieger != null && sees.ContainsKey(g.Besieger)) yield return g.Settlement;
             foreach (BattleRow b in s.Battles) if (b.Settlement != null && b.Attackers.Parties.Concat(b.Defenders.Parties).Any(sees.ContainsKey)) yield return b.Settlement;
@@ -407,6 +415,7 @@ namespace BannerlordAgents
                 seats.Add(new KeyValuePair<RealmAgent, Snapshot>(ag, v));
                 SeatsNewest[v.Watched] = new KeyValuePair<RealmAgent, Snapshot>(ag, v);
             }
+            Tools.Runner.TimesBegin();
             foreach (KeyValuePair<RealmAgent, Snapshot> kv in seats)
             {
                 RealmAgent ag = kv.Key;
@@ -440,7 +449,8 @@ namespace BannerlordAgents
             Diag.Event("hour", Text.When(s.Hours), new
             {
                 parties = s.Parties.Count, settlements = s.Settlements.Count, worker_lag_ms = Math.Round(lagMs, 1), behind_hours = Math.Round(behind, 1),
-                parts_ms = s.PartsMs?.Select(x => Math.Round(x, 3)).ToArray(), orders_ms = Round(ms), orders_total_ms = Math.Round(total, 1)
+                parts_ms = s.PartsMs?.Select(x => Math.Round(x, 3)).ToArray(), orders_ms = Round(ms), orders_total_ms = Math.Round(total, 1),
+                orders = Tools.Runner.TimesTaken()   // by kind of order and by part (reports.orders-timed)
             });
             PerfRecord.Maybe(s);
         }
@@ -711,7 +721,9 @@ namespace BannerlordAgents
             bool reportIt = ag.On || v.Watched == v.PlayerFaction;
             if ((triggers.Count > 0 && reportIt) || ag.On || Settings.Dashboard) Timed(ms, "view", () => view = Views.Build(v, v.Watched, v.WatchedSees, v.HostileToWatched, m));
             // Dec 7 (KNOWN-FAULTS 25): a poke's look-up pages in steps of their own (a whole poke was one step of 7 to 17 seconds, and every urgent job waited behind it)
-            if (triggers.Count > 0 && reportIt) InSteps("the poke of " + realm, PokeSteps(v, v.Watched, v.WatchedSees, v.HostileToWatched, m, view, triggers, ms, files, digest));
+            // Jan 1, 2027 (reports.none-for-mine): nor does my own realm while it has a lieutenant: he is woken by nothing of this, so nobody read it (1.25 s each, 103 of 246 s of an evening's reports)
+            if (triggers.Count > 0 && ag.Config.IsLieutenant) Timed(ms, "news", () => NewsOfMine(v, triggers, digest));
+            else if (triggers.Count > 0 && reportIt) InSteps("the poke of " + realm, PokeSteps(v, v.Watched, v.WatchedSees, v.HostileToWatched, m, view, triggers, ms, files, digest));
             else if (triggers.Count > 0) Diag.Count("wake:not reported, agent off");
             if (ag.Config.WakeRule) ag.Channel.Clock(v.Hours);
             if (view != null && (ag.On || Settings.Dashboard)) RoundViews.Add(new KeyValuePair<Snapshot, View>(v, view));
@@ -1351,6 +1363,38 @@ namespace BannerlordAgents
         }
 
         /// <summary>
+        /// What is left of a wake for the realm I play while it has a lieutenant (reports.none-for-mine): its number, when it came and what it was about go into the records as before, and the
+        /// lieutenant hears of the orders in it. No report, no look-ups, no check: what he reads is brought up to date before he is asked (LieutenantPapersNow). Reporting lane.
+        /// </summary>
+        private static void NewsOfMine(Snapshot s, List<Trigger> triggers, List<Trigger> digest)
+        {
+            string fid = s.Watched, name = Views.FactionName(s, fid);
+            if (fid == s.PlayerFaction)
+            {
+                PokesPlayer++;
+                Files.Append(Path.Combine(Dir, "record", "pokes_you.jsonl"), Json.Line(new { Type = "poke", Faction = fid, Hours = s.Hours, Date = s.Date, Triggers = triggers, Seat = true }));
+            }
+            PokesWatched++;
+            Diag.Count("pokes of:" + fid);
+            string record = Path.Combine(Dir, "pokes_" + fid + ".jsonl");
+            int number = AgentChannel.For(fid).NextNumber(record);
+            Files.Append(record, Json.Line(new { Type = "poke", Number = number, Faction = fid, FactionName = name, Hours = s.Hours, Date = s.Date, Run = s.Run, Arm = s.Arm, Load = s.LoadId, Triggers = triggers, Digest = digest }));
+            Episodes.Poke(fid, number, s.Hours, triggers, null, false);
+            Lieutenant.Heard(triggers);
+            Diag.Count("pokes");
+            foreach (string kind in triggers.Select(t => t.Kind).Distinct()) Diag.Count("poke:" + kind);
+            Diag.Event("poke", "#" + number, new
+            {
+                number, faction = fid, triggers = triggers.Select(t => t.Kind).ToList(), digest = digest?.Count ?? 0, notices = triggers.Where(t => t.Notice.HasValue).Select(t => t.Notice.Value).ToList(),
+                written_ms_after_the_hour = Math.Round(s.Wall > 0 ? (DateTime.UtcNow.Ticks - s.Wall) / 10000.0 : -1, 1), to_agent = false, sent = false, report = false
+            });
+            string line = Text.When(s.Hours) + ": " + name + " poked (#" + number + "), no report. " + triggers[0].Text + (triggers.Count > 1 ? " (and " + (triggers.Count - 1) + " more)" : "");
+            Log.Line("poke: " + line);
+            RecentPokes.Add(line);
+            if (RecentPokes.Count > 50) RecentPokes.RemoveAt(0);
+        }
+
+        /// <summary>
         /// A watched realm's poke (reporting lane): its report, fog-checked, its look-ups, and the files the agent reads. digest: the news that did not call it, riding this poke (0.15).
         /// Since Dec 7 (KNOWN-FAULTS 25) in steps (InSteps): the report in the first, the look-up pages a few at a time (Facts.PagesAStep), as the fresh book builds them, then the
         /// rest; the pages are built from a copy of the realm's memory taken at the poke, and fog-checked against the same copy (KNOWN-FAULTS 26).
@@ -1358,8 +1402,8 @@ namespace BannerlordAgents
         private static IEnumerable PokeSteps(Snapshot s, string fid, Dictionary<string, Sighting> sees, HashSet<string> hostile, Memory m, View v, List<Trigger> triggers,
                                              Dictionary<string, double> ms, FileTally files, List<Trigger> digest = null)
         {
-            // the record of the player's own play keeps its pokes when the player's realm has an agent of its own (the
-            // lieutenant), which then takes the place of the player's pass above (Oct 22)
+            // the record of the player's own play keeps its pokes when the player's realm has an agent of its own (its lieutenant's: NewsOfMine),
+            // which then takes the place of the player's pass above (Oct 22)
             if (fid == s.PlayerFaction)
             {
                 PokesPlayer++;
@@ -1466,8 +1510,6 @@ namespace BannerlordAgents
             Episodes.Poke(fid, number, s.Hours, triggers, sent, ch.On && !ch.IsLieutenant);
             Files.Overwrite(Path.Combine(Dir, "reports", fid + "_latest.txt"), sent);
             if (news != null && !theatreMode) Files.Overwrite(Path.Combine(Dir, "reports", fid + "_latest_news.txt"), news);
-            // the player's lieutenant is never poked (0.10): it speaks when spoken to; what became of its orders goes into the chat box
-            if (ch.IsLieutenant) Lieutenant.Heard(triggers);
             // 0.25.0 (item 13, contract (d)): the big quiet news since the realm's previous poke, oldest first; an empty list when none
             List<string> sinceLast = null;
             if (ch.On && !ch.IsLieutenant) { sinceLast = m.SinceLast.ToList(); m.SinceLast.Clear(); }

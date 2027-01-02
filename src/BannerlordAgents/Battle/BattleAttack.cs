@@ -15,8 +15,11 @@ namespace BannerlordAgents.Battle
     {
         internal const double Share = 0.25, Run = 0.75, Clearly = 20, Again = 60;
         public double EnoughMen = Share * 100, RetreatMen = Run * 100, Nearer = Clearly, AsksAgain = Again;
-        public double IdleAfter = 180, IdleLosses = 2, WaitMost = 180;
-        public int WaitsMost = 2;
+        /// <summary>Jan 1, 2027: a minute, one wait, a minute; with three times as much and two waits it stood nine minutes before its first real attack.</summary>
+        internal const double After = 60, Wait = 60;
+        internal const int Waits = 1;
+        public double IdleAfter = After, IdleLosses = 2, WaitMost = Wait;
+        public int WaitsMost = Waits;
     }
 
     /// <summary>
@@ -67,7 +70,7 @@ namespace BannerlordAgents.Battle
         private double _was = double.NaN;
 
         /// <summary>after: seconds. losses: the share of all my men. share, retreat: those of its own men on the field that must attack, or be on a retreat.</summary>
-        internal BattleIdle(double after = 180, double losses = 0.02, double share = BattleAttackNumbers.Share, double retreat = BattleAttackNumbers.Run)
+        internal BattleIdle(double after = BattleAttackNumbers.After, double losses = 0.02, double share = BattleAttackNumbers.Share, double retreat = BattleAttackNumbers.Run)
         {
             _after = after; _losses = losses; _share = share; _retreat = retreat;
         }
@@ -127,7 +130,7 @@ namespace BannerlordAgents.Battle
         private string _for, _cause;
         private bool _unheard;
 
-        internal BattleAsking(bool mayRetreat, double waitMost = 180, int waitsMost = 2, double again = BattleAttackNumbers.Again) { _retreat = mayRetreat; _most = waitMost; _waits = waitsMost; _again = again; }
+        internal BattleAsking(bool mayRetreat, double waitMost = BattleAttackNumbers.Wait, int waitsMost = BattleAttackNumbers.Waits, double again = BattleAttackNumbers.Again) { _retreat = mayRetreat; _most = waitMost; _waits = waitsMost; _again = again; }
 
         /// <summary>What the agent is told of its last answer because of this; null: nothing.</summary>
         internal string Told { get; private set; }

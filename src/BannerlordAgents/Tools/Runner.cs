@@ -1005,6 +1005,7 @@ namespace BannerlordAgents.Tools
         /// <summary>An agent's hour (s is its realm's view): the tools its lords hold take their steps.</summary>
         public static void OnHour(Snapshot s, RealmAgent agent)
         {
+            OrderTimes.Mark();
             if (agent != null && s.Watched != null && Later.Count > 0)
             {
                 List<Action> due = Later.ToList();
@@ -1023,8 +1024,10 @@ namespace BannerlordAgents.Tools
             if (agent.Tools.Values.Any(t => t.Def.Name == "recruit" && !t.Finished)) Threats.Publish(w);
             // 0.25.0 (item 7): where each enemy in view is heading, every hour, so an enemy marching on a holding counts only once it keeps to it
             NoteCourses(w);
+            OrderTimes.Lap(OrderTimes.Before);
             foreach (ToolInstance t in agent.Tools.Values.ToList())
             {
+                long began = Stopwatch.GetTimestamp();
                 // 0.21.0: the order's own judgement of enemies seen more than a day ago (unseen_floor 0 trusts their last pace)
                 w.TrustLastPace = t.Settings.TryGetValue("unseen_floor", out double uf) && uf <= 0;
                 long own = 0;
@@ -1034,6 +1037,7 @@ namespace BannerlordAgents.Tools
                     Diag.Count("tool:errors");
                     Diag.Error("running " + t.Def.Name + " for " + t.Order.LordName, e);
                 }
+                OrderTimes.Order(t.Def.Name, Stopwatch.GetTimestamp() - began);
                 // 0.24.7: only the tool's own rules are timed (see SlowMs)
                 if (t.Def.Own) Timed(t, w, own * 1000.0 / Stopwatch.Frequency);
             }
@@ -1052,6 +1056,10 @@ namespace BannerlordAgents.Tools
             GoOnGuard(t, w, t.Order.LordName + "'s " + t.Def.Name + " took over " + ToolDef.Num(SlowMs) + " ms of the game's helper each hour in its own rules for " + SlowHoursToStop + " hours running ("
                     + ToolDef.Num(Math.Round(ms, 1)) + " ms the last), so it was stopped.");
         }
+
+        /// <summary>The hour's orders are about to be worked out, and have been: how long they took, for the log (reports.orders-timed).</summary>
+        internal static void TimesBegin() => OrderTimes.Begin(Scope.Shared);
+        internal static object TimesTaken() => OrderTimes.Take(Scope.Shared);
 
         /// <summary>The orders in force of the agent whose realm's view this world is (none for a realm without an agent).</summary>
         private static IEnumerable<ToolInstance> InForceOf(World w) => Agents.Serving(w.Realm)?.Tools.Values ?? Enumerable.Empty<ToolInstance>();
@@ -1132,17 +1140,20 @@ namespace BannerlordAgents.Tools
             NoteSight(t, w);
             KnowsUnled(t, w);
             KnowsAsked(t, w);
+            OrderTimes.Mark();
             LimitReady(t);
             NoteLimit(t, me, w, scope, behind);
+            OrderTimes.Lap(OrderTimes.Limit);
             t.AskedAt = w.Hours;
             // the rules run in the hour a tool starts too, so a first step that decides at once (go in, or stop close) does;
             // riding to relieve a lord in a fight comes before both (0.13.15)
-            bool free = !camped && !Relief(t, me, w, scope) && !Safety(t, me, w, scope) && !Supply(t, me, w, scope) && !behind;
+            bool free = !camped && !OrderTimes.Lap(OrderTimes.Help, Relief(t, me, w, scope)) && !OrderTimes.Lap(OrderTimes.Shelter, Safety(t, me, w, scope)) && !OrderTimes.Lap(OrderTimes.Food, Supply(t, me, w, scope)) && !behind;
             // a gathering is given up by its limit also while its leader shelters, from the very host that meets it perhaps, or is away to buy food: the lords it called march on meanwhile
             if (!free && !camped && !behind && !t.Finished && t.ReliefOf == null && Ours(t, "gather") && HasLimit(t, out double given) && given > 0) FireRules(t, scope, w, "broken_off");
             if (free && t.GoingBack) Back(t, me, w);
             if (free && !t.Finished)
             {
+                OrderTimes.Mark();
                 BackToRound(t, me, w, scope);
                 mark = Stopwatch.GetTimestamp();
                 shared = Scope.Shared;
@@ -1156,8 +1167,10 @@ namespace BannerlordAgents.Tools
                 WithWhom(t, me, w);
                 own += Stopwatch.GetTimestamp() - mark - (Scope.Shared - shared);
                 SaidLate(t, w, scope);
+                OrderTimes.Lap(OrderTimes.Rules);
                 // an attack on the human player closes in and strikes together (0.17.3)
                 if (!t.Finished && t.Shelter == null && t.SupplyAt == null && t.ReliefOf == null && t.Sally == null) CloseIn(t, me, w, scope);
+                OrderTimes.Lap(OrderTimes.Closing);
             }
             // 0.25.0 (item 2): standing still is counted across the whole order, its shelters and food trips too, and a stand's detour taken up or ended
             if ((!t.Finished || t.GoingBack) && t.ReliefOf == null)
@@ -1168,10 +1181,12 @@ namespace BannerlordAgents.Tools
             Begins(t, me, w);   // a lord who shelters, buys food or rides to help is asked about too
             StayInSiege(t, me, w);
             Issue(t, w);
+            OrderTimes.Mark();
             if (t.Settings.ContainsKey("storm")) HandStorm(t, StormRuleOf(t, w));
             if (t.Settings.ContainsKey("engines")) DrillSink(t.Order.Party, DrillRuleOf(t));
             LimitLook(t, w, scope);
             StormBegins(t, w);
+            OrderTimes.Lap(OrderTimes.Storm);
             return own;
         }
 
@@ -1653,6 +1668,29 @@ namespace BannerlordAgents.Tools
         {
             his = default;
             return Rests(t, w) && MoveNow(t, out his) && AtHim(t, his, w);
+        }
+
+        /// <summary>
+        /// The lords of this realm whose orders lead them at the human player on this hour, for the answer to a word to their commander (battle-word.moves-nobody, named-lords): the order names him, or one
+        /// of the army he rides in, and can attack, or its move now goes at one of them, at his siege, at the place he is in or the village he is at. Also while its lord is kept from it or rests. Of what
+        /// the realm doesn't see nothing is given away. anew: lords who get another order just now, as the answer writes them. him: his name.
+        /// </summary>
+        internal static List<BattleWordOrder> AgainstHim(Snapshot s, ISet<string> anew, out string him)
+        {
+            World w = WorldFor(s);
+            him = w.Name(s.PlayerParty);
+            bool seen = w.InView(s.PlayerParty);
+            var l = new List<BattleWordOrder>();
+            foreach (ToolInstance t in InForceOf(w))
+            {
+                if (t.Finished || t.Left || Lifted(t) || t.Order.Lord == null || new[] { t.Order.Lord, t.Order.Party, t.Order.LordName }.Any(x => x != null && anew.Contains(x))) continue;
+                bool names = t.Def.States.Values.Any(x => x.Do?.Verb == "engage") && w.IsHis(t.Order.Target);
+                bool goes = MoveNow(t, out Move m) && (Strikes(t, m) && w.IsHis(m.Party)
+                                                       || seen && (m.Verb == "defend" && w.HeBesieges(m.Place) || m.Verb == "besiege" && w.HeIsIn(m.Place) || m.Verb == "raid" && w.HeIsAt(m.Place)));
+                if (!names && !goes) continue;
+                l.Add(new BattleWordOrder { Lord = t.Order.Lord, Name = t.Order.LordName, Do = t.Def.Name, Until = Rests(t, w) ? w.Party(t.Order.Party).RestsTill : double.NaN });
+            }
+            return l;
         }
 
         private static bool AtHim(ToolInstance t, Move m, World w) => m.Verb == "defend" ? w.HeBesieges(m.Place) : m.Verb == "raid" ? w.HeIsAt(m.Place) : Strikes(t, m) && w.HisSide().Contains(m.Party);

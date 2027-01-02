@@ -75,6 +75,9 @@ namespace BannerlordAgents.Common
 
         /// <summary>And joined: the groups of ground that the game itself joins to the ground beside them, over the rubble of a breach; in the files they lie apart.</summary>
         public static FieldMap Read(string sceneFolder, double minX, double minY, double maxX, double maxY, double step, bool siege, string levels, ICollection<int> closed, ICollection<int> joined)
+            => Read(sceneFolder, minX, minY, maxX, maxY, step, siege, levels, closed, joined, false);
+
+        private static FieldMap Read(string sceneFolder, double minX, double minY, double maxX, double maxY, double step, bool siege, string levels, ICollection<int> closed, ICollection<int> joined, bool walking)
         {
             var map = new FieldMap { X0 = minX, Y0 = minY, Step = step };
             var faults = new List<string>();
@@ -84,12 +87,19 @@ namespace BannerlordAgents.Common
                     faults.Add("the rectangle or its step makes no sense, nothing was read");
                 else if (((maxX - minX) / step + 2) * ((maxY - minY) / step + 2) > MostPoints)
                     faults.Add("the rectangle holds too many points, nothing was read");
-                else ReadAll(map, sceneFolder ?? "", maxX, maxY, siege, levels, closed, joined, faults);
+                else ReadAll(map, sceneFolder ?? "", maxX, maxY, siege, levels, closed, joined, walking, faults);
             }
             catch (Exception e) { faults.Add(Why(e)); }
             if (faults.Count > 0) map.Fault = string.Join("; ", faults);
             return map;
         }
+
+        /// <summary>
+        /// Only where somebody can walk (Walk, and the floors of StandAt), of a field in the open: no heights, woods or trees, so that a map that has been read already can be measured in finer
+        /// steps without reading all of it again. levels, closed, joined: as above.
+        /// </summary>
+        public static FieldMap ReadWalking(string sceneFolder, double minX, double minY, double maxX, double maxY, double step, string levels, ICollection<int> closed, ICollection<int> joined)
+            => Read(sceneFolder, minX, minY, maxX, maxY, step, false, levels, closed, joined, true);
 
         /// <summary>
         /// True when at least 90 of 100 asked points (x, y, the game's height) lie within 0.5 m of the game's own height, and at least five could be compared. A
@@ -113,14 +123,14 @@ namespace BannerlordAgents.Common
 
         // ---------------------------------------------------------------- the four files, each failing alone
 
-        private static void ReadAll(FieldMap map, string folder, double maxX, double maxY, bool siege, string levels, ICollection<int> closed, ICollection<int> joined, List<string> faults)
+        private static void ReadAll(FieldMap map, string folder, double maxX, double maxY, bool siege, string levels, ICollection<int> closed, ICollection<int> joined, bool walking, List<string> faults)
         {
             map.Nx = Points(maxX - map.X0, map.Step);
             map.Ny = Points(maxY - map.Y0, map.Step);
             MapScene scene = null;
             Try("scene.xscene", faults, () => scene = MapScene.Read(Path.Combine(folder, "scene.xscene")));
-            Try("flora.bin", faults, () => ReadTrees(map, Path.Combine(folder, "flora.bin"), maxX, maxY));
-            Try("terrain.bin", faults, () =>
+            if (!walking) Try("flora.bin", faults, () => ReadTrees(map, Path.Combine(folder, "flora.bin"), maxX, maxY));
+            if (!walking) Try("terrain.bin", faults, () =>
             {
                 string path = Path.Combine(folder, "terrain.bin");
                 if (scene == null)

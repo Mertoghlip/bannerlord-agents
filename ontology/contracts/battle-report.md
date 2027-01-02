@@ -78,6 +78,7 @@ internal static class BattleReports
 | always, first | `Your word for <whom> counted in it: "<say>".`, without text `Your word for <whom> counted in it.` `<whom>`: `the whole realm`, or the name of the lord or place. A text over 200 characters is cut at a space, with `...` |
 | at all costs | `It was to be won at all costs.`, and with `refused` above 0 `Your commander asked for a retreat 2 times and was refused.` (1: `once`) |
 | losses, no retreat allowed | `It named losses at which to retreat (<short>), but this battle allowed no retreat, so that didn't hold.` |
+| a text, no losses, not at all costs, no retreat allowed | `This battle allowed no retreat.` (0.45.1) |
 | losses, not reached | `The losses it named (<short>) weren't reached: 2,210 men were lost.` |
 | losses, reached | `The losses it named (<short>) were reached after 412 s, and 3,350 men were lost in the end.` |
 | after either of the last two, with `retreat` | `Your commander's whole army retreated from 431 s on.` |

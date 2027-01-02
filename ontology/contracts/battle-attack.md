@@ -1,4 +1,6 @@
-# Contract: battle-attack (as the attacker the enemy's agent attacks or retreats)
+# Contract: battle-attack (as the attacker the enemy's agent attacks)
+
+**Since 0.45.1 no battle allows a retreat** (battle-retreat.every-battle): in the game the words "without a retreat" are the ones that are read, and what stands here of an answer that retreats lies still.
 
 What the builders and the tester agree on: names, shapes and the wording of what is read. What must happen is in the entries (area battle-attack). Meant is always the enemy's agent; nothing here holds for my lieutenant, and nothing he reads or is told changes. Classes without game types stand in `src/BannerlordAgents/Battle/BattleAttack.cs`, namespace `BannerlordAgents.Battle`. Times are the battle's own, in seconds. Nothing here throws.
 
@@ -115,7 +117,7 @@ In `battle.txt`, read as each battle opens:
 
 | Key | What | As it comes | Limits |
 |---|---|---|---|
-| `battle_attack` | the enemy's agent is asked for an attack or a retreat when it stands idle as the attacker | on | on, off |
+| `battle_attack` | the enemy's agent is asked for an attack when it stands idle as the attacker | on | on, off |
 | `battle_attack_idle` | seconds without an attack after which it is asked | 60 | 60 to 900 |
 | `battle_attack_losses` | percent of all my men that must be lost in that time for it not to count as idle | 2 | 1 to 20 |
 | `battle_attack_wait` | seconds one wait may last | 60 | 30 to 600 |
@@ -129,7 +131,8 @@ The other four (`enough_men` 25, `retreat_men` 75, `nearer` 20, `asks_again` 60)
 - A cause goes out like any other of a wake: with the gathered ones, the least gap kept. The answer to it is the one to the wake that carried it.
 - `HandOver` gives the army back as silence does, not for good. `BattleLead.Back` gets `it neither attacked nor retreated` (without a retreat `it didn't attack`), and the line on my screen has the same words. From then on the agent is woken as after a silence, and each wake says `the game's own AI leads your army, because you neither attacked nor retreated; an answer that attacks or retreats makes you lead again`; where this battle has no retreat, `the game's own AI leads your army, because you didn't attack; an answer that attacks makes you lead again`. Whether it retreats there is, for the log and my screen, goes by the battle alone, not by its realm's word: a line there would tell me of the word.
 - When an answer is weighed, contact doesn't count for a formation that its order leads away: `fall back`, `retreat`, or a place farther from the enemy than it stands.
-- An answer that comes then is weighed before anything of it is carried out: what its orders would come to for the formations as they stand, by the same rules. The written orders it brings are kept first, for one of its orders may go by them, and men it moves count in the formation they would go to, also in one that isn't there yet. `Neither`: nothing else of it is carried out, and it is told `the game's own AI leads your army until an answer attacks or retreats; this one did neither, and nothing of it was carried out`.
+- An answer that comes then is weighed before anything of it is carried out: what its orders would come to for the formations as they stand, by the same rules. The written orders it brings are kept first, for one of its orders may go by them, and men it moves count in the formation they would go to, also in one that isn't there yet. `Neither`: nothing else of it is carried out, and it is told `the game's own AI leads your army until an answer attacks or retreats; this one did neither, and nothing of it was carried out`, where it has no retreat `the game's own AI leads your army until an answer attacks; this one didn't, and nothing of it was carried out`.
+- Its places count in that as the marches they become, as if each were an order `go` there (battle-attack.late-place). What became of them is told after the weighing, never before: refused with the answer, each is told as in contract battle-loading, `nothing of that answer was carried out`, and no line says that somebody marches there.
 - After it leads again the idling begins anew.
 - Since Jan 1, 2027 (ticket B29) the usual numbers are 60 s, one wait, 60 s; before that 180 s, two waits, 180 s. They are the defaults of `BattleOptions`, `BattleAttackNumbers`, `BattleIdle` and `BattleAsking` alike.
 - The attacker's part of the instructions has after its first point one more sentence (battle-attack.luring-idle): `Pulling back and standing until they come counts as standing idle, not as preparing an attack.` With one wait it reads `There can be one such wait until you attack again, ...`, with more `There can be 2 such waits until you attack again, ...`.

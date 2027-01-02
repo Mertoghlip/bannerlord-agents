@@ -28,8 +28,8 @@ namespace ShapedBench
             p.B.Hands.About = about;
             p.B.Hands.Answered = a => p.Call("Weigh", a);
             MadeBattle.Set(p.Agent, "_about", about);
-            MadeBattle.Set(p.Agent, "_idle", new BattleIdle());
-            MadeBattle.Set(p.Agent, "_asking", new BattleAsking(true));
+            MadeBattle.Set(p.Agent, "_idle", new BattleIdle(180));
+            MadeBattle.Set(p.Agent, "_asking", new BattleAsking(true, 180, 2));
             MadeBattle.Set(p.Agent, "_desk", new BattleDesk(20, 120, 60, 0.25));
             MadeBattle.Set(p.Agent, "_ground", p.B.Ground);
             MadeBattle.Set(p.Agent, "_questionWake", -1);
@@ -132,6 +132,17 @@ namespace ShapedBench
             bool still = Leads("{\"orders\": [" + p.Go(0, "\"do\": \"stop\"") + "]}");
             string why = p.B.Hands.TakeTold().LastOrDefault();
             Check.That("then only an attack or a retreat makes it lead again", !still && why?.EndsWith("this one did neither, and nothing of it was carried out") == true && Look(p, t + 400).Count == 0 && Leads("{\"orders\": [" + p.Go(0, "\"do\": \"charge\"") + "]}") && !(bool)Get(p, "_stoodIdle"), why);
+            MadeBattle.Set(p.Agent, "_stoodIdle", true);
+            MadeBattle.Set(p.Agent, "_opt", new BattleOptions());
+            p.B.Hands.TakeTold();
+            bool Heeded(string a) => (bool)typeof(BattleAgent).GetMethod("Heeded", All_).Invoke(p.Agent, new object[] { BattleAnswers.Read(a) });
+            string place = "\"place\": [{\"formation\": \"" + p.B.Name(1) + "\", \"at\": [30, 0]}]";
+            bool alone = Heeded("{" + place + "}");
+            told = p.B.Hands.TakeTold();
+            Check.That("a place alone is no attack, and nobody reads that it marches there", !alone && (bool)Get(p, "_stoodIdle") && told.Count == 2 && told[0].EndsWith("nothing of it was carried out") && told[1].EndsWith(": not set down at [30, 0], nothing of that answer was carried out"), string.Join(" / ", told));
+            bool both = Heeded("{" + place + ", \"orders\": [" + p.Go(0, "\"do\": \"charge\"") + "]}");
+            told = p.B.Hands.TakeTold();
+            Check.That("beside an attack it marches there, and that is told", both && !(bool)Get(p, "_stoodIdle") && told.Count == 1 && told[0].EndsWith("; it marches there instead"), string.Join(" / ", told));
         }
     }
 }

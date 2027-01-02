@@ -117,7 +117,7 @@ namespace BannerlordAgents.BattleRoom
                     ["type"] = "object",
                     ["properties"] = new Stj.JsonObject
                     {
-                        ["around"] = Say("The middle of the area: [ahead, beside] in metres, or the name of a formation, a named place or a spot."),
+                        ["around"] = Say("The middle of the area: [ahead, beside] in metres, or the name of a formation, a named place, a crossing or a spot."),
                         ["within"] = Say("How many metres round it, 10 to 200. Left out: 60.", "number"),
                         ["see"] = Say("What must be seen: one to three, in a list, each [ahead, beside] or a name."),
                         ["hidden_from"] = Say("Who shall not see the spot: up to four, in a list, each [ahead, beside] or a name. May be left out."),
@@ -137,7 +137,7 @@ namespace BannerlordAgents.BattleRoom
                     ["type"] = "object",
                     ["properties"] = new Stj.JsonObject
                     {
-                        ["at"] = Say("The place: [ahead, beside] in metres, or the name of one of your formations, a named place or a spot."),
+                        ["at"] = Say("The place: [ahead, beside] in metres, or the name of one of your formations, a named place, a crossing or a spot."),
                         ["see"] = Say("What must be seen: one to three, in a list, each [ahead, beside] or a name."),
                         ["hidden_from"] = Say("Who shall not see it: up to four, in a list. May be left out."),
                         ["for"] = Say("Your formation that shall stand there.", "string"),
@@ -265,8 +265,8 @@ namespace BannerlordAgents.BattleRoom
             var sb = new StringBuilder("The field now, " + Js.N(Js.Num(moment["t"])) + " s into the battle.\n");
             Page.Field(sb, _b, moment, map, true, false);
             JObject wake = _b.Whole(null);
-            Picture near = _b.Siege && _c.SiegeNear ? BattlePictures.Near(wake, moment, map, _c.Large, true) : null;
-            var png = new List<byte[]> { BattlePictures.Field(wake, moment, map, _c.Large, near == null).Png };
+            Picture near = _b.Siege && _c.SiegeNear ? BattlePictures.Near(wake, moment, map, _c.Large, true, _b.Crossings()) : null;
+            var png = new List<byte[]> { BattlePictures.Field(wake, moment, map, _c.Large, near == null, _b.Crossings()).Png };
             if (near != null) png.Add(near.Png);
             return (sb.ToString(), png);
         }
@@ -274,7 +274,7 @@ namespace BannerlordAgents.BattleRoom
         private (string, List<byte[]>) One(string name, JObject moment, JArray men)
         {
             List<double[]> dots = men?.OfType<JArray>().Select(m => m.Select(v => v.Type == JTokenType.Boolean ? (bool)v ? 1.0 : 0 : Js.Num(v)).ToArray()).Where(m => m.Length >= 2).ToList();
-            Picture p = BattlePictures.Formation(_b.Whole(null), moment, name, dots, _map(), _c.Small);
+            Picture p = BattlePictures.Formation(_b.Whole(null), moment, name, dots, _map(), _c.Small, _b.Crossings());
             if (p == null)
             {
                 string all = string.Join(", ", Js.Rows(moment["own"]).Concat(Js.Rows(moment["theirs"])).Select(r => Js.Str(r["name"])));

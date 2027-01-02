@@ -140,12 +140,13 @@ namespace BannerlordAgents.WarRoom
                     if (newest > _lastAnswered && text != null && MayAsk())
                     {
                         if (!WakeStands("Poke #" + newest, newest, out PokeMeta meta)) continue;
+                        int calls = _calls, noted = _noted;
                         try
                         {
                             if (!MemoryUp("Poke #" + newest, () => EnsureMemory(meta))) continue;
                             Answer(newest, when, text, details: meta);
                         }
-                        catch (Exception e) when (Disk.Refused(e) || e is InvalidOperationException || e is JsonException) { SayFailed("Poke #" + newest, newest, e); }
+                        catch (Exception e) { SayFailed("Poke #" + newest, newest, e, calls, noted); }
                         _lastAnswered = newest;
                         // a council due sits now, beside the next answers: a realm whose pokes never stop never has a quiet moment
                         // (0.11.4, run C2: the kingdom's council asked for in 12 hours sat 8.7 days later, after the victory at Lasgalor)
@@ -158,7 +159,7 @@ namespace BannerlordAgents.WarRoom
                     SaveAgain();
                     stop.WaitHandle.WaitOne(250);
                 }
-                catch (Exception e) when (Disk.Refused(e)) { GoOn(e, stop); }
+                catch (Exception e) { GoOn(e, stop); }
             }
             _savedAgain = DateTime.MinValue;
             SaveAgain();   // the last chance of what could not be written
@@ -175,18 +176,43 @@ namespace BannerlordAgents.WarRoom
         /// <summary>The newest wake or poke whose answer is out (its orders file written).</summary>
         private int _given = -1;
 
-        /// <summary>An answer broke off: whether it had reached the game or not. True when it had.</summary>
-        private bool SayFailed(string what, int number, Exception e)
+        /// <summary>
+        /// An answer broke off: whether it had reached the game or not. True when it had. Of any kind since Jan 1, 2027 (memory.goes-on): until then only errors of files, and of reading an answer,
+        /// were caught, and any other ended the program. calls, noted: _calls and _noted before it was asked; one paid for that never came to being handed over counts as lost (memory.rests), so a
+        /// fault that comes back at every message isn't paid for again and again.
+        /// </summary>
+        private bool SayFailed(string what, int number, Exception e, int calls, int noted)
         {
             bool given = _given == number;
-            Say(what + (given ? ": its answer reached the game, but not all that follows it was done (" : ": it could not be answered (") + e.Message + ").");
+            Say(what + (given ? ": its answer reached the game, but not all that follows it was done (" : ": it could not be answered (") + Fault(e) + ").");
+            if (!given && _calls != calls && _noted == noted) NoteHanded(false);
             return given;
         }
 
-        /// <summary>An error of the files outside any answer: said, and the loop goes on a second later.</summary>
+        /// <summary>The calls made, and the answers noted as handed over or lost (NoteHanded).</summary>
+        private volatile int _calls, _noted;
+
+        /// <summary>An error for the log: of files, of reading an answer and those of our own wording by what they say; any other with its kind and where it came from, or nobody could find it.</summary>
+        internal static string Fault(Exception e)
+        {
+            if (Disk.Refused(e) || e is JsonException || e.GetType() == typeof(InvalidOperationException)) return e.Message;
+            string from = (e.StackTrace ?? "").Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Contains("WarRoom", StringComparison.Ordinal));
+            return e.GetType().Name + ": " + e.Message + (from != null ? " " + from : "");
+        }
+
+        private string _wentOn;
+        private long _wentOnAt;
+
+        /// <summary>An error outside any answer: said, the same one once a minute at most, and the loop goes on a second later.</summary>
         private void GoOn(Exception e, CancellationToken stop)
         {
-            Say("A file was refused (" + e.Message + "); the war room goes on.");
+            string said = (Disk.Refused(e) ? "A file was refused (" : "Something went wrong (") + Fault(e) + "); the war room goes on.";
+            if (said != _wentOn || Environment.TickCount64 - _wentOnAt >= 60_000)
+            {
+                _wentOn = said;
+                _wentOnAt = Environment.TickCount64;
+                Say(said);
+            }
             stop.WaitHandle.WaitOne(1000);
         }
 
@@ -286,6 +312,7 @@ namespace BannerlordAgents.WarRoom
         {
             lock (_askGate)
             {
+                _noted++;
                 if (handed) { _lostInRow = 0; _lostFile = _lostText = null; _endedByTest = _testMisled = false; return; }
                 if (_endedByTest) _testMisled = true;
                 _endedByTest = false;
@@ -645,10 +672,11 @@ namespace BannerlordAgents.WarRoom
             _story = Task.Run(() =>
             {
                 try { WriteStory(m, fresh, token); }
-                catch (Exception e) when (Disk.Refused(e) || e is InvalidOperationException || e is JsonException)
+                catch (Exception e)
                 {
+                    if (token.IsCancellationRequested) return;   // let go with its campaign
                     _storyFailedAt = DateTime.Now;
-                    Say("Memory: the story so far was not rewritten (" + e.Message + "); it is tried again in five minutes.");
+                    Say("Memory: the story so far was not rewritten (" + Fault(e) + "); it is tried again in five minutes.");
                 }
             });
         }
@@ -897,12 +925,12 @@ namespace BannerlordAgents.WarRoom
             _council = Task.Run(() =>
             {
                 try { SitCouncil(why, token, extra ? "extra" : null, true, extra); }
-                catch (Exception e) when (Disk.Refused(e) || e is InvalidOperationException || e is JsonException)
+                catch (Exception e)
                 {
-                    if (extra) { Say("Extra council: it could not sit (" + e.Message + ")."); return; }   // it holds up no regular council
+                    if (extra) { Say("Extra council: it could not sit (" + Fault(e) + ")."); return; }   // it holds up no regular council
                     if (token.IsCancellationRequested) return;   // let go with its campaign
                     _councilFailedAt = DateTime.Now;
-                    Say("Council of war: it could not sit (" + e.Message + "); tried again in five minutes.");
+                    Say("Council of war: it could not sit (" + Fault(e) + "); tried again in five minutes.");
                 }
                 finally { lock (_councilGate) _councilSitting = false; }
             });

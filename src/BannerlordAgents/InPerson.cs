@@ -102,6 +102,20 @@ namespace BannerlordAgents
             + Text.N(3) + " of it" + (own ? " when it begins" : " and the lords in the armies of its leaders") + " take part (3.75 while " + (own ? "you are" : "he is") + " in a siege), and the clock stands still until it ends, so nobody else arrives; "
             + "a storm " + (own ? "you lead or defend" : "he leads or defends") + " is fought by the siege camp and those inside alone. Battles without " + (own ? "you" : "him") + " last hours and take in lords as they arrive.";
 
+        /// <summary>
+        /// In the line of an enemy realm's siege of a place of his realm (Jan 2, 2027, besiege.storm-to-the-end): its commander has no retreat in a storm he defends in person. A fact, no advice. Null
+        /// when nobody plays in person.
+        /// </summary>
+        internal static string StormIf(Snapshot s)
+            => s?.PlayerParty != null && s.HumanPlays && s.PartyById.TryGetValue(s.PlayerParty, out PartyRow p) ? "If " + (p.Name ?? "the human player") + " defends it in person, a storm is fought to the end: your commander has no retreat there." : null;
+
+        /// <summary>
+        /// The same for every enemy realm, of every battle he fights in person, and what such a battle leaves of its army when it is lost, in the words its commander reads (Jan 2, 2027,
+        /// reports.to-the-end). Facts, no advice, and nothing of where he is.
+        /// </summary>
+        internal const string OpenLost = "In the open every battle he fights in person is fought to the end: your commander has no retreat there, and losses named in a word for it don't hold. " + Battle.BattleRetreat.OpenLost,
+                              StormLost = "So is a storm on a castle or town he defends in person, and the same holds there. " + Battle.BattleRetreat.StormLost;
+
         /// <summary>The report's few lines (YOUR ENEMY, THE HUMAN PLAYER, or the same for his own realm): who he is, the rule, his record in one line.</summary>
         public static List<string> Lines(Snapshot s, string fid)
         {
@@ -118,6 +132,8 @@ namespace BannerlordAgents
             lines.Add(who + ", of " + Views.FactionName(s, p.Faction) + ", is commanded in person by a human player. " + Rule(false)
                       + " Lords of yours sent at him close in and wait about 6 from him, then strike together. In a battle he fights in person he is worth about a quarter more than his strength:"
                       + " at even strength he wins, with yours a quarter above his it could go either way, and above that you will probably win; his record moves that bar.");
+            lines.Add(OpenLost);
+            lines.Add(StormLost);
             lines.Add(Summary(For(fid), p.Name ?? "He") + " Every one, and what your realm saw him do: " + "lookups/" + LookupName + ".txt" + ".");
             return lines;
         }

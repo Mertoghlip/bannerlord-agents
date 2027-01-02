@@ -8,7 +8,7 @@
     <TargetFramework>net472</TargetFramework>
     <AssemblyName>BannerlordAgents</AssemblyName>
     <RootNamespace>BannerlordAgents</RootNamespace>
-    <Version>0.45.0</Version>
+    <Version>0.45.1</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <ModuleId>BannerlordAgents</ModuleId>
     <ModuleStage>$(RepoRoot)build\Modules\$(ModuleId)</ModuleStage>
@@ -37,6 +37,8 @@
     <Compile Include="..\Common\BattleMapFiles.cs" Link="Common\BattleMapFiles.cs" />
     <!-- a castle's passages, stairs and stretches of wall, found in the map's files for the battle agent's orders -->
     <Compile Include="..\Common\CastlePlaces.cs" Link="Common\CastlePlaces.cs" />
+    <!-- narrow ways over ground nobody can cross, measured by the battle room (contract battle-crossings) -->
+    <Compile Include="..\Common\FieldCrossings.cs" Link="Common\FieldCrossings.cs" />
     <!-- the places of a drawn line and of a scatter on a castle's walls (contract battle-shaped); no game types, so that the checks run them over the maps' files -->
     <Compile Include="..\Common\Shaped*.cs" LinkBase="Common" />
     <!-- which chronicle lines a report shows (0.13.16), one rule for the bridge and the war room -->

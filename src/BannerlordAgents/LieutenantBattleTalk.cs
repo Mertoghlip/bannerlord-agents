@@ -56,6 +56,9 @@ namespace BannerlordAgents
             public double T, Wall;
             /// <summary>The battle's time of the oldest words that still wait with them: my hand has been newer than some of these words, when it moved since then.</summary>
             public double Oldest;
+            /// <summary>The field as it was told it with them, and whether the fight had begun.</summary>
+            public BattleMoment Field;
+            public bool Fight;
         }
 
         /// <summary>One exchange, for the report.</summary>
@@ -83,6 +86,9 @@ namespace BannerlordAgents
         private readonly List<Said> _unsent = new List<Said>();
         private readonly List<string> _last = new List<string>();
         private readonly List<Sent> _sent = new List<Sent>();
+        /// <summary>The field as it stood in the last message it answered, and whether the fight had begun by then; null until it has answered one.</summary>
+        private BattleMoment _read;
+        private bool _readFight;
         private double _wall;
         private bool _stillTold, _closed;
         private string _dead;
@@ -201,16 +207,18 @@ namespace BannerlordAgents
             List<string> earlier = before.SelectMany(s => s.All).Concat(_unsent.Take(_unsent.Count - 1)).Select(s => s.Me).ToList();
             string words = _unsent[_unsent.Count - 1].Me;
             News();
+            BattleMoment now = _side.Moment(true);
+            bool fight = _side.Fight;
             var w = new LieutenantWake
             {
-                Kind = "words", Asks = "answer", T = _side.T, Why = new List<string> { "I wrote to you" }, About = _side.About, Frame = _side.Frame, Ground = _side.Ground, Moment = _side.Moment(true),
-                Said = words, Earlier = earlier.Count > 0 ? earlier : null, Fight = _side.Fight, Given = _side.Given ?? new List<string>(), Marks = _side.Marks is List<string> m && m.Count > 0 ? new List<string>(m) : null, Level = Level, Last = before.SelectMany(s => s.Last).Concat(_last).ToList()
+                Kind = "words", Asks = "answer", T = _side.T, Why = new List<string> { "I wrote to you" }, About = _side.About, Frame = _side.Frame, Ground = _side.Ground, Moment = now, Changes = Changed(now),
+                Said = words, Earlier = earlier.Count > 0 ? earlier : null, Fight = fight, Given = _side.Given ?? new List<string>(), Marks = _side.Marks is List<string> m && m.Count > 0 ? new List<string>(m) : null, Level = Level, Last = before.SelectMany(s => s.Last).Concat(_last).ToList()
             };
             double[] v = null;
             try { v = View?.Invoke(); } catch (Exception e) { Diag.Swallowed("where I look, for the lieutenant", e); }
             if (v != null && v.Length == 4 && _side.Frame is BattleFrameOfReference f && v[2] * v[2] + v[3] * v[3] > 1e-6) { w.LookFrom = f.FromMap(v[0], v[1]); w.LookTo = f.TurnFromMap(v[2], v[3]); }
             int n = _side.Send(w);
-            var sent = new Sent { N = n, Words = words, All = new List<Said>(_unsent), Last = new List<string>(_last), T = _side.T, Wall = _wall, Oldest = before.Select(s => s.T).DefaultIfEmpty(_side.T).Min() };
+            var sent = new Sent { N = n, Words = words, All = new List<Said>(_unsent), Last = new List<string>(_last), T = _side.T, Wall = _wall, Oldest = before.Select(s => s.T).DefaultIfEmpty(_side.T).Min(), Field = now, Fight = fight };
             _last.Clear();
             // what went along with the new words waits with them; the newest wake answers for all
             _unsent.Clear();
@@ -218,6 +226,26 @@ namespace BannerlordAgents
             _stillTold = false;
             Turn++;
         }
+
+        /// <summary>
+        /// What has changed on the field since the last message it answered, a line each (battle-lieutenant.told-changes). One that got no answer, or was overtaken by newer words of mine, it
+        /// hasn't read, so the count goes back behind it.
+        /// </summary>
+        private List<string> Changed(BattleMoment now)
+        {
+            if (_read == null || now == null) return new List<string>();
+            try
+            {
+                // while I place my men as the attacker the game hides the enemy from me: who is seen when the fight begins has stood there all the time (battle-lieutenant.hidden-not-new)
+                List<BattleFormation> theirs = !_readFight && _read.Theirs.Count == 0 ? now.Theirs : _read.Theirs;
+                return BattleDesk.Changes(Read(_read, now, theirs), Read(now, _read, now.Theirs), _side.About?.NewMen != null);
+            }
+            catch (Exception e) { Diag.Swallowed("what has changed on the field, for the lieutenant", e); return new List<string>(); }
+        }
+
+        /// <summary>A moment without those of my formations that couldn't be looked at in the other one: they are neither gone nor new.</summary>
+        private static BattleMoment Read(BattleMoment m, BattleMoment other, List<BattleFormation> theirs)
+            => new BattleMoment { T = m.T, Own = m.Own.Where(f => !other.NotRead(f.Name)).ToList(), Theirs = theirs, General = m.General, NewMenAt = m.NewMenAt, ToCome = m.ToCome };
 
         /// <summary>No answer came to these messages of mine, or none can come: all of them are named, for each may have been an order (battle-lieutenant.words-answered).</summary>
         private void None(List<Said> words, string why)
@@ -336,6 +364,8 @@ namespace BannerlordAgents
             // I have written again since: the newer words hold these too, and only their answer counts
             if (!newest) { _kept?.Invoke(new { t = _side.T, answer_to_older_words = r.N, answer = r.Raw }); return; }
             _sent.Clear();
+            _read = s.Field;
+            _readFight = s.Fight;
             Take(s, r);
         }
 
@@ -369,7 +399,7 @@ namespace BannerlordAgents
             if (say == null && mine.Given.Count + mine.Refused.Count == 0) Add("aside", "(Your lieutenant answered without a word to you.)", true);
             if (a != null)
             {
-                if (a["mark"] is JToken mark && mark.Type != JTokenType.Null) _side.Mark(Texts(mark));
+                if (a["mark"] is JToken mark && mark.Type != JTokenType.Null) Unknown(_side.Mark(Texts(mark)));
                 if (a["wrong"] is JObject wrong) Wrong(wrong);
                 foreach (string note in Texts(a["note"]).Select(x => Short(x, MostNote)).Where(x => !Notes.Contains(x)))
                 {
@@ -400,6 +430,16 @@ namespace BannerlordAgents
             if (War.Contains(mine)) return;
             War.Add(mine);
             Add("aside", "(For after the battle: \"" + Short(mine, 200) + "\")", false);
+        }
+
+        /// <summary>I was to be shown something and see nothing of it: both of us are told which name it was (battle-lieutenant.crossing-marked, nothing-dropped).</summary>
+        private void Unknown(List<string> names)
+        {
+            if (names == null || names.Count == 0) return;
+            string not = string.Join(" and ", names.Select(n => "\"" + Short(n, 60) + "\""));
+            Add("told", "Not marked: there is no place called " + not + " here.", true);
+            News();
+            _last.Add("not marked: there is no place called " + not + " here");
         }
 
         private static string Plain(string s) => Regex.Replace((s ?? "").ToLowerInvariant(), @"[\s""']+", " ").Trim().TrimEnd('.', '!', '?');

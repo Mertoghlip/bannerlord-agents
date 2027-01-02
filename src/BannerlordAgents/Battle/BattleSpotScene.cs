@@ -41,6 +41,18 @@ namespace BannerlordAgents.Battle
             ground?.Spots.Add(new BattleThing { Name = r.Name, Kind = "place", X = Math.Round(r.At[0], 1), Y = Math.Round(r.At[1], 1), Z = Math.Round(r.At[2], 1), Width = r.Width, Facing = r.Face });
         }
 
+        /// <summary>A crossing and each of its ends are places like a spot, from the start of the battle on (battle-picture.crossing-place). Without a facing the men look along it, from near to far.</summary>
+        internal void Keep(BattleCrossing c, BattleGround ground)
+        {
+            foreach (KeyValuePair<string, double[]> p in c.Places())
+            {
+                if (_named.ContainsKey(p.Key) || _field.By(p.Key) != null) continue;
+                double? wide = p.Key == c.Name ? c.Width : null;
+                _named[p.Key] = new BattleStand { Kind = "place", At = Of(p.Value), Dir = c.Ahead == null ? Vec2.Zero : new Vec2((float)c.Ahead[0], (float)c.Ahead[1]), Width = wide };
+                ground?.Spots.Add(new BattleThing { Name = p.Key, Kind = "place", X = Math.Round(p.Value[0], 1), Y = Math.Round(p.Value[1], 1), Z = Math.Round(p.Value[2], 1), Width = wide, Facing = c.Ahead });
+            }
+        }
+
         internal BattleStand Stand(string name) => name != null && _named.TryGetValue(name.Trim(), out BattleStand s) ? s : null;
 
         // ---------------------------------------------------------------- the field

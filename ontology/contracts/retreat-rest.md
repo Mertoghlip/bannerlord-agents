@@ -1,5 +1,7 @@
 # Contract: retreat-rest (an army that has retreated from me keeps away from me for a while)
 
+**Since 0.45.1 this lies still:** no battle allows a retreat (battle-retreat.every-battle), so none is made and nothing new comes into the table. A rest that a save brings along runs out as before.
+
 What the builders and the tester agree on: names and shapes. What must happen is in the entries battle-retreat.goes-away, rest and rest-*. It touches the map's orders only for lords whose party made a retreat in the open against me (contract battle-retreat, section 5). With an empty table not one move of any lord changes, and no line of the news.
 
 ## 1. The table
