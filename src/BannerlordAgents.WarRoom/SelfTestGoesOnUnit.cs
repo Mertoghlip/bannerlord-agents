@@ -109,7 +109,7 @@ namespace BannerlordAgents.WarRoom
                         Check(given && g.On && asks == 2 && !string.IsNullOrEmpty(why), "memory.part-twice: an answer with " + what + " twice is asked for once more, and the second one is given" + how + " (" + asks + " calls, " + (given ? "given" : "not given") + ", " + Ended(g.Run) + ")");
                         Check(why != null && again.Contains(why), "memory.part-twice: and the agent is told what was wrong, " + what + how + " (" + why + " / " + again.Split('\n').FirstOrDefault(l => l.Trim().Length > 0) + ")");
                         JsonObject got = JsonOf(g.B.Orders("poke-" + n + ".json"));
-                        Check((got?["orders"] as JsonArray)?.Count == 1 && (string)got["orders"][0]?["do"] == "hold" && ((string)got["plan"] ?? "").Contains("Plan " + n), "memory.part-twice: nothing of the first one is given, for nobody guesses which of the two counts, " + what + how + " (" + got?.ToJsonString() + ")");
+                        Check((got?["orders"] as JsonArray)?.Count == 1 && (string)got["orders"][0]?["do"] == "hold" && (((string)got["plan"] ?? "") + " " + ((string)got["note"] ?? "")).Contains("Plan " + n), "memory.part-twice: nothing of the first one is given, for nobody guesses which of the two counts, " + what + how + " (" + got?.ToJsonString() + ")");
                     }
                     // both answers have it: not answered, and the next message says so
                     string mark = "{\"poke\": {0}, \"orders\": [" + LekHolds + "], \"orders\": [" + LekHolds + "]}";
