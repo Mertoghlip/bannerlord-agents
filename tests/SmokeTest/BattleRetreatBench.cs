@@ -221,6 +221,16 @@ namespace SmokeTest
             private const string FullLine = @"the battle agent: the enemy's whole army retreats \((\d+) s\)", OffLine = @"the battle agent: its retreat was called off \((\d+) s\): new men come again$", OffAfterLine = @"the battle agent: its retreat was called off \((\d+) s\): the battle is decided, so no new men come$",
                                  LedLine = @"the battle agent: the battle is decided during the full retreat \((\d+) s\): it is led to its end", EndLine = @"the battle agent: the full retreat is at its end \((\d+) s\): (\d+) men got off the field, (\d+) fell, (\d+) still on it, (\d+) never came in$",
                                  AgainLine = @"the battle agent: after the result the game wanted to bring new men of the enemy's side in again \((\d+) s\); they were kept out$";
+            // ---------- my screen ----------
+
+            private const string OnScreen1 = "The enemy's whole army retreats.", OffScreen1 = "The enemy's army no longer retreats.";
+            /// <summary>So often each of the two lines stood on my screen in this battle, and nothing else there spoke of a retreat; null when it is so.</summary>
+            private string WrongOnScreen(int on, int off)
+            {
+                string[] said = Screen.Where(s => s != null && s.IndexOf("retreat", StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
+                int a = said.Count(s => s == OnScreen1), b = said.Count(s => s == OffScreen1);
+                return a == on && b == off && said.Length == on + off ? null : a + " times that it retreats, " + b + " that it no longer does; " + All0(said);
+            }
             private static int Number(string line, string words, int group = 1) { Match m = Regex.Match(line ?? "", words); return m.Success ? int.Parse(m.Groups[group].Value, CultureInfo.InvariantCulture) : -1; }
 
             // ---------- 1. where it is allowed ----------
@@ -347,6 +357,8 @@ namespace SmokeTest
                 List<string> full = LoggedSoon(FullLine);
                 _check(full.Count == 1, "contract 4, the log: that the enemy's whole army retreats stands there, once (" + full.Count + "; " + LogSays() + ")");
                 _check(full.Count > 0 && full[0].TrimEnd().EndsWith("; 340 of its men are still to come and stay out", StringComparison.Ordinal) && _allRun != null && Math.Abs(Number(full[0], FullLine) - _allRun.Value) <= 2.5, "contract 4, the log: with the battle's time, " + N0(_allRun ?? -1) + " s, and the 340 who stay out (" + (full.FirstOrDefault() ?? LogSays()) + ")");
+                string screen = WrongOnScreen(1, 0);
+                _check(screen == null, "battle-retreat.on-my-screen: and so does my screen, in the contract's words, once: nothing of the 340 who are still to come, and not why (" + (screen ?? All0(Screen)) + ")");
                 SomeGo(I, 2, 3);
                 JObject w = Woken();
                 if (w == null) { _check(false, "battle-talk.quiet-most: its army runs, and nothing happens for half a minute: that wakes it still, for it may call the retreat off"); return; }
@@ -359,6 +371,8 @@ namespace SmokeTest
                 List<string> back = LoggedSoon(OffLine);
                 _check(back.Count == 1 && Math.Abs(Number(back[0], OffLine) - at) <= 3, "contract 4, the log: that the retreat was called off stands there, once, with the battle's time, about " + N0(at) + " s (" + back.Count + "; " + LogSays() + ")");
                 Runs(60);
+                screen = WrongOnScreen(1, 1);
+                _check(screen == null, "battle-retreat.on-my-screen: it is called off: one line says that it no longer retreats, once (" + (screen ?? All0(Screen)) + ")");
                 int from = _wavesOn.Count;
                 _allRun = null;
                 w = Woken();
@@ -369,10 +383,15 @@ namespace SmokeTest
                 full = LoggedSoon(FullLine, 2);
                 _check(AllAway && full.Count == 2 && _allRun != null && Math.Abs(Number(full[1], FullLine) - _allRun.Value) <= 2.5, "contract 3: they are sent off a second time: a new full retreat, with a beginning of its own, about " + N0(_allRun ?? -1) + " s (" + How() + "; " + string.Join(" / ", full) + "; " + LogSays() + ")");
                 SomeGo(I, 4, 0); SomeGo(R, 1, 2);
+                screen = WrongOnScreen(2, 1);
+                _check(screen == null, "battle-retreat.on-my-screen: a new full retreat is said anew (" + (screen ?? All0(Screen)) + ")");
                 Declared();
                 float declared = _m.CurrentTime;
                 Runs(10);
                 SomeGo(I, 3, 1);
+                Runs(60);
+                screen = WrongOnScreen(2, 1);
+                _check(screen == null, "battle-retreat.on-my-screen: after the result nothing more is said of it (" + (screen ?? All0(Screen)) + ")");
                 JObject over = IsOver();
                 Says(over, "they were sent off a second time, after two had left and three had fallen in the first retreat", _allRun, declared, 8, 3, 30 - 5 - 11, 340);
             }
@@ -405,6 +424,7 @@ namespace SmokeTest
                 for (int i = 0; i < 3 && w != null && !Texts(w["why"]).Contains("every formation"); i++) { int n = (int)w["n"]; Answers("{'wake': " + n + ", 'orders': []}"); w = Next(n, Long); }   // its losses may have woken it first
                 _check(w != null && Texts(w["why"]).Contains("every formation you have left is on a retreat: no new men come until one of them gets another order"), "battle-retreat.last-fallen: that wakes the agent, and it is told that no new men come, and until when (" + (w == null ? "no wake" : Texts(w["why"])) + ")");
                 Runs(30);
+                _check(WrongOnScreen(1, 0) == null, "battle-retreat.on-my-screen: a retreat that has become a full one without a new order is said as well, and once (" + (WrongOnScreen(1, 0) ?? All0(Screen)) + ")");
                 _check(Runs1(I) && !_wavesOn.Last() && Logged(OffLine).Count == 0 && Logged(FullLine).Count == 1, "battle-retreat.last-fallen: and it goes on: nothing is handed back, and it stays the same one (" + How(I) + "; " + LogSays() + ")");
             }
 
@@ -415,6 +435,7 @@ namespace SmokeTest
                 Runs(30);
                 _check(Runs1(I) && !Runs1(R) && _wavesOn.Last(), "battle-retreat.full: its infantry runs, its archers hold: its new men go on coming (" + How() + ")");
                 _check(LoggedSoon("whole army retreats", 0).Count == 0, "battle-retreat.full: and the log says nothing of a full one (" + LogSays() + ")");
+                _check(WrongOnScreen(0, 0) == null, "battle-retreat.on-my-screen: nor does my screen (" + (WrongOnScreen(0, 0) ?? "not a word") + ")");
                 Declared();
                 Runs(30);
                 _check(GivenBack1, "battle-orders.battle-over: the battle is declared decided then: the agent no longer leads, and the game may do with both what it likes (" + How() + ")");
@@ -529,6 +550,9 @@ namespace SmokeTest
                             List<string> off = LoggedSoon(OffAfterLine);
                             _check(off.Count == 1 && Math.Abs(Number(off[0], OffAfterLine) - at) <= 2.5 && Logged(OffLine).Count == 0, "contract 4, the log: " + what + " after the result: its retreat was called off, about " + N0(at) + " s, and no new men come (" + off.Count + "; " + LogSays() + ")");
                         }
+                        bool whole = !when.StartsWith("only");
+                        string screen = WrongOnScreen(whole ? 1 : 0, whole && !after ? 1 : 0);
+                        _check(screen == null, "battle-retreat.on-my-screen: " + when + ", and " + what + ": " + (!whole ? "nothing is said of a retreat" : after ? "that it ends after the result isn't said" : "my screen says that it no longer retreats, once") + " (" + (screen ?? All0(Screen)) + ")");
                         string told = RetreatOf(IsOver());
                         _check(told == null, "contract 3, over.json: " + when + ", and " + what + ": over for good, nothing of a full retreat stands there (" + told + ")");
                     }
@@ -564,6 +588,7 @@ namespace SmokeTest
                 Quietly(() => { for (int i = 0; i < 4; i++) Man(_theirs, I, _nearThem - 20 - i, 0).Formation = _theirs.GetFormation(I); });
                 Runs(50);
                 _check(Runs1(I) && Runs1(R), "battle-retreat.led-off: the battle is declared decided, and four more come into an empty formation: they run as well (" + How() + ")");
+                _check(WrongOnScreen(1, 0) == null, "battle-retreat.on-my-screen: whoever comes late and runs too: my screen has said it once, and nothing after the result (" + (WrongOnScreen(1, 0) ?? All0(Screen)) + ")");
             }
             private void SixCome() => Quietly(() => { for (int i = 0; i < 6; i++) Man(_theirs, C, _nearThem - 20 - i, 40).Formation = _theirs.GetFormation(C); });
 

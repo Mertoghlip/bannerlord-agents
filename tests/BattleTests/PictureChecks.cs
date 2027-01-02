@@ -19,8 +19,8 @@ namespace BattleTests
     /// </summary>
     internal static class PictureChecks
     {
-        private static readonly string[] Kinds = { "height", "wood", "water", "bridge", "blocked", "edge", "zone", "wall", "breach", "gate", "ladder", "tower", "ram", "engine", "post", "place", "own", "theirs", "general", "ruler", "words" };
-        private const string Heights = "heights", Woods = "woods", Water = "water", Bridges = "bridges", Walking = "where men can walk", TheirPlaces = "where their formations stand", TheEdge = "the field's edge", SingleMen = "its single men";
+        private static readonly string[] Kinds = { "height", "wood", "water", "bridge", "crossing", "blocked", "edge", "zone", "wall", "breach", "gate", "ladder", "tower", "ram", "engine", "post", "place", "own", "theirs", "general", "ruler", "words" };
+        private const string Heights = "heights", Woods = "woods", Water = "water", Crossings = "crossings", Walking = "where men can walk", TheirPlaces = "where their formations stand", TheEdge = "the field's edge", SingleMen = "its single men";
 
         internal static void Run(string root)
         {
@@ -28,6 +28,7 @@ namespace BattleTests
             foreach (Frame f in new[] { new Frame(0, 0, 0), new Frame(512, 640, 90), new Frame(-300, 1200, 217), new Frame(812.5, 95, 337) })
                 Program.Part("battle-picture.which-way-up: " + f, () => PlacesAndNames(f));
             Program.Part("battle-picture.armies-show", BlocksAndWays);
+            Program.Part("battle-picture.zone-while-placing", ZoneWhilePlacing);
             Program.Part("battle-picture.edges-numbered", Rulers);
             Program.Part("battle-placing.blind", BeforeTheFight);
             Program.Part("battle-picture.not-known", NotKnown);
@@ -88,7 +89,7 @@ namespace BattleTests
             var general = p.Marks.Where(m => m.Kind == "general").ToList();
             Check(general.Count == 1 && general[0].Name == "Zaya" && At(p, general[0], moment["general"]["at"]), "contract: its general stands at his place, " + f + " (" + Words(general.Select(m => m.Name + " " + Dot(m))) + ")");
             Check(p.Marks.All(m => Kinds.Contains(m.Kind)), "contract: every mark has one of the agreed kinds (" + Words(p.Marks.Select(m => m.Kind).Where(k => !Kinds.Contains(k)).Distinct()) + ")");
-            Check(p.Marks.Count(m => m.Kind == "edge") == 1 && p.Marks.Count(m => m.Kind == "zone") == 1, "contract: the field's edge and the army's zone are one mark each, " + f + " (" + p.Marks.Count(m => m.Kind == "edge") + " and " + p.Marks.Count(m => m.Kind == "zone") + ")");
+            Check(p.Marks.Count(m => m.Kind == "edge") == 1 && p.Marks.All(m => m.Kind != "zone"), "battle-picture.zone-while-placing: the field's edge is one mark, and in the fight no zone is drawn, " + f + " (" + p.Marks.Count(m => m.Kind == "edge") + " and " + p.Marks.Count(m => m.Kind == "zone") + ")");
             Check(p.Marks.All(m => m.Name == null || m.Text != null && m.Text.Contains(m.Name)), "battle-picture.names-same: what has a name has it written on it");
 
             // later in the battle
@@ -207,18 +208,18 @@ namespace BattleTests
             noWalk.Nx = noWalk.Ny = 0;
             foreach ((string what, FieldMap map, string[] words) in new[]
             {
-                ("without the map's files", null, new[] { Heights, Woods, Water, Bridges, Walking }),
-                ("with files of which nothing could be read", empty, new[] { Heights, Woods, Water, Bridges, Walking }),
-                ("with a map that lists its trees and has none", noTrees, new[] { Heights, Water, Bridges }),
-                ("with a map that names no trees", treesUnknown, new[] { Heights, Woods, Water, Bridges }),
-                ("without the walking ground", noWalk, new[] { Heights, Water, Bridges, Walking })
+                ("without the map's files", null, new[] { Heights, Woods, Water, Crossings, Walking }),
+                ("with files of which nothing could be read", empty, new[] { Heights, Woods, Water, Crossings, Walking }),
+                ("with a map that lists its trees and has none", noTrees, new[] { Heights, Water, Crossings }),
+                ("with a map that names no trees", treesUnknown, new[] { Heights, Woods, Water, Crossings }),
+                ("without the walking ground", noWalk, new[] { Heights, Water, Crossings, Walking })
             })
             {
                 Picture p = BattlePictures.Field(Wake(f, "fight"), fight, map, 1008);
                 Check(p.NotKnown.OrderBy(w => w, StringComparer.Ordinal).SequenceEqual(words.OrderBy(w => w, StringComparer.Ordinal)), "battle-picture.not-known: " + what + " these aren't known: " + Words(words) + " (it says: " + Words(p.NotKnown) + ")");
                 string[] silent = words.Where(w => !Written(p, w)).ToArray();
                 Check(silent.Length == 0, "battle-picture.not-known: each of them is written on the picture, " + what + " (missing: " + Words(silent) + ")");
-                var guessed = p.Marks.Where(m => m.Kind == "water" || m.Kind == "bridge" || m.Kind == "height" || m.Kind == "wood" || m.Kind == "blocked").Select(m => m.Kind).Distinct().ToArray();
+                var guessed = p.Marks.Where(m => m.Kind == "water" || m.Kind == "bridge" || m.Kind == "crossing" || m.Kind == "height" || m.Kind == "wood" || m.Kind == "blocked").Select(m => m.Kind).Distinct().ToArray();
                 Check(guessed.Length == 0, "battle-picture.not-known: and nothing is drawn by guessing, " + what + " (" + Words(guessed) + ")");
             }
         }
@@ -235,6 +236,32 @@ namespace BattleTests
             Check(Pixels.Of(a.Png).Same(Pixels.Of(again.Png)), "contract: the same moment gives the same picture");
             Check(Pixels.Of(a.Png).Same(Pixels.Of(b.Png)) && a.Marks.Select(Whole).SequenceEqual(b.Marks.Select(Whole)), "battle-talk.not-where-i-am: whatever else a row of mine should hold (captain, general, order), the picture is the same as without it");
             Check(!b.Marks.Any(m => (m.Text ?? "").Contains("Aragorn")), "battle-talk.not-where-i-am: no captain of mine is named (" + Words(b.Marks.Select(m => m.Text).Where(t => (t ?? "").Contains("Aragorn"))) + ")");
+        }
+
+        // ---------- the zone ----------
+
+        /// <summary>An army's zone is drawn while its men can be set down in it, and never else.</summary>
+        private static void ZoneWhilePlacing()
+        {
+            foreach (Frame f in new[] { new Frame(0, 0, 0), new Frame(512, 640, 217) })
+            {
+                JObject Of(string kind, bool? setsDown = null, bool? mineInTheFight = null, bool zone = true)
+                {
+                    JObject w = Wake(f, kind);
+                    if (setsDown != null) w["sets_down"] = setsDown;
+                    if (mineInTheFight != null) { w["asks"] = "answer"; w["said"] = "what do you see"; w["level"] = "orders"; w["given"] = new JArray("archers"); w["fight"] = mineInTheFight; }
+                    if (!zone) ((JObject)w["ground"]).Remove("zone");
+                    return w;
+                }
+                Picture Draw(JObject wake) => BattlePictures.Field(wake, Fight(f), Map(f), 672);
+                int Zones(JObject wake) => Draw(wake).Marks.Count(m => m.Kind == "zone");
+                Check(Zones(Of("field")) == 1, "battle-picture.zone-while-placing: the message that asks for the plan shows the zone, one mark, " + f + " (" + Zones(Of("field")) + ")");
+                Check(Zones(Of("field", false)) == 0 && Pixels.Of(Draw(Of("field", false)).Png).Same(Pixels.Of(Draw(Of("field", false, zone: false)).Png)), "battle-placing.none-told: where nobody is set down the same message shows none, in its marks or its points, " + f);
+                string[] shown = new[] { "fight", "event", "asked", "reinforcements" }.Where(k => Zones(Of(k)) != 0).ToArray();
+                Check(shown.Length == 0, "battle-picture.zone-while-placing: once the fight has begun no message shows it, " + f + " (shown with: " + Words(shown) + ")");
+                int before = Zones(Of("words", null, false)), after = Zones(Of("words", null, true));
+                Check(before == 1 && after == 0, "battle-picture.zone-while-placing: my lieutenant's picture has it before the fight and not in it, " + f + " (" + before + " and " + after + ")");
+            }
         }
 
         // ---------- woods and blocked ground ----------
@@ -638,7 +665,7 @@ namespace BattleTests
             treeless.Trees = new List<double[]>();
             Picture p = BattlePictures.Field(Wake(f, "fight"), Nobody(), map, 1008);
             Pixels with = Pixels.Of(p.Png);
-            Check(p.NotKnown.OrderBy(w => w, StringComparer.Ordinal).SequenceEqual(new[] { Bridges, Water }), "battle-picture.not-known: with the map's files only water and bridges aren't known (" + Words(p.NotKnown) + "; " + (map.Fault ?? "all could be read") + ")");
+            Check(p.NotKnown.OrderBy(w => w, StringComparer.Ordinal).SequenceEqual(new[] { Crossings, Water }), "battle-picture.not-known: with the map's files, and crossings nobody measured, only these and water aren't known (" + Words(p.NotKnown) + "; " + (map.Fault ?? "all could be read") + ")");
 
             // heights: the lines' numbers against the file's own heights. They may count from another level, so only their differences are compared
             var ground = new List<double>();
@@ -705,7 +732,7 @@ namespace BattleTests
         private static JObject Nobody() => JObject.Parse("{\"t\": 5.0, \"to_come\": 0, \"own\": [], \"theirs\": [], \"general\": null}");
 
         /// <summary>The army's own frame on the map: its origin and the way ahead, in degrees counter-clockwise from the map's x.</summary>
-        private sealed class Frame
+        internal sealed class Frame
         {
             public readonly double X, Y, Ax, Ay, Turn;
             public Frame(double x, double y, double degrees) { X = x; Y = y; Turn = degrees; Ax = Math.Cos(degrees * Math.PI / 180); Ay = Math.Sin(degrees * Math.PI / 180); }
@@ -730,7 +757,7 @@ namespace BattleTests
         private static readonly double[][] EdgeCorners = { new[] { -250.0, -400 }, new[] { -250.0, 380 }, new[] { 300.0, 400 }, new[] { 650.0, 250 }, new[] { 640.0, -380 } };
         private static readonly double[][] ZoneCorners = { new[] { -240.0, -200 }, new[] { -240.0, 200 }, new[] { 30.0, 200 }, new[] { 30.0, -200 } };
 
-        private static JObject Wake(Frame f, string kind, bool siege = false, params JObject[] things) => new JObject
+        internal static JObject Wake(Frame f, string kind, bool siege = false, params JObject[] things) => new JObject
         {
             ["n"] = 2, ["battle"] = "20261225-091500", ["kind"] = kind, ["t"] = 0.0, ["asks"] = kind == "field" ? "plan" : "orders", ["why"] = new JArray("made up"),
             ["about"] = new JObject { ["kind"] = siege ? "siege" : "field battle", ["siege"] = siege, ["side"] = "attacker", ["realm"] = "Rhûn", ["lords"] = new JArray(new JObject { ["name"] = "Zaya", ["men"] = 310 }), ["their_lords"] = new JArray(new JObject { ["name"] = "Aragorn", ["men"] = 900 }) },
@@ -746,7 +773,7 @@ namespace BattleTests
         };
 
         /// <summary>Three formations of its own and two of mine, 300 m apart, and its general.</summary>
-        private static JObject Fight(Frame f) => new JObject
+        internal static JObject Fight(Frame f) => new JObject
         {
             ["t"] = 81.5, ["to_come"] = 0,
             ["own"] = new JArray(Row(f, "infantry", "infantry", 905, 12, -40, new[] { 1.0, 0.0 }, 90, 8), Row(f, "archers", "archers", 212, -30, 70.5, new[] { 1.0, 0.0 }, 60, 4), Row(f, "left wing", "cavalry", 77, 0, -210, new[] { 0.8, 0.6 }, 40, 6)),
@@ -774,7 +801,7 @@ namespace BattleTests
         }
 
         /// <summary>A map that covers far more than the field: ground to walk on everywhere, no trees unless given. Heights can't be made by hand.</summary>
-        private static FieldMap Map(Frame f, List<double[]> trees = null, Func<double, double, byte> walk = null)
+        internal static FieldMap Map(Frame f, List<double[]> trees = null, Func<double, double, byte> walk = null)
         {
             const double step = 5;
             const int n = 401;
@@ -791,7 +818,7 @@ namespace BattleTests
         // ---------- reading a picture ----------
 
         /// <summary>A PNG's points.</summary>
-        private sealed class Pixels
+        internal sealed class Pixels
         {
             public int Width, Height;
             public bool IsPng;
@@ -852,7 +879,7 @@ namespace BattleTests
         private static bool Near(double a, double b, double by = 0.05) => Math.Abs(a - b) <= by;
 
         /// <summary>Whether something is written on the picture, however its lines are broken.</summary>
-        private static bool Written(Picture p, string words) => string.Join(" ", string.Join(" ", p.Marks.Where(m => m.Kind == "words").Select(m => m.Text)).Split((char[])null, StringSplitOptions.RemoveEmptyEntries)).Contains(words);
+        internal static bool Written(Picture p, string words) => string.Join(" ", string.Join(" ", p.Marks.Where(m => m.Kind == "words").Select(m => m.Text)).Split((char[])null, StringSplitOptions.RemoveEmptyEntries)).Contains(words);
 
         private static bool Holds(string text, string name, int men) => text != null && text.Contains(name) && Numbers(text.Replace(name, " ")).Contains(men);
 

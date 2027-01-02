@@ -29,7 +29,7 @@ namespace SmokeTest
                 var bench = new BattleWordBench();
                 foreach (Action part in new Action[]
                 {
-                    bench.Kept, bench.ForWhom, bench.Changed, bench.Ended, bench.Refused, bench.SeveralFaults, bench.RefusedChangesNothing, bench.InQuotes, bench.TheText, bench.Most, bench.UnknownParts, bench.GoesBefore, bench.TimeUp, bench.FinishedLists, bench.Rubbish,
+                    bench.Kept, bench.ForWhom, bench.Changed, bench.Ended, bench.Refused, bench.SeveralFaults, bench.RefusedChangesNothing, bench.InQuotes, bench.TheText, bench.TooLong, bench.WhomItIsFor, bench.UnderOrders, bench.Most, bench.UnknownParts, bench.GoesBefore, bench.TimeUp, bench.FinishedLists, bench.Rubbish,
                     bench.WithTheSave, bench.OddSaves, bench.ThePage,
                     bench.Counts, bench.CountsNear, bench.Same, bench.Told, bench.ToldLosses, bench.ToldChanged, bench.Reached, bench.ReachedByShare, bench.NotCounted, bench.CountByChance, bench.AtAllCosts, bench.Became, bench.AgainstWord
                 })
@@ -223,14 +223,85 @@ namespace SmokeTest
                 b.Take(new JObject { ["for"] = "realm", ["say"] = "  Take the bridge,\r\nthen\nwait.  " }, Now, Load, Camp, 1, Who);
                 string say = b.Standing(Now).Single().Say;
                 Check(say == "Take the bridge, then wait." || say.Replace("  ", " ") == "Take the bridge, then wait.", "contract 2: line breaks become spaces, and it is trimmed (" + Q(say) + ")");
-                foreach (var (n, ok) in new[] { (1000, true), (1001, false), (1240, false) })
+                string long1 = string.Concat(Enumerable.Repeat("bridge ", 200)).Substring(0, 999) + "x";
+                b = new BattleWordBook();
+                BattleWordBook.Taken k = b.Take(new JObject { ["for"] = "realm", ["say"] = "\n" + long1 + "  " }, Now, Load, Camp, 1, Who);
+                Check(k?.Status == "kept" && b.Standing(Now).Single().Say == long1 && !k.Reason.Contains("it was cut"), "battle-word.longest: a text of 1,000 characters is kept whole, the space around it apart, and nothing is said of a cut (" + b.Standing(Now).FirstOrDefault()?.Say?.Length + ")");
+            }
+
+            private const string Cut = " (cut here)";
+            private static string WasCut(int had) => "\"say\" had " + had.ToString("#,0", CultureInfo.InvariantCulture) + " characters, and 1,000 are the most: it was cut where \"(cut here)\" stands";
+
+            /// <summary>One that is longer is cut at a space, stands, and the answer says so. What is left of it with its mark has 1,000 characters at most.</summary>
+            public void TooLong()
+            {
+                string Of(params string[] words) => string.Join(" ", words);
+                string a = string.Concat(Enumerable.Repeat("bridge ", 200));   // a space at 6, 13, 20, ... of which 986 is the last that fits
+                foreach (var (what, text, stays) in new[]
                 {
-                    b = new BattleWordBook();
-                    string text = string.Concat(Enumerable.Repeat("bridge ", 200)).Substring(0, n - 1) + "x";
-                    BattleWordBook.Taken t = b.Take(new JObject { ["for"] = "realm", ["say"] = "\n" + text + "  " }, Now, Load, Camp, 1, Who);
-                    if (ok) Check(t?.Status == "kept" && b.Standing(Now).Single().Say == text, "battle-word.longest: a text of 1,000 characters is kept whole, the space around it apart (" + b.Standing(Now).FirstOrDefault()?.Say?.Length + ")");
-                    else Check(t?.Status == "refused" && t.Reason.TrimEnd('.') == "\"say\" has " + n.ToString("#,0", CultureInfo.InvariantCulture) + " characters, and 1,000 are the most" && b.Standing(Now).Count == 0, "battle-word.limits: one of " + n + " is refused, not cut (" + t?.Status + ", " + t?.Reason + ")");
+                    ("one character too many", a.Substring(0, 1000) + "x", a.Substring(0, 986)), ("1,240 characters", a.Substring(0, 1239) + "x", a.Substring(0, 986)), ("20,000 characters", string.Concat(Enumerable.Repeat("bridge ", 2858)).Substring(0, 19999) + "x", a.Substring(0, 986)),
+                    ("a space right where the mark still fits", new string('a', 989) + " " + new string('b', 300), new string('a', 989)), ("a space one later", new string('a', 600) + " " + new string('b', 389) + " " + new string('c', 300), new string('a', 600)),
+                    ("no space at all", new string('a', 1300), new string('a', 989)), ("a space only near its beginning", "Go " + new string('a', 1300), ("Go " + new string('a', 1300)).Substring(0, 989)), ("a space well in its second half", new string('a', 700) + " " + new string('b', 800), new string('a', 700))
+                })
+                {
+                    var b = new BattleWordBook();
+                    BattleWordBook.Taken t = b.Take(new JObject { ["for"] = "realm", ["say"] = "\n" + text + "  ", ["losses_men"] = 20 }, Now, Load, Camp, 1, Who);
+                    string say = b.Standing(Now).SingleOrDefault()?.Say;
+                    Check(t?.Status == "kept" && say == stays + Cut && say.Length <= 1000, "battle-word.limits: " + what + ": it stands, cut at a space, with its mark behind it (" + t?.Status + ", " + say?.Length + " characters, ends with " + Q(say?.Substring(Math.Max(0, say.Length - 30))) + ")");
+                    Check(b.Standing(Now).SingleOrDefault()?.LossesMen == 20, "battle-word.limits: " + what + ": the rest of the word holds");
+                    string want = Q(stays + Cut) + "; retreat once 20 men are lost" + NotHeld + "; until you change or end it. " + WasCut(text.Length);
+                    Check((t?.Reason ?? "").TrimEnd('.') == want, "battle-word.limits: " + what + ": the answer says that it was cut, how long it was and how long one may be, right after what stands (" + (t?.Reason == null ? "nothing" : "..." + t.Reason.Substring(Math.Max(0, t.Reason.Length - 230))) + ")");
                 }
+                // how long it is counts as it is taken: line breaks as spaces, the ends trimmed
+                var c = new BattleWordBook();
+                string lines = string.Join("\r\n", Enumerable.Repeat("Take the bridge.", 62));
+                BattleWordBook.Taken u = c.Take(new JObject { ["for"] = "realm", ["say"] = lines }, Now, Load, Camp, 1, Who);
+                int had = Of(Enumerable.Repeat("Take the bridge.", 62).ToArray()).Length;
+                Check(u?.Status == "kept" && (u.Reason.Contains(WasCut(had)) || u.Reason.Contains(WasCut(had + 61))) && System.Text.RegularExpressions.Regex.IsMatch(c.Standing(Now).Single().Say, @"Take the bridge\. +\(cut here\)$"), "contract 2: a text of 62 lines: its length is what is left once line breaks are spaces (" + had + "; " + u?.Reason?.Substring(Math.Max(0, u.Reason.Length - 130)) + ")");
+
+                // before the parts nobody knows, and those before what goes before what
+                c = new BattleWordBook();
+                Take(c, "{'for': 'lord_3_1', 'say': 'Go.'}");
+                u = c.Take(new JObject { ["for"] = "realm", ["say"] = a + "x", ["odd"] = 1 }, Now, Load, Camp, 1, Who);
+                string r = u?.Reason ?? "";
+                int i1 = r.IndexOf(". \"say\" had ", StringComparison.Ordinal), i2 = r.IndexOf(Knows, StringComparison.Ordinal), i3 = r.IndexOf(Before, StringComparison.Ordinal);
+                Check(i1 > 0 && i2 > i1 && i3 > i2, "contract 3: in the answer the cut comes first, then the parts nobody knows, then which word counts before which (" + i1 + ", " + i2 + ", " + i3 + ")");
+                // changed by one that is too long; and one with another fault is refused all the same
+                u = c.Take(new JObject { ["for"] = "lord_3_1", ["say"] = a + "x" }, Now, Load, Camp, 2, Who);
+                Check(u?.Status == "changed" && c.Standing(Now).Single(w => w.For == "lord_3_1").Say.EndsWith(Cut, StringComparison.Ordinal), "battle-word.limits: a word is changed by one that is too long, too (" + u?.Status + ")");
+                u = c.Take(new JObject { ["for"] = "lord_3_1", ["say"] = a + "x", ["until"] = -1 }, Now, Load, Camp, 3, Who);
+                Check(u?.Status == "refused" && !u.Reason.Contains("characters"), "contract 2: too long is no fault; beside a real one only that is named (" + Say(u) + ")");
+                // kept with the save and shown on the page as it stands, and not cut a second time
+                JArray kept = Through(c.Export(Now));
+                var d = new BattleWordBook();
+                d.Import(kept, Camp);
+                Check(d.Standing(Now).Select(w => w.Say).SequenceEqual(c.Standing(Now).Select(w => w.Say)) && d.Standing(Now).All(w => w.Say.IndexOf(Cut, StringComparison.Ordinal) == w.Say.Length - Cut.Length), "battle-word.with-the-save: over a save it stands as it was cut, with one mark (" + Shows(d).Length + " characters)");
+                u = d.Take(new JObject { ["for"] = "realm", ["say"] = d.Standing(Now).First().Say }, Now, Load, Camp, 4, Who);
+                Check(u != null && !u.Reason.Contains("it was cut where"), "battle-word.limits: given back as it stands, with the mark in it, it is short enough and not cut again (" + Say(u).Length + ")");
+            }
+
+            public void WhomItIsFor()
+            {
+                var b = new BattleWordBook();
+                foreach (var (json, kind, id, status) in new[] { ("{'for': 'p_3_1', 'say': 'Go.'}", "lord", "lord_3_1", "kept"), ("{'for': '[town_V2]', 'say': 'Go.'}", "place", "town_V2", "kept"), ("{'for': 'realm', 'say': 'Go.'}", "realm", "realm", "kept"), ("{'for': 'lord_3_1', 'say': 'Stay.'}", "lord", "lord_3_1", "changed") })
+                {
+                    BattleWordBook.Taken t = Take(b, json);
+                    Check(t?.Status == status && t.Kind == kind && t.For == id, "contract 2: with a word that is " + status + " comes whom it is for: " + id + " (" + t?.Status + ", " + t?.Kind + ", " + t?.For + ")");
+                }
+            }
+
+            /// <summary>The sentence on the lords whose orders lead them at me.</summary>
+            public void UnderOrders()
+            {
+                BattleWordOrder O(string id, string name, string does, double until = double.NaN) => new BattleWordOrder { Lord = id, Name = name, Do = does, Until = until };
+                Check(string.IsNullOrEmpty(BattleWordBook.UnderOrders("Aragorn", new BattleWordOrder[0])) && string.IsNullOrEmpty(BattleWordBook.UnderOrders("Aragorn", null)), "battle-word.moves-nobody: nobody is under orders against me: it says nothing of this");
+                string one = BattleWordBook.UnderOrders("Aragorn", new[] { O("lord_3_1", "Khamûl", "engage") }), two = BattleWordBook.UnderOrders("Aragorn", new[] { O("lord_3_4", "Uvatha", "hunt", Now + 9), O("lord_3_1", "Khamûl", "engage") });
+                string Bare(string s) => (s ?? "").Trim(' ', '.');
+                Check(Bare(one) == "A word moves nobody on the map. Under orders against Aragorn now: Khamûl [lord_3_1] (engage)", "battle-word.moves-nobody: one lord, in the contract's words (" + Q(one) + ")");
+                Check(Bare(two) == "A word moves nobody on the map. Under orders against Aragorn now: Khamûl [lord_3_1] (engage), Uvatha [lord_3_4] (hunt, resting until " + In(Now + 9) + ")", "battle-word.named-lords: two, in the order of their names, the one who rests with the hour until which he does (" + Q(two) + ")");
+                string many = BattleWordBook.UnderOrders("Aragorn", new[] { "Zagdush", "Azog", "Ölund", "Bolg", "Mauhur", "Émile" }.Select((n, i) => O("lord_" + i, n, "engage")));
+                int[] at = new[] { "Azog", "Bolg", "Mauhur", "Zagdush" }.Select(n => many.IndexOf(n, StringComparison.Ordinal)).ToArray();
+                Check(at.All(x => x > 0) && at.SequenceEqual(at.OrderBy(x => x)) && many.Contains("Ölund [lord_2]") && many.Contains("Émile [lord_5]"), "battle-word.named-lords: six of them, all named, in the order of their names (" + many + ")");
             }
 
             public void Most()
@@ -245,7 +316,7 @@ namespace SmokeTest
                 Check(t?.Status == "kept" && b.Standing(Now + 10).Count == 12, "contract 2: one whose time is up doesn't count any more (" + Say(t) + ")");
                 Take(b, "{'for': 'v_0', 'end': true}", Now + 10);
                 t = Take(b, "{'for': 'lord_3_1', 'say': 'Go.'}", Now + 10);
-                Check(t?.Status == "kept", "battle-word.limits: one is ended: there is room again (" + Say(t) + ")");
+                Check(t?.Status == "kept", "battle-word.most: one is ended: there is room again (" + Say(t) + ")");
                 Check(BattleWordBook.Most == 12 && BattleWordBook.Longest == 1000, "battle-word.most: twelve words, of 1,000 characters each");
             }
 
@@ -354,7 +425,7 @@ namespace SmokeTest
                 var other = (JObject)kept[0].DeepClone(); other["for"] = "lord_3_2"; other["campaign"] = "another";
                 var broken = (JObject)kept[0].DeepClone(); broken.Remove("for");
                 var b = new BattleWordBook();
-                b.Import(new JArray(kept.Concat(new JToken[] { other, "rubbish", 7, JValue.CreateNull(), new JArray(), new JObject(), broken })), Camp);
+                b.Import(new JArray(new JToken[] { other, "rubbish", 7, kept[0], JValue.CreateNull(), new JArray(), kept[1], new JObject(), broken, kept[2] }), Camp);   // the sound ones among the others
                 Check(b.Standing(Now).Count == 3 && !b.Standing(Now).Any(w => w.For == "lord_3_2"), "contract 7: a word of another campaign and entries that can't be read are passed over, the others come (" + Shows(b) + ")");
             }
 
@@ -418,8 +489,9 @@ namespace SmokeTest
                 Check(BattleWord.Same(null, null) && !BattleWord.Same(a, null) && !BattleWord.Same(null, a), "contract 4, Same: none and none are the same, one and none aren't");
                 BattleWord b = W("realm", "realm", men: 3000); b.Hours = Now + 5; b.Poke = 7;
                 Check(BattleWord.Same(a, b), "contract 4, Same: only their dates differ");
-                foreach (var (what, c) in new[] { ("its text", W("realm", "realm", "Stay.", men: 3000)), ("its number", W("realm", "realm", men: 3001)), ("a share beside it", W("realm", "realm", men: 3000, percent: 40)), ("at all costs", W("realm", "realm", costs: true)), ("whom it is for", W("lord_3_1", "lord", men: 3000)), ("no text", W("realm", "realm", null, men: 3000)) })
+                foreach (var (what, c) in new[] { ("its text", W("realm", "realm", "Stay.", men: 3000)), ("its number", W("realm", "realm", men: 3001)), ("a share beside it", W("realm", "realm", men: 3000, percent: 40)),  ("whom it is for", W("lord_3_1", "lord", men: 3000)), ("no text", W("realm", "realm", null, men: 3000)) })
                     Check(!BattleWord.Same(a, c), "contract 4, Same: another one in " + what);
+                Check(!BattleWord.Same(W("realm", "realm"), W("realm", "realm", costs: true)), "contract 4, Same: another one in at all costs");
             }
 
             private static void Reads(string rule, string what, List<string> got, params string[] want) => Check(got != null && got.SequenceEqual(want), rule + ": " + what + " (" + (got == null ? "nothing" : string.Join(" / ", got)) + (got != null && got.SequenceEqual(want) ? "" : ", and not " + string.Join(" / ", want)) + ")");

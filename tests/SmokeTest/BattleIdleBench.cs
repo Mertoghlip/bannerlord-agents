@@ -58,7 +58,7 @@ namespace SmokeTest
             {
                 TheirsReady();
                 RetreatReady();
-                foreach (Action part in GroupPieces.Steps(new Action[] { IdleToTheEnd, IdleToTheEndWhereItMay, IdleThenAttacks, IdleRetreats, IdleDefender, IdleSwitchedOff }, nameof(IdleToTheEndWhereItMay), nameof(IdleThenAttacks)))
+                foreach (Action part in GroupPieces.Steps(new Action[] { IdleToTheEnd, IdleToTheEndWhereItMay, IdleThenAttacks, IdleRetreats, IdleDefender, IdleSwitchedOff, IdlePlaces }, nameof(IdleToTheEndWhereItMay), nameof(IdleThenAttacks)))
                     try { _kindSaid = null; part(); }
                     catch (Exception e) { _check(false, "contract 7: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                     finally { _kindSaid = null; _mayRetreat = false; _asksAttack = null; _breaksIn = false; RetreatKeys.Down.Clear(); }
@@ -94,6 +94,41 @@ namespace SmokeTest
             }
             private static double T(JObject w) => (double?)w?["t"] ?? -1;
             private string Whys() => string.Join(" / ", Wakes().Select(w => N0((float)T(w)) + " s: " + Texts(w["why"])));
+
+            /// <summary>The game's AI has its army. An answer that only names places is weighed as the marches they would be: no attack. Nothing of it is carried out, and each place is told so.</summary>
+            private void IdlePlaces()
+            {
+                if (!Idles()) { _check(false, "battle-attack.late-place: its agent is asked at all"); return; }
+                JObject w = Wakes1(CauseA, 0);
+                if (w == null) { _check(false, "battle-attack.late-place: it stands idle and is asked (" + Whys() + ")"); return; }
+                int n = (int)w["n"];
+                Answers("{'wake': " + n + ", 'orders': [{'formation': 'archers', 'do': 'stop', 'why': 'hold'}]}");
+                w = Wakes1(CauseLast1, n);
+                if (w == null) { _check(false, "battle-attack.late-place: it is asked a last time (" + Whys() + ")"); return; }
+                n = (int)w["n"];
+                Answers("{'wake': " + n + ", 'orders': [{'formation': 'archers', 'do': 'stop', 'why': 'hold'}]}");
+                bool over = Until(() => GivenBack1, Long);
+                JObject later = Next(n, 40000);
+                _check(over && later != null, "battle-attack.handed-over: the game's AI has the army, and the agent is woken again (" + How() + ")");
+                if (later == null) return;
+                n = (int)later["n"];
+                Calls.Clear();
+                Answers("{'wake': " + n + ", 'place': [{'formation': 'archers', 'at': [42, -300]}, {'formation': 'infantry', 'at': [30, 0]}], 'orders': [{'formation': 'infantry', 'do': 'stop', 'why': 'hold'}]}");
+                Waits1(1500);
+                _check(GivenBack1, "battle-attack.late-place: two places and a stop: that is no attack, and it doesn't lead again (" + How() + ")");
+                later = Next(n, 40000);
+                string[] last = (later?["last"] as JArray)?.Select(x => (string)x).ToArray() ?? new string[0];
+                _check(last.Count(l => l == "archers: not set down at [42, -300], nothing of that answer was carried out") == 1 && last.Count(l => l == "infantry: not set down at [30, 0], nothing of that answer was carried out") == 1, "battle-placing.unused-told: each place is told, word for word, that nothing of that answer was carried out (" + All0(last) + ")");
+                _check(!last.Any(l => l.Contains("marches there instead") || l.Contains("its order counts")), "contract battle-attack 7: and no line says that somebody marches there, or that an order counts (" + All0(last) + ")");
+                if (later == null) return;
+                // with an attack beside it the place becomes what it always does
+                n = (int)later["n"];
+                Answers("{'wake': " + n + ", 'place': [{'formation': 'archers', 'at': [20, 40]}], 'orders': [{'formation': 'infantry', 'do': 'charge', 'target': 'their infantry', 'why': 'on them'}]}");
+                bool leads = Until(() => !_theirs.GetFormation(I).IsAIControlled, Long);
+                later = Next(n, 40000);
+                last = (later?["last"] as JArray)?.Select(x => (string)x).ToArray() ?? new string[0];
+                _check(leads && last.Any(l => l.StartsWith("archers: not set down at [20, 40], ", StringComparison.Ordinal) && l.EndsWith("; it marches there instead", StringComparison.Ordinal)), "battle-attack.leads-again: the infantry charges: it leads again, and the archers march to their place (" + How() + "; " + All0(last) + ")");
+            }
 
             private void IdleToTheEndWhereItMay() { _mayRetreat = true; IdleToTheEnd(); }
             private void IdleToTheEnd()

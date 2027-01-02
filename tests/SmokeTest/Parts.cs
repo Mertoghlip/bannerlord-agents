@@ -171,6 +171,7 @@ namespace SmokeTest
             new Part("battle-idle-bench.1", g => BattleIdleBenchTests(g.Root), seconds: 53),   // Dec 30: the enemy's agent attacks me and stands idle, on the same bench
             new Part("battle-idle-bench.2", g => BattleIdleBenchTests(g.Root), seconds: 31),
             new Part("battle-idle-bench.3", g => BattleIdleBenchTests(g.Root), seconds: 21),
+            new Part("battle-placing-bench", g => BattlePlacingBenchTests(g.Root), seconds: 30),   // Jan 1: places that can't be used, and crossings as places, for the enemy's agent and my lieutenant, on the same bench
             new Part("battle-stops", g => BattleStopsUnitTests(g.Root), seconds: 24),   // what I read when a limit ends an agent in a battle, and my own numbers for my formations
             new Part("battle-retreat", g => BattleRetreatUnitTests()),   // Dec 28: which battles the enemy's agent may retreat from, and a full retreat led to its end
             new Part("battle-saved", g => BattleSavedUnitTests()),   // Dec 30: what a retreat made in the open leaves of the army on the map
@@ -208,6 +209,8 @@ namespace SmokeTest
             new Part("order-times", g => OrderTimesTests()),   // Jan 1, 2027: how long the orders of an hour took, for the log
             new Part("storm-to-the-end", g => StormToTheEndTests()),   // Jan 2, 2027: a storm I defend in person is fought to the end
             new Part("battle-word-channel", g => BattleWordChannelTests(g.Root), seconds: 4),
+            new Part("reports-of-jan1", g => ReportsOfJan1Tests(g.Root)),   // Jan 1: no wake report for my own realm in a game I play, names both realms know, and how long the orders take
+            new Part("battle-word-orders", g => BattleWordOrdersTests(g.Root)),   // Jan 1: the answer to a word names the lords whose orders lead them at me
             new Part("battle-new-men", g => BattleNewMenTests(), seconds: 17),
             new Part("battle-report", g => BattleReportUnitTests(g.Root), seconds: 29),   // Dec 30: and learns from it why a battle went as it did
             new Part("retreat-rest.1", g => RetreatRestTests(g.Root), seconds: 20),   // Dec 30: an army that has retreated from me keeps away from me for a while
