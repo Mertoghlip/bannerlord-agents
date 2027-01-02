@@ -409,7 +409,7 @@ namespace BannerlordAgents.Battle
                     t.Kind = "stones"; t.State = s.IsDestroyed || s.IsDeactivated ? "out of use" : null; At(t, s.GameEntity.GlobalPosition); Crew(t, s);
                     return t;
                 case CastlePlace p:
-                    t.Kind = "place"; t.Side = p.Side; t.Says = p.Says; t.Facing = p.Facing == null || !Storms ? p.Facing : new[] { -p.Facing[0], -p.Facing[1] }; t.Width = R(p.Width); t.X = R(p.X); t.Y = R(p.Y); t.Z = R(p.Z);
+                    t.Kind = "place"; t.Side = p.Side; t.Says = p.Says; t.Facing = p.Facing == null || !Storms ? p.Facing : new[] { -p.Facing[0], -p.Facing[1] }; t.Width = R(p.Opening > 0 ? p.Opening : p.Width); t.X = R(p.X); t.Y = R(p.Y); t.Z = R(p.Z);
                     if (p.Deep > 0) t.Deep = R(p.Deep);
                     if (p.PlugMen > 0) t.PlugMen = p.PlugMen;
                     if (p.Line > 0) t.Line = p.Line;

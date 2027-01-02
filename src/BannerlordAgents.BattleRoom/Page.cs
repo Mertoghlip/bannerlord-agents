@@ -365,7 +365,7 @@ namespace BannerlordAgents.BattleRoom
                 }, false, "-");
                 var names = new HashSet<string>(all.Select(t => Js.Str(t["name"])).Where(n => n != null), StringComparer.OrdinalIgnoreCase);
                 List<string> bare = things.Where(t => Js.Str(t["kind"]) is "gate" or "wall").Select(t => Js.Str(t["name"])).Where(n => n != null && !names.Contains("behind the " + n)).ToList();
-                if (whole && bare.Count > 0) sb.Append("No place to wait is marked behind: ").Append(string.Join(", ", bare)).Append(". The place of a gate or wall is the opening itself.\n");
+                if (whole && bare.Count > 0) sb.Append("No place to wait is marked behind: ").Append(string.Join(", ", bare)).Append(". The place of a gate or wall is in the opening or close behind it.\n");
             }
             // places are told once: all of them with the whole field, and those that code finds later as soon as they are known
             if (!whole) places = told == null ? new List<JObject>() : places.Where(t => Js.Str(t["name"]) is string n && !told.Contains(n)).ToList();

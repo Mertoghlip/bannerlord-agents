@@ -227,6 +227,37 @@
 - id: battle-siege.passage
   kind: term
   says: "A passage is a narrow place men must go through: a gate, a breach, a stair, a gap between houses. Its width is measured on the ground men can walk on."
+- id: battle-siege.opening-width
+  kind: rule
+  says: A gate or a breach is told as wide as men get through it in a press, not only as wide as the ground drawn in it. Where less of it is ground for men in ranks, the agent is told how much. A formation told to be as wide as the place goes by that ground.
+  uses: [battle-siege.passage, battle-siege.place-facts, battle-siege.as-wide-as-the-place, battle-siege.breach-least, battle-siege.gate-least]
+  because: [battle-siege.drawn-ground]
+  note: "Ticket 21. The commander had given the drawn ground as a reason to leave a breach."
+- id: battle-siege.breach-least
+  kind: setting
+  says: How wide a breach is told at least.
+  value: 3
+  unit: metres
+  because: [battle-siege.drawn-ground]
+- id: battle-siege.gate-least
+  kind: setting
+  says: How wide a gate's opening is told at least.
+  value: 2.2
+  unit: metres
+  because: [battle-siege.drawn-ground]
+- id: battle-siege.drawn-ground
+  kind: fact
+  says: "The ground a map's maker drew in a gate or a breach is a lane for men who go one by one. In a press they also go beside it: at seven of eight breaches over 0.7 to 2 metres more than is drawn."
+  known_from: seen
+  where: "The recordings of storms from Dec 21, 2026, to Jan 1, 2027: where men crossed the narrowest line of each opening"
+  version: 1.4.8
+  note: "One man in eleven is recorded, twice a second. Measured at the line: 2.4 to 3.8 metres at breaches, 2.2 to 3.1 at gates. The opening itself isn't in the map's files."
+- id: battle-siege.wall-mark-behind
+  kind: fact
+  says: The game's own mark of a breached wall can stand some metres behind the opening, inside the yard. Its width is that of the line of defenders there, not of the breach.
+  known_from: seen
+  where: The marks in the messages of a recorded storm beside where its men went in
+  version: 1.4.8
 - id: battle-siege.wall-stretch
   kind: term
   says: A wall stretch is a piece of the way along the top of a wall between two towers, corners or stairs, on which men can stand in a line.
@@ -343,9 +374,9 @@
   note: From my first battle against the agent, Dec 25, 2026.
 - id: battle-siege.behind-only-marked
   kind: rule
-  says: A place behind a gate or a wall is named only when the map marks one apart from it. Otherwise the agent is told that none is marked, and that the gate's or wall's own place is the opening itself.
+  says: A place behind a gate or a wall is named only when the map marks one apart from it. Otherwise the agent is told that none is marked, and that the gate's or wall's own place lies in the opening or a few metres behind it.
   uses: [battle-siege.names-places, battle-siege.wait-apart]
-  because: [battle-siege.no-waiting-mark]
+  because: [battle-siege.no-waiting-mark, battle-siege.wall-mark-behind]
   note: From my first battle against the agent, Dec 25, 2026.
 - id: battle-siege.wait-apart
   kind: setting

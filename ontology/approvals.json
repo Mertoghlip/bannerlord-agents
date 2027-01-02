@@ -1882,7 +1882,7 @@
  "battle-picture.crossing-late": {
   "by": "battle-agent",
   "on": "2027-01-02",
-  "text": "e3df6215299b1cc0"
+  "text": "0369f3b80e4f0580"
  },
  "battle-picture.crossing-measured": {
   "by": "battle-agent",
@@ -1922,7 +1922,7 @@
  "battle-picture.crossing-search-short": {
   "by": "battle-agent",
   "on": "2027-01-02",
-  "text": "b28577da64477197"
+  "text": "765c923f27908811"
  },
  "battle-picture.crossing-split": {
   "by": "battle-agent",
@@ -1932,7 +1932,7 @@
  "battle-picture.crossing-time": {
   "by": "battle-agent",
   "on": "2027-01-02",
-  "text": "8815a167ca996ebc"
+  "text": "5e16a21f9145c781"
  },
  "battle-picture.crossings-most": {
   "by": "battle-agent",
@@ -1972,7 +1972,7 @@
  "battle-picture.full-machine": {
   "by": "battle-agent",
   "on": "2027-01-02",
-  "text": "73cce8c9c1d04588"
+  "text": "f368b5519774aafe"
  },
  "battle-picture.ground-apart": {
   "by": "battle-agent",
@@ -2053,6 +2053,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "29f57fc4b5a6b000"
+ },
+ "battle-picture.slow-reading-seen": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "283fedf0dd623309"
  },
  "battle-picture.small": {
   "by": "command-center",
@@ -3731,13 +3736,18 @@
  },
  "battle-siege.behind-only-marked": {
   "by": "battle-agent",
-  "on": "2026-12-26",
-  "text": "147209f47fa18420"
+  "on": "2027-01-02",
+  "text": "f43bc0167f14822c"
  },
  "battle-siege.breach-crowd": {
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "51746115bc9dcb18"
+ },
+ "battle-siege.breach-least": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "29f973af8826e260"
  },
  "battle-siege.breach-open": {
   "by": "battle-agent",
@@ -3783,6 +3793,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "0483a529edb84d6d"
+ },
+ "battle-siege.drawn-ground": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "aefd762bde32b7c6"
  },
  "battle-siege.each-side-marked": {
   "by": "battle-agent",
@@ -3863,6 +3878,11 @@
   "by": "battle-agent",
   "on": "2026-12-26",
   "text": "9020eb1bf1bd0c92"
+ },
+ "battle-siege.gate-least": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "0240d2afb197166e"
  },
  "battle-siege.gates": {
   "by": "battle-agent",
@@ -3983,6 +4003,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "9b4712d3c2053de6"
+ },
+ "battle-siege.opening-width": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "633edd177b1885d9"
  },
  "battle-siege.over-the-shield-wall": {
   "by": "battle-agent",
@@ -4138,6 +4163,11 @@
   "by": "battle-agent",
   "on": "2026-12-25",
   "text": "45651ef110f710cd"
+ },
+ "battle-siege.wall-mark-behind": {
+  "by": "battle-agent",
+  "on": "2027-01-02",
+  "text": "0da3127f39222c1f"
  },
  "battle-siege.wall-stretch": {
   "by": "battle-agent",

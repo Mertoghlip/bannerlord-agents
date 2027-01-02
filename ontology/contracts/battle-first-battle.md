@@ -115,7 +115,9 @@ The page after a battle says it from my side: my lieutenant's `you` is me.
 - With more than 12 places, archers' posts included, their names stand only in the large picture of the castle, whatever size large is set to. The first message of a battle that shows a castle has the large pictures, for my lieutenant too. In the others each is a point, and those that an order in force names are written on.
 - Engines: new column `could hit now`.
 - NAMED PLACES, and gates and walls in the table of the castle: new column `height, m`, on the same scale as the formations' height; in a siege only.
-- When the castle marks no place to wait behind a gate or a section of wall, whole or breached: `No place to wait is marked behind: outer gate, right wall. The place of a gate or wall is the opening itself.`
+- When the castle marks no place to wait behind a gate or a section of wall, whole or breached: `No place to wait is marked behind: outer gate, right wall. The place of a gate or wall is in the opening or close behind it.`
+
+**How wide a gate or a breach is** (battle-siege.opening-width, breach-least, gate-least; from Jan 2, 2027). `CastlePlace` has a field more: `public double Opening`, metres, for the kinds `gate` and `breach`: the walking ground across the narrowest line (`Width`), but at least 3.0 at a breach and 2.2 at a gate; 0 for every other kind. `width` of such a place in a wake and in `NAMED PLACES` is `Opening`. Where it is more than `Width`, rounded to a tenth, `Says` ends with `, so wide men get through in a press, and 1.7 m of it is ground for ranks`. Everything else goes by `Width` as before: `"width": "fit"`, `Deep`, `PlugFiles`, `PlugMen`, `Ends`, and the places themselves.
 
 ## 11. The recording
 

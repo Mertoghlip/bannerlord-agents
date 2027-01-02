@@ -185,20 +185,31 @@
   max: 60
   unit: seconds
   uses: [battle-picture.crossing-room]
-  because: [battle-picture.crossing-search-short, battle-picture.full-machine]
+  because: [battle-picture.crossing-search-short, battle-picture.full-machine, battle-picture.slow-reading-seen]
   note: "Until Jan 2, 2027, a search that took longer was given up, and the crossings stayed not known for the whole battle."
 - id: battle-picture.crossing-late
   kind: rule
-  says: The search is never given up because the machine is slow. What it finds after a message has told the ground comes once with the next message, and can be used from then on. Half a search is never told, for what it didn't come to would pass for open ground.
+  says: "The search is never given up because the machine is slow. What it finds after a message has told the ground comes once with the next one, and can be used from then on. Half a search is never told: what it missed would pass for open ground."
   uses: [battle-picture.crossing-time, battle-picture.crossings-told]
-  because: [battle-picture.full-machine]
+  because: [battle-picture.full-machine, battle-picture.slow-reading-seen]
 - id: battle-picture.crossing-search-short
   kind: fact
   says: "Measured on 234 maps, 139 of them made as my battles' fields are: the search takes about half a second, and 3.2 seconds at worst. Two rooms at once, or 20 of 24 processor cores busy, make it 4.1 at worst."
+  known_from: tried
+  where: "A program of my own that runs the battle room's search on the maps' files, Jan 2, 2027"
+  version: 1.4.8
 - id: battle-picture.full-machine
   kind: fact
-  says: "When programs that go first keep every processor core busy, the battle room can stand still until they end. In one of 25 battles in the open it took 22 seconds to read the map, in most about a third of a second."
-  note: "The standing still was made on purpose, for up to 45 seconds. That it was the cause in that battle, on Jan 1, 2027, 04:07, is likely, not proven."
+  says: "When programs that go first keep every processor core busy, the battle room can stand still until they end: with all 24 taken for 45 seconds, reading a map or searching it took up to 42."
+  known_from: tried
+  where: "Two programs with the battle room's own reading and search, at its priority, beside one that keeps the cores busy, Jan 2, 2027"
+  version: 1.4.8
+- id: battle-picture.slow-reading-seen
+  kind: fact
+  says: "In one of 25 battles in the open, on Jan 1, 2027, at 04:07, the battle room took 22 seconds to read the map. In the middle of all 25 it took 0.3. That the whole machine was busy then is likely, not proven."
+  known_from: seen
+  where: The battle room's log beside the times of its messages
+  version: 1.4.8
 - id: battle-picture.crossing-place
   kind: rule
   says: The name of a crossing, and of each of its two ends, can stand as a place in an order and in a question for spots. The near end is the one on the side where the army of the one who is told stood at the start.

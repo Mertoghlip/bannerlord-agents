@@ -148,7 +148,7 @@ namespace BannerlordAgents.Common
                 internal List<int> SideA, SideB;         // cells of the wide ground where it begins and ends
                 internal List<int> Way;                  // cell by cell; it may reach into the wide ground on either side, for that reaches into the mouth of a wide way
                 internal List<double> Wide;              // for each of them, metres across it with what stands in it
-                internal double Width, Whole, Off;       // at its narrowest; metres along it through the narrow piece; how far from the line straight ahead
+                internal double Width, Off;              // at its narrowest; how far from the line straight ahead
                 internal int Narrowest, From, To;        // places in Way; From and To: its ends
                 internal int Begin, End;                 // and where the narrow piece begins and ends
                 internal FieldCrossing Told;
@@ -181,18 +181,20 @@ namespace BannerlordAgents.Common
                 var closed = new bool[parts.Count + 1];
                 foreach (Piece p in pieces) closed[p.Part] = true;
                 var count = new List<Piece>();
-                foreach (Piece p in pieces)
+                // from end to end, as it is told: an end may lie before the narrow piece begins, or within it
+                bool Counts(Piece p)
                 {
-                    double round = Between(p.SideA, p.SideB, i => _free[i] && !closed[part[i]], p.Whole + detour);
-                    if (double.IsInfinity(round) || round - p.Whole >= detour) count.Add(p);
+                    double length = Along(p.Way, p.From, p.To), on = Beyond(p), round = Between(p.SideA, p.SideB, i => _free[i] && !closed[part[i]], length + detour - on);
+                    return double.IsInfinity(round) || round + on - length >= detour;
                 }
+                foreach (Piece p in pieces) if (Counts(p)) count.Add(p);
                 // and what then turns out to be none is open ground for the others: no man has to go round it
                 for (int had = -1; had != count.Count && count.Count > 0;)
                 {
                     had = count.Count;
                     closed = new bool[parts.Count + 1];
                     foreach (Piece p in count) closed[p.Part] = true;
-                    count = count.Where(p => { double round = Between(p.SideA, p.SideB, i => _free[i] && !closed[part[i]], p.Whole + detour); return double.IsInfinity(round) || round - p.Whole >= detour; }).ToList();
+                    count = count.Where(Counts).ToList();
                 }
                 if (count.Count == 0) return;
 
@@ -524,7 +526,6 @@ namespace BannerlordAgents.Common
                 p.Begin = p.From = 0; p.End = p.To = w.Length - 1;
                 while (p.From < p.Narrowest && p.Wide[p.From] > most) p.From++;
                 while (p.To > p.Narrowest && p.Wide[p.To] > most) p.To--;
-                p.Whole = Along(p.Way, 0, p.Way.Count - 1);
                 // ground as wide as `narrow` reaches some way into the mouth of a wide way: there it goes on until it opens
                 if (p.To == p.End) { Mouth(p, p.End, 1, most, out List<int> on, out List<double> wide); p.Way.AddRange(on); p.Wide.AddRange(wide); p.To += on.Count; }
                 if (p.From == 0)
@@ -620,6 +621,9 @@ namespace BannerlordAgents.Common
                 return sum;
             }
 
+            /// <summary>Metres from the narrow piece's two ends on to the crossing's own, less than nothing where these lie before it.</summary>
+            private double Beyond(Piece p) => Between(p.Way, p.Begin, p.From) + Between(p.Way, p.To, p.End);
+
             /// <summary>The same with a sign: less than nothing where `to` comes before `from`, for an end may lie in the wide ground, beyond the narrow piece.</summary>
             private double Between(List<int> way, int from, int to) => from <= to ? Along(way, from, to) : -Along(way, to, from);
 
@@ -659,7 +663,7 @@ namespace BannerlordAgents.Common
                     int[] here = Ways(p.SideA, open), there = Ways(p.SideB, open);
                     int least = -1;
                     foreach (int c in p.SideB) if (here[c] >= 0 && (least < 0 || here[c] < least)) least = here[c];
-                    double wide = least < 0 ? double.PositiveInfinity : least * _step / 5.0, round = Math.Max(0, wide + Between(p.Way, p.Begin, p.From) + Between(p.Way, p.To, p.End));
+                    double wide = least < 0 ? double.PositiveInfinity : least * _step / 5.0, round = wide + Beyond(p);
                     if (!double.IsInfinity(round)) p.Told.Round = round;
                     // another one counts where it makes the way round shorter
                     foreach (Piece o in count)

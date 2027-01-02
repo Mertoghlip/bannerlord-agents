@@ -15,7 +15,7 @@ namespace BannerlordAgents.Common
     // outwards; where two of them meet is a narrow place. It is kept when there is no other way, or only a long one. Ground with a drop on both sides is wall walk.
     //
     // What it can't know: the walls themselves aren't in these files, only the ground. A gate's or breach's opening can be a metre or two wider than the ground
-    // drawn in it (measured at one breach: 1.6 m of ground, men 3.6 m abreast). What can be seen from a place isn't told here either: that is asked of the loaded
+    // drawn in it (battle-siege.drawn-ground), so it is told at least as wide as the narrowest that men were seen to go through (Opening). What can be seen from a place isn't told here either: that is asked of the loaded
     // field (BattleSpots.cs), because houses, battlements and shut gates cut about half of the lines these files allow.
 
     /// <summary>One place men can be sent to by name.</summary>
@@ -31,6 +31,8 @@ namespace BannerlordAgents.Common
         public double[] Facing;
         /// <summary>The walking ground across the narrowest line, metres; for a stretch its length.</summary>
         public double Width;
+        /// <summary>A gate or a breach: how wide men get through it in a press, metres, at least; 0 for every other place. Orders go by Width, for only there do ranks find ground.</summary>
+        public double Opening;
         /// <summary>Room behind the front, metres (30 at most); for a stretch how wide the walk is.</summary>
         public double Deep;
         /// <summary>Half a line: between what and what, how high, the way round.</summary>
@@ -1565,17 +1567,22 @@ namespace BannerlordAgents.Common
         private static double R(double v) => Math.Round(v, 1);
         private static string Metres(double v) => Math.Round(v).ToString("0", CultureInfo.InvariantCulture) + " m";
 
+        /// <summary>So wide men get through at least, whatever ground is drawn there (battle-siege.breach-least, gate-least).</summary>
+        private const double BreachLeast = 3, GateLeast = 2.2;
+
         private static CastlePlace Tell(Spot s, double level, string over)
         {
             double sign = s.Foe == 0 ? 1 : -1, up = double.IsNaN(level) ? 0 : s.Z - level;
             Room foe = s.Rooms[s.Foe], own = s.Rooms[1 - s.Foe];
+            double opening = s.Kind == "breach" ? Math.Max(BreachLeast, s.W) : s.Kind == "gate" ? Math.Max(GateLeast, s.W) : 0;
             string says = (foe.Word == own.Word ? "on " + (own.Word == "a lane" ? "a lane" : own.Word) : "between " + foe.Word + " and " + own.Word)
                 + (s.Kind == "stairs" && Math.Abs(own.Z - foe.Z) >= 1.5 ? ", " + Metres(Math.Abs(own.Z - foe.Z)) + (own.Z > foe.Z ? " up" : " down") : "")
                 + (over == null || s.Kind == "gate" || Math.Abs(up) < 1.5 ? "" : ", " + Metres(Math.Abs(up)) + (up > 0 ? " above " : " below ") + over)
-                + (s.Round < 0 ? ", no other way" : ", the way round is " + Metres(s.Round));
+                + (s.Round < 0 ? ", no other way" : ", the way round is " + Metres(s.Round))
+                + (R(opening) > R(s.W) ? ", so wide men get through in a press, and " + R(s.W).ToString("0.0", CultureInfo.InvariantCulture) + " m of it is ground for ranks" : "");
             return new CastlePlace
             {
-                Name = s.Name, Kind = s.Kind, Side = s.Side, X = R(s.Px), Y = R(s.Py), Z = R(s.Pz), Facing = new[] { Math.Round(s.Dx * sign, 2), Math.Round(s.Dy * sign, 2) }, Width = R(s.W), Deep = R(s.Deep),
+                Name = s.Name, Kind = s.Kind, Side = s.Side, X = R(s.Px), Y = R(s.Py), Z = R(s.Pz), Facing = new[] { Math.Round(s.Dx * sign, 2), Math.Round(s.Dy * sign, 2) }, Width = R(s.W), Opening = R(opening), Deep = R(s.Deep),
                 Says = says, PlugFiles = s.Files, PlugMen = s.Men, Ends = new[] { R(s.Ends[0]), R(s.Ends[1]), R(s.Ends[2]), R(s.Ends[3]) }
             };
         }
