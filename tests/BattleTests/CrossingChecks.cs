@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using BannerlordAgents.BattleRoom;
 using BannerlordAgents.Common;
+using BannerlordAgents.WarRoom;
 using Newtonsoft.Json.Linq;
 using static BattleTests.FirstBattleChecks;
 
@@ -536,7 +537,7 @@ namespace BattleTests
         /// <summary>Two bridges close together over a narrow river have hardly more between them than a pillar is. They are two all the same: five men abreast on each, not twenty-one.</summary>
         private static void Splits()
         {
-            foreach ((string what, double length, double a, double b, double wide, (double, double, double, double)[] walls) in new[]
+            foreach ((string what, double length, double a, double b, double wide, (double, double, double, double)[] walls) in new (string, double, double, double, double, (double, double, double, double)[])[]
             {
                 ("two bridges of 9 m, 14 m apart, over a river of 20 m", 20.0, -7.5, 15.5, 9.0, null),
                 ("two bridges of 12 m, 20 m apart, over a river of 25 m", 25, -11, 21, 12, null),

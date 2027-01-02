@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Threading;
+using BannerlordAgents;
 using BannerlordAgents.Battle;
 using Newtonsoft.Json.Linq;
 using TaleWorlds.Core;

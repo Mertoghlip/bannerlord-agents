@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using BannerlordAgents.BattleRoom;
+using BannerlordAgents.WarRoom;
 using Newtonsoft.Json.Linq;
 using static BattleTests.FirstBattleChecks;
 
