@@ -67,7 +67,7 @@ namespace SmokeTest
             {
                 TheirsReady();
                 RetreatReady();
-                foreach (Action part in new Action[] { RetreatInTheOpen, RetreatInASally, RetreatWhereItAttacks, RetreatWithItsGuards, RetreatIsFull, RetreatWhenTheLastFall, RetreatOfOneOnly, RetreatStandsAlone, RetreatAndMyHand, RetreatLateComers, RetreatBeforeItIsTold, RetreatIsLedOff, RetreatWithoutAResult, RetreatNobodyAfter, RetreatOfMine })
+                foreach (Action part in GroupPieces.Steps(new Action[] { RetreatInTheOpen, RetreatInASally, RetreatWhereItAttacks, RetreatWithItsGuards, RetreatIsFull, RetreatWhenTheLastFall, RetreatOfOneOnly, RetreatStandsAlone, RetreatAndMyHand, RetreatLateComers, RetreatBeforeItIsTold, RetreatIsLedOff, RetreatWithoutAResult, RetreatNobodyAfter, RetreatOfMine }))
                     try { _kindSaid = null; _mayRetreat = part != RetreatInTheOpen && part != RetreatNobodyAfter && part != RetreatOfMine; part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                     finally { _kindSaid = null; _mayRetreat = false; _breaksIn = false; RetreatKeys.Down.Clear(); }

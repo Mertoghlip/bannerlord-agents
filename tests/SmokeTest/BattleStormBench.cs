@@ -63,7 +63,7 @@ namespace SmokeTest
                 TheirsReady();
                 RetreatReady();
                 StormReady();
-                foreach (Action part in new Action[] { StormPlanOfTheGame, StormPlanHeld, StormEndWaits, StormRefuses, StormChangedOrders, StormToEverybody, StormDetours, StormMyHand, StormIdle, StormIdleAsksNoRetreat, StormPanics, StormNobodyStands, FallsBack, FallsBackElsewhere, StormNobodyServes, OpenPlanOfTheGame, OpenDetours, OpenMyHand, SaidAsItServes })
+                foreach (Action part in GroupPieces.Steps(new Action[] { StormPlanOfTheGame, StormPlanHeld, StormEndWaits, StormRefuses, StormChangedOrders, StormToEverybody, StormDetours, StormMyHand, StormIdle, StormIdleAsksNoRetreat, StormPanics, StormNobodyStands, FallsBack, FallsBackElsewhere, StormNobodyServes, OpenPlanOfTheGame, OpenDetours, OpenMyHand, SaidAsItServes }))
                     try { _kindSaid = null; part(); }
                     catch (Exception e) { _check(false, "contract: " + part.Method.Name + " ran to its end without an exception (" + (e.InnerException ?? e).ToString().Replace("\r\n", " | ") + ")"); }
                     finally { _kindSaid = null; _mayRetreat = false; _asksAttack = null; _moreOptions = new string[0]; _breaksIn = false; _powerLeft = null; _edge = null; RetreatKeys.Down.Clear(); }
