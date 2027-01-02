@@ -32,6 +32,13 @@ namespace SmokeTest
 
             public void Run()
             {
+                if (!GroupPieces.First)
+                {
+                    // my castle as Reading, a step of the first piece, leaves it to all the others; its checks are said there
+                    _keep = new Keep(); _folder = _keep.Write(Path.Combine(_dir, "keep"));
+                    _castle = Looked(_keep, _folder, Stage, null, out string fault);
+                    if (_castle == null) Check(false, "contract 1: my own castle can be read for the steps of this piece (" + fault + ")");
+                }
                 foreach (Action part in GroupPieces.Steps(Parts(), nameof(ByChance), nameof(WayOnFoot), nameof(RealMaps)))
                 {
                     var t = Stopwatch.StartNew();
