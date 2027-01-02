@@ -85,7 +85,7 @@ def bad():
 def same_way():
     known = {"name": "known", "pass": 2, "fail": 2}
     r = Run([known, {"name": "a"}], "--quiet")
-    again = lambda r: [e["part"] for e in r.starts if e["again"]]
+    again = lambda r: [e["part"] for e in r.events if e["what"] == "start" and e["again"]]
     check(r.code == 1 and again(r) == ["known"] and "same_way" not in r.row("known"), "what fails the first time runs once more")
     r = Run([known, {"name": "a"}], "--quiet", keep=r.folder)
     check(r.code == 1 and again(r) == [] and r.row("known")["same_way"] and r.row("known")["state"] == "failed" and "(the same way as last time, not run again)" in r.out and r.last() == "2 CHECK(S) FAILED", "what fails the same way as last time doesn't, and the test isn't clean")
