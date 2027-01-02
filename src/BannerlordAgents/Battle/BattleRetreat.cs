@@ -74,7 +74,7 @@ namespace BannerlordAgents.Battle
                     + "When you lose without a retreat, your whole army is gone from the map: the men who fell, those who ran and those who never came in."
                     + (camp ? " If the siege there is yours, it is over either way." : "");
             return "This battle is fought to the end: there is no \"retreat\" here. " + OpenLost
-                + (sally && attacker ? " Men of a besieged castle or town fight on your side, and it falls with this battle." : !attacker && (sally || camp) ? " Your siege is over then." : "");
+                + (sally && attacker ? " Men of a besieged castle or town fight on your side, and it falls with this battle." : !attacker && (sally || camp) ? " Your siege is over then." : camp ? " If the siege there is yours, it is over then." : "");
         }
     }
 

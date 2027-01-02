@@ -137,7 +137,7 @@
   says: While the agent serves in a battle and men of its side are still to come, the battle isn't ended because nobody of them stands on the field. It waits for them, but not for ever.
   uses: [battle-retreat.nobody-leads-off]
   because: [battle-retreat.every-battle, battle-retreat.nobody-stands]
-  note: "So the reserve of an army that has run in panic still comes. Not for ever: should no more men come, the battle must still end. Settled by the battle agent's chat on Jan 2, 2027."
+  note: "So the reserve of an army that has run in panic still comes. Not for ever: when for a minute nobody of them has come or left the field, the battle may end. Settled by the battle agent's chat on Jan 2, 2027."
 - id: battle-retreat.lies-still
   kind: rule
   says: What is built for a full retreat, for a retreat made in the open and for the rest after it lies still. It stays in place and is checked, but no battle comes to it.

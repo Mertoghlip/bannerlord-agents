@@ -30,7 +30,7 @@ It isn't given up in any other way either, as long as the agent serves, from the
 
 - The game's own AI has two plans that lead an army off: the one for a storm gives up when it goes badly, and in the open a lord of some skill in tactics draws back to the edge and runs. Both are held.
 - "Fall back" ends before the field's edge. The game would let the men run off there.
-- While men of its side are still to come, the battle isn't ended because nobody of them stands on the field. It waits for them, a minute at most, and a line on the screen says so.
+- While men of its side are still to come, the battle isn't ended because nobody of them stands on the field. It waits for them, until for a minute nobody of them has come or left, and a line on the screen says so.
 
 Men who lose heart still run. After **Ctrl+Delete**, or when I change sides, the game's AI may do as it always could. My own retreat and my lieutenant's orders are untouched. Once a battle in which the agent serves is declared decided, no new men of the enemy's side come in any more.
 
