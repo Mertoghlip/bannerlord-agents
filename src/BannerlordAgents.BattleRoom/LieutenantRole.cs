@@ -84,9 +84,11 @@ namespace BannerlordAgents.BattleRoom
             Lines(sb, "MARKED ON THE FIELD NOW, by you or by my keys", Js.Lines(wake["marks"]));
 
             // the ground in words once: with the first message of the field that got an answer
+            x.Owes = x.Owed;
             if (wake["moment"] is JObject moment)
             {
-                Page.Field(sb, b, Whose(moment), x.Map, x.First || !GroundTold(b, n), !Js.Yes(wake["fight"]), Page.PlacesTold(b, LastTold(b, n)));
+                bool all = x.First || !GroundTold(b, n);
+                Page.Field(sb, b, Whose(moment), x.Map, all, !Js.Yes(wake["fight"]), Page.PlacesTold(b, LastTold(b, n)), crossings: x.Tells(b, all));
                 if (Js.Rows(moment["own"]).Where(r => Js.Yes(r["guards"])).Select(r => Js.Str(r["name"])).FirstOrDefault() is string guards) sb.Append("\nMy bodyguards: ").Append(guards).Append(".\n");
                 if (moment["allies"] is JArray allies && allies.Count > 0)
                 {

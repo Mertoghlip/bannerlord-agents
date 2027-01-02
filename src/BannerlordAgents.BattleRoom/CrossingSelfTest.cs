@@ -19,6 +19,13 @@ namespace BannerlordAgents.BattleRoom
         private static readonly List<double[]> Edge = new() { new[] { 0.0, 0 }, new[] { W - 1.0, 0 }, new[] { W - 1.0, H - 1 }, new[] { 0.0, H - 1 } };
         private static FieldCrossings Find(Func<double, double, bool> blocked, int most = 5, double narrow = 40, double[] start = null)
             => FieldCrossings.Find(Ground(blocked), W, H, 0, 0, 1, Edge, start ?? new[] { 200.0, 40 }, new[] { 0.0, 1 }, narrow, 30, 150, most);
+        /// <summary>The same ground turned about [200, 155]: u across the river's ways, v along them.</summary>
+        private static Func<double, double, bool> Turned(double by, Func<double, double, bool> blocked)
+        {
+            double sn = Math.Sin(by * Math.PI / 180), k = Math.Cos(by * Math.PI / 180);
+            return (x, y) => blocked((x - 200) * k + (y - 155) * sn, -(x - 200) * sn + (y - 155) * k);
+        }
+
         private static bool River(double y) => y >= 140 && y < 170;
         private static bool Near(double a, double b, double by) => Math.Abs(a - b) <= by;
         private static string Is(FieldCrossings c) => string.Join("; ", c.Told.Select(x => x.Name + " " + Js.At(x.Near) + " to " + Js.At(x.Far) + ", " + x.Length.ToString("0.0") + " long, " + x.Width.ToString("0.0") + " wide, round " + x.Round + ", others " + string.Join("+", x.Others)))
@@ -40,6 +47,32 @@ namespace BannerlordAgents.BattleRoom
                 c = Find((x, y) => { double u = (x - 200) * k + (y - 155) * s, v = -(x - 200) * s + (y - 155) * k; return Math.Abs(v) < 15 && Math.Abs(u) > 6.5; });
                 check(c.Told.Count == 1 && Near(c.Told[0].Width, 13, 1.5) && Near(c.Told[0].Length, 30, 7), "aslant by " + turn + " degrees: " + Is(c));
             }
+
+            // wide ones, straight and aslant: the ground beyond reaches into their mouths, and still each is as long as it is
+            foreach ((double broad, double over) in new[] { (22.0, 40.0), (27, 30), (35, 30), (37, 30), (35, 70) })
+                foreach (double turn in new[] { 0.0, 35, 90 })
+                {
+                    c = Find(Turned(turn, (u, v) => Math.Abs(v) < over / 2 && Math.Abs(u) > broad / 2));
+                    check(c.Told.Count == 1 && Near(c.Told[0].Width, broad, 2) && Near(c.Told[0].Length, over, 7), "a way " + broad + " m wide over a river of " + over + " m, turned by " + turn + ": " + Is(c));
+                }
+            // two bridges of 12 m with 20 m of water between them, whichever way the river runs
+            foreach (double turn in new[] { 0.0, 20, 35, 90, 200 })
+            {
+                c = Find(Turned(turn, (u, v) => Math.Abs(v) < 12.5 && !(Math.Abs(u) > 10 && Math.Abs(u) < 22)));
+                check(c.Told.Count == 2 && c.Told.All(x => Near(x.Width, 12, 2) && x.Others.Count == 1 && Near(x.Length, 25, 7)), "two of 12 m with 20 m between them, turned by " + turn + ": " + Is(c));
+            }
+            // a pillar takes its width off, and makes the bridge no shorter
+            foreach (double turn in new[] { 0.0, 35 })
+            {
+                c = Find(Turned(turn, (u, v) => Math.Abs(v) < 30 && Math.Abs(u) > 15 || Math.Abs(u) < 4 && Math.Abs(v) < 4));
+                check(c.Told.Count == 1 && Near(c.Told[0].Width, 22, 2) && Near(c.Told[0].Length, 60, 7), "a pillar of 8 m on a bridge 30 m wide, turned by " + turn + ": " + Is(c));
+            }
+            // a rock on the bank before a wide bridge doesn't lie in it
+            c = Find((x, y) => River(y) && !(x >= 183 && x < 218) || Math.Abs(x - 200) < 12 && Math.Abs(y - 185) < 12);
+            check(c.Told.Count == 1 && Near(c.Told[0].Width, 35, 2), "a rock before the bridge: " + Is(c));
+            // with its back to the river, the one nearest to it comes first
+            c = FieldCrossings.Find(Ground((x, y) => River(y) && !(x >= 100 && x < 110) && !(x >= 220 && x < 230) && !(x >= 300 && x < 310)), W, H, 0, 0, 1, Edge, new[] { 200.0, 60 }, new[] { 0.5, -1 });
+            check(c.Told.Count == 3 && Near(c.Told[0].Narrow[0], 225, 5), "behind the army the nearest to it comes first: " + Is(c));
 
             c = Find((x, y) => River(y) && !(x >= 200 && x < 213) && !(x >= 270 && x < 276));
             check(c.Told.Count == 2 && c.Told[0].Name == "crossing 1" && Near(c.Told[0].Width, 13, 1) && Near(c.Told[1].Width, 6, 1) && c.Told[0].Others.SequenceEqual(new[] { "crossing 2" }) && c.Told[1].Others.SequenceEqual(new[] { "crossing 1" })

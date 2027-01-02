@@ -355,7 +355,7 @@
 - id: battle-crossings
   what: Narrow ways over ground nobody can cross are found, measured, told, drawn and can be named in orders, for both commanders.
   owner: battle agent
-  entries: [battle-picture.crossing, battle-picture.crossing-narrow, battle-picture.crossing-detour, battle-picture.crossing-rocks, battle-picture.crossing-ground, battle-picture.crossing-split, battle-picture.crossings-told, battle-picture.crossing-abreast, battle-picture.crossing-only, battle-picture.crossings-most, battle-picture.crossing-measured, battle-picture.crossing-no-kind, battle-picture.crossing-drawn, battle-picture.crossing-room, battle-picture.crossing-time, battle-picture.crossing-place, battle-spots.width-asked]
+  entries: [battle-picture.crossing, battle-picture.crossing-narrow, battle-picture.crossing-detour, battle-picture.crossing-rocks, battle-picture.crossing-ground, battle-picture.crossing-split, battle-picture.crossings-told, battle-picture.crossing-abreast, battle-picture.crossing-only, battle-picture.crossings-most, battle-picture.crossing-measured, battle-picture.crossing-no-kind, battle-picture.crossing-drawn, battle-picture.crossing-room, battle-picture.crossing-time, battle-picture.crossing-late, battle-picture.crossing-place, battle-spots.width-asked]
   outputs: [src/Common/FieldCrossings.cs]
   tests: [tests/BattleTests/CrossingChecks.cs]
   references: [ontology/contracts/battle-crossings.md]

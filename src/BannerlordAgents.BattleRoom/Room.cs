@@ -109,6 +109,8 @@ namespace BannerlordAgents.BattleRoom
             public int Wake;
             public string Kind;
             public bool Session, Dead;
+            /// <summary>After this message the crossings are still owed to the conversation.</summary>
+            public bool Owes;
             public Task Task;
             public readonly CancellationTokenSource Cancel = new CancellationTokenSource();
             public readonly Stopwatch Clock = Stopwatch.StartNew();
@@ -117,6 +119,7 @@ namespace BannerlordAgents.BattleRoom
         private sealed class Prepared
         {
             public FieldMap Map;
+            public CrossingsNow Crossings = new CrossingsNow();
             public List<byte[]> Pictures = new List<byte[]>();
         }
 
@@ -553,15 +556,27 @@ namespace BannerlordAgents.BattleRoom
         }
 
         /// <summary>The crossings of this field are measured once, and written down for the game before any message tells of them (contract battle-crossings, section 2).</summary>
-        private void Crossed(Battle b) { lock (_crossing) Measured(b); }
+        private CrossingsNow Crossed(Battle b) { lock (_crossing) return Measured(b); }
 
-        private void Measured(Battle b)
+        private CrossingsNow Measured(Battle b)
         {
-            if (b.Siege || b.Ground == null) return;
+            if (b.Siege || b.Ground == null) return new CrossingsNow();
             b.Measures = _c;
-            string path = Path.Combine(b.Folder, "crossings.json"), was = b.CrossingsWhy;
-            FieldCrossings c = b.Crossings();
-            if (c == null) { if (b.CrossingsWhy != was) Say("the crossings of " + b.Name + " aren't known: " + b.CrossingsWhy); return; }
+            CrossingsNow now = b.CrossingsNow();
+            if (!now.Searching) { Found(b, now.Found); return now; }
+            if (b.CrossingsLate) return now;
+            b.CrossingsLate = true;
+            Say("the search for the crossings of " + b.Name + " isn't over after " + Js.N(_c.CrossingSeconds) + " s (crossing_seconds): it goes on, and what it finds is told with a later message");
+            b.Search().ContinueWith(t => { try { Crossed(b); } catch (Exception e) { Say("the crossings of " + b.Name + " could not be written down: " + e.Message); } }, TaskScheduler.Default);
+            return now;
+        }
+
+        private void Found(Battle b, FieldCrossings c)
+        {
+            if (b.CrossingsSaid) return;
+            b.CrossingsSaid = true;
+            string path = Path.Combine(b.Folder, "crossings.json");
+            if (c == null) { Say("the crossings of " + b.Name + " aren't known: " + b.CrossingsWhy); return; }
             if (File.Exists(path)) return;
             string took = "; " + c.Ways + (c.Ways == 1 ? " narrow way" : " narrow ways") + " looked at in " + Js.N(c.Took, 1) + " s";
             Say("the crossings of " + b.Name + ": " + (c.Told.Count == 0 ? "none" : string.Join("; ", c.Told.Select(x => x.Name + ", " + Crossings.Size(x)))) + (c.LeftOut > 0 ? "; " + c.LeftOut + " more" : "") + (c.CutOff ? "; part of the field is cut off" : "") + took);
@@ -579,7 +594,8 @@ namespace BannerlordAgents.BattleRoom
             if (kind == "opening") return p;
             lock (_crossing) p.Map = Mapped(b);
             Troubled(b);
-            Crossed(b);
+            p.Crossings = Crossed(b);
+            FieldCrossings known = p.Crossings.Found;
             if (wake["moment"] is not JObject moment) return p;
             JObject whole = b.Whole(wake);
             try
@@ -587,8 +603,8 @@ namespace BannerlordAgents.BattleRoom
                 // the first message with the field of a castle has the large pictures whatever wakes it: on them stand the names of its places, by which orders go
                 bool large = c.LargePictureAt.Contains(kind) || (b.Siege && !Shown(b, (int)Js.Num(wake["n"])));
                 int side = large ? c.Large : c.Small;
-                Picture near = b.Siege && c.SiegeNear ? BattlePictures.Near(whole, moment, p.Map, side, large, b.Crossings()) : null;
-                p.Pictures.Add(BattlePictures.Field(whole, moment, p.Map, side, large && near == null, b.Crossings()).Png);
+                Picture near = b.Siege && c.SiegeNear ? BattlePictures.Near(whole, moment, p.Map, side, large, known) : null;
+                p.Pictures.Add(BattlePictures.Field(whole, moment, p.Map, side, large && near == null, known).Png);
                 if (near != null) p.Pictures.Add(near.Png);
             }
             catch (Exception e) { Say("the picture of wake " + Js.Str(wake["n"]) + " could not be drawn, the words go alone: " + e); }
@@ -627,12 +643,14 @@ namespace BannerlordAgents.BattleRoom
             {
                 bool first = !talk.Started;
                 if (plan == null && (first || kind == "opening" || b.FreshPlan(n))) plan = Plan(b);
-                string message = _role.Compose(b, n, wake, new Page.Extra
+                var extra = new Page.Extra
                 {
-                    LastTold = talk.LastTold, First = first, Memory = first ? Opening(memory) : null, Plan = plan, Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
+                    Crossings = ready.Crossings, Owed = talk.CrossingsOwed, LastTold = talk.LastTold, First = first, Memory = first ? Opening(memory) : null, Plan = plan, Missed = b.Between(talk.LastTold, n).Where(w => Js.Str(w.Value["kind"]) != "opening").TakeLast(3).ToList(),
                     Map = ready.Map, Picture = ready.Pictures.Count > 0, Notes = first ? Notes(b, n) : new List<string>(),
                     Written = first ? WrittenIn(b, n).Where(w => OrderFault(new[] { w.Value }, _role == LieutenantRole.One)(w.Value["definition"]?.ToString(Formatting.None) ?? "") == null).Select(w => w.Key + ": " + w.Value["definition"].ToString(Formatting.None)).ToList() : new List<string>()
-                });
+                };
+                string message = _role.Compose(b, n, wake, extra);
+                job.Owes = extra.Owes;
                 int cap = Js.Str(wake["asks"]) == "plan" ? _c.PlanThinkingCap : _c.ThinkingCap;
                 r = Call(job, n.ToString("000"), message, ready.Pictures, cap, Js.Str(wake["asks"]) == "plan" ? Math.Max(_c.PlanSeconds, _c.LongestSeconds) : _c.LongestSeconds, () => _role.NotNow(kind, b));
                 if (job.Dead) return;
@@ -868,7 +886,7 @@ namespace BannerlordAgents.BattleRoom
                         talk.Dirty = false;
                         talk.LastUuid = r.LastUuid ?? talk.LastUuid;
                         talk.Tokens = r.LastContext;
-                        if (!job.Session) { talk.Answers++; talk.LastTold = Math.Max(talk.LastTold, job.Wake); }
+                        if (!job.Session) { talk.Answers++; talk.LastTold = Math.Max(talk.LastTold, job.Wake); talk.CrossingsOwed = job.Owes; }
                     }
                     talk.Save();
                 }

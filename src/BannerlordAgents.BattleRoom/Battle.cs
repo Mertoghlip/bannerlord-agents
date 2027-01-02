@@ -6,6 +6,9 @@ using Newtonsoft.Json.Linq;
 
 namespace BannerlordAgents.BattleRoom
 {
+    /// <summary>The crossings of a field as far as they are known: Found null means not known, or not yet while Searching.</summary>
+    internal sealed class CrossingsNow { public FieldCrossings Found; public bool Searching; }
+
     /// <summary>
     /// One battle as its wakes have told it so far: who fights, the directions, the ground and its things, the field at each wake. Later wakes add to it or change it.
     /// </summary>
@@ -200,45 +203,69 @@ namespace BannerlordAgents.BattleRoom
         /// </summary>
         public FieldMap Map() { lock (_reading) return ReadMap(); }
 
-        // _reading only while files are read, _searching for the whole search of the crossings: who only wants the map, such as a question by a key of mine, never waits for that.
-        // Who holds _searching may ask for _reading, never the other way round.
+        // _reading while files are read, _searching only while the search for the crossings is begun: who only wants the map, such as a question by a key of mine, never waits for that search
         private readonly object _reading = new object(), _searching = new object();
 
         /// <summary>By which a crossing is found: the settings of this program.</summary>
         internal Settings Measures = new Settings();
-        private FieldCrossings _crossings;
         private FieldMap _fine;
-        private bool _crossed, _fineRead;
-        /// <summary>Why the crossings of this field aren't known; null when they are, and as long as nobody has looked.</summary>
+        private bool _fineRead;
+        // the search runs by itself, once a battle, and is never given up because the machine is slow: only the waiting for it has an end (battle-picture.crossing-time, crossing-late)
+        private Task<FieldCrossings> _search;
+        private System.Diagnostics.Stopwatch _since;
+        /// <summary>Against a search that would never end (seconds).</summary>
+        private const double GivesUp = 600;
+        /// <summary>Why the crossings of this field aren't known; null when they are, and as long as the search isn't over.</summary>
         internal string CrossingsWhy { get; private set; }
 
         /// <summary>
         /// The narrow ways over ground nobody can cross, measured once for the battle, on the walking ground in steps of a metre (contract battle-crossings, section 2). Null in a storm, before the
-        /// ground has come, and when they can't be known: also when the search took longer than it may.
+        /// ground has come, when they can't be known, and while the search isn't over: then CrossingsNow says so.
         /// </summary>
-        public FieldCrossings Crossings()
+        public FieldCrossings Crossings() => CrossingsNow().Found;
+
+        /// <summary>The same with whether the search still goes on. It waits for it until `crossing_seconds` after it began, and not at all after that.</summary>
+        internal CrossingsNow CrossingsNow()
+        {
+            if (Siege || Search() is not { } s) return new CrossingsNow();
+            double left = Measures.CrossingSeconds - _since.Elapsed.TotalSeconds;
+            if (!s.IsCompleted && left > 0) s.Wait(TimeSpan.FromSeconds(left));
+            return s.IsCompleted ? new CrossingsNow { Found = s.Result } : new CrossingsNow { Searching = true };
+        }
+
+        /// <summary>The search, begun when it isn't yet; null before the ground has come. It ends in no error: why nothing was found stands in CrossingsWhy.</summary>
+        internal Task<FieldCrossings> Search()
         {
             lock (_searching)
             {
-                if (_crossed || Ground == null || Frame == null || Siege) return Siege ? null : _crossings;
-                _crossed = true;
-                try
-                {
-                    FieldMap m = Fine();
-                    if (m?.Walk == null) { CrossingsWhy = m == null ? "the walking ground isn't known" : m.Fault ?? "the walking ground couldn't be read"; return null; }
-                    List<double[]> edge = Js.Points(Ground["edge"]);
-                    BattleRoom.Frame f = BattleRoom.Frame.Of(Frame);
-                    _crossings = FieldCrossings.Find(m.Walk, m.Nx, m.Ny, m.X0, m.Y0, m.Step, edge, new[] { f.X, f.Y }, new[] { f.Ax, f.Ay },
-                        Measures.CrossingNarrow, Measures.CrossingRocks, Measures.CrossingDetour, Measures.CrossingsMost, Measures.CrossingSeconds);
-                    if (_crossings == null) CrossingsWhy = "the search took longer than " + Js.N(Measures.CrossingSeconds) + " s (crossing_seconds), or the ground is too broken";
-                }
-                catch (Exception e) { _crossings = null; CrossingsWhy = "an error, " + e.Message; }
-                return _crossings;
+                if (_search != null || Ground == null || Frame == null) return _search;
+                JObject frame = Frame, ground = Ground;
+                _since = System.Diagnostics.Stopwatch.StartNew();
+                return _search = Fake?.Invoke() ?? Task.Factory.StartNew(() => Find(frame, ground), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             }
         }
 
-        /// <summary>For tests: stands in for the search.</summary>
-        internal void Knows(FieldCrossings c) { lock (_searching) { _crossed = true; _crossings = c; } }
+        private FieldCrossings Find(JObject frame, JObject ground)
+        {
+            try
+            {
+                FieldMap m = Fine();
+                if (m?.Walk == null) { CrossingsWhy = m == null ? "the walking ground isn't known" : m.Fault ?? "the walking ground couldn't be read"; return null; }
+                BattleRoom.Frame f = BattleRoom.Frame.Of(frame);
+                FieldCrossings c = FieldCrossings.Find(m.Walk, m.Nx, m.Ny, m.X0, m.Y0, m.Step, Js.Points(ground["edge"]), new[] { f.X, f.Y }, new[] { f.Ax, f.Ay },
+                    Measures.CrossingNarrow, Measures.CrossingRocks, Measures.CrossingDetour, Measures.CrossingsMost, GivesUp);
+                if (c == null) CrossingsWhy = "the search took longer than " + Js.N(GivesUp) + " s, or the ground is too broken";
+                return c;
+            }
+            catch (Exception e) { CrossingsWhy = "an error, " + e.Message; return null; }
+        }
+
+        /// <summary>For tests: stands in for the search, also for one that isn't over.</summary>
+        internal void Knows(FieldCrossings c) { lock (_searching) { _since = System.Diagnostics.Stopwatch.StartNew(); _search = Task.FromResult(c); } }
+        internal static Func<Task<FieldCrossings>> Fake;
+
+        // what the log has said of it
+        internal bool CrossingsSaid, CrossingsLate;
 
         /// <summary>A crossing or one of its ends by its name, on the map with the height at which men stand there (battle-picture.crossing-place); null for any other name.</summary>
         public double[] CrossingAt(string name)
