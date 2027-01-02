@@ -21,6 +21,7 @@ namespace SmokeTest
         private static void BattleWordOrdersTests(string root)
         {
             Action<int, Move> moveSink = Runner.MoveSink; Action<int, string> releaseSink = Runner.ReleaseSink;
+            InstalledGame.Find();   // what waits for the game's own thread asks the game's own classes
             var bench = new WordOrders(root);
             try { Runner.MoveSink = (id, m) => { }; Runner.ReleaseSink = (id, why) => { }; bench.Run(); }
             catch (Exception e) { Check(false, "contract battle-word 3: the lords under orders against me ended early: " + e.ToString().Replace("\r\n", " | ")); }
@@ -69,7 +70,7 @@ namespace SmokeTest
                 foreach (ToolInstance t in Runner.All()) Runner.Ended(t.Id, "test over");
                 Runner.Reset();
                 RetreatRest.Reset();
-                _parties.Clear(); _besieged.Clear(); _unseen = false;
+                _parties.Clear(); _besieged.Clear(); _waits.Clear(); _unseen = false;
                 _hour = Math.Floor(_hour / 24) * 24 + 24 * 3 + 6;
                 _azog = Ours("azog", "Azog", 600, 600); _bolg = Ours("bolg", "Bolg", 600, 604);
                 _i = Lord(Me, "main_hero", "Aragorn", Mine, x, y, 500); _parties.Add(_i);
@@ -79,13 +80,42 @@ namespace SmokeTest
                 Files.FlushAll();
                 if (_stage == 1) Thread.Sleep(1500);
             }
-            private void Hours(int n) { for (; n > 0; n--) { _hour++; Brain.OnHour(World()); } Files.FlushAll(); }
+            /// <summary>
+            /// The clock runs: the game's own thread takes what waits for it, then the hour comes. Its part of an order asks the whole campaign, which isn't there: so each order I gave is begun here by hand, as the game would have
+            /// begun it: a new one ends the lord's last one, "hold" only ends it, "adjust" leaves it as it is.
+            /// </summary>
+            private void Hours(int n)
+            {
+                for (; n > 0; n--)
+                {
+                    while (Background.ToMain.TryDequeue(out Action a)) try { a(); } catch (Exception) { }
+                    foreach (Newtonsoft.Json.Linq.JObject o in _waits)
+                    {
+                        string lord = (string)o["lord"], tool = (string)o["do"];
+                        if (tool == "adjust") continue;
+                        PartyRow p = _parties.First(x => x.Leader == lord);
+                        foreach (ToolInstance t in Runner.All().Where(x => x.Order.Lord == lord).ToList()) Runner.Ended(t.Id, "another order");
+                        if (tool == "hold") continue;
+                        string target = (string)o["target"];
+                        var order = new ToolOrder { Tool = tool, Lord = lord, LordName = p.Name, Party = p.Id, Target = target == null || target == Me ? target : _parties.First(x => x.Leader == target).Id, At = (string)o["at"], Realm = "orcs" };
+                        if (order.At != null) order.Places.Add(order.At);
+                        foreach (Newtonsoft.Json.Linq.JProperty s in (o["settings"] as Newtonsoft.Json.Linq.JObject)?.Properties() ?? Enumerable.Empty<Newtonsoft.Json.Linq.JProperty>()) order.Settings[s.Name] = (double)s.Value;
+                        Runner.Start(++_poke + 500000, order);
+                    }
+                    _waits.Clear();
+                    _hour++;
+                    Brain.OnHour(World());
+                }
+                Files.FlushAll();
+            }
+            private readonly List<Newtonsoft.Json.Linq.JObject> _waits = new List<Newtonsoft.Json.Linq.JObject>();
 
             private string Receipts => ReadIf(Path.Combine(_dir, "receipts.log"));
             /// <summary>One answer with this in it; what the receipts say of it, a line each.</summary>
             private string[] Give(string body)
             {
                 int n = ++_poke, before = Receipts.Length;
+                if (Newtonsoft.Json.Linq.JObject.Parse("{" + body.Replace('\'', '"') + "}")["orders"] is Newtonsoft.Json.Linq.JArray given) _waits.AddRange(given.OfType<Newtonsoft.Json.Linq.JObject>());
                 AgentChannel.For("orcs").OnPoke(n, _hour, new List<Trigger> { new Trigger { Hours = _hour, Kind = "quiet_day", Text = "A full day." } }, "report");
                 string path = Path.Combine(_dir, "orders", "poke-" + n + ".json");
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
@@ -186,7 +216,10 @@ namespace SmokeTest
                 Names("contract 3", "I ride in Faramir's army, and Azog is told to attack Faramir", Azog + "(engage)");
                 _unseen = true;
                 Hours(1);
-                Names("contract 3", "the same, and that realm doesn't see me: it isn't told that I ride with him", "");
+                Names("contract 3", "the same, and that realm sees Faramir but not me: it isn't told that I ride with him", "");
+                _unseen = false;
+                Hours(1);
+                Names("contract 3", "and once it sees me again he is named", Azog + "(engage)");
 
                 // a guard: only while he is really going at me
                 foreach (bool near in new[] { false, true })
@@ -209,7 +242,8 @@ namespace SmokeTest
                     Orders(Order("azog", "'do': 'relieve', 'at': 'castle_east'"));
                     _unseen = !seen;
                     Hours(1);
-                    Names("contract 3", "I besiege East Keep, and Azog is told to relieve it" + but, seen ? Azog + "(relieve)" : "");
+                    // his move goes straight at my own party, which counts out of sight, too: a realm reads who besieges a place of its own
+                    Names("contract 3", "I besiege East Keep, and Azog is told to relieve it" + but, Azog + "(relieve)");
 
                     Fresh(600, 500);
                     _azog.X = 600; _azog.Y = 503; _i.InSettlement = Dale; _i.Men = 100; _i.Strength = 100;
@@ -238,6 +272,7 @@ namespace SmokeTest
                 Fresh();
                 Orders(Order("azog", "'do': 'engage', 'target': 'main_party'"));
                 Brain.Reset("smoketest-word-orders-load", _hour, new List<AgentConfig> { AgentConfig.FromSettings("orcs", _dir, "live", "all") }, null);
+                Thread.Sleep(1500);   // an answer written before the load is set aside
                 said = Give(ForRealm);
                 Check(Word(said, 1).Contains(": KEPT. \"Hold back.\"; until you change or end it.") && Named(Word(said, 1)) == "", "contract 3: after a load, before the realm's first hour, nothing is said of it (" + Show(said) + ")");
             }
