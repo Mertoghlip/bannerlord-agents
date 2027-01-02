@@ -1005,7 +1005,6 @@ namespace SmokeTest
                 Keep k = Bastion; var wrong = AllRules.ToDictionary(r => r, r => new List<string>()); int laid = 0, without = 0, waited = 0, stations = 0;
                 for (int n = 0; n < Lines; n++)
                 {
-                    if (_clock.Elapsed.TotalSeconds > 90 && n >= 150) break;
                     // where it begins, and up to four stretches from there: in the yard, across everything, or along the walk
                     int kind = chance.Next(5); double x = kind == 4 ? Between(56, 104) : Between(2, 198), y = kind == 0 ? Between(8, 60) : kind == 1 ? Between(-10, 20) : Between(1, 4.6);
                     var at = new List<double[]> { new[] { x, y } }; int parts = 1 + chance.Next(4); double way = chance.Next(2) * Pi;
@@ -1809,7 +1808,6 @@ namespace SmokeTest
                 int blunt = 0;
                 foreach (var f in faults)
                 {
-                    if (_clock.Elapsed.TotalSeconds > 125) { Console.WriteLine("  bites: " + f.group.Method.Name + ", " + f.what + ": no time left"); continue; }
                     Dictionary<string, bool> before = _groups[f.group.Method.Name], after = new Dictionary<string, bool>(); string threw = "";
                     _said = after; _quiet = true; _instead = f.plan;
                     try { f.group(); } catch (Exception e) { threw = ", stopped by " + e.GetType().Name; } finally { _instead = null; _quiet = false; _said = own; Plain.Enemy = (x, y, z) => false; Plain.Gone = null; }
@@ -1884,21 +1882,20 @@ namespace SmokeTest
 
             private void RealCastles()
             {
-                if (Environment.GetEnvironmentVariable("TESTER_NO_MAPS") == "1") { Console.WriteLine("  the game's own maps are left out this time"); return; }
+                if (Environment.GetEnvironmentVariable("TESTER_NO_MAPS") == "1") { Console.WriteLine("  passed over: the game's own maps: TESTER_NO_MAPS is set"); return; }
                 string modules = Path.Combine(Game(), "Modules"); double from = _clock.Elapsed.TotalSeconds;
-                // to compare two builds every line is told, and then no map is left out for want of time
-                bool tell = Environment.GetEnvironmentVariable("TESTER_LINES") == "1"; double last = tell ? 1e9 : 170, late = tell ? 1e9 : 182;
+                // to compare two builds every line is told
+                bool tell = Environment.GetEnvironmentVariable("TESTER_LINES") == "1";
                 List<string> folders = (Directory.Exists(modules) ? Directory.GetDirectories(modules) : new string[0]).Select(m => Path.Combine(m, "SceneObj")).Where(m => Directory.Exists(m) && !m.Contains("Multiplayer") && !m.Contains("\\Native\\")).SelectMany(m => Directory.GetDirectories(m))
                     .Where(f => File.Exists(Path.Combine(f, "navmesh.bin")) && File.Exists(Path.Combine(f, "scene.xscene")) && File.Exists(Path.Combine(f, "terrain.bin"))).ToList();
                 if (folders.Count == 0) { Console.WriteLine("  passed over: the game isn't installed here (" + modules + ")"); return; }
                 _x0 = _y0 = 0;
-                // small maps first and TAOM's before all others, then by chance: as many as there is time for
+                // TAOM's before all others, then by chance; the largest maps are left out, and of the others every one is looked at, whatever time it takes
                 var chance = new Random(7);
                 folders = folders.Where(f => new FileInfo(Path.Combine(f, "navmesh.bin")).Length < 5000000).OrderBy(f => f.Contains("TAOM_Map") ? 0 : 1).ThenBy(f => chance.Next()).ToList();
                 var wrong = AllRules.Concat(new[] { Ground, Stays, Lost, OutThere, LookOut, LookIn, Used, Slope, SlopeRanks }).ToDictionary(r => r, r => new List<string>()); var left = wrong.Keys.ToDictionary(r => r, r => new List<string>()); var none = new List<string>(); var apart = new List<string>(); var looked = new List<string>(); int lines = 0, stations = 0, waits = 0, inner = 0, read = 0, hills = 0, noRoom = 0, full = 0; var hillMaps = new HashSet<string>(); var blind = new List<string>();
                 foreach (string folder in folders)
                 {
-                    if (_clock.Elapsed.TotalSeconds > last) break;
                     try
                     {
                         if (!IsCastle(Path.Combine(folder, "scene.xscene"))) continue;
@@ -1907,8 +1904,8 @@ namespace SmokeTest
                         if (k.Empty) { apart.Add(k.Name + ": " + k.Why); continue; }
                         read++;
                         if (k.Castle == null) { none.Add(k.Name + " (" + k.Fault + ")"); continue; }
-                        while (_clock.Elapsed.TotalSeconds < late && !k.Castle.Work(k, () => _clock.Elapsed.TotalSeconds < late)) { }
-                        if (!k.Castle.Ready) break;
+                        for (int i = 0; i < 100000 && !k.Castle.Work(k, () => true); i++) { }
+                        if (!k.Castle.Ready) { none.Add(k.Name + " (not ready when its work was done)"); continue; }
                         foreach (var hill in k.Hillsides(3))
                         {
                             double[] mid = hill.line[15]; string what = k.Name + " at " + N(mid[0]) + " " + N(mid[1]) + " " + N(mid[2]) + ", 128 archers along a slope, " + Drawn(hill.line, hill.down); hills++; hillMaps.Add(k.Name);
