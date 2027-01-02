@@ -714,7 +714,7 @@ namespace SmokeTest
                 Check(again != null && About(at, 125), "battle-attack.may-wait: and then it is asked again (" + N(at) + " s, " + Q(again) + ")");
                 got = a.Answered(at + 1, BattleActs.Neither, new BattleWaits { For = "the new men", Seconds = 30 }, true);
                 Check(got == BattleAsked.ToldAgain && a.Waited == 1, "battle-attack.waits-most: as it comes there is one wait between two attacks; a second isn't allowed (" + got + ", " + a.Waited + ")");
-                JObject n = JObject.FromObject(new BattleAbout { Attack = new BattleAttackNumbers() })["attack"] as JObject;
+                JObject n = JObject.FromObject(new BattleAbout { Attack = new BattleAttackNumbers() }, Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings { ContractResolver = new Newtonsoft.Json.Serialization.DefaultContractResolver { NamingStrategy = new Newtonsoft.Json.Serialization.SnakeCaseNamingStrategy() } }))["attack"] as JObject;
                 var want = new Dictionary<string, double> { ["idle_after"] = 60, ["idle_losses"] = 2, ["enough_men"] = 25, ["retreat_men"] = 75, ["nearer"] = 20, ["wait_most"] = 60, ["waits_most"] = 1, ["asks_again"] = 60 };
                 string[] others = want.Where(w => n?[w.Key] == null || (double)n[w.Key] != w.Value).Select(w => w.Key + " " + (n?[w.Key] ?? "missing")).ToArray();
                 Check(others.Length == 0, "contract battle-attack 6: the numbers the battle room is told are the same as they come (" + (others.Length == 0 ? "all eight" : string.Join(", ", others)) + ")");

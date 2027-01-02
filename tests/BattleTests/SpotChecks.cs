@@ -798,34 +798,41 @@ namespace BattleTests
         {
             const string Asked = @"Room for all 9 men in the 4 m of width you asked for; side by side the ground there is (?<wide>more than 200|\d+) m wide";
             // a strip of ground round [20, -10], so wide across the way ahead and 60 m along it
-            FieldMap Strip(double wide)
+            FieldMap Strip(double wide, string into)
             {
                 using var d = new Desk(true);
                 double[] m = d.Map(20, -10);
                 double[] Corner(double ahead, double beside) => P(m[0] + ahead * d.Ax + beside * d.Ay, m[1] + ahead * d.Ay - beside * d.Ax, 0);
                 var g = new Mesh();
                 g.Face(Corner(-30, -wide / 2), Corner(30, -wide / 2), Corner(30, wide / 2), Corner(-30, wide / 2));
-                return new Land { Ground = g }.Read();
+                var land = new Land { Ground = g };
+                land.Write(into);
+                return land.Read();
             }
-            string Ask(FieldMap map, string tool, string place, string more)
+            string Ask(FieldMap map, string files, string tool, string place, string more)
             {
-                using var d = new Desk(true, map: map);
+                using var d = new Desk(true, map: map, files: files);
                 return d.Ask(tool, "{" + place + ", \"see\": \"their infantry\", \"men\": 9" + more + "}");
             }
             foreach (double wide in new[] { 9.0, 17, 60 })
             {
-                FieldMap strip = Strip(wide);
-                string across = Ask(strip, "check_spot", "\"at\": [20, -10], \"face\": [1, 0]", ", \"width\": 4"), along = Ask(strip, "check_spot", "\"at\": [20, -10], \"face\": [0, 1]", ", \"width\": 4");
+                // the walking ground is known where the battle has the files of its map
+                string files = Path.Combine(_root, "strip" + _folders++);
+                FieldMap strip = Strip(wide, files);
+                string across = Ask(strip, files, "check_spot", "\"at\": [20, -10], \"face\": [1, 0]", ", \"width\": 4"), along = Ask(strip, files, "check_spot", "\"at\": [20, -10], \"face\": [0, 1]", ", \"width\": 4");
                 double? Told(string text) { Match m = Regex.Match(text, Asked); return m.Success && m.Groups["wide"].Value != "more than 200" ? V(m.Groups["wide"]) : null; }
                 Check(Told(across) is double a && Math.Abs(a - wide) <= 2, "battle-spots.width-asked: nine men on the 4 m asked for, on a strip " + wide + " m wide: the answer says that 4 m were asked for, and how wide the ground is (" + Short(across) + ")");
                 Check(Told(along) is double b && Math.Abs(b - 60) <= 2, "contract battle-crossings 3: measured across the way the block faces: turned by a quarter they have the strip's 60 m side by side (" + Short(along) + ")");
-                string left = Ask(strip, "check_spot", "\"at\": [20, -10], \"face\": [1, 0]", "");
+                string left = Ask(strip, files, "check_spot", "\"at\": [20, -10], \"face\": [1, 0]", "");
                 Check(!left.Contains("asked for") && !left.Contains("side by side the ground") && Regex.IsMatch(left, @"Room for all 9 men, \d+(\.\d+)? m wide"), "contract battle-crossings 3: without a width in the question the words are as they were (" + Short(left) + ")");
-                string found = Ask(strip, "find_spots", "\"around\": [20, -10], \"within\": 12", ", \"width\": 4");
+                string found = Ask(strip, files, "find_spots", "\"around\": [20, -10], \"within\": 12", ", \"width\": 4");
                 Check(Regex.IsMatch(found, Asked), "battle-spots.width-asked: found spots say it as well (" + Short(found) + ")");
             }
             // open ground all round: the middle of a field 300 m wide
-            using (var d = new Desk(true))
+            var open = new Land();
+            string whole = Path.Combine(_root, "open" + _folders++);
+            open.Write(whole);
+            using (var d = new Desk(true, map: open.Read(), files: whole))
             {
                 double[] own = d.Own(160, 160);
                 string text = d.Ask("check_spot", "{\"at\": [" + Num(own[0]) + ", " + Num(own[1]) + "], \"face\": [1, 0], \"see\": \"their infantry\", \"men\": 9, \"width\": 4}");
@@ -1490,7 +1497,9 @@ namespace BattleTests
         /// <summary>A field of 320 by 320 m: its heights and where men can walk, in squares of 4 m, written as a map's files and read back.</summary>
         internal sealed class Land
         {
-            private const int Side = 320, Cell = 4;
+            private const int Cell = 4;
+            /// <summary>How long each side of it is, in metres.</summary>
+            public int Side = 320;
             public Func<double, double, double> Height = (x, y) => 0;
             public Func<double, double, bool> Walk = (x, y) => true;
             /// <summary>How high the walking ground lies, where that isn't the bare ground itself.</summary>
@@ -1505,7 +1514,7 @@ namespace BattleTests
             public void Write(string folder)
             {
                 Directory.CreateDirectory(folder);
-                const int n = Side / Cell;
+                int n = Side / Cell;
                 Mesh g = Ground;
                 if (g == null)
                 {
@@ -1541,7 +1550,7 @@ namespace BattleTests
             /// <summary>The heights as one grey picture of 16 bits, a point each metre.</summary>
             private void Terrain(string path)
             {
-                const int n = Side + 1;
+                int n = Side + 1;
                 var rows = new MemoryStream();
                 using (var z = new DeflateStream(rows, CompressionLevel.Fastest, true))
                     for (int y = 0; y < n; y++)

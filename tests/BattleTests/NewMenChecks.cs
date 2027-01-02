@@ -96,7 +96,7 @@ namespace BattleTests
         private static readonly Dictionary<string, string> Marks = new Dictionary<string, string>
         {
             ["where it may retreat, English"] = "76fa9970684567467a4f34b0", ["where it may retreat, German"] = "2931621697707c746bf0cc52", ["its own stormed walls, English"] = "aceef3781f02a58fbd2773b3", ["its own stormed walls, German"] = "a78cc4bc3215d782d367f387", ["to the death in the open, English"] = "126801155426dd30dfa2416a", ["to the death in the open, German"] = "897e0ad1b1b17a6ae3cc6060",
-            ["my lieutenant, English"] = "78d557b982ebb32a723f391f", ["my lieutenant, German"] = "914b3311f68c1c7cd717406e", ["messages, enemy"] = "407b01766be18e88d5b9ba36", ["messages, lieutenant"] = "775bbfdef5b5be80fca59f2e"
+            ["my lieutenant, English"] = "78d557b982ebb32a723f391f", ["my lieutenant, German"] = "914b3311f68c1c7cd717406e", ["messages, enemy"] = "407b01766be18e88d5b9ba36", ["messages, lieutenant"] = "1d163bbd619fcb0341503cc5"
         };
         private const string NewMark = ". If it was changed on purpose, this mark takes the old one's place in this file: ";
 

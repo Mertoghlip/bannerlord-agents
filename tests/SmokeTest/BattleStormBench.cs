@@ -734,12 +734,12 @@ namespace SmokeTest
                 _check(backs && BacksI && !_theirs.GetFormation(I).IsAIControlled, "contract 6: whether that place is outside can't be told: it counts as inside (" + How(I) + ")");
             }
 
-            /// <summary>It is given this as soon as something wakes it: twelve of its archers fall.</summary>
+            /// <summary>It is given this as soon as something wakes it: nine of its ten archers fall, and if that isn't enough, the longest quiet does.</summary>
             private void Woken2(string order)
             {
                 int had = (int)Last["n"];
                 foreach (Agent a in MenOf(_theirs.GetFormation(R)).Take(9).ToList()) Fell(a, _me);
-                if (Next(had, Long) == null) { _check(false, "contract, woken: nine of its ten archers have fallen"); return; }
+                if (Next(had, Long) == null) { _check(false, "battle-talk.quiet-most: nine of its ten archers have fallen, and then nothing happens: at the latest the quiet wakes it"); return; }
                 Answers("{'wake': " + Last["n"] + ", 'orders': [" + order + "]}");
                 Waits1(700);
             }

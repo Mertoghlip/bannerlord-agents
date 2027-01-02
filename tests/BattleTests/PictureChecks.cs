@@ -849,6 +849,15 @@ namespace BattleTests
                 return false;
             }
 
+            /// <summary>The share of points round a spot that have the commonest colour there.</summary>
+            public double Plain(double[] at, double within)
+            {
+                var all = new List<int>();
+                for (int iy = Math.Max(0, (int)(at[1] - within)); iy <= Math.Min(Height - 1, (int)(at[1] + within)); iy++)
+                    for (int ix = Math.Max(0, (int)(at[0] - within)); ix <= Math.Min(Width - 1, (int)(at[0] + within)); ix++) all.Add(_argb[iy * Width + ix]);
+                return all.Count == 0 ? 0 : (double)all.GroupBy(c => c).Max(g => g.Count()) / all.Count;
+            }
+
             /// <summary>The share of points round a spot whose colour is clearly another one, not only a shade at an edge.</summary>
             public double Unlike(Pixels o, double[] at, double within)
             {

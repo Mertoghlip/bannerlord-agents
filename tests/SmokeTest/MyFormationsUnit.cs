@@ -392,6 +392,7 @@ namespace SmokeTest
             {
                 Set(typeof(Mission), "_current", Bare<Mission>());   // the game's orders ask it for the time as soon as they are first named
                 Engine();
+                new Harmony("smoketest.late-places").Patch(AccessTools.Method(typeof(BattleMyMen), "Told"), postfix: new HarmonyMethod(typeof(Field).GetMethod("HearsHere", All)));   // before anything asks for it: a method already in use can't be listened to any more
                 AppDomain.CurrentDomain.FirstChanceException += (o, e) =>   // the lieutenant guards itself and only writes that something failed; where, is needed here
                 {
                     if (_now2 || _seen.Count > 12) return;
@@ -1141,7 +1142,6 @@ namespace SmokeTest
                 _check(t.Any && there.Distance(before) > 5 && there.Distance(infantry) < 15, "battle-lieutenant.my-places: before the fight my word sets the archers down where I said (from " + before + " to " + there + ", said " + infantry + ")");
                 _lieutenant.Since();
                 Army();
-                if (!_toldHere) { _toldHere = true; new Harmony("smoketest.late-places").Patch(AccessTools.Method(typeof(BattleMyMen), "Told"), postfix: new HarmonyMethod(typeof(Field).GetMethod("HearsHere", All))); }
                 HeardHere.Clear();
                 before = F(R).OrderPosition;
                 t = Give("{'say': 'there', 'place': [{'formation': '" + N(R) + "', 'at': " + Here(I) + "}]}");
@@ -1161,7 +1161,6 @@ namespace SmokeTest
                 Frames(50);
                 _check(t.Refused.Concat(HeardHere.Select(x => x.Text)).Any(x => x.Contains("spot 77")) && HeardHere.All(x => x.Kind != "instead"), "contract, whose men 7: to a spot nobody knows they can't march: it is said as of any order that couldn't be given, and the line on the march doesn't come (" + All0(t.Refused.Concat(HeardHere.Select(x => x.Kind + ": " + x.Text))) + ")");
             }
-            private static bool _toldHere;
             private static readonly List<MyTold> HeardHere = new List<MyTold>();
             private static void HearsHere(List<MyTold> __result) { if (__result != null) HeardHere.AddRange(__result); }
 

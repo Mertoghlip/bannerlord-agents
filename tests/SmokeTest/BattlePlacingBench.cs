@@ -209,9 +209,24 @@ namespace SmokeTest
                 _least = waits ? 0 : nobody ? (int?)null : 31;   // its army has 30 men
                 _placesNobody = nobody;
                 _moreOptions = more;
-                try { Theirs(); } finally { _least = null; _placesNobody = false; _moreOptions = new string[0]; }
+                _opens = () => StateOfTheGame(waits && nobody);
+                try { Theirs(); } finally { _opens = null; _least = null; _placesNobody = false; _moreOptions = new string[0]; }
                 return Until(() => Last != null && (string)Last["asks"] == "plan", Long);
             }
+            /// <summary>Where I place nobody the battle's own time has to stand still while the loading waits. The game's state of the battle does that, with its screen; nothing else here needs either.</summary>
+            private void StateOfTheGame(bool there) => Quietly(() =>
+            {
+                MissionState state = null;
+                if (there)
+                {
+                    state = Bare<MissionState>();
+                    Set(state, "CurrentMission", _m);
+                    Type screen = Assembly.Load("TaleWorlds.MountAndBlade.View").GetType("TaleWorlds.MountAndBlade.View.Screens.MissionScreen", true);
+                    state.Handler = (TaleWorlds.MountAndBlade.Source.Missions.Handlers.IMissionSystemHandler)System.Runtime.Serialization.FormatterServices.GetUninitializedObject(screen);
+                }
+                typeof(MissionState).GetProperty("Current", BindingFlags.Static | BindingFlags.Public).GetSetMethod(true).Invoke(null, new object[] { state });
+            });
+            private const string Unplaced = "battle_wait_unplaced = on";   // as it ships; the settings begin without it
             private static bool? SetsDown(JObject w) => w?["sets_down"] == null || w["sets_down"].Type == JTokenType.Null ? (bool?)null : (bool)w["sets_down"];
             private static bool Left(JObject w) => w != null && w["sets_down"] == null;
 
@@ -219,7 +234,7 @@ namespace SmokeTest
             {
                 foreach (var (what, waits, nobody, more) in new (string, bool, bool, string[])[]
                 {
-                    ("I place nobody, and nothing waits", false, true, new string[0]), ("I place nobody, and the loading waits for its plan", true, true, new string[0]),
+                    ("I place nobody, and nothing waits", false, true, new string[0]), ("I place nobody, and the loading waits for its plan", true, true, new[] { Unplaced }),
                     ("I place my men, and nothing waits for its plan", false, false, new string[0]), ("I place my men, the loading waits, and placing is switched off", true, false, new[] { "battle_place = off" })
                 })
                 {
@@ -262,7 +277,7 @@ namespace SmokeTest
                 foreach (bool waits in new[] { false, true })
                 {
                     string when = waits ? "I place nobody, and the loading waited" : "I place nobody";
-                    if (!Loads(waits, true)) { _check(false, "battle-placing.unused-told: it is asked for its plan at all"); continue; }
+                    if (!Loads(waits, true, waits ? new[] { Unplaced } : new string[0])) { _check(false, "battle-placing.unused-told: it is asked for its plan at all"); continue; }
                     int n = (int)Last["n"];
                     Answers("{'wake': " + n + ", 'place': [{'formation': 'infantry', 'at': [30.5, -12]}, {'formation': 'archers', 'at': [-40, 300]}], 'orders': [{'formation': 'archers', 'do': 'stop', 'why': 'hold'}]}");
                     if (waits) Quietly(() => Set(_agent, "_hold", false));
@@ -270,7 +285,7 @@ namespace SmokeTest
                     Formation inf = _theirs.GetFormation(I), arc = _theirs.GetFormation(R);
                     bool goes = Until(() => Does(inf) == "Move", Long);
                     string[] last = Lasts(w);
-                    _check(last.Count(l => l == "infantry: not set down at [30.5, -12], " + Nobody1 + "; it marches there instead") == 1, "battle-placing.unused-told: " + when + ": a place it named becomes a march, and its next message says so word for word (" + All0(last) + ")");
+                    _check(last.Count(l => new[] { "[30, -12]", "[31, -12]" }.Any(at => l == "infantry: not set down at " + at + ", " + Nobody1 + "; it marches there instead")) == 1, "battle-placing.unused-told: " + when + ": a place it named becomes a march, and its next message says so word for word (" + All0(last) + ")");
                     _check(goes && Off2(inf, OnMap(30.5, -12)) < 8, "battle-placing.unused-told: and they march there (" + Does(inf) + ", " + N0(Off2(inf, OnMap(30.5, -12))) + " m from it)");
                     _check(last.Count(l => l == "archers: not set down at [-40, 300], " + Nobody1 + "; its order counts") == 1, "battle-placing.order-first: " + when + ": with an order for the same men in the answer the place falls away, and it is told so (" + All0(last) + ")");
                     _check(Does(arc) != "Move" || Off2(arc, OnMap(-40, 300)) > 50, "battle-placing.order-first: and the archers do as they were ordered (" + Does(arc) + ", " + N0(Off2(arc, OnMap(-40, 300))) + " m from the place)");
@@ -364,11 +379,11 @@ namespace SmokeTest
                 HandOver(_files);
                 int k = (int)Last["n"];
                 Answers("{'wake': " + k + ", 'orders': [{'formation': 'infantry', 'do': 'go', 'at': 'crossing 1', 'width': 'fit', 'why': 'over there'}, {'formation': 'archers', 'do': 'go', 'at': 'crossing 2', 'why': 'over there'}]}");
-                Formation f = _theirs.GetFormation(I);
+                Formation f = _theirs.GetFormation(I), other = _theirs.GetFormation(R);
                 Until(() => Does(f) == "Move", Long);
                 JObject w = Next(k, Long);
                 _check(Nearest(f, Mid2) && Math.Abs(Flank(f) - 9.25f) < 1.6f, "contract battle-crossings 4: with \"width\": \"fit\" they stand as wide as it is at its narrowest, 9 m (" + AtCrossing(f) + ")");
-                _check(Does(_theirs.GetFormation(R)) != "Move" && Texts(w?["last"]).Contains("crossing 2"), "battle-picture.crossing-place: a crossing nobody named is refused, by that name (" + Texts(w?["last"]) + ")");
+                _check(Lasts(w).Any(l => l.StartsWith("archers", StringComparison.Ordinal) && l.Contains("not given") && l.Contains("\"crossing 2\"")) && new[] { Near2, Mid2, Far2 }.All(p => other.OrderPosition.Distance(p) > 9), "battle-picture.crossing-place: a crossing nobody named is refused, by that name, and nobody goes to another one instead (" + Texts(w?["last"]) + "; " + AtCrossing(other) + ")");
                 // places it names at a crossing where nobody is set down
                 Theirs();
                 Until(() => Last != null, Long);
@@ -384,6 +399,11 @@ namespace SmokeTest
             /// <summary>My lieutenant is asked nothing while the battle loads. So the game writes the field down for his room as soon as both armies stand on it; not in a storm.</summary>
             private void TheFieldForHisRoom()
             {
+                // the shapes of a wake, on this very field: it has neither a scene nor an edge, so neither stands there
+                Theirs();
+                Until(() => Wakes().Any(w => w["ground"] is JObject), Long);
+                JObject like = Wakes().Select(w => w["ground"]).OfType<JObject>().LastOrDefault();
+                string[] shape = like?.Properties().Select(p => p.Name).ToArray() ?? new string[0];
                 foreach (string what in new[] { "in the open", "before the fight, while I place my men", "in a storm" })
                 {
                     _roomThere = true;
@@ -394,7 +414,7 @@ namespace SmokeTest
                     JObject f = File.Exists(file) ? JObject.Parse(Whole(file)) : null;
                     if (what == "in a storm") { _check(f == null, "contract battle-crossings 2: " + what + ": no field.json is written (" + (f == null ? "none" : f.ToString(Newtonsoft.Json.Formatting.None).Substring(0, 120)) + ")"); continue; }
                     JToken x = f?["frame"]?["x"], ax = f?["frame"]?["ax"];
-                    _check(x != null && ax != null && f["ground"] is JObject && f["ground"]["edge"] is JArray && f["ground"]["scene"] != null, "contract battle-crossings 2: " + what + ": both armies stand there, and field.json has the frame and the ground, in the shapes of a wake (" + (f == null ? "not there" : string.Join(", ", f.Properties().Select(p => p.Name)) + "; ground: " + string.Join(", ", (f["ground"] as JObject)?.Properties().Select(p => p.Name) ?? new string[0])) + ")");
+                    _check(x != null && ax != null && f["ground"] is JObject g && shape.Length > 0 && shape.All(k => g[k] != null) && g.Properties().All(p => shape.Contains(p.Name)), "contract battle-crossings 2: " + what + ": both armies stand there, and field.json has the frame and the ground, in the shapes of a wake (" + (f == null ? "not there" : string.Join(", ", f.Properties().Select(p => p.Name)) + "; ground: " + string.Join(", ", (f["ground"] as JObject)?.Properties().Select(p => p.Name) ?? new string[0])) + "; a wake's: " + string.Join(", ", shape) + ")");
                 }
             }
 

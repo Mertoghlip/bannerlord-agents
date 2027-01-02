@@ -716,7 +716,7 @@ namespace SmokeTest
                 }
             }
 
-            private static List<string> Changed(LieutenantWake w) => (Newtonsoft.Json.Linq.JObject.FromObject(w)["changes"] as Newtonsoft.Json.Linq.JArray)?.Select(x => (string)x).ToList() ?? new List<string>();
+            private static List<string> Changed(LieutenantWake w) => (Newtonsoft.Json.Linq.JObject.FromObject(w, Newtonsoft.Json.JsonSerializer.Create(new Newtonsoft.Json.JsonSerializerSettings { ContractResolver = new Newtonsoft.Json.Serialization.DefaultContractResolver { NamingStrategy = new Newtonsoft.Json.Serialization.SnakeCaseNamingStrategy() } }))["changes"] as Newtonsoft.Json.Linq.JArray)?.Select(x => (string)x).ToList() ?? new List<string>();
             /// <summary>What should stand there: the reckoning of battle-talk between the two pictures that went out.</summary>
             private static List<string> Between(LieutenantWake before, LieutenantWake now) => before == null ? new List<string>() : BattleDesk.Changes(before.Moment, now.Moment) ?? new List<string>();
             private static string Say1(List<string> l) => l.Count == 0 ? "nothing" : string.Join(" / ", l);

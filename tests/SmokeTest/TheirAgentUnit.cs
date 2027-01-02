@@ -104,6 +104,7 @@ namespace SmokeTest
                 Quietly(() => { foreach (Formation f in _theirs.FormationsIncludingSpecialAndEmpty) f.SetControlledByAI(true); });
                 Set(_m, "_missionMode", MissionMode.Battle);
                 Set(_m, "IsDeploymentFinished", true);
+                _opens?.Invoke();
                 _room = Path.Combine(_dir, "t" + _no);
                 _files = Path.Combine(_room, "20261225-150000");
                 Directory.CreateDirectory(_files);
@@ -127,6 +128,8 @@ namespace SmokeTest
                 Until(() => Wakes().Any());
             }
 
+            /// <summary>What a check of its own needs of the game as the battle opens.</summary>
+            private Action _opens;
             private string _kindSaid;                     // what kind of battle the agent is told it is; null: a storm where there is a castle, else a field battle
             /// <summary>An object of this kind with these numbers, each in the field of its name.</summary>
             private static object Filled(Type of, JObject numbers)
@@ -157,8 +160,9 @@ namespace SmokeTest
             /// <summary>The battle goes on until this is so, ten seconds of ours at most.</summary>
             private bool Until(Func<bool> so, int ms = 4000)
             {
+                // that long, and no fewer frames than a computer with nothing else to do makes in half of it: what the battle has time for doesn't depend on how busy this one is
                 var since = System.Diagnostics.Stopwatch.StartNew();
-                while (since.ElapsedMilliseconds < ms) { Alive(); Beats(); if (so()) return true; System.Threading.Thread.Sleep(5); }
+                for (int i = 0; since.ElapsedMilliseconds < ms || i < ms / 12; i++) { Alive(); Beats(); if (so()) return true; System.Threading.Thread.Sleep(5); }
                 return so();
             }
             private List<JObject> Wakes() => Directory.GetFiles(_files, "wake-*.json").OrderBy(f => f, StringComparer.Ordinal).Select(f => JObject.Parse(Whole(f))).ToList();

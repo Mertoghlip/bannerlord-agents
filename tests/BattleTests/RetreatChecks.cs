@@ -134,11 +134,20 @@ namespace BattleTests
         private static string Of(string text, string language = "English") => text == "may" ? Room.Instructions(language) : text == "walls" ? Text(language, true) : text == "storm" ? Text(language, false, false, null, true) : Text(language, false, false);
 
         internal static string Lines(string text) => (text ?? "").Replace("\r", "");
+        /// <summary>
+        /// What both read otherwise since Jan 1, 2027 (crossings, and places in battles where nobody is set down). Put back, each text has to give its older mark: so nothing else was changed in it.
+        /// </summary>
+        internal static string BeforeTheCrossings(string text) => Regex.Replace(Regex.Replace(text ?? "", "^- (\"The bridge\", \"the ford\" or|In \"say\" a crossing goes by).*\n", "", RegexOptions.Multiline), "^In some battles I place nobody, in a sortie.*\n\n", "", RegexOptions.Multiline)
+            .Replace(" In some battles nobody is set down at all; your message says so then.", "").Replace("places become marches, and where the same answer has an order for that formation, the order counts.", "places become marches.")
+            .Replace(" The crossings your message names, and their ends, can stand as \"at\" in the same way: \"crossing 1\", \"crossing 1, near end\", \"crossing 1, far end\".", "")
+            .Replace("\"mark\": [\"<spot, line, crossing or end of a crossing>\"]", "\"mark\": [\"<spot>\"]")
+            .Replace(" A crossing and its ends can be marked like a spot, by their names in your message. A name that isn't known is told to me and to you; when none of those you gave is known, the marks stay.", "")
+            .Replace("woods, water, crossings, where", "woods, water, bridges, where").Replace("woods, water, where", "woods, water, bridges, where");
         /// <summary>A short mark of a text: any other word in it gives another one.</summary>
         internal static string Mark(string text)
         {
             using var sha = SHA256.Create();
-            return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(Lines(text).Trim()))).Replace("-", "").Substring(0, 24).ToLowerInvariant();
+            return BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(BeforeTheCrossings(Lines(text)).Trim()))).Replace("-", "").Substring(0, 24).ToLowerInvariant();
         }
 
         /// <summary>It is taught of its realm's word alike in every battle; where there is no retreat, the word itself says that its losses don't hold (contract battle-word, 5).</summary>

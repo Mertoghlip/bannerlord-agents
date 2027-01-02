@@ -60,7 +60,9 @@ namespace BattleTests
             foreach (string side in new[] { "enemy", "lieutenant" })
                 using (var t = new Talking(side))
                 {
-                    string message = t.Ask(W(side, 1)), whose = side == "enemy" ? "the agent" : "my lieutenant";
+                    // a talk that begins in the middle of a battle has nothing to compare with: my lieutenant hears of changes from its second message on
+                    if (side == "lieutenant") t.Ask(SiegeOf(side, 1));
+                    string message = t.Ask(W(side, side == "lieutenant" ? 2 : 1)), whose = side == "enemy" ? "the agent" : "my lieutenant";
                     Check(lines.All(l => message.Split('\n').Count(x => x.Trim() == "- " + l) == 1), "battle-my-sieges.only-some: " + whose + " is told in the contract's words, each line once, that nobody more comes and for how many there is ground (" + Short(Line(message, null, "nobody more")) + ")");
                     Table own = Table.Of(message, Own);
                     Check(own?.Cell("archers", "at its place") == "14 of 191, ground for 60" && own.Cell("infantry", "at its place") == "9 of 367", "contract: the table still gives the numbers of " + whose + "'s men there (" + (own?.Cell("archers", "at its place") ?? "no such column") + " / " + (own?.Cell("infantry", "at its place") ?? "no such column") + ")");
