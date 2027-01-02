@@ -37,6 +37,7 @@ namespace SmokeTest
             if (args.Length > 0 && args[0] == "--left-at-load") return LeftAtLoadAlone();   // what waits at a load, its checks alone, in seconds
             if (args.Length > 0 && args[0] == "--chronicle-load") return ChronicleLoadAlone(args);   // how the realms' histories are read after a load, and ways into closed ground, their checks alone
             if (args.Length > 0 && args[0] == "--grain-gifts") return GrainGiftsAlone(args);   // gifts of grain between the lords of a realm, their checks alone
+            if (args.Length > 0 && args[0] == "--storm-to-the-end") return StormToTheEndAlone();   // a storm I defend in person is fought to the end, as the realms' agents read it, its checks alone
             if (args.Length > 0 && args[0] == "--storm-held") return StormHeldAlone(args);   // what an agent is told of a siege of its own whose storm is held, its checks alone
             if (args.Length > 0 && args[0] == "--my-grain") return MyGrainAlone(args);   // grain from my own inventory, by my hand and by my lieutenant, their checks alone
             if (args.Length > 0 && args[0] == "--inside-a-siege") return InsideASiegeAlone();   // orders given to a lord inside a besieged place, their checks alone
@@ -317,6 +318,7 @@ namespace SmokeTest
             BattleFirstBattleUnitTests();   // Dec 26: what my first battle against the agent changes
             TheirAgentUnitTests(root);   // the enemy's agent on the game's own types, from its first message to the end
             BattleRetreatBenchTests(root);   // Dec 28: where the enemy's agent may retreat, and its whole army on a retreat, on the same bench
+            BattleStormBenchTests(root);   // Jan 2, 2027: a storm the enemy's agent serves in has no retreat, and nobody gives it up
             BattleIdleBenchTests(root);   // Dec 30: the enemy's agent attacks me and stands idle, on the same bench
             BattleStopsUnitTests(root);   // what I read when a limit ends an agent in a battle, and my own numbers for my formations
             BattleRetreatUnitTests();   // Dec 28: which battles the enemy's agent may retreat from, and a full retreat led to its end
@@ -347,6 +349,7 @@ namespace SmokeTest
             OrdersBegunTests(root);   // Dec 30: an order, a gathering or a storm that hasn't begun, and a lord who can't come any more
             BattleWordUnitTests();   // Dec 30: a realm's agent gives its commander a word for battles against me
             OrderTimesTests();   // Jan 1, 2027: how long the orders of an hour took, for the log
+            StormToTheEndTests();   // Jan 2, 2027: a storm I defend in person is fought to the end
             BattleWordChannelTests(root);
             BattleNewMenTests();
             BattleReportUnitTests(root);   // Dec 30: and learns from it why a battle went as it did

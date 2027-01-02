@@ -312,11 +312,18 @@
   outputs: [src/BannerlordAgents/Battle/BattleArrivals.cs, src/BannerlordAgents/Battle/BattleMachinePlaces.cs]
   tests: [tests/SmokeTest/MySiegeUnit.cs]
 - id: battle-retreat
-  what: Which battles the agent may retreat from, what it is told of that, and a full retreat led to its end with the reserve kept out.
+  what: "That no battle allows a retreat, what the agent is told of that, and, lying still, a full retreat led to its end with the reserve kept out."
   owner: battle agent
-  entries: [battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.storm-saves, battle-retreat.broke-lost, battle-retreat.place-falls, battle-retreat.own-retreat, battle-retreat.reserve-stays-out, battle-retreat.sally-counts, battle-retreat.two-kinds, battle-retreat.open-to-the-death, battle-retreat.where-allowed, battle-retreat.with-garrison, battle-retreat.none-there, battle-retreat.told-at-start, battle-retreat.full, battle-retreat.called-off, battle-retreat.nobody-after, battle-retreat.led-off, battle-retreat.stands-alone, battle-retreat.late-comers, battle-retreat.last-fallen, battle-retreat.told-after, battle-game.result-stops-both, battle-game.general-runs-too, battle-game.retreat-stops-new-men, battle-orders.battle-over, battle-orders.retreat-told, battle-retreat.on-my-screen]
+  entries: [battle-retreat.every-battle, battle-retreat.lies-still, battle-retreat.storm-lost, battle-retreat.storm-lost-others, battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.storm-saves, battle-retreat.broke-lost, battle-retreat.place-falls, battle-retreat.own-retreat, battle-retreat.reserve-stays-out, battle-retreat.sally-counts, battle-retreat.two-kinds, battle-retreat.open-to-the-death, battle-retreat.where-allowed, battle-retreat.with-garrison, battle-retreat.none-there, battle-retreat.told-at-start, battle-retreat.full, battle-retreat.called-off, battle-retreat.nobody-after, battle-retreat.led-off, battle-retreat.stands-alone, battle-retreat.late-comers, battle-retreat.last-fallen, battle-retreat.told-after, battle-game.result-stops-both, battle-game.general-runs-too, battle-game.retreat-stops-new-men, battle-orders.battle-over, battle-orders.retreat-told, battle-retreat.on-my-screen]
   outputs: [src/BannerlordAgents/Battle/BattleRetreat.cs]
   tests: [tests/SmokeTest/BattleRetreatUnit.cs, tests/SmokeTest/BattleRetreatBench.cs]
+- id: battle-to-the-end
+  what: "No battle the agent serves in is given up: not by the game's own plans, not by falling back over the field's edge, not because nobody stands while men are still to come."
+  owner: battle agent
+  entries: [battle-siege.nobody-gives-up, battle-retreat.nobody-leads-off, battle-retreat.stops-at-the-edge, battle-retreat.next-men-go-on, battle-retreat.every-battle, battle-siege.who-gives-up, battle-siege.plan-counts-ours, battle-retreat.open-plan, battle-moves.fall-back-flight, battle-retreat.nobody-stands]
+  outputs: [src/BannerlordAgents/Battle/BattleStormPlan.cs, src/BannerlordAgents/Battle/BattleOpenPlan.cs, src/BannerlordAgents/Battle/BattleNextMen.cs, src/BannerlordAgents/Battle/BattleHandsEdge.cs]
+  tests: [tests/ShapedBench/StormPlanChecks.cs, tests/ShapedBench/RetreatChecks.cs]
+  references: [ontology/contracts/battle-retreat.md (section 6)]
 - id: battle-retreat-map
   what: What a retreat made in the open leaves of the army on the map.
   owner: battle agent
@@ -339,7 +346,7 @@
   tests: [tests/SmokeTest/BattleNewMen.cs, tests/BattleTests/NewMenChecks.cs]
   references: [ontology/contracts/battle-new-men.md]
 - id: battle-attack
-  what: As the attacker the enemy's agent attacks or retreats, and is asked for it when it stands idle.
+  what: As the attacker the enemy's agent attacks, and is asked for it when it stands idle.
   owner: battle agent
   entries: [battle-attack.or-retreat, battle-attack.ai-attacks, battle-attack.told, battle-attack.not-known, battle-attack.under-way, battle-attack.march-nearer, battle-attack.nearer, battle-attack.enough-men, battle-attack.idle, battle-attack.idle-after, battle-attack.idle-losses, battle-attack.asked, battle-attack.acts, battle-attack.retreat-men, battle-attack.may-wait, battle-attack.march-is-wait, battle-attack.put-off, battle-attack.wait-most, battle-attack.waits-most, battle-attack.count-anew, battle-attack.told-again, battle-attack.asks-again, battle-attack.handed-over, battle-attack.leads-again, battle-attack.late-place, battle-attack.sally, battle-attack.no-asking, battle-attack.log, battle-talk.causes-more, battle-orders.given-back, battle-attack.luring-idle]
   outputs: [src/BannerlordAgents/Battle/BattleAttack.cs]

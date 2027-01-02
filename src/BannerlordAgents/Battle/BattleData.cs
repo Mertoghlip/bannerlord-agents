@@ -231,8 +231,8 @@ namespace BannerlordAgents.Battle
         public int OwnMen, TheirMen;
         /// <summary>What the realm's agent had these lords doing, a line each.</summary>
         public List<string> TheirOrders;
-        /// <summary>An army that attacks me in the open may retreat, and what is left of it stays on the map (battle_retreat_open).</summary>
-        public bool OpenRetreat = true;
+        /// <summary>An army that attacks me in the open may retreat, and what is left of it stays on the map. Nothing in the game sets it: every battle is to the death (battle-retreat.every-battle).</summary>
+        public bool OpenRetreat;
         /// <summary>How new men come (BattleNewMen.Way): "behind" their formation, or null for the old way.</summary>
         public string NewMen;
         /// <summary>What is asked of it as the attacker, in numbers; null when nothing is.</summary>

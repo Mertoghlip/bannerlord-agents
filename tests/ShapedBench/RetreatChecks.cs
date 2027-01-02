@@ -24,7 +24,7 @@ namespace ShapedBench
         {
             MadeBattle.Ready();
             Keyboard();
-            try { InTheOpen(); Reserve(); CalledOff(); LastStander(); Decided(); GameAlone(); NotFull(); LateComers(); JustCome(); Alone(); Out(); Key(); Counted(); Mine(); }
+            try { InTheOpen(); Edge(); Reserve(); CalledOff(); LastStander(); Decided(); GameAlone(); NotFull(); LateComers(); JustCome(); Alone(); Out(); Key(); Counted(); Mine(); }
             finally { MadeBattle.Over(); }
         }
 
@@ -45,7 +45,8 @@ namespace ShapedBench
             private readonly BattleReinforcementsSpawnController _switch = new BattleReinforcementsSpawnController();
             private readonly List<MissionSpawnPhase>[] _phases = { new List<MissionSpawnPhase> { new MissionSpawnPhase { RemainingSpawnNumber = 500 } }, new List<MissionSpawnPhase> { new MissionSpawnPhase { RemainingSpawnNumber = 700 } } };
 
-            internal Part(bool storms = true)
+            /// <summary>may: it attacks me at my siege camp from outside, where it may retreat. storms: it storms a castle or town, which is fought to the end. Neither: nothing is known of the battle.</summary>
+            internal Part(bool may = true, bool storms = false)
             {
                 Spawn = Bare<DefaultBattleMissionAgentSpawnLogic>();
                 MadeBattle.Set(Spawn, "_phases", _phases);
@@ -65,6 +66,7 @@ namespace ShapedBench
                     MadeBattle.Set(B.Hands.Castle, "Storms", true);
                     MadeBattle.Set(B.Hands.Castle, "_mine", true);
                 }
+                else if (may) B.Hands.About = new BattleAbout { Kind = BattleKinds.Camp, Side = "attacker", OpenRetreat = true };
                 Agent = Bare<BattleAgent>();
                 In(Agent);
                 foreach (KeyValuePair<string, object> x in new Dictionary<string, object> { ["_opt"] = new BattleOptions(), ["_lead"] = Lead, ["_field"] = B.Field, ["_hands"] = B.Hands, ["_sinceFrame"] = new System.Diagnostics.Stopwatch(), ["_toldIdle"] = new HashSet<string>() })
@@ -115,18 +117,84 @@ namespace ShapedBench
 
         private static void InTheOpen()
         {
-            var p = new Part(false);
+            ToTheEnd("in the open", new Part(false), "this battle is fought to the end: there is no \"retreat\" here");
+            ToTheEnd("in a storm", new Part(storms: true), "a storm of a castle or town is fought to the end: there is no \"retreat\" here");
+        }
+
+        /// <summary>"Fall back" and the field's edge (contract battle-retreat, section 6): in a storm it ends before the game would turn it into flight, elsewhere all stays as it was.</summary>
+        private static void Edge()
+        {
+            const string Inside = "IMBMission.IsPositionInsideBoundaries";
+            try
+            {
+                foreach (int kind in new[] { 0, 1, 2 })
+                {
+                    bool held = kind < 2;
+                    string where = new[] { "in a storm ", "in the open ", "where a check allows a retreat " }[kind];
+                    Part New(string rest, int s, out List<string> told) { Engine.On(Inside, a => ((Vec2)a[1]).Length < 1000); var q = new Part(kind == 2, kind == 0); told = q.B.Say(q.Go(s, rest)); q.B.Hands.TakeThings(); return q; }
+                    // the field ends so many metres behind the formation's middle, seen from whom it backs away from
+                    void Ends(Part q, int s, float behind)
+                    {
+                        Formation f = q.B.Of(s);
+                        Vec2 at = f.CachedAveragePosition, to = ((f.TargetFormation ?? f.CachedClosestEnemyFormation.Formation).CachedMedianPosition.AsVec2 - at).Normalized();
+                        Engine.On(Inside, a => Vec2.DotProduct((Vec2)a[1] - at, to) > -behind);
+                    }
+                    Order Now(Part q, int s) => q.B.Of(s).GetReadonlyMovementOrderReference().OrderEnum;
+                    Part p = New("\"do\": \"fall back\"", 0, out _);
+                    Ends(p, 0, 20); p.Frame(2);
+                    Check.That(where + "with room behind it a formation goes on falling back", Now(p, 0) == Order.FallBack && p.B.Hands.TakeThings().Count == 0, Now(p, 0).ToString());
+                    Ends(p, 0, 10); p.Frame();
+                    List<string> things = p.B.Hands.TakeThings();
+                    if (held) Check.That("  near the edge the order ends, it holds its ground, and the agent is told", Now(p, 0) == Order.Move && things.Count == 1 && things[0].EndsWith("fall back ended: it has come to the field's edge, and there is no \"retreat\" in this battle; it holds its ground"), Now(p, 0) + " " + string.Join(" / ", things));
+                    else Check.That("  near the edge too, as before", Now(p, 0) == Order.FallBack && things.Count == 0, Now(p, 0) + " " + string.Join(" / ", things));
+                    List<string> again = p.B.Say(p.Go(0, "\"do\": \"fall back\", \"target\": \"their infantry\""));
+                    Check.That("  given there it is " + (held ? "refused, with the reason" : "taken, as before"), held ? Now(p, 0) == Order.Move && again.Count == 1 && again[0].EndsWith("not given, the field's edge is right behind it, and there is no \"retreat\" in this battle") : Now(p, 0) == Order.FallBack, string.Join(" / ", again));
+                    if (!held) continue;
+                    p = New("\"do\": \"fall back\", \"then\": {\"do\": \"charge\"}", 0, out _);
+                    Ends(p, 0, 5); p.Frame(2);
+                    Check.That("  what was to follow comes", Now(p, 0) == Order.Charge || Now(p, 0) == Order.ChargeToTarget, Now(p, 0) + " " + string.Join(" / ", p.B.Hands.TakeThings()));
+                    p = New("\"do\": \"stop\"", 0, out _);
+                    p.B.Hands.Take(BattleAnswers.Read("{\"write\": [{\"name\": \"back\", \"definition\": {\"does\": \"backs away\", \"start\": \"back\", \"steps\": {\"back\": {\"order\": {\"do\": \"fall back\"}, \"rules\": [{\"if\": \"seconds > 900\", \"end\": true}]}}}}]}"), p.B.Now, p.B.Ground);
+                    List<string> said = p.B.Say(p.Go(1, "\"do\": \"rules\", \"order\": \"back\""));
+                    p.B.Hands.TakeThings();
+                    bool began = Now(p, 1) == Order.FallBack;
+                    Ends(p, 1, 10); p.Frame(3);
+                    // orders that take more than a frame, such as men who are moved, are still being given
+                    Part w = New("\"do\": \"fall back\"", 0, out _);
+                    var waiting = (Queue<Func<Func<bool>, bool>>)typeof(BattleHands).GetField("_todo", Any).GetValue(w.B.Hands);
+                    waiting.Enqueue(_ => false);
+                    Ends(w, 0, 10); w.Frame(2);
+                    bool halted = w.B.Hands.Busy && Now(w, 0) == Order.Move && w.B.Hands.TakeThings().Count == 0;
+                    waiting.Clear(); w.Frame();
+                    List<string> late = w.B.Hands.TakeThings();
+                    Check.That("  while other orders are still being given it is halted all the same, and its end is told after them", halted && Now(w, 0) == Order.Move && late.Count == 1 && late[0].Contains("it has come to the field's edge"), halted + " " + Now(w, 0) + " " + string.Join(" / ", late));
+                    w.Frame(5);
+                    Check.That("  and that is the end of it", w.B.Hands.TakeThings().Count == 0);
+                    Engine.On(Inside, a => ((Vec2)a[1]).Length < 1000);
+                    w.B.Say(w.Go(0, "\"do\": \"fall back\"")); w.Frame(2);
+                    Check.That("  with room behind it again the same order is taken anew", Now(w, 0) == Order.FallBack, Now(w, 0).ToString());
+                    Ends(p, 1, 10);
+                    Check.That("  as a step of a written order it stands there", began && Now(p, 1) == Order.Move, began + " " + Now(p, 1) + " " + string.Join(" / ", said) + " / " + string.Join(" / ", p.B.Hands.TakeThings()));
+                }
+            }
+            finally { Engine.On(Inside, a => ((Vec2)a[1]).Length < 1000); }
+        }
+
+        private static void ToTheEnd(string where, Part p, string why)
+        {
             List<string> told = p.Run(0);
-            Check.That("in the open a retreat is refused, and the agent is told why", !p.Runs(0) && told.Count == 1 && told[0].EndsWith("not given, this battle is fought to the end: there is no \"retreat\" here"), string.Join(" / ", told));
+            Check.That(where + " a retreat is refused, and the agent is told why", !p.Runs(0) && told.Count == 1 && told[0].EndsWith("not given, " + why), string.Join(" / ", told));
             told = p.B.Say(p.Go(1, "\"do\": \"advance\", \"target\": \"their infantry\", \"then\": {\"do\": \"retreat\"}"));
-            Check.That("as a next order it is left out, and the order before it is given", p.B.Of(1).GetReadonlyMovementOrderReference().OrderEnum == Order.Advance && told.Any(t => t.Contains("the \"retreat\" that was to follow is left out, this battle is fought to the end")), string.Join(" / ", told));
+            Check.That(where + " it is left out as a next order, and the order before it is given", p.B.Of(1).GetReadonlyMovementOrderReference().OrderEnum == Order.Advance && told.Any(t => t.Contains("the \"retreat\" that was to follow is left out, " + why)), string.Join(" / ", told));
             p.B.Hands.Take(BattleAnswers.Read("{\"write\": [{\"name\": \"away\", \"definition\": " + Away("stop") + "}]}"), p.B.Now, p.B.Ground);
             told = p.B.Hands.TakeTold();
-            Check.That("a written order with that step is kept, but for other battles", told.Any(t => t.Contains("is kept for other battles and can't be used in this one: its step \"run\" gives \"retreat\", and this battle is fought to the end")), string.Join(" / ", told));
+            Check.That(where + " a written order with that step is kept, but for other battles", told.Any(t => t.Contains("is kept for other battles and can't be used in this one: its step \"run\" gives \"retreat\", and " + why)), string.Join(" / ", told));
             told = p.B.Say(p.Go(2, "\"do\": \"rules\", \"order\": \"away\""));
-            Check.That("and it can't be started", !p.Runs(2) && told.Any(t => t.Contains("not given, its step \"run\" gives \"retreat\"")), string.Join(" / ", told));
+            Check.That(where + " it can't be started", !p.Runs(2) && told.Any(t => t.Contains("not given, its step \"run\" gives \"retreat\"")), string.Join(" / ", told));
+            told = p.B.Say(p.Go(0, "\"do\": \"fall back\""));
+            Check.That(where + " falling back is still an order", p.B.Of(0).GetReadonlyMovementOrderReference().OrderEnum == Order.FallBack, string.Join(" / ", told));
             p.Frame(3);
-            Check.That("nothing of it counts as a retreat, and the reserve comes", !p.Retreat.Stands && p.Comes, p.State);
+            Check.That(where + " nothing of it counts as a retreat, and the reserve comes", !p.Retreat.Stands && p.Comes, p.State);
         }
 
         private static void Reserve()
@@ -271,16 +339,7 @@ namespace ShapedBench
             q.Fall(2);
             q.Frame(3);
             Check.That("fresh men aren't sent off because those who fought have fallen", !q.Runs(5) && q.Runs(0) && !q.Retreat.Stands && q.Comes, q.State);
-            // the game's AI had led for a while, and a formation came up under it
-            q = new Part();
-            q.B.Hands.AllTold();
-            q.B.Hands.Release();
-            q.Come(5, 3);
-            q.Run(0, 1, 2);
-            q.B.Hands.TakeOver();
-            q.Frame(2);
-            Check.That("nor does one that arose under the game's AI keep a retreat from being a full one", q.Runs(5) && q.Retreat.Stands && !q.Comes, q.State);
-            // of the ones it knew and left out it is the agent's own choice
+            // the game's AI had led for a while: of the ones it knew and left out it is the agent's own choice
             q = new Part();
             q.B.Hands.AllTold();
             q.B.Hands.Release();
@@ -333,6 +392,38 @@ namespace ShapedBench
 
         private static void Key()
         {
+            // in a storm the agent serves in nobody gives up, until my key; that counts also when it is out for good and its own frame does nothing any more
+            var s = new Part(storms: true);
+            MadeBattle.Set(s.Agent, "_about", new BattleAbout { Kind = BattleKinds.Storm, Side = "attacker", Siege = true });
+            FieldInfo current = typeof(BattleAgent).GetField("_current", Any); object was = current.GetValue(null);
+            Func<Team, bool> wasServed = BattleStormPlan.Served; Action wasWished = BattleStormPlan.Wished; Func<int> wasCome = BattleNextMen.StillToCome; Action<bool, int> wasWaits = BattleNextMen.Waits;
+            Team own = s.B.Field.Own;
+            Attacks();
+            bool Serves() => BattleStormPlan.Served(own);
+            // in the made-up battle I attack
+            void Attacks() { MadeBattle.Set(own, "Side", BattleSideEnum.Attacker); MadeBattle.Set(s.B.Mission.PlayerTeam, "Side", BattleSideEnum.Defender); }
+            try
+            {
+                BattleAgent.Serves(s.Agent);
+                bool before = Serves();
+                for (int i = 0; i < 3; i++) s.Call("GiveBack", s.Lead.Error("a made error"), null, false);
+                bool still = s.Lead.Out && Serves();
+                s.Call("OutOfBattle");
+                Check.That("in a storm nobody gives up while the agent serves, also when it is out by errors", before && still, own.Side + " " + before + " " + still);
+                Check.That("and after my key the game's plan may", !Serves());
+                s = new Part(storms: true);
+                MadeBattle.Set(s.Agent, "_about", new BattleAbout { Kind = BattleKinds.Camp, Side = "attacker" });
+                own = s.B.Field.Own; Attacks();
+                BattleAgent.Serves(s.Agent);
+                Check.That("an attack on my siege camp is held like a storm", Serves());
+                MadeBattle.Set(s.Agent, "_about", new BattleAbout { Kind = BattleKinds.Field, Side = "defender" });
+                Check.That("and so is a battle in which its army defends", Serves());
+                own = s.B.Mission.PlayerTeam;
+                Check.That("but never my own side", !Serves());
+                MadeBattle.Set(s.B.Mission.PlayerTeam, "Side", BattleSideEnum.Attacker); own = s.B.Field.Own; MadeBattle.Set(own, "Side", BattleSideEnum.Defender);
+                Check.That("nor, once the sides were switched, the army that was mine before", !Serves());
+            }
+            finally { current.SetValue(null, was); BattleStormPlan.Served = wasServed; BattleStormPlan.Wished = wasWished; BattleNextMen.StillToCome = wasCome; BattleNextMen.Waits = wasWaits; }
             var p = new Part();
             p.Run(0, 1, 2);
             p.Frame(2);

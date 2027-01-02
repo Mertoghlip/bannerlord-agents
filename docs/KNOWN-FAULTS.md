@@ -1857,6 +1857,36 @@ The save's files are to be repaired, with the game closed and copies made first,
 
 **How to check it.** The first message of a battle (`talk\001-message.txt` in its folder) has the plan as the realm's agent wrote it, or the sentence that there is none.
 
+## 97. An answer that names the same field twice ends the war room (open in the frozen war room 0.27.1; my own game handles it since Dec 26)
+
+**What happens.** An agent writes one field twice in an answer, for example `"review_in"`. The war room's program ends with an error, and that agent commands nothing until its war room is started again.
+
+**Example.** Run `20261231-0241-C2`, the first try with Haiku, at 03:05:48 on Dec 31, 2026 (day 10). Nobody noticed until the game restarted at 03:30. From day 10 to day 19 the kingdom had no agent. I set the run aside and don't count it.
+
+**Cause.** `Room.Extract` catches a `JsonException`, the error of an answer that isn't valid JSON. A doubled field throws an `ArgumentException` instead ("An item with the same key has already been added"), and nothing catches that.
+
+**How often.** Twice, both with Haiku: the run above, and run `20270101-1446-C2` on day 1 (Jan 1, 2027, 14:51:26). Never in Haiku runs 1 and 2, and never in the runs on Opus 5.5.
+
+**What I did for the runs.** The frozen tools stay as they are. A guard beside them starts the war room again within about ten seconds and writes each time down (`rooms-<tag>.jsonl`). In run `20270101-1446-C2` it took 8.2 seconds and cost the agent one answer. The number of these restarts is named beside each run's result.
+
+**Repair.** In my own game `Room.ReadWhole` reads such an answer since Dec 26. The same gap is still open in `Shelf.TrackReads` and in the agents' main loops.
+
+**How to check it.** Give the war room an answer with a doubled field: the program stays on, and the log says what it made of the answer.
+
+## 98. A held start of the battle room keeps both commanders silent (open; found Jan 1, 2027 in my own game; seen once)
+
+**What happens.** A battle begins, and neither the enemy's commander nor my lieutenant says or orders anything. The game's own AI leads the enemy's army. The log says "it is still thinking", which isn't true: the commander hasn't been asked yet.
+
+**Example.** Battle `20270101-192235` against Rhun. Windows held the start of both battle rooms from 19:22 until 19:35:46, about 13 minutes, most of it while the battle was loading. In the battle itself 433 seconds passed without the agents.
+
+**Cause.** `BattleChannel.Room()` starts the battle room with `Process.Start` through the Windows shell, on the same thread that writes the messages to it. The program ran within a second, but the call came back only 13 minutes later. Until then no message was written: the first three all carry the time 19:35:46. The freeze probe shows both threads waiting in `ShellExecuteOnSTAThread`. Why Windows held the call is unknown.
+
+**How often.** Once. In the 81 battle folders from Dec 25 to that evening, the first message came within 5 seconds of the folder everywhere else. The battle rooms end after 20 minutes without a battle, so each later battle brings a new start, and with it the risk.
+
+**Fix to make.** Start the room on a thread of its own, so that the messages are written meanwhile. A start under way counts as tried and isn't made twice. The log says that the start is held up.
+
+**How to check the fix.** With a start that is held on purpose, the first message is written at once and the battle room answers it.
+
 # Small wording faults
 
 | # | Fault | Example | How often (run 20261205-1200-C2) | Later runs (doctrine / facts) | Cause | Fix |

@@ -20,6 +20,26 @@
   where: PlayerEncounter.ContinueBattle, MapEvent.FinishBattleAndKeepSiegeEvent; the storms of Sirannon and Gwígar, Dec 27, 2026
   version: 1.4.8
   note: "Sirannon: 7,488 men, 3,887 fell, 2,327 ran, 1,269 never came in. The next battle began with 3,667. That the wounded and the lords stay is only read."
+- id: battle-retreat.storm-lost
+  kind: fact
+  says: When a storm is lost with nobody healthy left, the army is gone from the map and the siege is over. The fallen and those who ran in panic are gone, the wounded are prisoners, the lords are caught or get away without a party.
+  known_from: seen
+  where: PlayerEncounter (after the battle), MapEvent.CaptureDefeatedPartyMembers, MapEventSide; the storm of Erebor, Jan 1, 2027
+  version: 1.4.8
+  note: "Erebor: 4,951 fell, 14 parties were destroyed, the siege ended, 7 of 14 lords were caught. What becomes of men who panic is only read, no storm has ended that way. The wounded are also those who were hurt before the storm."
+- id: battle-retreat.storm-lost-others
+  kind: fact
+  says: When a storm is lost while men of the stormers never came in, these stay, with the lords and the wounded, and the siege goes on with them.
+  known_from: read
+  where: PlayerEncounter.ContinueBattle, MapEvent.FinishBattleAndKeepSiegeEvent
+  version: 1.4.8
+- id: battle-retreat.nobody-stands
+  kind: fact
+  says: When for some seconds no man of a side is on the field except those who run, the game counts that side as retreating, also with men still to come. It never takes that back, and the battle ends.
+  known_from: read
+  where: BattleEndLogic.CheckIsEnemySideRetreatingOrOneSideDepleted
+  version: 1.4.8
+  note: "The seconds are the time between two looks for new men and 3 more."
 - id: battle-retreat.broke-lost
   kind: fact
   says: A man who has lost all heart and runs off the field is struck from his party for good. One who runs on an order, with heart left, stays in it.
@@ -60,24 +80,29 @@
   version: 1.4.8
 - id: battle-retreat.two-kinds
   kind: decision
-  says: Some battles allow a retreat, others are fights to the death. The agent is told which of them it is in, and plays accordingly.
-  note: "My words, Dec 28, 2026, in the command center's chat: \"Yes. Another thing: I think some battles it is possible to retreat, and others it isn't. The battle chat should go into the different types and brief the agent accordingly for each battle type, since some do allow retreats whilst others should be fights to the death and the agent should play accordingly. For battles that do allow retreats, once the retreat is made, reserves shouldn't come into the field after the retreat is done.\""
+  says: There is one kind of battle against me, a fight to the death. The agent is told so as it opens, and plays accordingly.
+  uses: [battle-retreat.every-battle]
+  note: "Until Jan 2, 2027, some battles allowed a retreat. My words, Dec 28, 2026, in the command center's chat: \"Yes. Another thing: I think some battles it is possible to retreat, and others it isn't. The battle chat should go into the different types and brief the agent accordingly for each battle type, since some do allow retreats whilst others should be fights to the death and the agent should play accordingly. For battles that do allow retreats, once the retreat is made, reserves shouldn't come into the field after the retreat is done.\""
 - id: battle-retreat.reserve-stays-out
   kind: decision
   says: Once the enemy's army has made its retreat, its reserve no longer comes onto the field. The agent stays in charge until its men are off it.
   note: "My yes, Dec 28, 2026, in the command center's chat, to the question: \"Should the enemy commander stay in charge until its men are off the field, with the reserves kept out?\" And my words: \"For battles that do allow retreats, once the retreat is made, reserves shouldn't come into the field after the retreat is done.\""
 - id: battle-retreat.open-to-the-death
   kind: decision
-  says: "In the open the side that defends fights to the death, and so does a garrison that comes out. An army that attacks me in the open may retreat."
-  uses: [battle-retreat.two-kinds, battle-attack.or-retreat]
+  says: "In the open both sides fight to the death: an army that attacks me, one that defends, and a garrison that comes out."
+  uses: [battle-retreat.every-battle]
   because: [battle-retreat.army-gone]
-  note: "My answer, Dec 28, 2026, in the command center's chat, to the question: \"Do you want battles in the open fought to the death, or should the enemy be able to retreat there?\": \"Should be to the death. Once the build is done, save the test and launch my game.\" My words of Dec 30 changed that for the attacker: \"It should know that when it is the aggressor, it should either attack and try to take the field or retreat.\""
+  note: "My answer, Dec 28, 2026, in the command center's chat, to the question: \"Do you want battles in the open fought to the death, or should the enemy be able to retreat there?\": \"Should be to the death. Once the build is done, save the test and launch my game.\" From Dec 30 to Jan 2 an attacker in the open could retreat."
+- id: battle-retreat.every-battle
+  kind: decision
+  says: Every battle the enemy's agent commands is fought to the death, whatever kind it is and whichever side it is on. It may not retreat, and it can't.
+  note: "My words, Jan 2, 2027, in the command center's chat: \"Actually - make it so that it is impossible to retreat from any battle. All battles should be to the death going forward.\" Shortly before I had asked for it in storms alone: \"please make it so that in battles where the agent is storming a castle, it is no longer able to nor allowed to retreat.\" It takes the place of my words of Dec 30, 2026, by which an attacker in the open could retreat. My own retreat, my lieutenant's orders and the battles the game works out by itself are not meant."
 - id: battle-retreat.where-allowed
   kind: rule
-  says: "The agent may retreat when it storms a castle or town, and when its army attacks me in the open: in the field, at a bridge or ford, at a village, or at my siege camp from outside. Every other battle it commands is a fight to the death."
-  uses: [battle-retreat.two-kinds, battle-retreat.open-to-the-death, battle-siege.to-the-death, battle-attack.or-retreat]
-  because: [battle-retreat.army-gone, battle-retreat.storm-saves, battle-retreat.own-retreat]
-  note: "To the death: when it defends, in the open or on its own walls, and in every sally, whichever side comes out."
+  says: "No battle the agent commands allows a retreat: not in the open, at a bridge or ford, a village or a siege camp, not in a storm, not on its own walls and not in a sally, whichever side it is on."
+  uses: [battle-retreat.two-kinds, battle-retreat.open-to-the-death, battle-siege.to-the-death]
+  because: [battle-retreat.every-battle]
+  note: "No setting brings one back; battle_retreat_open is gone."
 - id: battle-retreat.with-garrison
   kind: rule
   says: When a garrison fights beside the army that comes to relieve it, there is no retreat for either. The agent is told why.
@@ -86,13 +111,44 @@
   note: Settled by the battle agent's chat on Dec 30, 2026, on a word of the command center. The game would let the place fall through the retreat.
 - id: battle-retreat.none-there
   kind: rule
-  says: "In a fight to the death in the open the same holds as for a stormed garrison: 'retreat' is neither offered nor accepted, a next order that gives it is left out, and a written order with such a step can't be started."
+  says: "In every battle 'retreat' is neither offered nor accepted, a next order that gives it is left out, and a written order with such a step can't be started. Men who panic still run by themselves."
   uses: [battle-retreat.where-allowed, battle-siege.no-retreat-there]
+- id: battle-retreat.open-plan
+  kind: fact
+  says: "In the open the game's own AI has one plan that leads its army off: back to the field's edge, and from there it runs. Only an attacker with a lord of some skill in tactics has it. The game looks anew every few seconds which plan suits best."
+  known_from: read
+  where: TacticCoordinatedRetreat, MissionCombatantsLogic.EarlyStart, TeamAIComponent.MakeDecision
+  version: 1.4.8
+  note: "The skill is 50. The game's plan for a garrison never sends it to the keep in this version (TacticDefendCastle.MustRetreatToCastle), and no other plan gives an order to retreat."
+- id: battle-retreat.nobody-leads-off
+  kind: rule
+  says: While the agent serves in a battle, the game's own AI leads its army off neither, also when it leads because the agent is silent, gone or handed over, or an error of ours ended it. The plan for that is never chosen.
+  uses: [battle-siege.nobody-gives-up, battle-orders.given-back]
+  because: [battle-retreat.every-battle, battle-retreat.open-plan]
+  note: "The agent serves from the opening of a battle to its end. Only my own key and a change of sides end that before; then, and in battles without the agent, the game's own AI may do as ever. Settled by the battle agent's chat on Jan 2, 2027, with the command center."
+- id: battle-retreat.stops-at-the-edge
+  kind: rule
+  says: A formation of the agent's that falls back stops before the field's edge, and the order ends. At the edge the order is refused, with the reason. Falling back to form up anew stays allowed.
+  uses: [battle-moves.fall-back, battle-orders.when-it-ends]
+  because: [battle-retreat.every-battle, battle-moves.fall-back-flight]
+  note: Settled by the battle agent's chat on Jan 2, 2027.
+- id: battle-retreat.next-men-go-on
+  kind: rule
+  says: While the agent serves in a battle and men of its side are still to come, the battle isn't ended because nobody of them stands on the field. It waits for them, but not for ever.
+  uses: [battle-retreat.nobody-leads-off]
+  because: [battle-retreat.every-battle, battle-retreat.nobody-stands]
+  note: "So the reserve of an army that has run in panic still comes. Not for ever: when for a minute nobody of them has come or left the field, the battle may end. Settled by the battle agent's chat on Jan 2, 2027."
+- id: battle-retreat.lies-still
+  kind: rule
+  says: What is built for a full retreat, for a retreat made in the open and for the rest after it lies still. It stays in place and is checked, but no battle comes to it.
+  uses: [battle-retreat.where-allowed, battle-retreat.full, battle-retreat.made, battle-retreat.rest]
+  because: [battle-retreat.every-battle]
+  note: "So the entries on them say what would happen, not what does. The same holds for the losses at which a word wants a retreat."
 - id: battle-retreat.told-at-start
   kind: rule
-  says: As a battle opens, the agent is told whether it may retreat there and what running and losing bring on the map. So is a conversation that begins later. It is told facts and the rule, no advice.
+  says: As a battle opens, the agent is told that there is no retreat and what losing brings on the map. So is a conversation that begins later. It is told facts and the rule, no advice.
   uses: [battle-retreat.where-allowed]
-  because: [battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.storm-saves, battle-retreat.broke-lost, battle-retreat.place-falls]
+  because: [battle-retreat.army-gone, battle-retreat.lords-away, battle-retreat.storm-lost, battle-retreat.storm-lost-others, battle-retreat.broke-lost, battle-retreat.place-falls]
 - id: battle-retreat.full
   kind: term
   says: "Full retreat: every formation of the agent that has men is on a retreat by its order. It stands on when the last of these men has fallen or left the field."
@@ -232,5 +288,6 @@
   because: [battle-retreat.army-gone]
 - id: battle-retreat.notes-mended
   kind: rule
-  says: "Where the agent's own notes hold an older rule to be true, they are put right from outside, marked as such: that battles in the open are always to the death, or that an attacker does best to wait for me."
+  says: "Where the agent's own notes hold an older rule to be true, they are put right from outside, marked as such: that an army can retreat from a battle against me, or that an attacker does best to wait for me."
   uses: [battle-retreat.where-allowed, battle-attack.or-retreat, battle-after.lessons-mended]
+  because: [battle-retreat.every-battle]

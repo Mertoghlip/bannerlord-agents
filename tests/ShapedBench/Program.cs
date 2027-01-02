@@ -48,6 +48,9 @@ namespace ShapedBench
             Group("places an answer names", PlaceChecks.All);
             Group("a word of its realm's agent", WordChecks.All);
             Group("an army that retreated in the open, on the map", SavedChecks.All);
+            Group("a storm is given up by nobody", StormPlanChecks.All);
+            Group("nobody leads its army off in the open", StormPlanChecks.InTheOpen);
+            Group("a battle waits for its next men", StormPlanChecks.TheEnd);
             Group("a battle's report to the realm's agent", ReportChecks.All);
             Group("a battle's report as I leave the field", ReportFieldChecks.All);
             Group("a battle's report made on the map", ReportMapChecks.All);
